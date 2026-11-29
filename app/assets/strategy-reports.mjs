@@ -34,16 +34,21 @@ const reportHeadings = new Map([
   ['관측 상태·상세 Notion 링크', ['확인 상태', false]]
 ]);
 
+const legacyHeadings = new Set(['결정·후속', '관측']);
+const itemFields = new Set(['상태', '다음', '기한', '담당', '결과']);
+const koreanSentences = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('ko', { granularity: 'sentence' }) : null;
+
 function reportBody(content, sourceUrl) {
   const body = node('div', null, 'strategy-report-body');
   let section = body;
   let paragraph = null;
   let list = null;
+  let currentItem = null;
   const lines = content.replace(/\r\n?/g, '\n').split('\n');
   for (const [index, original] of lines.entries()) {
     const line = original.trim();
     if (!line) {
-      paragraph = list = null;
+      paragraph = list = currentItem = null;
       continue;
     }
     // A link already displayed below the report need not occupy a full line in the report.
@@ -60,8 +65,24 @@ function reportBody(content, sourceUrl) {
       section = node('section', null, priority ? 'strategy-report-section strategy-report-priority' : 'strategy-report-section');
       section.append(node('h4', label));
       body.append(section);
-      paragraph = list = null;
-      if (match[4]) section.append(node('p', match[4]));
+      paragraph = list = currentItem = null;
+      if (match[4]) {
+        const sentences = legacyHeadings.has(label) && koreanSentences
+          ? Array.from(koreanSentences.segment(match[4]), part => part.segment.trim()).filter(Boolean) : [];
+        if (sentences.length > 1) {
+          const legacyList = node('ul');
+          legacyList.append(...sentences.map(sentence => node('li', sentence)));
+          section.append(legacyList);
+        } else section.append(node('p', match[4]));
+      }
+      continue;
+    }
+    const field = /^ {2,}-\s+([^·]+?)\s*·\s*(.+)$/.exec(original);
+    if (currentItem && field && itemFields.has(field[1])) {
+      currentItem.classList.add('strategy-report-case');
+      const row = node('div', null, 'strategy-report-field');
+      row.append(node('strong', field[1]), node('span', field[2]));
+      currentItem.append(row);
       continue;
     }
     const item = /^[-•]\s+(.+)$/.exec(line);
@@ -71,9 +92,11 @@ function reportBody(content, sourceUrl) {
         list = node('ul');
         section.append(list);
       }
-      list.append(node('li', item[1]));
+      currentItem = node('li');
+      currentItem.append(node('span', item[1], 'strategy-report-item-title'));
+      list.append(currentItem);
     } else {
-      list = null;
+      list = currentItem = null;
       if (!paragraph) {
         paragraph = node('p', original);
         section.append(paragraph);
@@ -87,6 +110,7 @@ function reportBody(content, sourceUrl) {
 const errors = {
   ERP_AUTH_REQUIRED: '로그인이 만료됐습니다. 작성한 답변을 복사해 둔 뒤 다시 로그인해 주세요.',
   ERP_ACCOUNT_INACTIVE: '활성 계정에서만 전략보고를 확인할 수 있습니다.',
+  INVALID_SEARCH: '검색어는 80자 이내로 입력해 주세요.',
   STRATEGY_FORBIDDEN: '운영총괄 본인 계정에서만 확인할 수 있습니다.',
   PERSONAL_WORKSPACE_UNAVAILABLE: '본인 업무공간을 확인할 수 없습니다.',
   WORKLOG_MIGRATION_PENDING: '보고 연결이 아직 준비되지 않았습니다. ChatGPT에서 보고를 확인해 주세요.',
@@ -131,13 +155,31 @@ export async function mountStrategyReports(target) {
   historyLabel.append(history);
   history.addEventListener('change', () => { selected = history.value; drawDetail(); });
   toolbar.append(monthLabel, refresh, historyLabel);
+  const searchForm = node('form', null, 'strategy-search');
+  const searchLabel = node('label', '보고서 검색');
+  const searchInput = node('input');
+  searchInput.type = 'search';
+  searchInput.maxLength = 80;
+  searchInput.placeholder = '예: 자몬스, 경총, 지원사업';
+  searchLabel.append(searchInput);
+  const submitSearch = node('button', '검색', 'button button-quiet');
+  submitSearch.type = 'submit';
+  const clearSearch = button('검색 지우기', () => { searchInput.value = ''; void load(''); });
+  searchForm.append(searchLabel, submitSearch, clearSearch);
+  searchForm.addEventListener('submit', event => {
+    event.preventDefault();
+    void load(searchInput.value.trim());
+  });
   const detail = node('section', null, 'strategy-detail'); detail.setAttribute('aria-label', '보고 내용과 답변');
-  page.append(header, toolbar, status, detail); target.replaceChildren(page);
+  page.append(header, toolbar, searchForm, status, detail); target.replaceChildren(page);
   let data = { reports: [], replies: [] }, selected = null, pending = 0, loading = false, sending = false;
+  let activeSearch = '';
   const controllers = new Set();
   function syncBusy() {
     refresh.disabled = monthInput.disabled = loading || sending;
     history.disabled = loading || !data.reports.length;
+    searchInput.disabled = submitSearch.disabled = clearSearch.disabled = loading || sending;
+    clearSearch.hidden = !activeSearch;
     const submit = detail.querySelector('button[type=submit]'); if (submit) submit.disabled = loading || sending;
   }
   const errorText = error => errors[error?.code] || '처리하지 못했습니다. 잠시 후 다시 시도해 주세요.';
@@ -145,11 +187,11 @@ export async function mountStrategyReports(target) {
     if (!drafts.has(id)) drafts.set(id, { text: '', requestId: crypto.randomUUID() });
     return drafts.get(id);
   };
-  async function api(method = 'GET', body) {
+  async function api(method = 'GET', body, search = '') {
     const controller = new AbortController(); controllers.add(controller);
     const timeout = setTimeout(() => controller.abort(), 25000);
     try {
-      const query = method === 'GET' ? '?' + new URLSearchParams({ month: monthInput.value }) : '';
+      const query = method === 'GET' ? '?' + new URLSearchParams(search ? { q: search } : { month: monthInput.value }) : '';
       const response = await fetch('/api/strategy-reports' + query, { method, headers: { Authorization: `Bearer ${app.getSession?.()?.access_token}`,
         ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}), cache: 'no-store', signal: controller.signal });
       let result;
@@ -174,10 +216,10 @@ export async function mountStrategyReports(target) {
     const report = data.reports.find(row => row.id === selected);
     detail.replaceChildren();
     if (!report) {
-      detail.append(message('이 달에 저장된 전략보고가 없습니다. 다른 달을 선택하거나 ChatGPT에서 최근 보고를 확인해 주세요.'));
+      detail.append(message(activeSearch ? '검색어와 일치하는 보고서가 없습니다.' : '이 달에 저장된 전략보고가 없습니다. 다른 달을 선택하거나 ChatGPT에서 최근 보고를 확인해 주세요.'));
       return;
     }
-    const title = node('h3', `${report.date} ${slotLabel(report.slot)}`);
+    const title = node('h3', report.title || `${report.date} ${slotLabel(report.slot)}`);
     const observed = node('p', `자료 확인 ${dateTime(report.observedAt)} · 보고 저장 ${dateTime(report.recordedAt)}`, 'strategy-meta');
     detail.append(title, observed);
     const state = { ok: '자료 확인 완료', partial: '일부 자료 확인 필요', failed: '자료 확인 실패', unknown: '확인 상태 미등록' }[report.status] || '확인 상태 미등록';
@@ -239,18 +281,21 @@ export async function mountStrategyReports(target) {
       }
     });
   }
-  async function load() {
+  async function load(search = activeSearch) {
     if (!alive() || loading || sending) return;
     const request = ++pending; loading = true; syncBusy();
     status.textContent = '보고를 불러오고 있습니다.';
     try {
-      const result = await api();
+      const result = await api('GET', undefined, search);
       if (!alive() || request !== pending) return;
       if (!Array.isArray(result.reports) || !Array.isArray(result.replies)) throw new Error('INVALID_RESPONSE');
       data = result;
+      activeSearch = search;
       if (!data.reports.some(report => report.id === selected)) selected = data.reports[0]?.id || null;
-      status.textContent = `화면 조회 ${dateTime(data.fetchedAt)}${data.limited ? ' · 일부 기록만 표시됩니다. 상세 기록은 노션에서 확인해 주세요.' : ''}`;
-      if (data.reports.length && monthInput.value === data.today?.slice(0, 7)) {
+      status.textContent = activeSearch
+        ? `전체 기간 ‘${activeSearch}’ · ${data.reports.length}건${data.limited ? ' · 최근 결과만 표시됩니다.' : ''}`
+        : `화면 조회 ${dateTime(data.fetchedAt)}${data.limited ? ' · 일부 기록만 표시됩니다. 상세 기록은 노션에서 확인해 주세요.' : ''}`;
+      if (!activeSearch && data.reports.length && monthInput.value === data.today?.slice(0, 7)) {
         const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', hourCycle: 'h23' }).format(new Date(data.fetchedAt)));
         const dueSlot = hour >= 18 ? 'evening' : hour >= 8 ? 'morning' : null;
         if (dueSlot && !data.reports.some(report => report.date === data.today && report.slot === dueSlot))
@@ -261,13 +306,17 @@ export async function mountStrategyReports(target) {
       if (!alive() || request !== pending) return;
       status.textContent = `최신 조회에 실패했습니다.${data.fetchedAt ? ` 마지막 성공 조회 ${dateTime(data.fetchedAt)} · 표시된 기록은 이전 조회 내용입니다.` : ' 저장된 보고가 있는지 확인하지 못했습니다.'}`;
       const failure = message(errorText(error), true);
-      failure.append(button('다시 불러오기', () => load()));
+      failure.append(button('다시 불러오기', () => load(search)));
       detail.prepend(failure);
     } finally {
       loading = false; syncBusy();
     }
   }
-  monthInput.addEventListener('change', () => { if (/^20\d{2}-(0[1-9]|1[0-2])$/.test(monthInput.value)) void load(); });
+  monthInput.addEventListener('change', () => {
+    if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(monthInput.value)) return;
+    searchInput.value = '';
+    void load('');
+  });
   const purge = () => { ++generation; pending++; drafts.clear(); controllers.forEach(controller => controller.abort()); page.replaceChildren(); };
   for (const id of ['logout-button', 'desktop-logout-button']) document.getElementById(id)?.addEventListener('click', purge, { once: true });
   drawHistory();
