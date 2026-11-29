@@ -1,0 +1,69 @@
+name: Strategy report one-off release
+run-name: "Strategy release | ${{ inputs.action || 'validation' }}"
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/strategy-report-release.yml'
+      - 'deployment/strategy-release-20261129.json'
+      - 'scripts/strategy-release*.mjs'
+      - 'tests/strategy-release*.test.mjs'
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'dry-run = 읽기 확인, deploy-once = 승인된 후보 1회 요청'
+        type: choice
+        required: true
+        default: dry-run
+        options: [dry-run, deploy-once]
+      expected_main_sha:
+        description: '검수된 현재 main의 정확한 40자리 SHA'
+        required: true
+        type: string
+      confirmation:
+        description: '이번 전략보고 운영 연결 식별자'
+        required: true
+        default: taejang-strategy-once-20261129
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  validation:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test tests/strategy-release-20261129.test.mjs tests/strategy-release-controller-20261129.test.mjs tests/scheduled-netlify-release.test.mjs
+  release:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: taejang-production-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify one-off regressions before any hook request
+        run: node --test tests/strategy-release-20261129.test.mjs tests/strategy-release-controller-20261129.test.mjs tests/scheduled-netlify-release.test.mjs
+      - name: Verify fixed candidate and optionally request its one Git build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ACTION: ${{ inputs.action }}
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+          RELEASE_CONFIRMATION: ${{ inputs.confirmation }}
+          NETLIFY_PRODUCTION_BUILD_HOOK: ${{ inputs.action == 'deploy-once' && secrets.NETLIFY_PRODUCTION_BUILD_HOOK || '' }}
+        run: node scripts/strategy-release-controller-20261129.mjs

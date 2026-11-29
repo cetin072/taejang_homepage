@@ -104,6 +104,8 @@ export const testGroups = Object.freeze({
     'tests/promotion-document.test.mjs',
     'tests/photo-safe-browser.test.mjs',
     'tests/scheduled-netlify-release.test.mjs',
+    'tests/strategy-release-20261129.test.mjs',
+    'tests/strategy-release-controller-20261129.test.mjs',
     'tests/mobile-optional-release-config.test.mjs',
     'tests/public-homepage-main-simplification.test.js',
     'tests/public-navigation-consolidation.test.js',
