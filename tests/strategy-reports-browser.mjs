@@ -11,7 +11,11 @@ const savedReplyId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const unsafeText = '<img src=x onerror="window.fixtureXss=true"><script>window.fixtureXss=true</script>';
 const sourceUrl = 'https://www.notion.so/synthetic-report';
 const longText = [
-  '최우선: 계약 확인 12,000원.',
+  '1. 핵심 요약',
+  '□ 계약 확인',
+  '○ (상태) 12,000원 확인.',
+  '○ (다음) 증빙 검수.',
+  '○ (기한) 1월 5일.',
   '',
   '[매출 기회·결정]',
   '- 견적 회신',
@@ -147,9 +151,11 @@ try {
     assert.match(await page.locator('.strategy-detail > .strategy-meta').first().textContent(), /자료 확인.*보고 저장/);
     assert.equal(await page.getByRole('link', { name: '노션에서 상세 기록 보기' }).getAttribute('rel'), 'noopener noreferrer');
     const reportBody = page.locator('.strategy-detail > .strategy-report-body');
-    assert.deepEqual(await reportBody.getByRole('heading').allTextContents(), ['최우선', '매출 기회·결정', '결정·후속', '관측']);
-    assert.deepEqual(await reportBody.locator('.strategy-report-field strong').allTextContents(), ['상태', '다음']);
-    assert.deepEqual(await reportBody.locator('.strategy-report-field span').allTextContents(), ['금요일 회신 예정.', '단가표 확정.']);
+    assert.deepEqual(await reportBody.getByRole('heading').allTextContents(), ['1 핵심 요약', '매출 기회·결정', '결정·후속', '관측']);
+    assert.equal(await reportBody.getByRole('heading', { name: '핵심 요약', exact: true }).count(), 1);
+    assert.deepEqual(await reportBody.locator('.strategy-report-subject .strategy-report-item-title').allTextContents(), ['계약 확인']);
+    assert.deepEqual(await reportBody.locator('.strategy-report-field strong').allTextContents(), ['상태', '다음', '기한', '상태', '다음']);
+    assert.deepEqual(await reportBody.locator('.strategy-report-field span').allTextContents(), ['12,000원 확인.', '증빙 검수.', '1월 5일.', '금요일 회신 예정.', '단가표 확정.']);
     assert.deepEqual(await reportBody.locator('section').filter({ has: page.getByRole('heading', { name: '결정·후속', exact: true }) }).getByRole('listitem').allTextContents(),
       ['행사 자료가 준비되었습니다.', '최종 PDF 승인이 남았습니다.']);
     assert.ok(!(await reportBody.textContent()).includes(sourceUrl), 'one canonical link is shown outside the body');

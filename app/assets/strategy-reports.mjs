@@ -20,6 +20,7 @@ function notionLink(value) {
   } catch { return null; }
 }
 const reportHeadings = new Map([
+  ['핵심 요약', ['핵심 요약', true]],
   ['최우선', ['최우선', true]],
   ['오늘의 최우선', ['최우선', true]],
   ['오늘의 최우선 1개', ['최우선', true]],
@@ -58,12 +59,21 @@ function reportBody(content, sourceUrl) {
       (/^상세 기록[:：]\s+/.test(line) && notionLink(line.replace(/^상세 기록[:：]\s+/, '')) === sourceUrl)
     )) continue;
 
-    const match = /^(?:#{1,4}\s+)?(?:\[([^\]]+)\]\s*[:：]?\s*|([^:：]+)[:：]\s*|(.+)$)(.*)$/.exec(line);
+    const numbered = /^([1-9]\d?)\.\s+(.+)$/.exec(line);
+    const match = /^(?:#{1,4}\s+)?(?:\[([^\]]+)\]\s*[:：]?\s*|([^:：]+)[:：]\s*|(.+)$)(.*)$/.exec(numbered?.[2] ?? line);
     const heading = reportHeadings.get(match?.[1] ?? match?.[2] ?? match?.[3]);
     if (heading) {
       const [label, priority] = heading;
       section = node('section', null, priority ? 'strategy-report-section strategy-report-priority' : 'strategy-report-section');
-      section.append(node('h4', label));
+      const title = node('h4');
+      if (numbered) {
+        section.classList.add('strategy-report-numbered');
+        const number = node('span', numbered[1], 'strategy-report-heading-number');
+        number.setAttribute('aria-hidden', 'true');
+        title.append(number, ' ');
+      }
+      title.append(label);
+      section.append(title);
       body.append(section);
       paragraph = list = currentItem = null;
       if (match[4]) {
@@ -77,7 +87,8 @@ function reportBody(content, sourceUrl) {
       }
       continue;
     }
-    const field = /^ {2,}-\s+([^·]+?)\s*·\s*(.+)$/.exec(original);
+    const field = /^○\s+\(([^)]+)\)\s+(.+)$/.exec(line)
+      || /^ {2,}-\s+([^·]+?)\s*·\s*(.+)$/.exec(original);
     if (currentItem && field && itemFields.has(field[1])) {
       currentItem.classList.add('strategy-report-case');
       const row = node('div', null, 'strategy-report-field');
@@ -85,15 +96,15 @@ function reportBody(content, sourceUrl) {
       currentItem.append(row);
       continue;
     }
-    const item = /^[-•]\s+(.+)$/.exec(line);
+    const item = /^([-•□])\s+(.+)$/.exec(line);
     if (item) {
       paragraph = null;
       if (!list) {
         list = node('ul');
         section.append(list);
       }
-      currentItem = node('li');
-      currentItem.append(node('span', item[1], 'strategy-report-item-title'));
+      currentItem = node('li', null, item[1] === '□' ? 'strategy-report-subject' : null);
+      currentItem.append(node('span', item[2], 'strategy-report-item-title'));
       list.append(currentItem);
     } else {
       list = currentItem = null;
