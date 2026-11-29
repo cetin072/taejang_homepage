@@ -79,6 +79,9 @@ export function createHandler({ env = process.env, fetchImpl = fetch, now = () =
     try {
       const actor = await request('/auth/v1/user', 'ERP_AUTH_REQUIRED');
       if (!uuid(actor?.id) || actor.is_anonymous) throw fail(401, 'ERP_AUTH_REQUIRED');
+      const ownerId = env.TAEJANG_STRATEGY_OWNER_USER_ID?.trim().toLowerCase();
+      if (!uuid(ownerId)) throw fail(503, 'STRATEGY_OWNER_NOT_CONFIGURED');
+      if (actor.id.toLowerCase() !== ownerId) throw fail(403, 'STRATEGY_FORBIDDEN');
       const context = await request('/rest/v1/rpc/get_my_access_context', 'ERP_ACCESS_UNAVAILABLE', { method: 'POST', body: '{}' });
       if (context?.id !== actor.id || context.account_status !== 'active') throw fail(403, 'ERP_ACCOUNT_INACTIVE');
       if (context.role_simulation?.active === true) throw fail(403, 'STRATEGY_FORBIDDEN');
@@ -166,7 +169,7 @@ export function createHandler({ env = process.env, fetchImpl = fetch, now = () =
         repliesLimited = replyRows.length > 300;
         replies = replyRows.slice(0, 300).map(replyPayload);
       }
-      return json(200, { month, today: kstDay(current), fetchedAt: current.toISOString(), reports, replies, limited: rows.length > 70 || repliesLimited });
+      return json(200, { personalAccess: true, month, today: kstDay(current), fetchedAt: current.toISOString(), reports, replies, limited: rows.length > 70 || repliesLimited });
     } catch (error) {
       return json(error.status || 502, { code: error.code || 'STRATEGY_UNAVAILABLE' });
     }
