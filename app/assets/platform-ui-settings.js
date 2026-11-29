@@ -517,17 +517,23 @@
     return null;
   }
 
+  function dropSidebarItem(type,key,candidate,clientY) {
+    if(type!=='section' && type!=='menu') return;
+    const section=type==='section';
+    const target=candidate?.closest(section ? '[data-nav-section-toggle="1"]' : '[data-menu-key]');
+    const targetKey=section ? target?.dataset.sectionKey : menuKey(target);
+    if(!targetKey || targetKey===key) return;
+    const box=target.getBoundingClientRect();
+    const before=clientY < box.top + box.height / 2;
+    if(section) moveSidebarSection(key,targetKey,before);
+    else moveSidebarMenu(key,targetKey,before);
+  }
+
   function bindSidebarHandle(handle,type,key) {
     handle.draggable=true;
     if(handle.dataset.bound==='1') return;
     handle.dataset.bound='1';
     const move=type==='section' ? moveSidebarSection : moveSidebarMenu;
-    const targetFor=point=>{
-      const candidate=document.elementFromPoint(point.clientX,point.clientY);
-      return type==='section'
-        ? candidate?.closest?.('[data-nav-section-toggle="1"]')?.dataset?.sectionKey
-        : menuKey(candidate?.closest?.('[data-menu-key]'));
-    };
     handle.addEventListener('click',event=>{ event.preventDefault(); event.stopPropagation(); });
     handle.addEventListener('dragstart',event=>{
       event.dataTransfer?.setData('text/plain',`sidebar-${type}:${key}`);
@@ -551,12 +557,14 @@
       const owner=handle.closest(type==='section' ? '[data-nav-section-toggle]' : '[data-menu-key]');
       owner?.classList.add('sidebar-item-dragging');
       const finish=up=>{
-        const target=targetFor(up);
-        if(target && target!==key) move(key,target,true);
+        if(up.pointerId!==event.pointerId) return;
+        if(up.type==='pointerup') dropSidebarItem(type,key,document.elementFromPoint(up.clientX,up.clientY),up.clientY);
         owner?.classList.remove('sidebar-item-dragging');
         window.removeEventListener('pointerup',finish,true);
+        window.removeEventListener('pointercancel',finish,true);
       };
       window.addEventListener('pointerup',finish,true);
+      window.addEventListener('pointercancel',finish,true);
     });
   }
 
@@ -610,15 +618,9 @@
     nav.addEventListener('drop',event=>{
       if(!state.editingSidebar) return;
       const [kind,key]=String(event.dataTransfer?.getData('text/plain')||'').replace(/^sidebar-/,'').split(':');
-      const target=kind==='section'
-        ? event.target.closest('[data-nav-section-toggle="1"]')?.dataset?.sectionKey
-        : menuKey(event.target.closest('[data-menu-key]'));
-      if(!key || !target || key===target) return;
+      if(!key) return;
       event.preventDefault();
-      const box=event.target.closest(kind==='section' ? '[data-nav-section-toggle="1"]' : '[data-menu-key]')?.getBoundingClientRect();
-      const before=!box || event.clientY < box.top + box.height / 2;
-      if(kind==='section') moveSidebarSection(key,target,before);
-      if(kind==='menu') moveSidebarMenu(key,target,before);
+      dropSidebarItem(kind,key,event.target,event.clientY);
     });
   }
 
@@ -713,7 +715,7 @@
             button('편집 취소',()=>{cancelSidebarLayout();void renderSettings();},true),
             button('기본 순서로',async()=>{await resetSidebarLayout();await renderSettings();},true)
           );
-          personal.append(text('p','왼쪽 사이드바에서 메뉴 행을 마우스로 끌거나, 키보드 방향키로 순서를 바꾸고 저장하세요. 현재는 내 화면에만 저장되며 공통 메뉴 순서는 별도 적용됩니다.','help'));
+          personal.append(text('p','왼쪽 사이드바에서 카테고리나 메뉴의 ⋮⋮ 손잡이를 끌거나 방향키로 순서를 바꾼 뒤 저장하세요. 휴대폰에서는 상단 메뉴를 먼저 열어 주세요. 변경한 순서는 내 화면에 저장됩니다.','help'));
         } else {
           sidebarActions.append(button('사이드바 메뉴 순서 편집',()=>{startSidebarLayout();void renderSettings();},true));
         }
