@@ -10,8 +10,8 @@ const env = { GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/ma
   RELEASE_ACTION: 'deploy-once', RELEASE_CONFIRMATION: fixed.kind };
 const run = { id: 1234, event: 'workflow_dispatch', head_branch: 'main', head_sha: main, run_attempt: 1, status: 'in_progress', conclusion: null,
   path: '.github/workflows/' + fixed.workflow, display_title: 'Strategy release | deploy-once', created_at: '2026-11-29T06:50:00Z' };
-const checks = { total_count: REQUIRED_WORKFLOWS.length, workflow_runs: REQUIRED_WORKFLOWS.map((path, i) => ({
-  id: i + 1, path: '.github/workflows/' + path, event: 'push', head_sha: sha, head_branch: fixed.branch,
+const checks = { total_count: REQUIRED_WORKFLOWS.length, workflow_runs: REQUIRED_WORKFLOWS.map((required, i) => ({
+  id: i + 1, path: '.github/workflows/' + required.path, event: required.event, head_sha: sha, head_branch: fixed.branch,
   status: 'completed', conclusion: 'success',
 })) };
 const snapshot = { id: fixed.site_id, published_deploy: { id: fixed.previous_deploy_id, commit_ref: fixed.previous_commit_ref,
@@ -84,8 +84,9 @@ test('every required workflow must pass for this exact candidate; later failure 
   candidateChecks(checks, sha);
   assert.throws(() => candidateChecks({ ...checks, workflow_runs: checks.workflow_runs.slice(1) }, sha), /STRATEGY_CI_INCOMPLETE/);
   assert.throws(() => candidateChecks(checks, 'c'.repeat(40)), /STRATEGY_CI_NOT_READY/);
+  assert.throws(() => candidateChecks({ total_count: 1, workflow_runs: [checks.workflow_runs[0]] }, sha), /STRATEGY_CI_NOT_READY/);
   for (const patch of [{ event: 'pull_request' }, { head_branch: 'main' }, { path: '.github/workflows/other.yml' }]) {
-    assert.throws(() => candidateChecks({ ...checks, workflow_runs: [{ ...checks.workflow_runs[0], ...patch }] }, sha), /STRATEGY_CI_NOT_READY/);
+    assert.throws(() => candidateChecks({ ...checks, workflow_runs: [{ ...checks.workflow_runs[0], ...patch }, checks.workflow_runs[1]] }, sha), /STRATEGY_CI_NOT_READY/);
   }
   assert.throws(() => candidateChecks({ total_count: checks.total_count + 1, workflow_runs: [...checks.workflow_runs,
     { ...checks.workflow_runs[0], id: 999, conclusion: 'failure' }] }, sha), /STRATEGY_CI_NOT_READY/);

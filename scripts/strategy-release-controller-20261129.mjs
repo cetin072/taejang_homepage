@@ -15,16 +15,17 @@ export const CONTROLLER_FILES = Object.freeze([
   'tests/strategy-release-20261129.test.mjs', 'tests/strategy-release-controller-20261129.test.mjs',
 ]);
 export const REQUIRED_WORKFLOWS = Object.freeze([
-  'strategy-release-candidate-checks.yml',
+  { path: 'strategy-release-candidate-checks.yml', event: 'push' },
+  { path: 'phase1a-supabase-integration.yml', event: 'workflow_dispatch' },
 ]);
 
 export function candidateChecks(result, sha) {
   if (!Array.isArray(result?.workflow_runs) || !Number.isSafeInteger(result.total_count) || result.total_count < 0
     || result.total_count > result.workflow_runs.length
     || result.workflow_runs.length >= 100) throw new Error('STRATEGY_CI_INCOMPLETE');
-  for (const path of REQUIRED_WORKFLOWS) {
-    const matching = result.workflow_runs.filter(run => run.path === '.github/workflows/' + path
-      && run.event === 'push' && run.head_sha === sha && run.head_branch === fixed.branch).sort((a, b) => b.id - a.id);
+  for (const required of REQUIRED_WORKFLOWS) {
+    const matching = result.workflow_runs.filter(run => run.path === '.github/workflows/' + required.path
+      && run.event === required.event && run.head_sha === sha && run.head_branch === fixed.branch).sort((a, b) => b.id - a.id);
     if (matching[0]?.status !== 'completed' || matching[0].conclusion !== 'success') throw new Error('STRATEGY_CI_NOT_READY');
   }
 }
@@ -46,7 +47,7 @@ export async function releaseStrategy({ manifest, env, api, snapshot, changes, i
   const pr = await api('/pulls/' + manifest.candidate_pr);
   if (pr.head?.sha !== manifest.candidate_sha || pr.head?.ref !== fixed.branch
     || pr.head?.repo?.full_name !== fixed.repository || pr.base?.ref !== 'main') throw new Error('STRATEGY_CANDIDATE_PR_CHANGED');
-  candidateChecks(await api('/actions/runs?event=push&head_sha=' + manifest.candidate_sha + '&per_page=100'), manifest.candidate_sha);
+  candidateChecks(await api('/actions/runs?head_sha=' + manifest.candidate_sha + '&per_page=100'), manifest.candidate_sha);
   const validateLive = async () => {
     if ((await api('/git/ref/heads/main')).object?.sha !== env.GITHUB_SHA) throw new Error('STRATEGY_MAIN_MOVED');
     if ((await api('/git/ref/heads/' + fixed.branch)).object?.sha !== manifest.candidate_sha) throw new Error('STRATEGY_SOURCE_CHANGED');
