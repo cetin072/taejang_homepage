@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { STRATEGY_RELEASE as fixed, strategyManifest, strategyBaseline, guardStrategyRelease,
+import { STRATEGY_RELEASE as fixed, OWNER_RELEASE, strategyManifest, strategyBaseline, guardStrategyRelease,
   authorizeStrategyController, requestStrategyBuild } from '../scripts/strategy-release-20261129.mjs';
 import { guard } from '../scripts/scheduled-netlify-release.mjs';
 
@@ -137,4 +137,17 @@ test('one ambiguous hook POST is observed, never retried, and branch deploys can
         id: 'new', branch: fixed.branch, context: 'branch-deploy', commit_ref: sha } }),
     },
   }), /STRATEGY_PUBLICATION_CHANGED/);
+});
+
+test('owner-only hook accepts its new baseline and does not reopen the previous release', async () => {
+  const owner = OWNER_RELEASE, now = new Date('2026-11-29T13:10:00Z');
+  const current = { ...payload, release_kind: owner.kind, previous_deploy_id: owner.previous_deploy_id,
+    previous_commit_ref: owner.previous_commit_ref, issued_at: now.toISOString() };
+  const published = { ...snapshot, published_deploy: { ...snapshot.published_deploy,
+    id: owner.previous_deploy_id, commit_ref: owner.previous_commit_ref } };
+  const ownerEnv = { ...env, INCOMING_HOOK_BODY: JSON.stringify(current) };
+  const approved = { ...owner, candidate_sha: sha, candidate_pr: 123 };
+  assert.equal(await guardStrategyRelease(config, ownerEnv, { now, fetcher: getter({ approved, published }) }).then(result => result.release_kind), owner.kind);
+  await assert.rejects(guardStrategyRelease(config, ownerEnv, { now, fetcher: getter({ approved }) }), /STRATEGY_PUBLICATION_CHANGED/);
+  await assert.rejects(guardStrategyRelease(config, env, { now, fetcher: getter() }), /STRATEGY_RELEASE_EXPIRED/);
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STRATEGY_RELEASE as fixed } from '../scripts/strategy-release-20261129.mjs';
+import { STRATEGY_RELEASE as fixed, OWNER_RELEASE } from '../scripts/strategy-release-20261129.mjs';
 import { releaseStrategy, candidateChecks, REQUIRED_WORKFLOWS, CONTROLLER_FILES } from '../scripts/strategy-release-controller-20261129.mjs';
 
 const sha = 'a'.repeat(40), main = 'b'.repeat(40);
@@ -90,4 +90,23 @@ test('every required workflow must pass for this exact candidate; later failure 
   }
   assert.throws(() => candidateChecks({ total_count: checks.total_count + 1, workflow_runs: [...checks.workflow_runs,
     { ...checks.workflow_runs[0], id: 999, conclusion: 'failure' }] }, sha), /STRATEGY_CI_NOT_READY/);
+});
+
+test('owner-only controller locks product changes to the published baseline and the strategy API', async () => {
+  const { options, calls } = fixture({ action: 'dry-run' });
+  const owner = OWNER_RELEASE;
+  options.release = owner;
+  options.manifest = { ...owner, candidate_sha: sha, candidate_pr: 123 };
+  options.env.RELEASE_CONFIRMATION = owner.kind;
+  options.now = () => new Date('2026-11-29T13:10:00Z');
+  options.snapshot = async () => ({ ...snapshot, published_deploy: { ...snapshot.published_deploy,
+    id: owner.previous_deploy_id, commit_ref: owner.previous_commit_ref } });
+  const changed = files => async base => base === owner.main_checkpoint_sha ? [owner.manifest_path] : files;
+  options.changes = changed(['netlify/functions/strategy-reports.mjs']);
+  assert.equal((await releaseStrategy(options)).status, 'DRY_RUN_READY');
+  for (const files of [['netlify/functions/strategy-reports.mjs', 'netlify/functions/account.mjs'], ['app/assets/strategy-reports.mjs']]) {
+    options.changes = changed(files);
+    await assert.rejects(releaseStrategy(options), /STRATEGY_CANDIDATE_SCOPE_CHANGED/);
+  }
+  assert.equal(calls.posts, 0);
 });
