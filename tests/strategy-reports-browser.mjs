@@ -9,10 +9,34 @@ const morningId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const previousReplyId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const savedReplyId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const unsafeText = '<img src=x onerror="window.fixtureXss=true"><script>window.fixtureXss=true</script>';
-const longText = '합성 보고: 계약 확인 12,000원.\n' + unsafeText + '\nhttps://example.test/' + 'long-unbroken-text'.repeat(45);
+const sourceUrl = 'https://www.notion.so/synthetic-report';
+const longText = [
+  '최우선: 계약 확인 12,000원.',
+  '',
+  '[매출 기회·결정]',
+  '- 견적 회신 기한은 금요일.',
+  '- 첫 발주 수량 확인.',
+  '',
+  '관측: ' + unsafeText,
+  'https://example.test/' + 'long-unbroken-text'.repeat(45),
+  '',
+  '상세 기록:',
+  sourceUrl
+].join('\n');
 const html = (role, simulation) => `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/staff/assets/staff.css"><link rel="stylesheet" href="/app/assets/dashboard-shell.css"><link rel="stylesheet" href="/app/assets/dashboard-accent-theme.css">
-<div id="desktop-app-shell"><nav id="app-nav"></nav><button id="sidebar-toggle">메뉴</button><button id="logout-button">로그아웃</button><div class="app-user-actions"><button id="desktop-logout-button">데스크톱 로그아웃</button></div><span id="desktop-user-label"></span><span id="desktop-role-label"></span><h1 id="desktop-page-title"></h1><main id="dashboard-main"></main></div>
+<button id="logout-button" hidden>로그아웃</button>
+<div id="desktop-app-shell" class="desktop-app-shell">
+  <aside id="app-sidebar" class="app-sidebar"><nav id="app-nav" class="app-nav"></nav></aside>
+  <div class="app-workspace">
+    <header class="app-topbar">
+      <button id="sidebar-toggle" class="icon-button">메뉴</button>
+      <div><span id="desktop-role-label"></span><h1 id="desktop-page-title"></h1></div>
+      <div class="app-user-actions"><button class="button button-quiet">직원 홈</button><button class="button button-quiet">직원 화면 미리보기</button><span id="desktop-user-label" class="app-user-label"></span><a class="button button-quiet">설정</a><a class="button button-quiet">홈페이지</a><button id="desktop-logout-button" class="button button-quiet">로그아웃</button></div>
+    </header>
+    <main id="dashboard-main" class="dashboard-main"></main>
+  </div>
+</div>
 <script>window.actor=${JSON.stringify(actor)};window.role=${JSON.stringify(role)};window.simulation=${JSON.stringify(simulation)};window.fixtureXss=false;
 window.TaejangApp={getSession:()=>actor?({user:{id:actor},access_token:'synthetic-erp-session'}):null,getRoute:()=>role,getContext:()=>({display_name:'합성 사용자',role_simulation:{active:simulation}}),rpc:async()=>[]};
 document.getElementById('logout-button').addEventListener('click',()=>{actor=null;});
@@ -30,7 +54,7 @@ async function fixture(width, { role = 'operations_manager', simulation = false 
     const morningReportId = month === '2026-12' ? 'ffffffff-ffff-4fff-8fff-ffffffffffff' : morningId;
     return { month, today: '2027-01-02', fetchedAt: '2027-01-02T10:30:00Z', limited: false,
       reports: [
-        { id: eveningReportId, title: '합성 저녁 보고', date: `${month}-01`, slot: 'evening', content: longText, status: 'partial', observedAt: `${month}-01T08:50:00Z`, recordedAt: `${month}-01T09:00:00Z`, notionUrl: state.unsafeUrl ? 'javascript:window.fixtureXss=true' : 'https://www.notion.so/synthetic-report' },
+        { id: eveningReportId, title: '합성 저녁 보고', date: `${month}-01`, slot: 'evening', content: longText, status: 'partial', observedAt: `${month}-01T08:50:00Z`, recordedAt: `${month}-01T09:00:00Z`, notionUrl: state.unsafeUrl ? 'javascript:window.fixtureXss=true' : sourceUrl },
         { id: morningReportId, title: '합성 아침 보고', date: `${month}-01`, slot: 'morning', content: '합성 오전 보고. 자료 확인 실패를 확인 중입니다.', status: 'failed', observedAt: null, recordedAt: new Date(`${month}-01T08:00:00+09:00`).toISOString(), notionUrl: null }
       ], replies: [
         { id: previousReplyId, reportId: morningReportId, content: '확인된 합성 회신 ' + unsafeText, recordedAt: month === '2026-12' ? '2026-12-31T10:00:00Z' : '2027-01-01T01:00:00Z', processing: 'processed', processedAt: '2027-01-01T23:00:00Z', processedByReportId: eveningId },
@@ -71,7 +95,11 @@ async function fixture(width, { role = 'operations_manager', simulation = false 
     return route.fulfill({ status: 404, body: 'Synthetic fixture has no other routes.' });
   });
   await page.goto('https://fixture.test/?view=strategy.reports');
-  const choose = slot => page.getByRole('navigation', { name: '보고 이력' }).getByRole('button', { name: new RegExp(slot === 'morning' ? '오전 보고' : '오후 보고') });
+  const choose = async slot => {
+    const month = await page.getByLabel('보고 기준월', { exact: true }).inputValue();
+    const label = `${month}-01 ${slot === 'morning' ? '오전 보고' : '오후 보고'}`;
+    await page.getByRole('combobox', { name: '보고 이력' }).selectOption({ label });
+  };
   const refresh = () => page.getByRole('button', { name: '새로고침', exact: true }).click();
   const input = () => page.getByRole('textbox', { name: '답변·추가 상황' });
   const submit = () => page.getByRole('button', { name: '답변 남기기', exact: true }).click();
@@ -92,7 +120,7 @@ async function noOverflow(page, label) {
 
 try {
   await fs.mkdir('strategy-report-qa-artifacts', { recursive: true });
-  for (const width of [1440, 390, 320]) {
+  for (const width of [1440, 980, 390, 320]) {
     const f = await fixture(width); const { page, state, input, choose, submit, refresh } = f;
     await page.getByText('일부 자료 확인 필요', { exact: true }).waitFor();
     assert.equal(await page.locator('#app-nav [data-menu-key="strategy.reports"]').count(), 1, 'one private report entry in the real shell');
@@ -103,17 +131,27 @@ try {
     assert.ok((await page.locator('.strategy-detail > .strategy-report-body').textContent()).includes(unsafeText));
     await page.getByText(/이전 날짜의 보고/).waitFor();
     assert.match(await page.locator('.strategy-status').textContent(), /화면 조회/, 'screen fetch time is separate from report verification and storage time');
-    assert.match(await page.locator('.strategy-detail > .strategy-meta').textContent(), /자료 확인.*보고 저장/);
+    assert.match(await page.locator('.strategy-detail > .strategy-meta').first().textContent(), /자료 확인.*보고 저장/);
     assert.equal(await page.getByRole('link', { name: '노션에서 상세 기록 보기' }).getAttribute('rel'), 'noopener noreferrer');
+    const reportBody = page.locator('.strategy-detail > .strategy-report-body');
+    assert.deepEqual(await reportBody.getByRole('heading').allTextContents(), ['최우선', '매출 기회·결정', '관측']);
+    assert.deepEqual(await reportBody.getByRole('listitem').allTextContents(), ['견적 회신 기한은 금요일.', '첫 발주 수량 확인.']);
+    assert.ok(!(await reportBody.textContent()).includes(sourceUrl), 'one canonical link is shown outside the body');
+    const historyBox = await page.getByRole('combobox', { name: '보고 이력' }).boundingBox();
+    const detailBox = await page.locator('.strategy-detail').boundingBox();
+    const sectionBox = await page.locator('.strategy-reports').boundingBox();
+    assert.ok(historyBox.y + historyBox.height <= detailBox.y, 'history is above the report at every width');
+    assert.ok(Math.abs(detailBox.width - sectionBox.width) <= 1, 'body uses the full report width');
     await noOverflow(page, `long report stays inside ${width}px viewport`);
     await page.locator('.strategy-reports').screenshot({ path: `strategy-report-qa-artifacts/reports-${width}.png` });
 
     await input().fill('저녁 보고에만 남길 합성 회신');
-    await choose('morning').click();
+    await choose('morning');
     assert.equal(await input().inputValue(), '');
     await page.getByText('자료 확인 실패', { exact: true }).waitFor();
+    await page.getByText('합성 오전 보고. 자료 확인 실패를 확인 중입니다.', { exact: true }).waitFor();
     await input().fill('아침 보고에만 남길 합성 회신');
-    await choose('evening').click();
+    await choose('evening');
     assert.equal(await input().inputValue(), '저녁 보고에만 남길 합성 회신', 'switching reports preserves each draft');
     assert.equal(await page.evaluate(() => TaejangStrategyReports.strategyReportsDirty()), true);
 
@@ -132,19 +170,19 @@ try {
     assert.equal(await page.locator('.strategy-reply').count(), 1);
     assert.match(await page.locator('.strategy-reply').textContent(), /반영 대기/, 'save does not claim processing or delivery completion');
 
-    await choose('morning').click();
+    await choose('morning');
     assert.equal(await input().inputValue(), '아침 보고에만 남길 합성 회신');
     assert.match(await page.locator('.strategy-reply').textContent(), /보고에 반영됨/);
     const month = page.getByLabel('보고 기준월', { exact: true });
     await month.fill('2026-12'); await month.dispatchEvent('change');
     await page.getByRole('heading', { name: '2026-12-01 오후 보고', exact: true }).waitFor();
-    await choose('morning').click();
+    await choose('morning');
     await page.getByRole('heading', { name: '2026-12-01 오전 보고', exact: true }).waitFor();
     assert.match(await page.locator('.strategy-reply').textContent(), /보고에 반영됨/, 'December reply processed in January stays processed when viewing December');
     assert.equal(await input().inputValue(), '', 'a different month has different report IDs and never inherits another draft');
     await month.fill('2027-01'); await month.dispatchEvent('change');
     await page.getByRole('heading', { name: '2027-01-01 오후 보고', exact: true }).waitFor();
-    await choose('morning').click();
+    await choose('morning');
     assert.equal(await input().inputValue(), '아침 보고에만 남길 합성 회신', 'returning to the original month restores its report draft');
     await input().fill('');
 
@@ -153,11 +191,12 @@ try {
     await page.getByRole('heading', { name: '2027-01-01 오전 보고', exact: true }).waitFor();
     state.getMode = 'empty'; await refresh();
     await page.getByText(/이 달에 저장된 전략보고가 없습니다/).waitFor();
-    assert.equal(await page.locator('.strategy-report-choice').count(), 0);
+    assert.equal(await page.getByRole('combobox', { name: '보고 이력' }).isDisabled(), true);
     assert.equal(await page.getByRole('textbox', { name: '답변·추가 상황' }).count(), 0);
     state.getMode = 'success'; state.unsafeUrl = true; await refresh();
     await page.getByText('일부 자료 확인 필요', { exact: true }).waitFor();
     assert.equal(await page.getByRole('link', { name: '노션에서 상세 기록 보기' }).count(), 0, 'unsafe Notion URL never becomes a clickable link');
+    assert.ok((await reportBody.textContent()).includes(sourceUrl), 'body URL is preserved as plain text when the metadata link cannot be shown');
     await noOverflow(page, `error recovery remains inside ${width}px viewport`);
 
     state.getMode = 'hold'; await refresh();
@@ -181,14 +220,14 @@ try {
     await assertEventually(() => state.held.length > 0, 'POST should be waiting');
     assert.equal(await page.getByLabel('보고 기준월').isDisabled(), true, 'month label cannot move while its load is deferred by a reply');
     assert.equal(await page.getByRole('button', { name: '새로고침', exact: true }).isDisabled(), true);
-    await choose('morning').click(); await input().fill('다른 보고의 별도 초안');
+    await choose('morning'); await input().fill('다른 보고의 별도 초안');
     await f.release();
-    await choose('evening').click();
+    await choose('evening');
     assert.equal(await input().inputValue(), '지연 저장 실패에도 남아야 하는 합성 답변');
     await page.getByText(/입력한 내용은 유지됩니다/).waitFor();
     assert.equal(await page.getByRole('button', { name: '답변 남기기', exact: true }).isEnabled(), true);
     assert.equal(await page.getByLabel('보고 기준월').isEnabled(), true);
-    await input().fill(''); await choose('morning').click(); await input().fill('');
+    await input().fill(''); await choose('morning'); await input().fill('');
     assert.deepEqual(state.errors, []); await page.close();
   }
   {
