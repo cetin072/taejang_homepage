@@ -61,6 +61,19 @@ jobs:
         if: steps.scope.outputs.run_full == 'true'
         run: node tests/personal-worklog-browser.mjs
 
+      - name: Verify private strategy reports and replies with synthetic fixtures
+        if: steps.scope.outputs.run_full == 'true'
+        shell: bash
+        run: CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser)" node tests/strategy-reports-browser.mjs
+
+      - name: Keep private strategy report PC and mobile screenshots
+        if: always() && steps.scope.outputs.run_full == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: strategy-report-1440-390-320
+          path: strategy-report-qa-artifacts/
+          if-no-files-found: ignore
+
       - name: Verify daily briefing editor and message sharing
         if: steps.scope.outputs.run_full == 'true'
         env:
