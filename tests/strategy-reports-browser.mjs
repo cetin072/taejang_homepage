@@ -162,6 +162,7 @@ try {
 
     state.getMode = 'hold'; await refresh();
     await assertEventually(() => state.held.length > 0, 'GET should be waiting');
+    assert.equal(await page.getByRole('button', { name: '답변 남기기', exact: true }).isDisabled(), true, 'refresh cannot race a reply and hide its saved result');
     await page.evaluate(() => document.getElementById('logout-button').click());
     await f.release();
     await page.waitForTimeout(50);
@@ -178,12 +179,15 @@ try {
     await input().waitFor(); await input().fill('지연 저장 실패에도 남아야 하는 합성 답변');
     state.postMode = 'hold-failure'; await submit();
     await assertEventually(() => state.held.length > 0, 'POST should be waiting');
+    assert.equal(await page.getByLabel('보고 기준월').isDisabled(), true, 'month label cannot move while its load is deferred by a reply');
+    assert.equal(await page.getByRole('button', { name: '새로고침', exact: true }).isDisabled(), true);
     await choose('morning').click(); await input().fill('다른 보고의 별도 초안');
     await f.release();
     await choose('evening').click();
     assert.equal(await input().inputValue(), '지연 저장 실패에도 남아야 하는 합성 답변');
     await page.getByText(/입력한 내용은 유지됩니다/).waitFor();
     assert.equal(await page.getByRole('button', { name: '답변 남기기', exact: true }).isEnabled(), true);
+    assert.equal(await page.getByLabel('보고 기준월').isEnabled(), true);
     await input().fill(''); await choose('morning').click(); await input().fill('');
     assert.deepEqual(state.errors, []); await page.close();
   }

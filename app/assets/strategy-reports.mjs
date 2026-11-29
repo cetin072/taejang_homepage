@@ -68,6 +68,10 @@ export async function mountStrategyReports(target) {
   layout.append(list, detail); page.append(header, toolbar, status, layout); target.replaceChildren(page);
   let data = { reports: [], replies: [] }, selected = null, pending = 0, loading = false, sending = false;
   const controllers = new Set();
+  function syncBusy() {
+    refresh.disabled = monthInput.disabled = loading || sending;
+    const submit = detail.querySelector('button[type=submit]'); if (submit) submit.disabled = loading || sending;
+  }
   const errorText = error => errors[error?.code] || '처리하지 못했습니다. 잠시 후 다시 시도해 주세요.';
   const draftFor = id => {
     if (!drafts.has(id)) drafts.set(id, { text: '', requestId: crypto.randomUUID() });
@@ -143,8 +147,8 @@ export async function mountStrategyReports(target) {
     form.append(label, hint, submit, feedback); detail.append(form);
     form.addEventListener('submit', async event => {
       event.preventDefault();
-      if (!alive() || sending || !field.value.trim()) return;
-      sending = true; notices.delete(report.id); submit.disabled = true; field.readOnly = true; feedback.replaceChildren(message('답변을 저장하고 있습니다.'));
+      if (!alive() || sending || loading || !field.value.trim()) return;
+      sending = true; syncBusy(); notices.delete(report.id); submit.disabled = true; field.readOnly = true; feedback.replaceChildren(message('답변을 저장하고 있습니다.'));
       const text = field.value;
       try {
         const result = await api('POST', { reportId: report.id, requestId: draft.requestId, content: text });
@@ -164,13 +168,13 @@ export async function mountStrategyReports(target) {
         if (selected === report.id) drawDetail();
       } finally {
         sending = false; submit.disabled = false; field.readOnly = false;
-        const currentSubmit = detail.querySelector('button[type=submit]'); if (currentSubmit) currentSubmit.disabled = false;
+        syncBusy();
       }
     });
   }
   async function load() {
     if (!alive() || loading || sending) return;
-    const request = ++pending; loading = true; refresh.disabled = true; monthInput.disabled = true;
+    const request = ++pending; loading = true; syncBusy();
     status.textContent = '보고를 불러오고 있습니다.';
     try {
       const result = await api();
@@ -193,7 +197,7 @@ export async function mountStrategyReports(target) {
       failure.append(button('다시 불러오기', () => load()));
       detail.prepend(failure);
     } finally {
-      loading = false; refresh.disabled = false; monthInput.disabled = false;
+      loading = false; syncBusy();
     }
   }
   monthInput.addEventListener('change', () => { if (/^20\d{2}-(0[1-9]|1[0-2])$/.test(monthInput.value)) void load(); });
