@@ -3,6 +3,7 @@
 
   const MASTER_ORDER = Object.freeze([
     '대시보드',
+    '일일 업무일지', '내 전략보고',
     '매출·정산', '공용 견적서',
     '물류 견적·거래',
     '용역 계약·월 매출', '월간 용역 서류',
@@ -16,6 +17,7 @@
   ]);
 
   const MASTER_SECTIONS = Object.freeze([
+    { key: 'work-reports', label: '업무·보고', items: ['일일 업무일지', '내 전략보고'] },
     { key: 'sales', label: '영업·매출', items: ['매출·정산', '공용 견적서'] },
     { key: 'logistics', label: '물류', items: ['물류 견적·거래'] },
     { key: 'services', label: '용역', items: ['용역 계약·월 매출', '월간 용역 서류'] },
@@ -233,7 +235,6 @@
       const key = item?.key || registry?.keyForNode?.(node);
       const sectionKey = registry?.sectionForItem?.(item)?.key || null;
       if (key === 'dashboard' || cleanLabel(node) === '대시보드') return -10000;
-      if (item?.pinnedAfterDashboard) return -9999;
       if (sectionKey === 'official_channels') return 10000;
       if (sectionKey && sectionRank.has(sectionKey)) return sectionRank.get(sectionKey);
       if (sectionKey) {
