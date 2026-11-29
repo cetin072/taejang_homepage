@@ -6,7 +6,8 @@ const actor = '11111111-1111-4111-8111-111111111111', other = '22222222-2222-422
 const space = '33333333-3333-4333-8333-333333333333', reportId = '44444444-4444-4444-8444-444444444444';
 const replyId = '55555555-5555-4555-8555-555555555555', sourceId = '66666666-6666-4666-8666-666666666666';
 const requestId = '77777777-7777-4777-8777-777777777777';
-const env = { SUPABASE_URL: 'https://erpfixture.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'fixture-public', WORKLOG_UNIFIED_READ_ENABLED: 'true' };
+const env = { SUPABASE_URL: 'https://erpfixture.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'fixture-public', WORKLOG_UNIFIED_READ_ENABLED: 'true',
+  TAEJANG_STRATEGY_OWNER_USER_ID: actor };
 const report = () => ({ id: reportId, workspace_id: space, created_by_user_id: null, title: '합성 전략보고', content: '합성 매출 123원\n<script>alert(1)</script>',
   action_kind: 'note', institution: '태장', status: 'completed', recorded_at: '2026-11-30T09:05:00Z',
   metadata: { author: { kind: 'chatgpt_automation', automationId: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' },
@@ -24,7 +25,7 @@ function fixture(options = {}) {
     assert.equal(u.origin, env.SUPABASE_URL); assert.equal(init.headers.Authorization, 'Bearer erp-fixture');
     assert.equal(init.headers.apikey, env.SUPABASE_PUBLISHABLE_KEY); assert.equal(init.cache, 'no-store'); assert.ok(init.signal);
     if (options.network) throw new Error('secret upstream detail');
-    if (u.pathname === '/auth/v1/user') return options.expired ? new Response('', { status: 401 }) : Response.json({ id: actor, is_anonymous: !!options.anonymous });
+    if (u.pathname === '/auth/v1/user') return options.expired ? new Response('', { status: 401 }) : Response.json({ id: options.loginId ?? actor, is_anonymous: !!options.anonymous });
     if (u.pathname === '/rest/v1/rpc/get_my_access_context') return Response.json({ id: options.wrongActor ? other : actor,
       account_status: options.inactive ? 'suspended' : 'active', roles: [{ code: options.role || 'operations_manager' }], role_simulation: { active: !!options.simulation } });
     assert.equal(init.headers['Accept-Profile'], 'worklog'); assert.equal(init.headers['Content-Profile'], 'worklog');
@@ -57,7 +58,9 @@ function fixture(options = {}) {
     assert.ok(u.searchParams.get('metadata->taejangStrategy->>reportId').includes(reportId));
     return Response.json(replies);
   };
-  const handler = createHandler({ env: options.disabled ? { ...env, WORKLOG_UNIFIED_READ_ENABLED: undefined } : env,
+  const handler = createHandler({ env: { ...env,
+    ...(options.disabled ? { WORKLOG_UNIFIED_READ_ENABLED: undefined } : {}),
+    ...options.env },
     fetchImpl: async (...args) => { try { return await fetchImpl(...args); } catch (error) { if (error.code === 'ERR_ASSERTION') fixtureErrors.push(error.stack); throw error; } },
     now: () => new Date('2026-12-01T00:00:00Z') });
   const run = (body, query = body ? '' : '?month=2026-11', headers = { Authorization: 'Bearer erp-fixture' }, method = body ? 'POST' : 'GET') =>
@@ -73,9 +76,27 @@ test('month contract rejects invalid or injected dates and preserves December ro
 test('read is owner-scoped, system authored and exposes only the report contract', async () => {
   const f = fixture(), res = await f.run(), data = await res.json();
   assert.equal(res.status, 200, f.fixtureErrors.join('\n')); assert.equal(data.today, '2026-12-01'); assert.equal(data.reports[0].slot, 'evening');
+  assert.equal(data.personalAccess, true);
   assert.equal(data.replies[0].reportId, reportId); assert.match(data.reports[0].content, /<script>/);
   for (const privateValue of [actor, space, 'fixture-public', 'erp-fixture']) assert.equal(JSON.stringify(data).includes(privateValue), false);
   assert.match(res.headers.get('cache-control'), /no-store/); assert.equal(res.headers.get('vary'), 'Authorization');
+});
+test('only the configured individual can read or reply even if another account has the same role', async () => {
+  const f = fixture({ loginId: other, role: 'operations_manager' });
+  for (const response of [await f.run(), await f.run(input())]) {
+    assert.equal(response.status, 403);
+    assert.deepEqual(await response.json(), { code: 'STRATEGY_FORBIDDEN' });
+  }
+  assert.ok(f.calls.every(({ u }) => u.pathname === '/auth/v1/user'));
+});
+test('an absent or invalid owner setting does not open the report module', async () => {
+  for (const value of [undefined, 'invalid owner']) {
+    const f = fixture({ env: { TAEJANG_STRATEGY_OWNER_USER_ID: value } });
+    const response = await f.run();
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { code: 'STRATEGY_OWNER_NOT_CONFIGURED' });
+    assert.deepEqual(f.calls.map(({ u }) => u.pathname), ['/auth/v1/user']);
+  }
 });
 for (const option of ['expired', 'anonymous', 'inactive', 'wrongActor', 'simulation', 'noSpace', 'shared', 'foreignOwner', 'member', 'disabled']) {
   test(`rejects ${option} before any report access`, async () => {
