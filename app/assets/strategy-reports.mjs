@@ -1,0 +1,207 @@
+const node = (tag, value, className) => {
+  const el = document.createElement(tag);
+  if (value != null) el.textContent = value;
+  if (className) el.className = className;
+  return el;
+};
+const button = (label, action, quiet = true) => {
+  const el = node('button', label, quiet ? 'button button-quiet' : 'button');
+  el.type = 'button'; el.addEventListener('click', action); return el;
+};
+const dateTime = value => value && Number.isFinite(Date.parse(value))
+  ? new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'short' }).format(new Date(value)) : '미확인';
+const dateKey = value => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(value));
+const slotLabel = slot => slot === 'morning' ? '오전 보고' : '오후 보고';
+function notionLink(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && ['app.notion.com', 'www.notion.so', 'notion.so'].includes(url.hostname)
+      && !url.username && !url.password ? url.href : null;
+  } catch { return null; }
+}
+const errors = {
+  ERP_AUTH_REQUIRED: '로그인이 만료됐습니다. 작성한 답변을 복사해 둔 뒤 다시 로그인해 주세요.',
+  ERP_ACCOUNT_INACTIVE: '활성 계정에서만 전략보고를 확인할 수 있습니다.',
+  STRATEGY_FORBIDDEN: '운영총괄 본인 계정에서만 확인할 수 있습니다.',
+  PERSONAL_WORKSPACE_UNAVAILABLE: '본인 업무공간을 확인할 수 없습니다.',
+  WORKLOG_MIGRATION_PENDING: '보고 연결이 아직 준비되지 않았습니다. ChatGPT에서 보고를 확인해 주세요.',
+  ERP_CONNECTION_NOT_READY: '보고 연결이 아직 준비되지 않았습니다. ChatGPT에서 보고를 확인해 주세요.',
+  STRATEGY_REPORT_NOT_FOUND: '선택한 보고를 확인할 수 없습니다. 새로고침 후 다시 확인해 주세요.',
+  REPLY_TOO_LONG: '답변은 6,000자 이내로 입력해 주세요.',
+  INVALID_REPLY: '답변 내용을 확인해 주세요.',
+  REPLY_CONFLICT: '이전 답변과 내용이 다릅니다. 입력 내용을 복사한 뒤 다시 열어 주세요.'
+};
+let active;
+let generation = 0;
+export function strategyReportsDirty() { return Boolean(active?.alive() && [...active.drafts.values()].some(draft => draft.text.trim())); }
+
+export async function mountStrategyReports(target) {
+  const app = window.TaejangApp;
+  const actor = app?.getSession?.()?.user?.id;
+  const epoch = ++generation;
+  const page = node('section', null, 'strategy-reports');
+  const drafts = new Map();
+  const notices = new Map();
+  const alive = () => epoch === generation && page.isConnected && app.getSession?.()?.user?.id === actor
+    && app.getRoute?.() === 'operations_manager' && app.getContext?.()?.role_simulation?.active !== true;
+  active = { alive, drafts };
+  if (!actor || app.getRoute?.() !== 'operations_manager' || app.getContext?.()?.role_simulation?.active) {
+    target.replaceChildren(node('p', errors.STRATEGY_FORBIDDEN, 'message error')); return;
+  }
+  if (!document.querySelector('link[data-strategy-reports]')) {
+    const style = node('link'); style.dataset.strategyReports = ''; style.rel = 'stylesheet';
+    style.href = new URL('./strategy-reports.css', import.meta.url).href; document.head.append(style);
+  }
+  const header = node('header', null, 'dashboard-intro');
+  header.append(node('p', '태장 전략기획실', 'eyebrow'), node('h2', '내 전략보고'),
+    node('p', '오전 8시 · 오후 6시 보고를 확인하고, 결정이나 추가 상황을 남겨 주세요.'));
+  const status = node('p', '', 'strategy-status'); status.setAttribute('role', 'status');
+  const toolbar = node('div', null, 'strategy-toolbar');
+  const monthInput = node('input'); monthInput.type = 'month'; monthInput.setAttribute('aria-label', '보고 기준월');
+  monthInput.value = dateKey(new Date()).slice(0, 7);
+  const monthLabel = node('label', '보고 기준월'); monthLabel.append(monthInput);
+  const refresh = button('새로고침', () => load());
+  toolbar.append(monthLabel, refresh);
+  const layout = node('div', null, 'strategy-layout');
+  const list = node('nav', null, 'strategy-list'); list.setAttribute('aria-label', '보고 이력');
+  const detail = node('section', null, 'strategy-detail'); detail.setAttribute('aria-label', '보고 내용과 답변');
+  layout.append(list, detail); page.append(header, toolbar, status, layout); target.replaceChildren(page);
+  let data = { reports: [], replies: [] }, selected = null, pending = 0, loading = false, sending = false;
+  const controllers = new Set();
+  function syncBusy() {
+    refresh.disabled = monthInput.disabled = loading || sending;
+    const submit = detail.querySelector('button[type=submit]'); if (submit) submit.disabled = loading || sending;
+  }
+  const errorText = error => errors[error?.code] || '처리하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+  const draftFor = id => {
+    if (!drafts.has(id)) drafts.set(id, { text: '', requestId: crypto.randomUUID() });
+    return drafts.get(id);
+  };
+  async function api(method = 'GET', body) {
+    const controller = new AbortController(); controllers.add(controller);
+    const timeout = setTimeout(() => controller.abort(), 25000);
+    try {
+      const query = method === 'GET' ? '?' + new URLSearchParams({ month: monthInput.value }) : '';
+      const response = await fetch('/api/strategy-reports' + query, { method, headers: { Authorization: `Bearer ${app.getSession?.()?.access_token}`,
+        ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}), cache: 'no-store', signal: controller.signal });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('INVALID_RESPONSE'); }
+      if (!response.ok) throw Object.assign(new Error(result.code), { code: result.code });
+      return result;
+    } finally { clearTimeout(timeout); controllers.delete(controller); }
+  }
+  function message(value, error = false) {
+    const p = node('p', value, error ? 'message error' : 'message'); p.setAttribute('role', error ? 'alert' : 'status'); return p;
+  }
+  function drawList() {
+    list.replaceChildren(node('h3', '보고 이력'));
+    for (const report of data.reports) {
+      const control = button('', () => { selected = report.id; drawList(); drawDetail(); });
+      control.classList.add('strategy-report-choice');
+      control.append(node('strong', report.date), node('span', slotLabel(report.slot)));
+      if (report.id === selected) control.setAttribute('aria-current', 'true');
+      list.append(control);
+    }
+  }
+  function drawDetail() {
+    const report = data.reports.find(row => row.id === selected);
+    detail.replaceChildren();
+    if (!report) {
+      detail.append(message('이 달에 저장된 전략보고가 없습니다. 다른 달을 선택하거나 ChatGPT에서 최근 보고를 확인해 주세요.'));
+      return;
+    }
+    const title = node('h3', `${report.date} ${slotLabel(report.slot)}`);
+    const observed = node('p', `자료 확인 ${dateTime(report.observedAt)} · 보고 저장 ${dateTime(report.recordedAt)}`, 'strategy-meta');
+    detail.append(title, observed);
+    const state = { ok: '자료 확인 완료', partial: '일부 자료 확인 필요', failed: '자료 확인 실패', unknown: '확인 상태 미등록' }[report.status] || '확인 상태 미등록';
+    detail.append(node('p', state, report.status === 'ok' ? 'strategy-state' : 'strategy-state strategy-state-warning'));
+    if (report.date < data.today) detail.append(message('이전 날짜의 보고입니다. 현재 상황은 새 보고에서 확인해 주세요.'));
+    const body = node('div', report.content, 'strategy-report-body'); detail.append(body);
+    const notionUrl = notionLink(report.notionUrl);
+    if (notionUrl) {
+      const source = node('a', '노션에서 상세 기록 보기'); source.href = notionUrl;
+      source.target = '_blank'; source.rel = 'noopener noreferrer'; detail.append(source);
+    }
+    const replies = node('section', null, 'strategy-replies'); replies.append(node('h4', '주고받은 기록'));
+    const reportReplies = data.replies.filter(reply => reply.reportId === report.id);
+    if (!reportReplies.length) replies.append(node('p', '아직 남긴 답변이 없습니다.', 'strategy-meta'));
+    for (const reply of reportReplies) {
+      const article = node('article', null, 'strategy-reply');
+      article.append(node('p', `${dateTime(reply.recordedAt)} · ${reply.processing === 'processed' ? '보고에 반영됨' : '다음 보고에 반영 대기'}`, 'strategy-meta'),
+        node('div', reply.content, 'strategy-report-body'));
+      replies.append(article);
+    }
+    detail.append(replies);
+    const draft = draftFor(report.id);
+    const form = node('form', null, 'strategy-reply-form');
+    const label = node('label', '답변·추가 상황');
+    const field = node('textarea'); field.rows = 4; field.maxLength = 6000; field.value = draft.text;
+    field.setAttribute('aria-label', '답변·추가 상황');
+    field.placeholder = '예: 첫 발주는 300개로 진행해. 납기는 금요일로 확인했어.';
+    label.append(field);
+    const hint = node('p', '남긴 내용은 다음 보고 때 확인합니다. 긴급한 요청은 ChatGPT 대화에 바로 알려 주세요.', 'strategy-meta');
+    const feedback = node('div'); feedback.setAttribute('aria-live', 'polite');
+    if (notices.has(report.id)) feedback.append(message(notices.get(report.id), true));
+    const submit = node('button', '답변 남기기', 'button'); submit.type = 'submit'; submit.disabled = sending;
+    field.addEventListener('input', () => { draft.text = field.value; });
+    form.append(label, hint, submit, feedback); detail.append(form);
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (!alive() || sending || loading || !field.value.trim()) return;
+      sending = true; syncBusy(); notices.delete(report.id); submit.disabled = true; field.readOnly = true; feedback.replaceChildren(message('답변을 저장하고 있습니다.'));
+      const text = field.value;
+      try {
+        const result = await api('POST', { reportId: report.id, requestId: draft.requestId, content: text });
+        if (!alive()) return;
+        if (result.saved !== true || !result.reply?.id || result.reply.reportId !== report.id) throw new Error('INVALID_SAVE_RESPONSE');
+        if (!data.replies.some(reply => reply.id === result.reply.id)) data.replies.push(result.reply);
+        if (draft.text === text) drafts.delete(report.id);
+        if (selected === report.id) {
+          drawDetail(); detail.append(message('답변을 저장했습니다. 다음 보고에서 확인할 수 있도록 전달 대기 중입니다.'));
+        }
+      } catch (error) {
+        if (!alive()) return;
+        // The exact draft/request ID survives failures and report switching.
+        // A lost response can be retried without replacing an earlier reply.
+        const notice = errorText(error) + ' 입력한 내용은 유지됩니다.';
+        notices.set(report.id, notice);
+        if (selected === report.id) drawDetail();
+      } finally {
+        sending = false; submit.disabled = false; field.readOnly = false;
+        syncBusy();
+      }
+    });
+  }
+  async function load() {
+    if (!alive() || loading || sending) return;
+    const request = ++pending; loading = true; syncBusy();
+    status.textContent = '보고를 불러오고 있습니다.';
+    try {
+      const result = await api();
+      if (!alive() || request !== pending) return;
+      if (!Array.isArray(result.reports) || !Array.isArray(result.replies)) throw new Error('INVALID_RESPONSE');
+      data = result;
+      if (!data.reports.some(report => report.id === selected)) selected = data.reports[0]?.id || null;
+      status.textContent = `화면 조회 ${dateTime(data.fetchedAt)}${data.limited ? ' · 일부 기록만 표시됩니다. 상세 기록은 노션에서 확인해 주세요.' : ''}`;
+      if (data.reports.length && monthInput.value === data.today?.slice(0, 7)) {
+        const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', hourCycle: 'h23' }).format(new Date(data.fetchedAt)));
+        const dueSlot = hour >= 18 ? 'evening' : hour >= 8 ? 'morning' : null;
+        if (dueSlot && !data.reports.some(report => report.date === data.today && report.slot === dueSlot))
+          status.textContent += ` · 오늘 ${dueSlot === 'morning' ? '오전 8시' : '오후 6시'} 보고는 아직 저장되지 않았습니다.`;
+      }
+      drawList(); drawDetail();
+    } catch (error) {
+      if (!alive() || request !== pending) return;
+      status.textContent = `최신 조회에 실패했습니다.${data.fetchedAt ? ` 마지막 성공 조회 ${dateTime(data.fetchedAt)} · 표시된 기록은 이전 조회 내용입니다.` : ' 저장된 보고가 있는지 확인하지 못했습니다.'}`;
+      const failure = message(errorText(error), true);
+      failure.append(button('다시 불러오기', () => load()));
+      detail.prepend(failure);
+    } finally {
+      loading = false; syncBusy();
+    }
+  }
+  monthInput.addEventListener('change', () => { if (/^20\d{2}-(0[1-9]|1[0-2])$/.test(monthInput.value)) void load(); });
+  const purge = () => { ++generation; pending++; drafts.clear(); controllers.forEach(controller => controller.abort()); page.replaceChildren(); };
+  for (const id of ['logout-button', 'desktop-logout-button']) document.getElementById(id)?.addEventListener('click', purge, { once: true });
+  await load();
+}

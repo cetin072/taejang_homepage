@@ -17,6 +17,7 @@
   const ITEMS = Object.freeze([
     { key:'dashboard', label:'대시보드', section:null, locked:true },
     { key:'daily_work.manage', label:'일일 업무일지', section:null, pinnedAfterDashboard:true, capabilities:[], visibleRoles:['department_lead','promotion_lead','operations_manager','ceo'] },
+    { key:'strategy.reports', label:'내 전략보고', section:null, pinnedAfterDashboard:true, capabilities:[], visibleRoles:['operations_manager'] },
 
     { key:'erp_sales.manage', label:'매출·정산', section:'영업·매출', capabilities:['erp_sales.read'], visibleRoles:['operations_manager'] },
     { key:'erp_sales.quotation', label:'공용 견적서', section:'영업·매출', capabilities:['erp_sales.read'], visibleRoles:['operations_manager'] },

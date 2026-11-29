@@ -316,6 +316,16 @@
         capabilities: ['notice.manage']
       },
       {
+        key: 'strategy.reports',
+        label: '내 전략보고',
+        visibleRoles: ['operations_manager'],
+        run: async () => {
+          const reports = await import('/app/assets/strategy-reports.mjs');
+          window.TaejangStrategyReports = reports;
+          return reports.mountStrategyReports(el('dashboard-main'));
+        }
+      },
+      {
         key: 'erp_sales.manage',
         label: '기준정보·매출 관리',
         run: () => window.TaejangErpSalesLoader?.(),
@@ -414,6 +424,7 @@
     if(activeView === 'monthly_client_documents.manage')return window.MonthlyClientDocuments?.hasUnsavedChanges?.() ?? viewDirty;
     if(activeView === 'payroll.manage')return window.TaejangMonthEndPayroll?.hasUnsavedChanges?.() ?? viewDirty;
     if(activeView === 'daily_work.manage')return window.TaejangDailyWork?.dailyWorkDirty?.() ?? viewDirty;
+    if(activeView === 'strategy.reports')return window.TaejangStrategyReports?.strategyReportsDirty?.() ?? viewDirty;
     if(activeView === 'logistics.manage')return window.TaejangLogistics?.hasUnsavedChanges?.() ?? viewDirty;
     return activeView === 'erp_sales.manage' || activeView === 'erp_sales.contracts'
       ? (window.TaejangErpSales?.hasUnsavedChanges?.() ?? viewDirty) : viewDirty;

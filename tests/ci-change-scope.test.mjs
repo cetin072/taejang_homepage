@@ -95,6 +95,7 @@ test('an isolated change uses its consumers and a mixed change takes their union
 test('workflow steps consume the intended selectors for isolated and full changes', () => {
   const expected = {
     'promotion-browser-qa': {
+      'Verify private strategy reports and replies with synthetic fixtures': 'run_full',
       'Run notice authoring exact viewport QA': 'notice',
       'Run promotion composer exact viewport QA': 'editor',
       'Verify editor bundle, safe document and browser workflow': 'editor',
@@ -120,4 +121,19 @@ test('workflow steps consume the intended selectors for isolated and full change
         line.includes("steps.scope.outputs." + flag + " == 'true'")), workflow + ': ' + name);
     }
   }
+});
+
+test('private strategy reporting changes retain full auth, shell, database and browser validation', () => {
+  const files = [
+    'app/assets/dashboard-shell.js', 'app/assets/platform-navigation-registry.js',
+    'app/assets/strategy-reports.mjs', 'app/assets/strategy-reports.css',
+    'netlify/functions/strategy-reports.mjs', 'scripts/strategy-report-sql.mjs',
+    'scripts/test-manifest.mjs', 'tests/strategy-reports.test.mjs', 'tests/strategy-report-sql.test.mjs',
+    'tests/strategy-reports-browser.mjs', 'tests/ci-change-scope.test.mjs',
+    '.github/workflows/promotion-browser-qa.yml', 'docs/planning/PRIVATE_STRATEGY_REPORTS_V1.md'
+  ];
+  const plan = validationPlan(files);
+  assert.equal(plan.scope, 'full');
+  for (const key of ['platform', 'db', 'notice', 'editor', 'mobile', 'calendar', 'public_static', 'monthly', 'sales', 'landing']) assert.equal(plan.flags[key], true, key);
+  assert.deepEqual(selectBrowserChecks(files), selectBrowserChecks([]));
 });

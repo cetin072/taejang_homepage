@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync, appendFileSync, mkdirSync } from 'node:fs'
 import { execFileSync } from 'node:child_process';
 import { resolve, dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { guardStrategyRelease, STRATEGY_RELEASE } from './strategy-release-20261129.mjs';
 
 const HOUR = 3600000;
 const SHA = /^[a-f0-9]{40}$/;
@@ -174,6 +175,21 @@ export function validateOneOffHook(config, env, now) {
   return body;
 }
 export async function guard(config, env = process.env, { fetcher = fetch, now = new Date() } = {}) {
+  const strategy = await guardStrategyRelease(config, env, { fetcher, now });
+  if (strategy) {
+    if (config.marker_path) {
+      const markerPath = resolve(config.marker_path);
+      let previous = {};
+      try { previous = JSON.parse(readFileSync(markerPath, 'utf8')); } catch {}
+      mkdirSync(dirname(markerPath), { recursive: true });
+      writeFileSync(markerPath, JSON.stringify({ ...previous, source_main_sha: strategy.source_sha,
+        source_branch: STRATEGY_RELEASE.branch, controller_main_sha: strategy.controller_sha,
+        released_at_utc: now.toISOString(), released_on_kst: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(now),
+        release_attempt: (previous.release_attempt || 0) + 1, release_run_id: strategy.run_id,
+        release_type: STRATEGY_RELEASE.kind }, null, 2) + '\n');
+    }
+    return { status: 'STRATEGY_PRODUCTION_ALLOWED', source_sha: strategy.source_sha };
+  }
   const oneOff = validateOneOffHook(config, env, now);
   if (oneOff) {
     const published = publishedDeploy(await publicSite(config, fetcher), config.site_id);
