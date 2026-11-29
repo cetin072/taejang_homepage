@@ -1,0 +1,212 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { chromium } from 'playwright';
+
+// Synthetic responses only: no production session, report, account, or workspace.
+const actor = '11111111-1111-4111-8111-111111111111';
+const eveningId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const morningId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const previousReplyId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+const savedReplyId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+const unsafeText = '<img src=x onerror="window.fixtureXss=true"><script>window.fixtureXss=true</script>';
+const longText = '합성 보고: 계약 확인 12,000원.\n' + unsafeText + '\nhttps://example.test/' + 'long-unbroken-text'.repeat(45);
+const html = (role, simulation) => `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/staff/assets/staff.css"><link rel="stylesheet" href="/app/assets/dashboard-shell.css"><link rel="stylesheet" href="/app/assets/dashboard-accent-theme.css">
+<div id="desktop-app-shell"><nav id="app-nav"></nav><button id="sidebar-toggle">메뉴</button><button id="logout-button">로그아웃</button><div class="app-user-actions"><button id="desktop-logout-button">데스크톱 로그아웃</button></div><span id="desktop-user-label"></span><span id="desktop-role-label"></span><h1 id="desktop-page-title"></h1><main id="dashboard-main"></main></div>
+<script>window.actor=${JSON.stringify(actor)};window.role=${JSON.stringify(role)};window.simulation=${JSON.stringify(simulation)};window.fixtureXss=false;
+window.TaejangApp={getSession:()=>actor?({user:{id:actor},access_token:'synthetic-erp-session'}):null,getRoute:()=>role,getContext:()=>({display_name:'합성 사용자',role_simulation:{active:simulation}}),rpc:async()=>[]};
+document.getElementById('logout-button').addEventListener('click',()=>{actor=null;});
+</script><script src="/app/assets/platform-navigation-registry.js"></script><script src="/app/assets/dashboard-shell.js"></script><script>document.dispatchEvent(new CustomEvent('taejang-app-ready',{detail:{route:role,label:'합성 역할'}}));</script></html>`;
+
+const browser = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}), args: ['--no-sandbox'] });
+async function fixture(width, { role = 'operations_manager', simulation = false } = {}) {
+  const page = await browser.newPage({ viewport: { width, height: 1000 } });
+  page.setDefaultTimeout(6000);
+  await page.clock.setFixedTime(new Date('2027-01-02T10:30:00Z'));
+  const state = { gets: [], posts: [], errors: [], getMode: 'success', postMode: 'success', held: [], stored: new Map(), unsafeUrl: false };
+  page.on('pageerror', error => state.errors.push(error.message));
+  function payload(month) {
+    const eveningReportId = month === '2026-12' ? 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' : eveningId;
+    const morningReportId = month === '2026-12' ? 'ffffffff-ffff-4fff-8fff-ffffffffffff' : morningId;
+    return { month, today: '2027-01-02', fetchedAt: '2027-01-02T10:30:00Z', limited: false,
+      reports: [
+        { id: eveningReportId, title: '합성 저녁 보고', date: `${month}-01`, slot: 'evening', content: longText, status: 'partial', observedAt: `${month}-01T08:50:00Z`, recordedAt: `${month}-01T09:00:00Z`, notionUrl: state.unsafeUrl ? 'javascript:window.fixtureXss=true' : 'https://www.notion.so/synthetic-report' },
+        { id: morningReportId, title: '합성 아침 보고', date: `${month}-01`, slot: 'morning', content: '합성 오전 보고. 자료 확인 실패를 확인 중입니다.', status: 'failed', observedAt: null, recordedAt: new Date(`${month}-01T08:00:00+09:00`).toISOString(), notionUrl: null }
+      ], replies: [
+        { id: previousReplyId, reportId: morningReportId, content: '확인된 합성 회신 ' + unsafeText, recordedAt: month === '2026-12' ? '2026-12-31T10:00:00Z' : '2027-01-01T01:00:00Z', processing: 'processed', processedAt: '2027-01-01T23:00:00Z', processedByReportId: eveningId },
+        ...[...state.stored.values()].filter(reply => [eveningReportId, morningReportId].includes(reply.reportId))
+      ] };
+  }
+  await page.route('**/*', async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    assert.equal(url.origin, 'https://fixture.test', 'browser fixture never opens an external service');
+    if (url.pathname.startsWith('/app/assets/') || url.pathname === '/staff/assets/staff.css') {
+      return route.fulfill({ contentType: url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript', body: await fs.readFile(new URL('..' + url.pathname, import.meta.url), 'utf8') });
+    }
+    if (url.pathname === '/api/strategy-reports') {
+      assert.equal(request.headers().authorization, 'Bearer synthetic-erp-session');
+      assert.equal(request.headers()['x-worklog-authorization'], undefined);
+      if (request.method() === 'GET') {
+        state.gets.push(url.searchParams.get('month'));
+        const mode = state.getMode;
+        if (mode === 'hold') await new Promise(resolve => state.held.push(resolve));
+        if (mode === 'failure') return route.fulfill({ status: 502, json: { code: 'STRATEGY_READ_FAILED' } });
+        const result = payload(url.searchParams.get('month'));
+        if (mode === 'empty') { result.reports = []; result.replies = []; }
+        return route.fulfill({ json: result });
+      }
+      assert.equal(request.method(), 'POST');
+      const body = request.postDataJSON(); state.posts.push(body);
+      assert.deepEqual(Object.keys(body).sort(), ['content', 'reportId', 'requestId']);
+      const mode = state.postMode;
+      if (mode === 'hold' || mode === 'hold-failure') await new Promise(resolve => state.held.push(resolve));
+      if (mode === 'failure' || mode === 'hold-failure') return route.fulfill({ status: 502, json: { code: 'STRATEGY_SAVE_FAILED' } });
+      const reply = { id: savedReplyId, reportId: body.reportId, content: body.content.trim(), recordedAt: '2027-01-02T10:30:00Z', processing: 'pending', processedAt: null };
+      const duplicate = state.stored.has(body.requestId); state.stored.set(body.requestId, reply);
+      if (mode === 'lost') return route.abort('failed');
+      return route.fulfill({ json: { saved: true, duplicate, reply } });
+    }
+    if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: html(role, simulation) });
+    return route.fulfill({ status: 404, body: 'Synthetic fixture has no other routes.' });
+  });
+  await page.goto('https://fixture.test/?view=strategy.reports');
+  const choose = slot => page.getByRole('navigation', { name: '보고 이력' }).getByRole('button', { name: new RegExp(slot === 'morning' ? '오전 보고' : '오후 보고') });
+  const refresh = () => page.getByRole('button', { name: '새로고침', exact: true }).click();
+  const input = () => page.getByRole('textbox', { name: '답변·추가 상황' });
+  const submit = () => page.getByRole('button', { name: '답변 남기기', exact: true }).click();
+  const release = async () => {
+    await assertEventually(() => state.held.length > 0, 'request should reach its deferred response');
+    state.held.shift()();
+  };
+  return { page, state, choose, refresh, input, submit, release };
+}
+async function assertEventually(check, message) {
+  const deadline = Date.now() + 6000;
+  while (!check() && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.ok(check(), message);
+}
+async function noOverflow(page, label) {
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, label);
+}
+
+try {
+  await fs.mkdir('strategy-report-qa-artifacts', { recursive: true });
+  for (const width of [1440, 390, 320]) {
+    const f = await fixture(width); const { page, state, input, choose, submit, refresh } = f;
+    await page.getByText('일부 자료 확인 필요', { exact: true }).waitFor();
+    assert.equal(await page.locator('#app-nav [data-menu-key="strategy.reports"]').count(), 1, 'one private report entry in the real shell');
+    assert.equal(state.gets.length, 1);
+    assert.equal(await page.locator('.strategy-reports').getByRole('heading', { name: '내 전략보고', exact: true }).count(), 1);
+    assert.equal(await page.locator('.strategy-report-body img,.strategy-report-body script').count(), 0, 'report HTML stays plain text');
+    assert.equal(await page.evaluate(() => fixtureXss), false);
+    assert.ok((await page.locator('.strategy-detail > .strategy-report-body').textContent()).includes(unsafeText));
+    await page.getByText(/이전 날짜의 보고/).waitFor();
+    assert.match(await page.locator('.strategy-status').textContent(), /화면 조회/, 'screen fetch time is separate from report verification and storage time');
+    assert.match(await page.locator('.strategy-detail > .strategy-meta').textContent(), /자료 확인.*보고 저장/);
+    assert.equal(await page.getByRole('link', { name: '노션에서 상세 기록 보기' }).getAttribute('rel'), 'noopener noreferrer');
+    await noOverflow(page, `long report stays inside ${width}px viewport`);
+    await page.locator('.strategy-reports').screenshot({ path: `strategy-report-qa-artifacts/reports-${width}.png` });
+
+    await input().fill('저녁 보고에만 남길 합성 회신');
+    await choose('morning').click();
+    assert.equal(await input().inputValue(), '');
+    await page.getByText('자료 확인 실패', { exact: true }).waitFor();
+    await input().fill('아침 보고에만 남길 합성 회신');
+    await choose('evening').click();
+    assert.equal(await input().inputValue(), '저녁 보고에만 남길 합성 회신', 'switching reports preserves each draft');
+    assert.equal(await page.evaluate(() => TaejangStrategyReports.strategyReportsDirty()), true);
+
+    state.postMode = 'failure'; await submit();
+    await page.getByText(/입력한 내용은 유지됩니다/).waitFor();
+    assert.equal(await input().inputValue(), '저녁 보고에만 남길 합성 회신');
+    const failed = state.posts.at(-1);
+    state.postMode = 'lost'; await submit();
+    await page.getByText(/입력한 내용은 유지됩니다/).waitFor();
+    assert.equal(await input().inputValue(), failed.content, 'lost response preserves text for retry');
+    state.postMode = 'success'; await submit();
+    await page.getByText(/답변을 저장했습니다/).waitFor();
+    assert.deepEqual(state.posts.slice(-3).map(post => post.requestId), [failed.requestId, failed.requestId, failed.requestId], 'same text uses stable request ID on both kinds of failure');
+    assert.equal(state.stored.size, 1, 'retry does not create a second synthetic record');
+    assert.equal(await input().inputValue(), '');
+    assert.equal(await page.locator('.strategy-reply').count(), 1);
+    assert.match(await page.locator('.strategy-reply').textContent(), /반영 대기/, 'save does not claim processing or delivery completion');
+
+    await choose('morning').click();
+    assert.equal(await input().inputValue(), '아침 보고에만 남길 합성 회신');
+    assert.match(await page.locator('.strategy-reply').textContent(), /보고에 반영됨/);
+    const month = page.getByLabel('보고 기준월', { exact: true });
+    await month.fill('2026-12'); await month.dispatchEvent('change');
+    await page.getByRole('heading', { name: '2026-12-01 오후 보고', exact: true }).waitFor();
+    await choose('morning').click();
+    await page.getByRole('heading', { name: '2026-12-01 오전 보고', exact: true }).waitFor();
+    assert.match(await page.locator('.strategy-reply').textContent(), /보고에 반영됨/, 'December reply processed in January stays processed when viewing December');
+    assert.equal(await input().inputValue(), '', 'a different month has different report IDs and never inherits another draft');
+    await month.fill('2027-01'); await month.dispatchEvent('change');
+    await page.getByRole('heading', { name: '2027-01-01 오후 보고', exact: true }).waitFor();
+    await choose('morning').click();
+    assert.equal(await input().inputValue(), '아침 보고에만 남길 합성 회신', 'returning to the original month restores its report draft');
+    await input().fill('');
+
+    state.getMode = 'failure'; await refresh();
+    await page.getByText(/최신 조회에 실패했습니다/).waitFor();
+    await page.getByRole('heading', { name: '2027-01-01 오전 보고', exact: true }).waitFor();
+    state.getMode = 'empty'; await refresh();
+    await page.getByText(/이 달에 저장된 전략보고가 없습니다/).waitFor();
+    assert.equal(await page.locator('.strategy-report-choice').count(), 0);
+    assert.equal(await page.getByRole('textbox', { name: '답변·추가 상황' }).count(), 0);
+    state.getMode = 'success'; state.unsafeUrl = true; await refresh();
+    await page.getByText('일부 자료 확인 필요', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('link', { name: '노션에서 상세 기록 보기' }).count(), 0, 'unsafe Notion URL never becomes a clickable link');
+    await noOverflow(page, `error recovery remains inside ${width}px viewport`);
+
+    state.getMode = 'hold'; await refresh();
+    await assertEventually(() => state.held.length > 0, 'GET should be waiting');
+    await page.evaluate(() => document.getElementById('logout-button').click());
+    await f.release();
+    await page.waitForTimeout(50);
+    assert.equal(await page.locator('.strategy-reports').innerText(), '', 'late GET cannot restore private report after logout');
+    assert.deepEqual(state.errors, []);
+    console.log(JSON.stringify({ width, synthetic: true, shell: true, plainText: true, overflow: false, draftPreservation: true, lostResponseRetry: true, crossMonthProcessing: true, errorEmptyStale: true, lateLogoutGet: true }));
+    await page.close();
+  }
+
+  // A reply in flight can outlive its form: switching history must keep both
+  // drafts and surface failure again on the originating report.
+  {
+    const f = await fixture(390); const { page, state, input, choose, submit } = f;
+    await input().waitFor(); await input().fill('지연 저장 실패에도 남아야 하는 합성 답변');
+    state.postMode = 'hold-failure'; await submit();
+    await assertEventually(() => state.held.length > 0, 'POST should be waiting');
+    await choose('morning').click(); await input().fill('다른 보고의 별도 초안');
+    await f.release();
+    await choose('evening').click();
+    assert.equal(await input().inputValue(), '지연 저장 실패에도 남아야 하는 합성 답변');
+    await page.getByText(/입력한 내용은 유지됩니다/).waitFor();
+    assert.equal(await page.getByRole('button', { name: '답변 남기기', exact: true }).isEnabled(), true);
+    await input().fill(''); await choose('morning').click(); await input().fill('');
+    assert.deepEqual(state.errors, []); await page.close();
+  }
+  {
+    const f = await fixture(320); const { page, state, input, submit } = f;
+    await input().waitFor(); await input().fill('로그아웃 전에 남긴 합성 회신');
+    state.postMode = 'hold'; await submit();
+    await assertEventually(() => state.held.length > 0, 'POST should be waiting before logout');
+    await page.evaluate(() => document.getElementById('desktop-logout-button').click());
+    await f.release(); await page.waitForTimeout(50);
+    assert.equal(await page.locator('.strategy-reports').innerText(), '', 'late POST cannot restore content or success notice after logout');
+    assert.equal(await page.evaluate(() => TaejangStrategyReports.strategyReportsDirty()), false);
+    assert.deepEqual(state.errors, []); await page.close();
+  }
+  for (const options of [{ role: 'promotion_lead' }, { role: 'general_worker' }, { role: 'operations_manager', simulation: true }]) {
+    const { page, state } = await fixture(390, options);
+    if (options.role === 'general_worker') {
+      await page.evaluate(async () => (await import('/app/assets/strategy-reports.mjs')).mountStrategyReports(document.getElementById('dashboard-main')));
+    }
+    await page.getByText(options.simulation || options.role === 'general_worker' ? /운영총괄 본인 계정에서만/ : /이 화면에 접근할 권한이 없습니다/).waitFor();
+    assert.equal(state.gets.length + state.posts.length, 0, 'non-owner role or simulation never requests strategy data');
+    if (!options.simulation) assert.equal(await page.locator('#app-nav [data-menu-key="strategy.reports"]').count(), 0);
+    assert.deepEqual(state.errors, []); await page.close();
+  }
+  console.log(JSON.stringify({ switchedPendingFailure: true, lateLogoutPost: true, roleDenied: true, synthetic: true }));
+} finally { await browser.close(); }
