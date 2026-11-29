@@ -28,11 +28,15 @@
 | `netlify/functions/strategy-reports.mjs` | 실제 ERP 세션·운영총괄·본인 workspace 확인, 보고 읽기와 답변 RPC 호출 | `personal-worklog.mjs`의 검증 흐름을 독립 복제 |
 | `app/assets/strategy-reports.mjs` | 월별 보고·답변 UI, 상태와 오류, 초안 보존 | 기존 Shell·navigation·CSS |
 
-새 서비스·키·환경변수·DB 테이블·RLS·역할·알림 큐를 추가하지 않는다. 업무수첩 PWA 런타임에 의존하지 않는다. 직원앱 native 패키지·직원 공지·기존 오전/오후 카카오 브리핑은 수정하지 않는다.
+권한 확인은 기존 인증과 문서에 지정된 단일 수신자를 사용한다. 직원앱 native 패키지·직원 공지·기존 오전/오후 카카오 브리핑은 이 기능과 독립적으로 동작한다.
 
 ## 읽기와 답변 권한
 
-`/api/strategy-reports`는 GET과 POST만 받는다. 기존 ERP bearer token을 `/auth/v1/user`로 확인하고 `get_my_access_context`에서 active 상태·실제 `operations_manager` 역할을 확인한다. 역할 미리보기는 거부한다. 기존 `WORKLOG_UNIFIED_READ_ENABLED=true`가 필요하다.
+`/api/strategy-reports`는 GET과 POST만 받는다. 기존 ERP bearer token을 `/auth/v1/user`로 확인하고 검증된 Auth UUID가 서버 함수 전용 `TAEJANG_STRATEGY_OWNER_USER_ID`에 지정한 김형철 계정인지 대조한다. 이어 `get_my_access_context`에서 active 상태·실제 `operations_manager` 역할을 확인한다. 다른 계정이나 역할 미리보기는 거부한다. 기존 `WORKLOG_UNIFIED_READ_ENABLED=true`가 필요하다.
+
+업무수첩 전략보고는 개인 모듈이다. 검증된 계정에 대한 GET 성공 응답에만 `personalAccess: true`를 반환한다. 앱은 현재 계정의 이 응답을 받기 전까지 메뉴와 오류를 숨긴다. 로그아웃·계정 전환·권한 거부 시 메뉴와 본문을 지운다.
+
+배포 전 서버 측 함수 설정에 실제 수신자 Auth UUID를 등록하고, 위치·계정·값의 형식을 대조한다. 설정이 없거나 잘못되면 보고 API가 닫힌다. 서버의 권한 확인 응답을 검증한 뒤 이에 의존하는 새 업무수첩 설치본을 배포한다.
 
 클라이언트가 사용자·workspace·역할을 지정할 수 없다. 서버가 현재 사용자가 소유한 단 하나의 개인 workspace와 owner membership을 확인한다. Supabase 요청에는 그 사용자의 bearer token과 기존 publishable key를 전달하며 RLS를 유지한다.
 

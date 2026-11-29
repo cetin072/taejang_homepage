@@ -123,6 +123,7 @@ const errors = {
   ERP_ACCOUNT_INACTIVE: '활성 계정에서만 전략보고를 확인할 수 있습니다.',
   INVALID_SEARCH: '검색어는 80자 이내로 입력해 주세요.',
   STRATEGY_FORBIDDEN: '운영총괄 본인 계정에서만 확인할 수 있습니다.',
+  STRATEGY_OWNER_NOT_CONFIGURED: '전략보고 수신자 설정을 확인해 주세요.',
   PERSONAL_WORKSPACE_UNAVAILABLE: '본인 업무공간을 확인할 수 없습니다.',
   WORKLOG_MIGRATION_PENDING: '보고 연결이 아직 준비되지 않았습니다. ChatGPT에서 보고를 확인해 주세요.',
   ERP_CONNECTION_NOT_READY: '보고 연결이 아직 준비되지 않았습니다. ChatGPT에서 보고를 확인해 주세요.',
