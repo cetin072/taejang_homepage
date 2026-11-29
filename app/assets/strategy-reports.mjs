@@ -19,6 +19,71 @@ function notionLink(value) {
       && !url.username && !url.password ? url.href : null;
   } catch { return null; }
 }
+const reportHeadings = new Map([
+  ['최우선', ['최우선', true]],
+  ['오늘의 최우선', ['최우선', true]],
+  ['오늘의 최우선 1개', ['최우선', true]],
+  ['결정·후속', ['결정·후속', false]],
+  ['놓친 기회/결정 최대3개', ['매출 기회·결정', false]],
+  ['매출 기회·결정', ['매출 기회·결정', false]],
+  ['처리 결과', ['처리 결과', false]],
+  ['AI 실제 처리 결과', ['처리 결과', false]],
+  ['다음 행동', ['다음 행동', false]],
+  ['관측', ['관측', false]],
+  ['확인 상태', ['확인 상태', false]],
+  ['관측 상태·상세 Notion 링크', ['확인 상태', false]]
+]);
+
+function reportBody(content, sourceUrl) {
+  const body = node('div', null, 'strategy-report-body');
+  let section = body;
+  let paragraph = null;
+  let list = null;
+  const lines = content.replace(/\r\n?/g, '\n').split('\n');
+  for (const [index, original] of lines.entries()) {
+    const line = original.trim();
+    if (!line) {
+      paragraph = list = null;
+      continue;
+    }
+    // A link already displayed below the report need not occupy a full line in the report.
+    if (sourceUrl && (
+      notionLink(line) === sourceUrl ||
+      (/^상세 기록[:：]\s*$/.test(line) && notionLink(lines[index + 1]?.trim()) === sourceUrl) ||
+      (/^상세 기록[:：]\s+/.test(line) && notionLink(line.replace(/^상세 기록[:：]\s+/, '')) === sourceUrl)
+    )) continue;
+
+    const match = /^(?:#{1,4}\s+)?(?:\[([^\]]+)\]\s*[:：]?\s*|([^:：]+)[:：]\s*|(.+)$)(.*)$/.exec(line);
+    const heading = reportHeadings.get(match?.[1] ?? match?.[2] ?? match?.[3]);
+    if (heading) {
+      const [label, priority] = heading;
+      section = node('section', null, priority ? 'strategy-report-section strategy-report-priority' : 'strategy-report-section');
+      section.append(node('h4', label));
+      body.append(section);
+      paragraph = list = null;
+      if (match[4]) section.append(node('p', match[4]));
+      continue;
+    }
+    const item = /^[-•]\s+(.+)$/.exec(line);
+    if (item) {
+      paragraph = null;
+      if (!list) {
+        list = node('ul');
+        section.append(list);
+      }
+      list.append(node('li', item[1]));
+    } else {
+      list = null;
+      if (!paragraph) {
+        paragraph = node('p', original);
+        section.append(paragraph);
+      } else {
+        paragraph.append(document.createTextNode('\n' + original));
+      }
+    }
+  }
+  return body;
+}
 const errors = {
   ERP_AUTH_REQUIRED: '로그인이 만료됐습니다. 작성한 답변을 복사해 둔 뒤 다시 로그인해 주세요.',
   ERP_ACCOUNT_INACTIVE: '활성 계정에서만 전략보고를 확인할 수 있습니다.',
@@ -61,15 +126,18 @@ export async function mountStrategyReports(target) {
   monthInput.value = dateKey(new Date()).slice(0, 7);
   const monthLabel = node('label', '보고 기준월'); monthLabel.append(monthInput);
   const refresh = button('새로고침', () => load());
-  toolbar.append(monthLabel, refresh);
-  const layout = node('div', null, 'strategy-layout');
-  const list = node('nav', null, 'strategy-list'); list.setAttribute('aria-label', '보고 이력');
+  const history = node('select');
+  const historyLabel = node('label', '보고 이력', 'strategy-history');
+  historyLabel.append(history);
+  history.addEventListener('change', () => { selected = history.value; drawDetail(); });
+  toolbar.append(monthLabel, refresh, historyLabel);
   const detail = node('section', null, 'strategy-detail'); detail.setAttribute('aria-label', '보고 내용과 답변');
-  layout.append(list, detail); page.append(header, toolbar, status, layout); target.replaceChildren(page);
+  page.append(header, toolbar, status, detail); target.replaceChildren(page);
   let data = { reports: [], replies: [] }, selected = null, pending = 0, loading = false, sending = false;
   const controllers = new Set();
   function syncBusy() {
     refresh.disabled = monthInput.disabled = loading || sending;
+    history.disabled = loading || !data.reports.length;
     const submit = detail.querySelector('button[type=submit]'); if (submit) submit.disabled = loading || sending;
   }
   const errorText = error => errors[error?.code] || '처리하지 못했습니다. 잠시 후 다시 시도해 주세요.';
@@ -93,15 +161,14 @@ export async function mountStrategyReports(target) {
   function message(value, error = false) {
     const p = node('p', value, error ? 'message error' : 'message'); p.setAttribute('role', error ? 'alert' : 'status'); return p;
   }
-  function drawList() {
-    list.replaceChildren(node('h3', '보고 이력'));
-    for (const report of data.reports) {
-      const control = button('', () => { selected = report.id; drawList(); drawDetail(); });
-      control.classList.add('strategy-report-choice');
-      control.append(node('strong', report.date), node('span', slotLabel(report.slot)));
-      if (report.id === selected) control.setAttribute('aria-current', 'true');
-      list.append(control);
-    }
+  function drawHistory() {
+    history.replaceChildren(...data.reports.map(report => {
+      const option = node('option', `${report.date} ${slotLabel(report.slot)}`);
+      option.value = report.id;
+      return option;
+    }));
+    if (!data.reports.length) history.append(node('option', '저장된 보고 없음'));
+    else history.value = selected;
   }
   function drawDetail() {
     const report = data.reports.find(row => row.id === selected);
@@ -115,9 +182,9 @@ export async function mountStrategyReports(target) {
     detail.append(title, observed);
     const state = { ok: '자료 확인 완료', partial: '일부 자료 확인 필요', failed: '자료 확인 실패', unknown: '확인 상태 미등록' }[report.status] || '확인 상태 미등록';
     detail.append(node('p', state, report.status === 'ok' ? 'strategy-state' : 'strategy-state strategy-state-warning'));
-    if (report.date < data.today) detail.append(message('이전 날짜의 보고입니다. 현재 상황은 새 보고에서 확인해 주세요.'));
-    const body = node('div', report.content, 'strategy-report-body'); detail.append(body);
+    if (report.date < data.today) detail.append(node('p', '이전 날짜의 보고입니다. 현재 상황은 새 보고에서 확인해 주세요.', 'strategy-meta strategy-previous'));
     const notionUrl = notionLink(report.notionUrl);
+    detail.append(reportBody(report.content, notionUrl));
     if (notionUrl) {
       const source = node('a', '노션에서 상세 기록 보기'); source.href = notionUrl;
       source.target = '_blank'; source.rel = 'noopener noreferrer'; detail.append(source);
@@ -128,7 +195,7 @@ export async function mountStrategyReports(target) {
     for (const reply of reportReplies) {
       const article = node('article', null, 'strategy-reply');
       article.append(node('p', `${dateTime(reply.recordedAt)} · ${reply.processing === 'processed' ? '보고에 반영됨' : '다음 보고에 반영 대기'}`, 'strategy-meta'),
-        node('div', reply.content, 'strategy-report-body'));
+        node('div', reply.content, 'strategy-reply-body'));
       replies.append(article);
     }
     detail.append(replies);
@@ -189,7 +256,7 @@ export async function mountStrategyReports(target) {
         if (dueSlot && !data.reports.some(report => report.date === data.today && report.slot === dueSlot))
           status.textContent += ` · 오늘 ${dueSlot === 'morning' ? '오전 8시' : '오후 6시'} 보고는 아직 저장되지 않았습니다.`;
       }
-      drawList(); drawDetail();
+      drawHistory(); drawDetail();
     } catch (error) {
       if (!alive() || request !== pending) return;
       status.textContent = `최신 조회에 실패했습니다.${data.fetchedAt ? ` 마지막 성공 조회 ${dateTime(data.fetchedAt)} · 표시된 기록은 이전 조회 내용입니다.` : ' 저장된 보고가 있는지 확인하지 못했습니다.'}`;
@@ -203,5 +270,6 @@ export async function mountStrategyReports(target) {
   monthInput.addEventListener('change', () => { if (/^20\d{2}-(0[1-9]|1[0-2])$/.test(monthInput.value)) void load(); });
   const purge = () => { ++generation; pending++; drafts.clear(); controllers.forEach(controller => controller.abort()); page.replaceChildren(); };
   for (const id of ['logout-button', 'desktop-logout-button']) document.getElementById(id)?.addEventListener('click', purge, { once: true });
+  drawHistory();
   await load();
 }
