@@ -1,0 +1,43 @@
+name: Strategy candidate exact source
+on:
+  push:
+    branches: [release/strategy-reports-20261129]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: strategy-candidate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  candidate:
+    if: github.ref == 'refs/heads/release/strategy-reports-20261129' || github.event.pull_request.head.ref == 'release/strategy-reports-20261129'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Assert the candidate commit rather than the PR merge tree
+        env:
+          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+      - run: npm ci
+      - name: Existing source regressions and the one-off guard
+        run: |
+          npm run test:platform-static
+          npm run test:public
+          npm run test:payroll
+          npm run test:staging-safety
+          node --test tests/strategy-release-20261129.test.mjs tests/emergency-netlify-release-20261022.test.mjs
+          npm run build:netlify
+      - name: Existing synthetic strategy and sidebar browser checks
+        run: |
+          export CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser)"
+          node tests/strategy-reports-browser.mjs
+          node tests/admin-authoring-browser.mjs

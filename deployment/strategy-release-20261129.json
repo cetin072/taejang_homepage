@@ -1,0 +1,15 @@
+{
+  "kind": "taejang-strategy-once-20261129",
+  "repository": "cetin072/taejang_homepage",
+  "site_id": "9caa5a1a-f86d-4a9f-aed4-f560e1c2101f",
+  "branch": "release/strategy-reports-20261129",
+  "previous_deploy_id": "6b09c040e2f6ad17ca1cf3da",
+  "previous_commit_ref": "3a986656e3f8cfe29035449cb5948fc0addac650",
+  "main_checkpoint_sha": "378e7008969900d26f0622803dcb45e220a3c092",
+  "starts_at": "2026-11-29T06:00:00.000Z",
+  "expires_at": "2026-11-29T09:00:00.000Z",
+  "workflow": "strategy-report-release.yml",
+  "manifest_path": "deployment/strategy-release-20261129.json",
+  "candidate_sha": "d3131c00336d83704c22a9198b05d7967c1b4609",
+  "candidate_pr": 768
+}
