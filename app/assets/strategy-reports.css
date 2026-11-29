@@ -40,3 +40,26 @@
   .strategy-toolbar .strategy-history{flex:1 1 100%}
   .strategy-reply-form button{width:100%}
 }
+
+.strategy-search{display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin:12px 0 6px}
+.strategy-search label{display:grid;gap:5px;font-weight:650;flex:0 1 420px;min-width:0;width:100%}
+.strategy-search input{box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:8px 10px;border:1px solid #bdcbd0;border-radius:8px;background:#fff;color:inherit;font:inherit}
+#desktop-app-shell .strategy-search :is(label,input,.button){margin:0}
+#desktop-app-shell .strategy-search .button{min-height:44px;padding:8px 12px;line-height:1.35}
+.strategy-report-case{padding:8px 0 10px}
+.strategy-report-case .strategy-report-item-title{font-weight:750;color:#1c3854}
+.strategy-report-field{display:grid;grid-template-columns:4.25rem minmax(0,1fr);gap:6px;margin-top:4px}
+.strategy-report-field strong{color:#526575}
+.strategy-report-body ul:has(.strategy-report-case){padding-inline-start:1.2em}
+.strategy-report-numbered{border:0;padding:0;margin:20px 0 0}
+.strategy-report-numbered > h4{display:flex;align-items:center;gap:10px;padding:5px 10px 5px 5px;border:1px solid #9aacbd;background:#edf2f8;color:#172b34}
+.strategy-report-heading-number{display:inline-grid;place-items:center;flex:none;min-width:1.85rem;min-height:1.85rem;padding-inline:.2rem;background:#1f3a5f;color:#fff}
+.strategy-report-subject{list-style-type:"□  ";padding-block:6px}
+.strategy-report-subject .strategy-report-item-title{font-weight:750;color:#172b34}
+.strategy-report-subject .strategy-report-field strong::before{content:"○ ";color:#526575}
+.strategy-report-numbered.strategy-report-priority .strategy-report-field{border-bottom:1px solid #d8e0e8;padding-bottom:4px}
+@media(max-width:900px){
+  #desktop-app-shell:has(.strategy-reports) .role-simulation-switcher{position:static;padding:0!important;border:0!important;box-shadow:none!important}
+  #desktop-app-shell:has(.strategy-reports) .role-simulation-switcher .button{min-height:44px!important}
+  body:has(#desktop-app-shell .strategy-reports .strategy-detail):has(#desktop-app-shell .role-simulation-switcher){padding-bottom:0!important}
+}

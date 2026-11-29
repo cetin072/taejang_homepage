@@ -77,6 +77,32 @@ test('read is owner-scoped, system authored and exposes only the report contract
   for (const privateValue of [actor, space, 'fixture-public', 'erp-fixture']) assert.equal(JSON.stringify(data).includes(privateValue), false);
   assert.match(res.headers.get('cache-control'), /no-store/); assert.equal(res.headers.get('vary'), 'Authorization');
 });
+test('keyword search can read a matching prior month and returns the canonical text', async () => {
+  const f = fixture(), res = await f.run(null, '?' + new URLSearchParams({ q: '매출' }));
+  assert.equal(res.status, 200, f.fixtureErrors.join('\n'));
+  const { reports } = await res.json();
+  assert.equal(reports[0].date, '2026-11-30');
+  assert.equal(reports[0].title, report().title);
+  assert.equal(reports[0].content, report().content);
+  const query = f.calls.find(({ u }) => u.searchParams.has('or')).u.searchParams;
+  assert.equal(query.get('and'), null);
+  assert.equal(query.get('or'), '(title.imatch."매출",content.imatch."매출")');
+});
+test('keyword search escapes text delimiters, supports an explicit month and preserves access checks', async () => {
+  const f = fixture(), q = ' A.*,("B") 100%_ ';
+  const lookup = '?' + new URLSearchParams({ month: '2026-11', q });
+  assert.equal((await f.run(null, lookup)).status, 200, f.fixtureErrors.join('\n'));
+  const query = f.calls.find(({ u }) => u.searchParams.has('or')).u.searchParams;
+  assert.equal(query.get('and'), '(metadata->taejangStrategy->>kstDate.gte.2026-11-01,metadata->taejangStrategy->>kstDate.lt.2026-12-01)');
+  const literal = String.raw`"A\\.\\*,\\(\"B\"\\) 100%_"`;
+  assert.equal(query.get('or'), `(title.imatch.${literal},content.imatch.${literal})`);
+  assert.equal((await fixture({ role: 'department_lead' }).run(null, lookup)).status, 403);
+  for (const input of ['?q=', '?q=a&q=b', '?q=a%0Ab', '?q=' + '가'.repeat(81)]) {
+    const invalid = fixture();
+    assert.equal((await invalid.run(null, input)).status, 400);
+    assert.equal(invalid.calls.some(({ u }) => u.pathname.endsWith('/work_records')), false);
+  }
+});
 for (const option of ['expired', 'anonymous', 'inactive', 'wrongActor', 'simulation', 'noSpace', 'shared', 'foreignOwner', 'member', 'disabled']) {
   test(`rejects ${option} before any report access`, async () => {
     const f = fixture({ [option]: true }); assert.ok((await f.run()).status >= 400);

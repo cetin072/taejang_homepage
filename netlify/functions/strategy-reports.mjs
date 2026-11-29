@@ -22,6 +22,13 @@ export function monthRange(month) {
   const [year, m] = month.split('-').map(Number);
   return { start: `${month}-01`, end: new Date(Date.UTC(year, m, 1)).toISOString().slice(0, 10) };
 }
+function literalReportFilter(value) {
+  // imatch treats %, * and _ literally after regex escaping. The quoted
+  // PostgREST operand then needs its own escaping for quotes and backslashes.
+  const regex = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const operand = '"' + regex.replace(/["\\]/g, '\\$&') + '"';
+  return `(title.imatch.${operand},content.imatch.${operand})`;
+}
 function notionLink(value) {
   try {
     const url = new URL(value);
@@ -79,10 +86,14 @@ export function createHandler({ env = process.env, fetchImpl = fetch, now = () =
       if (req.headers.has('x-worklog-authorization')) throw fail(400, 'UNSUPPORTED_PARAMETER');
       if (env.WORKLOG_UNIFIED_READ_ENABLED !== 'true') throw fail(503, 'WORKLOG_MIGRATION_PENDING');
       const params = new URL(req.url).searchParams;
-      if ([...params.keys()].some(k => k !== 'month') || (req.method === 'POST' && params.size)) throw fail(400, 'UNSUPPORTED_PARAMETER');
+      if ([...params.keys()].some(k => !['month', 'q'].includes(k))
+        || (req.method === 'POST' && params.size) || params.getAll('q').length > 1) throw fail(400, 'UNSUPPORTED_PARAMETER');
+      const search = params.get('q')?.trim() || '';
+      if (params.has('q') && (!search || search.length > 80 || /[\x00-\x1f\x7f]/.test(search))) throw fail(400, 'INVALID_SEARCH');
       const current = now();
       const month = params.get('month') || kstDay(current).slice(0, 7);
       const range = monthRange(month);
+      const searchAll = search && !params.has('month');
       const query = (table, values) => request(`/rest/v1/${table}?${new URLSearchParams(values)}`, 'STRATEGY_READ_FAILED', {}, true);
       const spaces = await query('workspaces', { select: 'id,kind,owner_user_id', kind: 'eq.personal', owner_user_id: `eq.${actor.id}`, limit: '2' });
       if (!Array.isArray(spaces) || spaces.length !== 1 || !uuid(spaces[0].id) || spaces[0].kind !== 'personal' || spaces[0].owner_user_id !== actor.id) throw fail(403, 'PERSONAL_WORKSPACE_UNAVAILABLE');
@@ -135,10 +146,14 @@ export function createHandler({ env = process.env, fetchImpl = fetch, now = () =
         return json(200, { saved: true, duplicate: false, reply: { id: record.work_record_id, reportId: report.id, content, recordedAt: stamp, processing: 'pending', processedAt: null } });
       }
 
-      const rows = await query('work_records', { ...reportScope, select: fields,
-        and: `(metadata->taejangStrategy->>kstDate.gte.${range.start},metadata->taejangStrategy->>kstDate.lt.${range.end})`,
+      const dateFilter = searchAll ? {} : {
+        and: `(metadata->taejangStrategy->>kstDate.gte.${range.start},metadata->taejangStrategy->>kstDate.lt.${range.end})`
+      };
+      const rows = await query('work_records', { ...reportScope, ...dateFilter, select: fields,
+        ...(search ? { or: literalReportFilter(search) } : {}),
         order: 'recorded_at.desc,id.desc', limit: '71' });
-      if (!Array.isArray(rows) || rows.some(row => !isReport(row, workspace) || strategy(row).kstDate < range.start || strategy(row).kstDate >= range.end)) throw fail(502, 'STRATEGY_READ_FAILED');
+      if (!Array.isArray(rows) || rows.some(row => !isReport(row, workspace)
+        || (!searchAll && (strategy(row).kstDate < range.start || strategy(row).kstDate >= range.end)))) throw fail(502, 'STRATEGY_READ_FAILED');
       const reports = rows.slice(0, 70).map(reportPayload).sort((a, b) => b.date.localeCompare(a.date)
         || Number(b.slot === 'evening') - Number(a.slot === 'evening') || (b.recordedAt || '').localeCompare(a.recordedAt || ''));
       let replies = [];
