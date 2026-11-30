@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 const browser = await chromium.launch({executablePath:process.env.CHROME_PATH || ['/usr/bin/google-chrome','/usr/bin/chromium','/usr/bin/chromium-browser'].find(existsSync),args:['--no-sandbox']});
 const fixture = `<!doctype html><html lang="ko"><meta charset="utf-8"><base href="/app/"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/staff/assets/staff.css"><link rel="stylesheet" href="/app/assets/monthly-client-documents.css"><div id="dashboard-main"></div><script>
 const ids=['beomhan','samhyeon','cheongwoo-bj','hyundai-bng-steel'];
-const now=new Date(); const year=now.getFullYear(),month=now.getMonth()+1;
+const [year,month]=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit'}).format(new Date()).split('-').map(Number);
 window.calls=[]; window.failUnlock=false; const enhanced=new URL(location.href).searchParams.has('v2');
 const defaults=ids.map((id,i)=>({id,key:id,name:id,share:19,cap:7,override:i===0?6:'',pay:7,seq:i+1}));
 let record={year,month,status:'confirmed',revision:4,calculationVersion:'claude-core-1',templateVersion:'claude-template-1',payload:{common:{year,month,noticeActivity:'지역사회 환경정비',docDate:enhanced?'2026-10-30':'',perfDate:enhanced?'2026-10-14':'',place:'합성 장소',safety:'outdoor',severe:20,mildF:0,mildM:3,base:1295000,rate:70,note:'',extras:[]},companies:defaults.map(c=>({...c,enabled:true,note:''}))}};
@@ -16,7 +16,9 @@ window.TaejangApp={hasCapabilityContract:()=>true,can:()=>true,rpc:async(name,ar
 </script><script src="/app/assets/vendor/jszip-3.10.1.min.js"></script><script src="/app/assets/monthly-client-document-core.js"></script><script src="/app/assets/monthly-client-document-docx.js"></script><script src="/app/assets/monthly-client-documents.js"></script><script>MonthlyClientDocuments.open()</script></html>`;
 try {
  for(const width of [1440,390]){
- const page=await browser.newPage({viewport:{width,height:900}});
+ const page=await browser.newPage({viewport:{width,height:900},timezoneId:'UTC'});
+ // It is already October in Seoul, while the UTC runner is still in September.
+ await page.clock.setFixedTime(new Date('2026-09-30T15:30:00Z'));
  await page.route('**/*',async route=>{const p=new URL(route.request().url()).pathname;if(p==='/')return route.fulfill({contentType:'text/html',body:fixture});if(p.startsWith('/app/assets/') || p==='/staff/assets/staff.css')return route.fulfill({contentType:p.endsWith('.css')?'text/css':'text/javascript',body:await fs.readFile(new URL('..'+p,import.meta.url))});return route.abort();});
  await page.goto('http://localhost/');
  const btn=name=>page.getByRole('button',{name,exact:true});
