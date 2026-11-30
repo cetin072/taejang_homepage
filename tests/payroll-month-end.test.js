@@ -39,6 +39,52 @@ test('comparison puts amount, identity and missing recipients ahead of matches',
   assert.deepEqual(core.compare([{...correct,name:'다른 직원'}],reply).map(row => row.status),['이름 불일치','ERP 대상 없음']);
 });
 
+test('past payroll ledger fills blanks without overwriting current ERP values or operator edits', () => {
+  const reference = core.parsePriorTaxLedger(payrollReply(),'2026-11');
+  assert.equal(reference.month,'2026-10');
+  assert.equal(core.previousMonth('2027-01'),'2026-12');
+  assert.throws(() => core.parsePriorTaxLedger(payrollReply(),'2026-10'),/이전 달/);
+  const attendance = [{employee_id:'TJ-17',name:'가상 직원',hired_on:'2025-05-01',gross:1300000,deduction:null,basis:'',
+    days:[{date:'2026-10-31',label:'근무 기록'},{date:'2026-11-02',label:'근무 기록'},
+      {date:'2026-11-28',label:'예정 근무'}]}];
+  const [row] = core.prepareDraftRows(attendance,[],reference,'2026-11-26');
+  assert.equal(row.tax_id,'17');
+  assert.equal(row.gross,1300000);
+  assert.equal(row.deduction,35000);
+  assert.equal(row.referenceMonth,'2026-10');
+  assert.match(row.basis,/당월 ERP 산출 지급합계.*2026-10 세무대장 공제합계 참고/);
+  assert.match(row.basis,/출근부 2026-11-26 기준 \(근무 1일 · 예정 근무 1일\)/);
+  const [edited] = core.prepareDraftRows(attendance,[{...row,selected:false,deduction:'0',basis:'직접 입력',
+    edited:new Set(['deduction','basis'])}],reference,'2026-11-27');
+  assert.equal(edited.deduction,'0');
+  assert.equal(edited.basis,'직접 입력');
+  assert.equal(edited.selected,false);
+  const [zero] = core.prepareDraftRows([{...attendance[0],deduction:0}],[],reference,'2026-11-26');
+  assert.equal(zero.deduction,0);
+  assert.equal(zero.referenceMonth,'');
+});
+
+test('previous payroll leaves ambiguous identities and new hires for review', () => {
+  const reference = core.parsePriorTaxLedger(payrollReply(),'2026-11');
+  const employee = {employee_id:'TJ-17',name:'가상 직원',days:[]};
+  const [namesake, other] = core.prepareDraftRows([employee,{...employee,employee_id:'TJ-23'}],[],reference,'2026-11-26');
+  assert.equal(namesake.tax_id,undefined);
+  assert.equal(other.gross,undefined);
+  const [newHire] = core.prepareDraftRows([{...employee,hired_on:'2026-11-01'}],[],reference,'2026-11-26');
+  assert.equal(newHire.tax_id,undefined);
+  const [conflict] = core.prepareDraftRows([{...employee,tax_id:'99'}],[],reference,'2026-11-26');
+  assert.equal(conflict.tax_id,'99');
+  assert.equal(conflict.gross,undefined);
+  const [play] = core.prepareDraftRows([{...employee,name:'[PLAY-REVIEW] Google Play Reviewer',gross:10}],[],reference,'2026-11-26');
+  assert.equal(play.selected,false);
+  const revision = {draft:{rows:[{...employee,tax_id:'17'}]},review:{reply:reference.rows}};
+  assert.equal(core.confirmedReference('2026-10',revision),null);
+  const confirmed = core.confirmedReference('2026-10',{...revision,confirmed_at:'2026-11-01'});
+  const matched = core.prepareDraftRows([employee,{...employee,employee_id:'TJ-23'}],[],confirmed,'2026-11-26');
+  assert.equal(matched[0].tax_id,'17');
+  assert.equal(matched[1].tax_id,undefined);
+});
+
 test('Excel preserves the cutoff and separates planned attendance from unresolved attendance', () => {
   const capture = {buildTableWorkbookXlsx: sheets => sheets};
   const draft = {cutoff:'2026-10-28',rows:[{employee_id:'TJ-000017',tax_id:'17',name:'가상 직원',staff:true,

@@ -30,6 +30,10 @@
   };
   const today = () => new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'}).format(new Date());
   const koreaDate = value => new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'}).format(new Date(value));
+  const selectedDraftRow = row => row.selected && !core.isReviewAccount(row);
+  const needsDraftInput = row => core.draftFields.some(field => String(row[field] ?? '').trim() === '');
+  const savedDraftRows = rows => rows.map(row => ({...row, selected:!core.isReviewAccount(row),
+    edited:new Set(core.draftFields.filter(field => String(row[field] ?? '').trim() !== ''))}));
   let activeRoot;
   let dirty = false;
 
@@ -40,8 +44,10 @@
     const table = build('table');
     const head = table.createTHead().insertRow();
     headers.forEach(label => {
-      const th = build('th', label);
+      const th = build('th');
       th.scope = 'col';
+      if (label instanceof Node) th.append(label);
+      else th.textContent = label;
       head.append(th);
     });
     const body = table.createTBody();
@@ -139,6 +145,9 @@
     let tab = manage ? 0 : 2;
     let data = {};
     let draftRows = [];
+    let attendanceRows = null;
+    let draftReference = null;
+    let checkedPreviousMonth = false;
     let review = null;
     let cutoff = '';
     let busy = false;
@@ -194,6 +203,8 @@
       if (activeRoot !== root) return;
       data = {};
       draftRows = [];
+      attendanceRows = null;
+      draftReference = null;
       review = null;
       dirty = false;
       document.querySelector('.pme-dialog')?.close();
@@ -227,7 +238,10 @@
         monthInput.value = month;
         data = response;
         cutoff = data.latest?.draft?.cutoff || (today() < core.monthEnd(month) && today().startsWith(month) ? today() : core.monthEnd(month));
-        draftRows = (data.latest?.draft?.rows || []).map(row => ({...row, selected:true}));
+        draftRows = savedDraftRows(data.latest?.draft?.rows || []);
+        attendanceRows = null;
+        draftReference = null;
+        checkedPreviousMonth = false;
         review = data.latest?.review || null;
         editComparison = false;
         correctionsDraft = null;
@@ -241,6 +255,16 @@
         message('');
         render();
       });
+    }
+
+    async function loadPreviousReference() {
+      if (checkedPreviousMonth || draftReference) return;
+      const previous = core.previousMonth(month);
+      if (previous < '2020-01') return;
+      const response = await rpc('payroll_month_end',{p_month:previous+'-01',p_action:'read',p_data:{}});
+      if (!root.isConnected) return;
+      checkedPreviousMonth = true;
+      draftReference = core.confirmedReference(previous,response.latest);
     }
 
     function render() {
@@ -278,16 +302,23 @@
         monthChanged();
         if (!cutoff) throw new Error('근태 기준일을 선택해 주세요.');
         const response = await request('attendance',{cutoff});
+        if (!root.isConnected) return;
+        const needsReference = response.rows.some(row => !core.isReviewAccount(row)
+          && [row.tax_id, row.gross, row.deduction].some(value => value == null || value === ''));
+        let referenceUnavailable = false;
+        if (needsReference) {
+          try { await loadPreviousReference(); }
+          catch { referenceUnavailable = true; }
+        }
+        if (!root.isConnected) return;
         loadedCutoff = cutoff;
-        const previous = new Map(draftRows.map(row => [row.employee_id,row]));
-        draftRows = response.rows.map(row => {
-          const old = previous.get(row.employee_id);
-          if (!old) return {...row, selected:row.gross != null && row.gross > 0};
-          return {...row, selected:old.selected, tax_id:old.tax_id, gross:old.gross, deduction:old.deduction, basis:old.basis};
-        });
+        attendanceRows = response.rows;
+        draftRows = core.prepareDraftRows(attendanceRows,draftRows,draftReference,loadedCutoff);
         change();
         render();
-        message(`${draftRows.length}명 근태를 불러왔습니다. 지급 대상과 금액을 확인해 주세요.`);
+        message(`${draftRows.filter(row => !core.isReviewAccount(row)).length}명 근태를 불러왔습니다. ` + (referenceUnavailable
+          ? '전월 확정 자료를 조회하지 못했습니다. 다시 불러오거나 이전 세무대장 엑셀을 선택해 주세요.'
+          : '지급 대상과 자동 입력값을 확인해 주세요.'));
       })));
       if (saved) tools.append(button(`저장 초안 다운로드 · v${saved.revision}`, () =>
         downloadDraft(month,saved.draft,saved.revision), true));
@@ -311,37 +342,102 @@
         body.append(build('p','근태 기준일을 선택하고 출근부를 불러오세요.','pme-empty'));
         return;
       }
-      body.append(build('p','근태 기록과 예정분을 확인하고 세무 사번, 급여 금액, 산출 근거를 입력해 주세요.','pme-help'));
+      if (attendanceRows) {
+        const source = build('div',null,'pme-actions pme-import');
+        const priorFile = input('file');
+        priorFile.accept = '.xlsx,.xls';
+        priorFile.disabled = loadedCutoff !== cutoff;
+        controlsDraft.push(priorFile);
+        priorFile.addEventListener('change',() => {
+          const chosen = priorFile.files[0];
+          if (!chosen) return;
+          update(async () => {
+            monthChanged();
+            if (loadedCutoff !== cutoff) throw new Error('출근부를 다시 불러와 주세요.');
+            let reference;
+            try {
+              if (chosen.size > 4 * 1024 * 1024) throw new Error('4MB 이하의 이전 세무사 급여대장 엑셀을 선택해 주세요.');
+              const parsed = await window.TaejangPayrollAttendanceXlsx.parseXlsxFile(chosen);
+              reference = core.parsePriorTaxLedger(parsed.sheets,month);
+            } finally {
+              priorFile.value = '';
+            }
+            if (!root.isConnected) return;
+            const updated = core.prepareDraftRows(attendanceRows,draftRows,reference,loadedCutoff);
+            const matched = updated.filter((row,index) => row.referenceMonth || row.tax_id !== draftRows[index].tax_id).length;
+            if (!matched) throw new Error('이 파일로 새로 채울 수 있는 빈 항목이 없습니다. 직원명과 세무 사번을 확인해 주세요.');
+            draftReference = reference;
+            draftRows = updated;
+            change();
+            render();
+            message(`${monthText(reference.month)} 세무대장으로 ${matched}명의 빈 항목을 채웠습니다.`);
+          });
+        });
+        source.append(field('이전 세무사 급여대장 엑셀',priorFile),build('span',draftReference
+          ? `${monthText(draftReference.month)} 자료 적용 중` : '파일을 선택하면 당월 값이 비어 있는 항목을 채웁니다.','pme-help'));
+        body.append(source);
+      }
+      const bulk = input('checkbox');
+      const bulkLabel = field('전체 선택',bulk);
+      const selection = build('p',null,'pme-help');
+      selection.setAttribute('aria-live','polite');
+      const checkboxes = [];
+      const eligible = draftRows.filter(row => !core.isReviewAccount(row));
+      const syncSelection = () => {
+        const selected = eligible.filter(selectedDraftRow);
+        bulk.checked = Boolean(eligible.length && selected.length === eligible.length);
+        bulk.indeterminate = selected.length > 0 && selected.length < eligible.length;
+        selection.textContent = `지급 대상 ${selected.length}/${eligible.length}명 선택 · 입력 확인 ${selected.filter(needsDraftInput).length}명`;
+      };
+      bulk.disabled = !eligible.length;
+      bulk.addEventListener('change', () => {
+        checkboxes.forEach(({check,row}) => { row.selected = check.checked = bulk.checked; });
+        change();
+        syncSelection();
+      });
+      body.append(build('p','당월 ERP 산출값을 우선 사용합니다. 이전 급여대장에서 가져온 금액은 참고값이므로 당월 변동을 확인해 주세요.','pme-help'),selection);
       const editor = (row, prop, label, mode) => {
         const box = input('text',row[prop] ?? '');
         box.setAttribute('aria-label',row.name + ' ' + label);
         if (mode) box.inputMode = mode;
         box.maxLength = prop === 'basis' ? 600 : 18;
-        box.addEventListener('input', () => { row[prop] = box.value; change(); });
+        box.addEventListener('input', () => {
+          row[prop] = box.value;
+          (row.edited ??= new Set()).add(prop);
+          change();
+          syncSelection();
+        });
         return box;
       };
-      body.append(table(['포함','직원','근태','세무 사번','지급합계','공제합계','산출 근거'], draftRows.map(row => {
+      body.append(table([bulkLabel,'직원','근태','세무 사번','지급합계','공제합계','산출 근거'], draftRows.map(row => {
+        const employee = build('div',null,'pme-identity');
+        employee.append(build('strong',row.name + (row.staff ? '' : ' · 임원')),build('span',row.employee_id));
+        if (core.isReviewAccount(row)) return ['제외',employee,'심사 계정','','','',''];
+        if (row.referenceMonth) employee.append(build('span',`${monthText(row.referenceMonth)} 금액 참고`));
         const include = input('checkbox');
         include.checked = Boolean(row.selected);
         include.setAttribute('aria-label',row.name + ' 지급 대상 포함');
-        include.addEventListener('change', () => { row.selected = include.checked; change(); });
+        include.addEventListener('change', () => { row.selected = include.checked; change(); syncSelection(); });
+        checkboxes.push({check:include,row});
         const details = build('details');
         const pending = row.days.filter(day => day.label === '확인 필요').length;
         const planned = row.days.filter(day => day.label.startsWith('예정')).length;
         details.append(build('summary',`예정 ${planned}일 · 확인 ${pending}일`), build('p', row.days
           .map(day => day.date.slice(5)+' '+day.label+(day.minutes == null?'':' '+day.minutes+'분')).join('\n'),'pme-days'));
-        const employee = build('div',null,'pme-identity');
-        employee.append(build('strong',row.name + (row.staff ? '' : ' · 임원')),build('span',row.employee_id));
         return [include,employee,details,editor(row,'tax_id','세무 사번','numeric'),
           editor(row,'gross','지급합계','numeric'),editor(row,'deduction','공제합계','numeric'),editor(row,'basis','산출 근거')];
       }), '급여대장 입력'));
+      syncSelection();
       const saveDraft = button('초안 저장·엑셀 다운로드', () => update(async () => {
         monthChanged();
         if (loadedCutoff !== cutoff) throw new Error('출근부를 다시 불러와 주세요.');
-        const selected = draftRows.filter(row => row.selected);
+        const selected = draftRows.filter(selectedDraftRow);
         if (!selected.length) throw new Error('급여 지급 대상자를 선택해 주세요.');
         const rows = selected.map(row => {
           if (!/^\d{1,16}$/.test(core.compact(row.tax_id))) throw new Error(row.name + ' 직원의 세무 사번을 확인해 주세요.');
+          if (!String(row.gross ?? '').trim() || !String(row.deduction ?? '').trim()) {
+            throw new Error(row.name + ' 직원의 지급합계와 공제합계를 확인해 주세요.');
+          }
           return {employee_id:row.employee_id,tax_id:core.taxId(row.tax_id),gross:core.won(row.gross),
             deduction:core.won(row.deduction),basis:String(row.basis || '').trim()};
         });
@@ -350,7 +446,8 @@
         const revision = await request('save_draft',{cutoff,rows,version:saved?.id ?? null,reason:revisionReason});
         if (!root.isConnected) return;
         data.latest = revision;
-        draftRows = revision.draft.rows.map(row => ({...row,selected:true}));
+        draftRows = savedDraftRows(revision.draft.rows);
+        attendanceRows = null;
         review = revision.review || null;
         correctionsDraft = null;
         selectedFile = null;

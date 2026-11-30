@@ -23,7 +23,7 @@
     return month + '-' + new Date(Date.UTC(year, number, 0)).getUTCDate();
   }
 
-  function parseTaxLedger(sheets, month) {
+  function taxLedger(sheets) {
     const candidates = sheets.map(sheet => sheet.matrix).filter(matrix =>
       matrix.some(row => compact(row?.[1]) === '사원번호' && compact(row?.[9]) === '기타수당'));
     if (candidates.length !== 1) throw new Error('세무사무실 급여대장 시트 한 개를 확인해 주세요.');
@@ -31,6 +31,11 @@
     const titles = matrix.flatMap(row => row || []).filter(value => typeof value === 'string');
     const periods = new Set(titles.map(text => text.match(/(\d{4})년\s*(\d{1,2})월분\s*급여대장/))
       .filter(Boolean).map(m => m[1] + '-' + m[2].padStart(2, '0')));
+    return {matrix, titles, periods};
+  }
+
+  function parseTaxLedger(sheets, month) {
+    const {matrix, titles, periods} = taxLedger(sheets);
     const dates = new Set(titles.map(text => text.match(/지급일\s*[:：]\s*(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일/))
       .filter(Boolean).map(m => m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0')));
     if (periods.size !== 1 || !periods.has(month)) throw new Error('회신 Excel의 급여월이 선택한 월과 다릅니다.');
@@ -69,6 +74,100 @@
     return records;
   }
 
+  function parsePriorTaxLedger(sheets, targetMonth) {
+    const {periods} = taxLedger(sheets);
+    const [month] = periods;
+    if (periods.size !== 1 || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+      throw new Error('급여대장에 적힌 귀속월을 확인해 주세요.');
+    }
+    if (month >= targetMonth) throw new Error('선택한 급여월보다 이전 달의 세무사 급여대장을 선택해 주세요.');
+    return {month, rows:parseTaxLedger(sheets, month)};
+  }
+
+  function previousMonth(month) {
+    const [year, number] = month.split('-').map(Number);
+    return new Date(Date.UTC(year, number - 2, 1)).toISOString().slice(0, 7);
+  }
+
+  function confirmedReference(month, revision) {
+    if (!revision?.confirmed_at || !revision.draft?.rows || !revision.review?.reply) return null;
+    const identities = new Map(revision.draft.rows.map(row => [taxId(row.tax_id), row]));
+    const rows = revision.review.reply.flatMap(row => {
+      const identity = identities.get(taxId(row.tax_id));
+      return identity && compact(identity.name) === compact(row.name) ? [{...row, employee_id:identity.employee_id}] : [];
+    });
+    return rows.length ? {month, rows} : null;
+  }
+
+  const isReviewAccount = row => /^\[PLAY-REVIEW\]\s+Google Play Reviewer$/i.test(String(row.name || '').trim());
+  const draftFields = ['tax_id', 'gross', 'deduction', 'basis'];
+  const blank = value => value == null || String(value).trim() === '';
+
+  function prepareDraftRows(attendance, previous, reference, cutoff) {
+    const oldRows = new Map(previous.map(row => [row.employee_id, row]));
+    const referenceRows = reference?.rows || [];
+    const referenceEnd = reference ? monthEnd(reference.month) : '';
+    const rosterNames = new Map();
+    const taxOwners = new Map();
+    const rows = attendance.map(row => {
+      const old = oldRows.get(row.employee_id);
+      const updated = {...row, edited:old?.edited, selected:old?.selected ?? (row.gross != null && row.gross > 0)};
+      for (const field of draftFields) {
+        if (old?.edited?.has(field)) updated[field] = old[field];
+      }
+      if (isReviewAccount(row)) updated.selected = false;
+      else rosterNames.set(compact(row.name), (rosterNames.get(compact(row.name)) || 0) + 1);
+      if (!blank(updated.tax_id)) {
+        const id = taxId(updated.tax_id);
+        taxOwners.set(id, taxOwners.has(id) ? null : updated.employee_id);
+      }
+      return updated;
+    });
+
+    return rows.map(row => {
+      if (isReviewAccount(row)) return row;
+      const name = compact(row.name);
+      const namesakes = referenceRows.filter(candidate => compact(candidate.name) === name);
+      const prior = !referenceEnd || row.hired_on > referenceEnd ? null : namesakes.find(candidate => {
+        const id = taxId(candidate.tax_id);
+        if (taxOwners.has(id) && taxOwners.get(id) !== row.employee_id) return false;
+        if (!blank(row.tax_id) && taxId(row.tax_id) !== id) return false;
+        if (candidate.employee_id) return candidate.employee_id === row.employee_id;
+        if (!blank(row.tax_id)) return true;
+        return rosterNames.get(name) === 1 && namesakes.length === 1;
+      });
+      const fromPrior = [];
+      const fromErp = [];
+      for (const [field, label] of [['gross', '지급합계'], ['deduction', '공제합계']]) {
+        if (row.edited?.has(field)) continue;
+        if (!blank(row[field])) fromErp.push(label);
+        else if (prior && !blank(prior[field])) {
+          row[field] = prior[field];
+          fromPrior.push(label);
+        }
+      }
+      if (prior && blank(row.tax_id) && !row.edited?.has('tax_id')) {
+        row.tax_id = prior.tax_id;
+        taxOwners.set(taxId(prior.tax_id), row.employee_id);
+      }
+      row.referenceMonth = fromPrior.length ? reference.month : '';
+      const notes = [];
+      if (fromErp.length) notes.push(`당월 ERP 산출 ${fromErp.join('·')}`);
+      if (fromPrior.length) notes.push(`${reference.month} 세무대장 ${fromPrior.join('·')} 참고 (당월 변동 확인)`);
+      if (cutoff && row.days.length) {
+        const counts = new Map();
+        row.days.filter(day => day.date.startsWith(cutoff.slice(0, 7))).forEach(day => {
+          const label = ['근무 기록', '확정 근무'].includes(day.label) ? '근무' : day.label;
+          if (label !== '휴무') counts.set(label, (counts.get(label) || 0) + 1);
+        });
+        const details = [...counts].map(([label, count]) => `${label} ${count}일`).join(' · ');
+        notes.push(`출근부 ${cutoff} 기준${details ? ` (${details})` : ''}`);
+      }
+      if (blank(row.basis) && !row.edited?.has('basis')) row.basis = notes.join(' / ');
+      return row;
+    });
+  }
+
   function compare(rows, reply) {
     const taxRows = new Map(reply.map(row => [taxId(row.tax_id), row]));
     const result = rows.map(expected => {
@@ -104,7 +203,8 @@
     ]);
   }
 
-  const api = { parseTaxLedger, compare, monthEnd, won, compact, taxId, draftWorkbook };
+  const api = { parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
+    draftFields, previousMonth, compare, monthEnd, won, compact, taxId, draftWorkbook };
   root.TaejangMonthEndPayrollCore = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

@@ -3,12 +3,35 @@ import { chromium } from 'playwright';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
+import attendanceWorkbook from '../app/assets/attendance-monthly-xlsx.js';
 
 const DIST_ROOT = join(process.cwd(), 'dist');
 const APP_HTML = join(DIST_ROOT, 'app/index.html');
 const SESSION_KEY = 'taejang-staff-session-v1';
 const STAGE_KEY = 'payroll-platform-entry-stage';
 let attendanceRequests = 0;
+let draftSaved;
+const attendanceFixture = [
+  {employee_id:'TJ-SYNTHETIC', name:'가상 직원', staff:true, gross:1300000, deduction:null, basis:'',
+    days:[{date:'2026-11-26',label:'근무 기록',minutes:240},{date:'2026-11-27',label:'예정 근무',minutes:240}]},
+  {employee_id:'TJ-SYNTHETIC-2', name:'가상 근무자', staff:true, gross:null, deduction:null, basis:'',
+    days:[{date:'2026-11-26',label:'확인 필요'}]},
+  {employee_id:'TJ-PLAY', name:'[PLAY-REVIEW] Google Play Reviewer', staff:true, gross:null, deduction:null, days:[]},
+];
+const uploadedLedger = Buffer.from(attendanceWorkbook.buildTableWorkbookXlsx([{
+  name:'급여대장',title:'2026년 10월분 급여대장',note:'지급일 : 2026년 10월 31일',
+  headers:[null,'사원번호','성명','기본급','직책수당','월차수당','식대','자가운전보조금','야간근로수당','기타수당','국민연금','건강보험','장기요양보험','소득세','지방소득세','미제출비과세'],
+  rows:[
+    [null,'입사일','직위','보육수당',null,null,null,null,null,null,'고용보험','국민연금 정산',null,null,null,'공제합계'],
+    [null,'퇴사일','부서',null,null,null,null,null,null,'지급합계',null,null,null,null,'농특세','차인지급액'],
+    [null,'17','가상 직원',1300000,null,null,null,null,null,null,null,35000],
+    [null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,35000],
+    [null,null,null,null,null,null,null,null,null,1300000,null,null,null,null,null,1265000],
+    [null,'18','가상 근무자',1200000],
+    [null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,0],
+    [null,null,null,null,null,null,null,null,null,1200000,null,null,null,null,null,1200000],
+  ],
+}]));
 const uiPreferences = {
   role_code: 'operations_manager',
   sidebar_collapsed: false,
@@ -330,7 +353,17 @@ const server = createServer(async (request, response) => {
     }
     if (request.method === 'POST' && url.pathname === '/rest/v1/rpc/payroll_month_end') {
       const payload = await requestJson(request);
+      if (payload.p_action === 'read' && payload.p_month === '2026-10-01') {
+        return json(response, 200, {latest:{confirmed_at:'2026-10-31T10:00:00Z',
+          draft:{rows:[{employee_id:'TJ-SYNTHETIC',name:'가상 직원',tax_id:'17'}]},
+          review:{reply:[{name:'가상 직원',tax_id:'17',gross:1250000,deduction:34000}]}}});
+      }
       if (payload.p_action === 'read') return json(response, 200, { latest:null, publication:null });
+      if (payload.p_action === 'save_draft') {
+        draftSaved = payload;
+        const rows = payload.p_data.rows.map(row => ({...attendanceFixture.find(source=>source.employee_id===row.employee_id),...row}));
+        return json(response, 200, {id:'synthetic-1',revision:1,draft:{cutoff:payload.p_data.cutoff,rows}});
+      }
       if (payload.p_action !== 'attendance' || payload.p_month !== '2026-11-01' || payload.p_data?.cutoff !== '2026-11-26') {
         return json(response, 400, { message:'PAYROLL_FIXTURE_REQUEST_MISMATCH' });
       }
@@ -338,10 +371,7 @@ const server = createServer(async (request, response) => {
       if (attendanceRequests === 1) {
         return json(response, 500, { code:'57014', message:'canceling statement due to statement timeout' });
       }
-      return json(response, 200, { rows:[{
-        employee_id:'TJ-SYNTHETIC', name:'가상 직원', staff:true, gross:null, deduction:null, basis:'',
-        days:[{date:'2026-11-26',label:'근무 기록',minutes:240},{date:'2026-11-27',label:'예정 근무',minutes:240}],
-      }] });
+      return json(response, 200, { rows:attendanceFixture });
     }
     if (request.method === 'POST' && url.pathname.startsWith('/rest/v1/rpc/')) {
       return json(response, 200, []);
@@ -447,11 +477,42 @@ try {
   assert.equal(await cutoff.inputValue(), '2026-11-26');
   await loadAttendance.click();
   await payroll.getByRole('cell', {name:'가상 직원 TJ-SYNTHETIC', exact:true}).waitFor();
-  await notice.getByText(/1명 근태를 불러왔습니다/).waitFor();
+  await notice.getByText(/2명 근태를 불러왔습니다/).waitFor();
   assert.equal(attendanceRequests, 2);
+  const all = payroll.getByRole('checkbox',{name:'전체 선택'});
+  const editor = name => payroll.getByRole('textbox',{name,exact:true});
+  assert.equal(await all.evaluate(node => node.indeterminate),true);
+  await all.check();
+  await payroll.getByText('지급 대상 2/2명 선택 · 입력 확인 1명').waitFor();
+  assert.equal(await payroll.getByRole('checkbox',{name:/Google Play Reviewer/}).count(),0);
+  await all.uncheck();
+  await payroll.getByText('지급 대상 0/2명 선택 · 입력 확인 0명').waitFor();
+  await all.check();
+  assert.equal(await editor('가상 직원 세무 사번').inputValue(),'17');
+  assert.equal(await editor('가상 직원 지급합계').inputValue(),'1300000');
+  assert.equal(await editor('가상 직원 공제합계').inputValue(),'34000');
+  assert.match(await editor('가상 직원 산출 근거').inputValue(),/10 세무대장 공제합계 참고/);
+  await editor('가상 직원 공제합계').fill('36000');
+  const upload = payroll.getByLabel('이전 세무사 급여대장 엑셀');
+  await upload.setInputFiles({name:'invalid.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from('invalid')});
+  await notice.getByText('처리하지 못했습니다. 입력을 확인하고 다시 시도해 주세요.').waitFor();
+  assert.equal(await editor('가상 직원 공제합계').inputValue(),'36000');
+  await upload.setInputFiles({name:'synthetic-previous.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:uploadedLedger});
+  await notice.getByText(/2026년 10월 세무대장으로 1명의 빈 항목/).waitFor();
+  assert.equal(await editor('가상 근무자 세무 사번').inputValue(),'18');
+  assert.equal(await editor('가상 근무자 지급합계').inputValue(),'1200000');
+  assert.equal(await editor('가상 근무자 공제합계').inputValue(),'0');
+  assert.equal(await editor('가상 직원 공제합계').inputValue(),'36000');
+  await payroll.getByText('지급 대상 2/2명 선택 · 입력 확인 0명').waitFor();
+  const downloadPending = page.waitForEvent('download');
+  await payroll.getByRole('button',{name:'초안 저장·엑셀 다운로드'}).click();
+  const downloaded = await downloadPending;
+  assert.match(downloaded.suggestedFilename(),/2026-11_초안_v1\.xlsx$/);
+  assert.deepEqual(draftSaved.p_data.rows.map(row=>[row.employee_id,row.gross,row.deduction]),
+    [['TJ-SYNTHETIC',1300000,36000],['TJ-SYNTHETIC-2',1200000,0]]);
   if (errors.length) throw new Error('PAYROLL_PLATFORM_ENTRY_PAGE_ERRORS:'+errors.join('\n'));
 } finally {
   await browser.close();
   await new Promise(resolve=>server.close(resolve));
 }
-console.log('Payroll platform entry PASS: operations-manager desktop shell -> inline month-end payroll workspace, aligned controls, attendance timeout and retry.');
+console.log('Payroll platform entry PASS: embedded payroll, attendance retry, bulk selection, previous ledger autofill, failed import recovery and draft download.');
