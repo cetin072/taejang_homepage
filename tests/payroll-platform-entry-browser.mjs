@@ -476,8 +476,9 @@ try {
   await notice.getByText('요청 시간이 초과됐습니다. 잠시 후 다시 시도해 주세요.').waitFor();
   assert.equal(await cutoff.inputValue(), '2026-11-26');
   await loadAttendance.click();
-  await payroll.getByRole('cell', {name:'가상 직원 TJ-SYNTHETIC', exact:true}).waitFor();
   await notice.getByText(/2명 근태를 불러왔습니다/).waitFor();
+  const staffRow = payroll.getByRole('row').filter({has:page.getByText('TJ-SYNTHETIC',{exact:true})});
+  await staffRow.getByText('2026년 10월 금액 참고',{exact:true}).waitFor();
   assert.equal(attendanceRequests, 2);
   const all = payroll.getByRole('checkbox',{name:'전체 선택'});
   const editor = name => payroll.getByRole('textbox',{name,exact:true});
