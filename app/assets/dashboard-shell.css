@@ -381,6 +381,25 @@
   padding:0 6px;
   font-weight:900;
 }
+.menu-authority-panel p { margin:0; }
+.menu-authority-account { width:min(100%,26rem); }
+.menu-authority-account select { width:100%;min-width:0; }
+.menu-authority-grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));
+  align-items:stretch;
+  gap:14px;
+}
+.menu-authority-grid:empty { display:none; }
+.menu-authority-menu {
+  display:grid;
+  align-content:start;
+  gap:10px;
+  background:var(--erp-surface-soft,#f5f7fa);
+}
+.menu-authority-menu > :is(p,input) { min-width:0;overflow-wrap:anywhere; }
+.menu-authority-menu > .status-label { max-width:100%; }
+.menu-authority-menu .form-actions { justify-content:flex-end; }
 .platform-settings-check {
   display:flex;
   align-items:flex-start;

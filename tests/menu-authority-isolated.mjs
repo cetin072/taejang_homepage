@@ -118,8 +118,25 @@ select test_assert(not ('employee.view_scoped'=any(private_actor_capabilities())
 select test_assert((select count(*)=3 from synthetic_audit),'grant and revocations audited exactly once');
 select test_assert((select count(*)=2 from profile_menu_authority),'failed and stale calls created no grants');
 `;
+  const positionAssertions = `
+reset role;
+insert into public.positions(id,code,name,active,sort_order)
+values('10000000-0000-4000-8000-000000000002','department_lead','합성 부서 팀장',true,0);
+update public.profiles set position_id='10000000-0000-4000-8000-000000000002'
+where id='00000000-0000-4000-8000-000000000003';
+select test_assert(not has_function_privilege('anon','public.get_menu_authority_administration()','EXECUTE'),'position response preserves anonymous denial');
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
+select test_assert(get_menu_authority_administration() #> '{accounts,0,position}' =
+ '{"code":"department_lead","name":"합성 부서 팀장","sort_order":0}'::jsonb,'authorized list carries the assigned position in position rank order');
+select test_assert(jsonb_array_length(get_menu_authority_administration()->'accounts')=3,'position join preserves the eligible account boundary');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',false);
+select test_reject($q$select get_menu_authority_administration()$q$,'MENU_AUTHORITY_ADMIN_FORBIDDEN');
+reset role;
+`;
   const result = execFileSync('docker',['exec','-i',name,'psql','-h','127.0.0.1','-U','postgres','-v','ON_ERROR_STOP=1'],
-    { input: bootstrap + readFileSync('supabase/migrations/20261028033019_personal_menu_authority_contract.sql','utf8') + assertions + employeeAdapterSql(),
+    { input: bootstrap + readFileSync('supabase/migrations/20261028033019_personal_menu_authority_contract.sql','utf8') + assertions + employeeAdapterSql()
+        + readFileSync('supabase/migrations/20261130002741_menu_authority_account_positions.sql','utf8') + positionAssertions,
       encoding:'utf8',stdio:['pipe','pipe','pipe'] });
   console.log('PASS: isolated PostgreSQL foundation plus repository employee RPC adapter assertions (synthetic schema/session fixtures; not hosted Auth/Storage)');
 } catch (error) {

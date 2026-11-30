@@ -22,6 +22,31 @@ insert into public.employee_work_terms(employee_uuid,effective_from,weekdays,sta
 select '98010000-0000-4000-8000-000000000005','2026-01-01',array[1,2,3,4,5],'09:00','13:00',id,'테스트 근무조건','98010000-0000-4000-8000-000000000001'
 from public.attendance_locations where code='taejang_main';
 
+insert into public.people(id,full_name) values
+ ('98010000-0000-4000-8000-000000000008','가상 오전반 미등록'),
+ ('98010000-0000-4000-8000-000000000009','가상 오후반 등록'),
+ ('98010000-0000-4000-8000-000000000010','가상 오후반 미등록');
+insert into public.employees(id,person_id,employee_id,position_id,hired_on,attendance_required)
+select fixture.id,fixture.person_id,fixture.employee_id,position.id,'2026-01-01',true
+from (values
+ ('98010000-0000-4000-8000-000000000011'::uuid,'98010000-0000-4000-8000-000000000008'::uuid,'TJ-980111'),
+ ('98010000-0000-4000-8000-000000000012'::uuid,'98010000-0000-4000-8000-000000000009'::uuid,'TJ-980112'),
+ ('98010000-0000-4000-8000-000000000013'::uuid,'98010000-0000-4000-8000-000000000010'::uuid,'TJ-980113')
+) fixture(id,person_id,employee_id)
+cross join public.positions position where position.code='general_worker';
+insert into public.employee_work_terms(employee_uuid,effective_from,weekdays,starts_at,ends_at,location_id,reason,created_by)
+select fixture.id,'2026-01-01',array[1,2,3,4,5],fixture.starts,fixture.ends,location.id,
+ '테스트 근무조건','98010000-0000-4000-8000-000000000001'
+from (values
+ ('98010000-0000-4000-8000-000000000011'::uuid,time '09:00',time '13:00'),
+ ('98010000-0000-4000-8000-000000000012'::uuid,time '13:00',time '17:00'),
+ ('98010000-0000-4000-8000-000000000013'::uuid,time '13:00',time '17:00')
+) fixture(id,starts,ends)
+cross join public.attendance_locations location where location.code='taejang_main';
+insert into private.employee_disability_info(employee_uuid,degree,disability_type) values
+ ('98010000-0000-4000-8000-000000000005','severe','지체'),
+ ('98010000-0000-4000-8000-000000000012','mild','청각');
+
 insert into public.schedule_items(schedule_type,title,starts_at,easy_text,target_scope,target_profile_id,status,change_reason,created_by,updated_by)
 select 'work',events.title,events.starts,'테스트 일정',events.scope::public.today_target_scope,events.target,
  'published','테스트 일정','98010000-0000-4000-8000-000000000001','98010000-0000-4000-8000-000000000001'
@@ -65,6 +90,9 @@ select is((public.get_daily_briefing('2099-11-23') #> '{briefing,source,sections
 select is((public.get_daily_briefing('2099-11-23') #> '{briefing,source,sections,upcoming}'),'["11/30 13:00 안전교육"]'::jsonb,'future interval includes seven full days');
 select is((public.get_daily_briefing('2099-11-23') #> '{briefing,source,sections,headlines}'),'["안전 확인"]'::jsonb,'important notice contributes title only');
 select is((public.get_daily_briefing('2099-11-23') #> '{briefing,source,sections,rules}'),'["오전반 — 사원증"]'::jsonb,'weekday and target applied');
+select is((public.get_daily_briefing('2099-11-23') #> '{briefing,source,sections,staff}'),
+ '["오전반 — 장애인 1명 · 비장애인(미등록) 1명 · 연차 없음","오후반 — 장애인 1명 · 비장애인(미등록) 1명 · 연차 없음"]'::jsonb,
+ 'briefing discloses only aggregate registered and unregistered working headcounts');
 select throws_ok($$select public.save_daily_briefing_settings(3,true,'07:31','08:30','08:40','[]')$$,
  '42501','BRIEFING_SCHEDULE_FORBIDDEN','lead cannot change the server schedule');
 
@@ -78,11 +106,11 @@ create function pg_temp.briefing_write(p_action text, p_edits jsonb default '{}'
  from public.daily_briefings where work_date='2099-11-23' order by version desc limit 1
 $$;
 select throws_ok($$select pg_temp.briefing_write('confirm')$$,'P0001','BRIEFING_SOURCE_CHANGED','changed sources require refresh');
-select is(pg_temp.briefing_write('refresh','{"work":"수동 편집"}') #> '{briefing,source,sections,staff}',
- '["오전반 — 근무 0명 · 연차 1명"]'::jsonb,'approved leave aggregates');
+select is(pg_temp.briefing_write('refresh','{"work":"수동 편집"}') #>> '{briefing,source,sections,staff,0}',
+ '오전반 — 장애인 0명 · 비장애인(미등록) 1명 · 연차 1명','approved leave removes a registered employee from working headcounts');
 update public.employee_leave_requests set status='cancelled' where id='98010000-0000-4000-8000-000000000006';
-select is(pg_temp.briefing_write('refresh','{"work":"수동 편집"}') #> '{briefing,source,sections,staff}',
- '["오전반 — 근무 1명 · 연차 없음"]'::jsonb,'cancelled leave disappears on refresh');
+select is(pg_temp.briefing_write('refresh','{"work":"수동 편집"}') #>> '{briefing,source,sections,staff,0}',
+ '오전반 — 장애인 1명 · 비장애인(미등록) 1명 · 연차 없음','cancelled leave restores the registered employee to working headcounts');
 select is(pg_temp.briefing_write('confirm','{"work":"수동 편집"}') #>> '{briefing,edits,work}','수동 편집','manual edit confirmed');
 update public.schedule_items set title='변경된 일정' where title='환경정비' and target_scope='company';
 select is(public.get_daily_briefing_version('2099-11-23',1) #> '{source,sections,work}',

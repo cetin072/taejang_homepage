@@ -166,8 +166,8 @@ export async function mountStrategyReports(target) {
   const historyLabel = node('label', '보고 이력', 'strategy-history');
   historyLabel.append(history);
   history.addEventListener('change', () => { selected = history.value; drawDetail(); });
-  toolbar.append(monthLabel, refresh, historyLabel);
   const searchForm = node('form', null, 'strategy-search');
+  searchForm.id = 'strategy-report-search';
   const searchLabel = node('label', '보고서 검색');
   const searchInput = node('input');
   searchInput.type = 'search';
@@ -177,13 +177,22 @@ export async function mountStrategyReports(target) {
   const submitSearch = node('button', '검색', 'button button-quiet');
   submitSearch.type = 'submit';
   const clearSearch = button('검색 지우기', () => { searchInput.value = ''; void load(''); });
+  const searchToggle = button('보고서 검색', () => {
+    const open = searchForm.classList.toggle('is-open');
+    searchToggle.setAttribute('aria-expanded', String(open));
+    if (open) searchInput.focus();
+  });
+  searchToggle.classList.add('strategy-search-toggle');
+  searchToggle.setAttribute('aria-expanded', 'false');
+  searchToggle.setAttribute('aria-controls', searchForm.id);
   searchForm.append(searchLabel, submitSearch, clearSearch);
+  toolbar.append(monthLabel, refresh, historyLabel, searchToggle, searchForm);
   searchForm.addEventListener('submit', event => {
     event.preventDefault();
     void load(searchInput.value.trim());
   });
   const detail = node('section', null, 'strategy-detail'); detail.setAttribute('aria-label', '보고 내용과 답변');
-  page.append(header, toolbar, searchForm, status, detail); target.replaceChildren(page);
+  page.append(header, toolbar, status, detail); target.replaceChildren(page);
   let data = { reports: [], replies: [] }, selected = null, pending = 0, loading = false, sending = false;
   let activeSearch = '';
   const controllers = new Set();
