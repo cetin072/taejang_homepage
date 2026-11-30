@@ -12,6 +12,12 @@ export type PatchNoteEntry = {
 // mobile/src/features/settings/patch-notes.ts. No runtime dependency on that app.
 export const MOBILE_PATCH_NOTES: readonly PatchNoteEntry[] = [
   {
+    id: '2026-11-30-play-update', date: '2026-11-30',
+    title: '앱을 열 때 업데이트 확인',
+    summary: 'Google Play에서 받을 수 있는 새 버전이 있을 때만 앱을 열거나 돌아오면 안내합니다.',
+    items: ['업데이트하기를 누르면 Play 스토어가 열립니다. 일반 업데이트는 나중에로 닫을 수 있습니다.'],
+  },
+  {
     id: '2026-11-26-erp-quotation-parties', date: '2026-11-26',
     title: '공용 견적서 업체 정보 불러오기',
     summary: '최근 입력한 거래처와 공급자 정보가 새 견적서에 채워집니다.',

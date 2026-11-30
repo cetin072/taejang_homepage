@@ -51,7 +51,7 @@ test('update, maintenance, release notes, and simple recovery UX remain visible 
   const support = await text('mobile/app/support.tsx');
   const provider = await text('mobile/src/providers/platform-provider.tsx');
   const errors = await text('mobile/src/platform/friendly-error.ts');
-  assert.match(lifecycle, /decideUpdate/);
+  assert.match(lifecycle, /decidePlayUpdate/);
   assert.match(lifecycle, /나중에/);
   assert.match(lifecycle, /업데이트/);
   assert.match(lifecycle, /잠시 점검 중입니다/);
