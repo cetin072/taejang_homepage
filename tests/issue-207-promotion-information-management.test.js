@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { loadNavigationContract } = require('./helpers/navigation-contract');
 
 const root = path.resolve(__dirname, '..');
 const ux = fs.readFileSync(path.join(root, 'app/assets/issue-207-promotion-information-ux.js'), 'utf8');
@@ -92,7 +93,9 @@ test('issue 216 navigation stability uses one canonical composer without feature
   assert.match(navigation, /LABEL_RENAMES/);
   assert.match(navigation, /function removeLegacySupportGroups/);
   assert.doesNotMatch(navigation, /supportGroupPriority/);
-  assert.match(navigation, /'출근부', '근태 기록 보정', '연차 관리', '급여 관리'/);
+  const { order } = loadNavigationContract();
+  const attendance = ['출근부', '근태 기록 보정', '연차 관리', '급여 관리'];
+  assert.deepEqual(order.filter(label => attendance.includes(label)), attendance);
   assert.match(navigation, /navigationComposerObserver/);
   assert.match(navigation, /observe\(nav, \{ childList: true, subtree: false \}\)/);
   assert.match(navigationStability, /INITIAL_SETTLE_MS = 190/);

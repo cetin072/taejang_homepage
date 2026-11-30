@@ -33,8 +33,14 @@
     let currentRoute = 'promotion_staff';
     let savedRoleVisibility = null;
     let savedSidebarOrder = null;
+    let savedCollapsedSections = [];
+    let hiddenMenuKeys = [];
+    let failNextSidebarSave = false;
+    const preferenceWrites = [];
     const roleCapabilities = {
       promotion_staff: new Set(['promotion.write', 'promotion.edit_own']),
+      department_lead: new Set(['employee.view_scoped', 'attendance.admin_view']),
+      external_guide: new Set(),
       promotion_lead: new Set([
         'employee.view_scoped', 'employee.request_change',
         'promotion.write', 'promotion.review_lead', 'promotion.edit_own', 'promotion.archive', 'promotion.restore',
@@ -50,7 +56,7 @@
         'homepage.draft', 'homepage.review', 'homepage.approve_apply', 'homepage.direct_edit',
         'notice.manage', 'monthly_client_documents.manage', 'erp_sales.read', 'leave.manage', 'payroll.manage', 'payroll.handoff.approve',
         'support_radar.management_view', 'support_radar.management_edit', 'support_radar.assigned_work',
-        'platform.navigation.manage'
+        'platform.navigation.manage', 'daily_briefing.manage'
       ])
     };
 
@@ -79,9 +85,9 @@
       friendlyError: error => error?.message || '오류',
       rpc: async (name, body = {}) => {
         if (name === 'get_my_ui_preferences') return {
-          role_code: currentRoute, collapsed_sections: [], sidebar_section_order: savedSidebarOrder?.sections || [], sidebar_menu_order: savedSidebarOrder?.menus || [], dashboard_order: []
+          role_code: currentRoute, collapsed_sections: savedCollapsedSections, sidebar_section_order: savedSidebarOrder?.sections || [], sidebar_menu_order: savedSidebarOrder?.menus || [], dashboard_order: []
         };
-        if (name === 'get_my_navigation_visibility') return { hidden_menu_keys: [] };
+        if (name === 'get_my_navigation_visibility') return { hidden_menu_keys: hiddenMenuKeys };
         if (name === 'get_platform_navigation_settings') return {
           roles: [
             { code: 'promotion_staff', name: '홍보직원' },
@@ -97,18 +103,24 @@
         };
         if (name === 'save_role_navigation_visibility') { savedRoleVisibility = body; return { ok: true }; }
         if (name === 'save_my_ui_preferences') {
+          preferenceWrites.push({ name, body });
           if (body.p_sidebar_section_order !== null || body.p_sidebar_menu_order !== null) {
             savedSidebarOrder = { sections: body.p_sidebar_section_order || [], menus: body.p_sidebar_menu_order || [] };
           }
           return {
           role_code: currentRoute,
-          collapsed_sections: [],
+          collapsed_sections: savedCollapsedSections,
           sidebar_section_order: body.p_sidebar_section_order || [],
           sidebar_menu_order: body.p_sidebar_menu_order || [],
           dashboard_order: body.p_dashboard_order || []
           };
         }
-        if (name === 'save_my_sidebar_sections') return { ok: true };
+        if (name === 'save_my_sidebar_sections') {
+          preferenceWrites.push({ name, body });
+          if (failNextSidebarSave) { failNextSidebarSave = false; throw new Error('합성 저장 실패'); }
+          savedCollapsedSections = body.p_collapsed_sections.slice();
+          return { ok: true };
+        }
         if (name === 'get_my_schedule_list') return [];
         if (name === 'get_my_notice_list') return [];
         if (name === 'get_my_promotion_workspace') return { role: currentRoute, my_items: [], review_items: [] };
@@ -279,22 +291,26 @@
       assert(links.every(link => !link.hidden), '공식 채널 펼치기가 하위 링크에 적용되지 않음');
     }
 
-    async function assertWorkReportsCategory(hasStrategyReport) {
-      const category = document.querySelector('#app-nav > [data-section-key="work-reports"]');
+    async function assertWorkScheduleCategory(hasStrategyReport) {
+      const category = document.querySelector('#app-nav > [data-section-key="work-schedule"]');
       const dailyWork = find('일일 업무일지');
       const strategyReport = find('내 전략보고');
-      assert(category?.querySelector('.app-nav-section-title')?.textContent === '업무·보고', '업무·보고 분류 누락');
-      assert(visibleItems()[1] === category, '업무·보고 분류의 기본 위치는 대시보드 다음이어야 함');
-      assert(dailyWork?.dataset.navSection === 'work-reports', '일일 업무일지가 업무·보고 분류에 속하지 않음');
-      if (hasStrategyReport) assert(strategyReport?.dataset.navSection === 'work-reports', '내 전략보고가 업무·보고 분류에 속하지 않음');
-      else assert(!strategyReport, '운영총괄 이외 직책에 내 전략보고 노출');
+      assert(category?.querySelector('.app-nav-section-title')?.textContent === '업무·일정관리', '업무·일정관리 분류 누락');
+      assert(dailyWork?.dataset.navSection === 'work-schedule', '일일 업무일지의 새 분류 오류');
+      if (hasStrategyReport) {
+        const strategy = document.querySelector('#app-nav > [data-section-key="strategy"]');
+        assert(strategyReport?.dataset.navSection === 'strategy', '내 전략보고가 전략·경영관리 분류에 속하지 않음');
+        assert(strategy?.querySelector('.app-nav-section-title')?.textContent === '전략·경영관리', '전략·경영관리 분류 누락');
+        assert(visibleItems()[1] === strategy, '전략·경영관리의 기본 위치 오류');
+      } else assert(!strategyReport, '운영총괄 이외 직책에 내 전략보고 노출');
+      assert(!document.querySelector('#app-nav > [data-section-key="crm"]'), '미구현 CRM 분류가 빈 메뉴로 노출됨');
 
       category.click();
       await wait(30);
-      assert(dailyWork.hidden && (!strategyReport || strategyReport.hidden), '업무·보고 접기가 하위 메뉴에 적용되지 않음');
+      assert(dailyWork.hidden && (!strategyReport || !strategyReport.hidden), '업무 분류 접기가 다른 전략 분류에 영향을 줌');
       category.click();
       await wait(30);
-      assert(!dailyWork.hidden && (!strategyReport || !strategyReport.hidden), '업무·보고 펼치기가 하위 메뉴에 적용되지 않음');
+      assert(!dailyWork.hidden, '업무 분류 펼치기가 하위 메뉴에 적용되지 않음');
     }
 
     async function enterRole(role, label) {
@@ -395,8 +411,10 @@
       assertNoDuplicateLeafLabels('operations_manager');
       assertOrdered(current, ['직원 관리', '신규 직원 등록', '직원앱 가입 승인'], '운영총괄 직원·계정');
       assertOrdered(current, ['홍보 글 작성', '승인 검토', '보낸 글', '발행 현황', '공개 글 관리'], '운영총괄 홍보');
-      assert(find('공지 관리')?.dataset.navSection === 'operations', '공지 관리가 공지 분류에 속해야 함');
-      assert(find('매출·정산')?.dataset.navSection === 'sales', '매출·정산이 영업·매출에 속해야 함');
+      assert(find('공지 관리')?.dataset.navSection === 'work-schedule', '공지 관리가 업무·일정관리에 속해야 함');
+      assert(find('매출·정산')?.dataset.navSection === 'sales-settlement', '매출·정산의 새 분류 오류');
+      assert(find('물류 견적·거래')?.dataset.navSection === 'sales-settlement', '물류 메뉴가 매출·정산관리 아래에서 누락됨');
+      assert(find('일일 브리핑')?.dataset.navSection === 'work-schedule', '일일 브리핑이 업무·일정관리에서 누락됨');
       assert(find('월간 용역 서류')?.dataset.navSection === 'services', '월간 용역 서류가 용역에 속해야 함');
       assertOrdered(current, ['매출·정산', '물류 견적·거래', '용역 계약·월 매출', '월간 용역 서류', '직원 관리', '출근부', '근태 기록 보정', '연차 관리', '급여 관리', '공지 관리', '승인 검토', '내용 수정 요청', '지원사업 찾기', '내 지원사업', '기업 프로필'], '운영총괄 기본 메뉴 순서');
       assertOrdered(current, ['출근부', '근태 기록 보정', '급여 관리'], '운영총괄 근태·급여');
@@ -470,9 +488,9 @@
       items = await selectRole('operations_manager');
       keys = items.map(item => item.key);
       for (const key of ['promotion.write', 'promotion.sent', 'promotion.review', 'promotion.publication', 'promotion.existing']) assert(keys.includes(key), `운영총괄 설정에 ${key} 누락`);
-      for (const key of ['daily_work.manage', 'strategy.reports']) {
+      for (const [key, label] of [['daily_work.manage', '업무·일정관리'], ['strategy.reports', '전략·경영관리'], ['logistics.manage', '매출·정산관리'], ['employee.manage', '인사·근태관리'], ['homepage.content', '홍보·홈페이지']]) {
         const group = checklist.querySelector(`input[value="${key}"]`)?.closest('fieldset');
-        assert(group?.querySelector('legend')?.textContent === '업무·보고', `설정의 업무·보고 분류에 ${key} 누락`);
+        assert(group?.querySelector('legend')?.textContent === label, `설정의 ${label} 분류에 ${key} 누락`);
       }
       for (const key of ['promotion.revision']) assert(!keys.includes(key), `운영총괄 설정에 불가 메뉴 ${key} 노출`);
       assert(items.find(item => item.key === 'promotion.review')?.label === '승인 검토', '운영총괄 체크리스트에서 검토 역할명이 적용되지 않음');
@@ -511,6 +529,63 @@
       await wait(40);
     }
 
+    async function assertLegacyCategoryPreferences() {
+      const writesBefore = preferenceWrites.length;
+      savedSidebarOrder = {
+        sections: ['homepage','promotion','payroll','employee-account','logistics','sales','work-reports','operations','services','support'],
+        menus: ['logistics.manage','erp_sales.quotation','erp_sales.manage']
+      };
+      savedCollapsedSections = ['sales', 'payroll', 'promotion', 'work-reports'];
+      await window.TaejangPlatformUiSettings.refresh();
+      await wait(40);
+      const preference = window.TaejangPlatformUiSettings.getSidebarPreference();
+      const present = ['promotion-homepage','people-attendance','sales-settlement','strategy','work-schedule','services','support'];
+      assert(preference.sectionOrder.filter(key=>present.includes(key)).join('|') === present.join('|'), '개인별 카테고리 순서가 병합 과정에서 초기화됨');
+      assert(preferenceWrites.length === writesBefore, '설정 읽기만으로 저장 요청을 보냄');
+      const category = key => document.querySelector(`#app-nav > [data-section-key="${key}"]`);
+      assert(category('strategy')?.getAttribute('aria-expanded') === 'false', '분리된 전략 분류가 기존 접힘 상태를 잃음');
+      for (const key of ['sales-settlement','people-attendance','promotion-homepage','work-schedule']) {
+        assert(category(key)?.getAttribute('aria-expanded') === 'true', `일부만 접혔던 ${key}가 통합 후 업무를 숨김`);
+      }
+      assertOrdered(labels(), ['물류 견적·거래','공용 견적서','매출·정산'], '병합된 분류 안의 개인 메뉴 순서');
+      await window.TaejangPlatformUiSettings.toggleSection('sales-settlement');
+      await window.TaejangPlatformUiSettings.refresh();
+      assert(category('sales-settlement')?.getAttribute('aria-expanded') === 'false', '새 접힘 키가 저장/재조회 후 유지되지 않음');
+      assert(savedCollapsedSections.includes('sales-settlement'), '접힘 저장에 신규 카테고리 키 누락');
+      failNextSidebarSave = true;
+      await window.TaejangPlatformUiSettings.toggleSection('sales-settlement');
+      assert(category('sales-settlement')?.getAttribute('aria-expanded') === 'false', '접힘 저장 실패 후 이전 상태로 복원되지 않음');
+      assert(savedCollapsedSections.includes('sales-settlement'), '실패한 저장이 원본 설정을 덮어씀');
+
+      savedSidebarOrder = null;
+      savedCollapsedSections = [];
+      hiddenMenuKeys = ['erp_sales.manage','erp_sales.quotation','logistics.manage'];
+      await window.TaejangPlatformUiSettings.refresh();
+      assert(category('sales-settlement')?.hidden, '개인 메뉴 권한으로 모든 자식이 숨겨진 분류가 노출됨');
+      hiddenMenuKeys = [];
+      await window.TaejangPlatformUiSettings.refresh();
+      await wait(40);
+      assert(!category('sales-settlement')?.hidden, '개인 메뉴 표시 복원 후 분류가 복구되지 않음');
+    }
+
+    async function assertRestrictedRoleCategories() {
+      let current = await enterRole('department_lead', '물류팀장');
+      assert(current.includes('물류 견적·거래'), '부서팀장 물류 진입 누락');
+      assert(current.includes('일일 업무일지'), '부서팀장 일일 업무일지 누락');
+      for (const key of ['erp_sales.manage','erp_sales.quotation','strategy.reports','payroll.manage']) {
+        assert(!visibleLeafItems().some(node=>node.dataset.menuKey===key), `부서팀장에게 상위 권한 메뉴 ${key} 노출`);
+      }
+      assert(find('물류 견적·거래')?.dataset.navSection === 'sales-settlement', '부서팀장 물류 메뉴 분류 오류');
+      await assertWorkScheduleCategory(false);
+      assertNoDuplicateLeafLabels('department_lead');
+
+      // This is the existing external-guide role, not an inferred assignment
+      // for any outside director. No capability is added by regrouping.
+      current = await enterRole('external_guide', '합성 제한 역할');
+      assert(current.join('|') === '대시보드|홈페이지|공식 블로그|공식 유튜브', '권한 없는 외부 역할에 업무 메뉴가 새로 노출됨');
+      assert(![...document.querySelectorAll('#app-nav > [data-nav-section-toggle]')].some(node=>!node.hidden && node.dataset.sectionKey!=='official_channels'), '빈 업무 분류가 제한 역할에 노출됨');
+    }
+
     window.addEventListener('load', async () => {
       const output = document.getElementById('result');
       try {
@@ -527,19 +602,19 @@
         let current = await enterRole('promotion_staff', '홍보직원');
         assert(!current.includes('일일 업무일지'), '홍보직원에게 팀장용 업무일지가 보임');
         assert(!current.includes('내 전략보고'), '홍보직원에게 내 전략보고가 보임');
-        assert(!document.querySelector('#app-nav > [data-section-key="work-reports"]'), '볼 수 있는 메뉴가 없는 업무·보고 분류 노출');
+        assert(document.querySelector('#app-nav > [data-section-key="work-schedule"]')?.hidden !== false, '볼 수 있는 메뉴가 없는 업무·일정관리 분류 노출');
         assertStaffContract(current);
         await assertNoPostSettleJitter('promotion_staff');
         await assertFocusGeometryStable('promotion_staff');
 
         current = await enterRole('promotion_lead', '운영팀장');
-        await assertWorkReportsCategory(false);
+        await assertWorkScheduleCategory(false);
         assertLeadContract(current);
         await assertNoPostSettleJitter('promotion_lead');
         await assertFocusGeometryStable('promotion_lead');
 
         current = await enterRole('operations_manager', undefined);
-        await assertWorkReportsCategory(true);
+        await assertWorkScheduleCategory(true);
         assertOperationsContract(current);
         const workspace = document.getElementById('desktop-app-shell');
         const activeMenu = find('대시보드');
@@ -556,6 +631,9 @@
         await assertPanelToSidebarTransitions();
         await assertRoleVisibilitySettings();
         await assertLegacyPreferenceDoesNotDemoteNotice();
+        await assertLegacyCategoryPreferences();
+        await assertRestrictedRoleCategories();
+        await enterRole('operations_manager', '운영총괄');
 
         output.textContent = 'SIDEBAR_RUNTIME_GATE_PASS';
       } catch (error) {

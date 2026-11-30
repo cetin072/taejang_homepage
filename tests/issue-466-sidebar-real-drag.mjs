@@ -109,17 +109,17 @@ try {
   await before('erp_sales.contracts','monthly_client_documents.manage');
   await page.screenshot({path:path.join(output,'reset-default.png')});
 
-  await before('daily_work.manage','strategy.reports');
+  await before('daily_work.manage','notice.manage');
   await page.getByRole('button',{name:'사이드바 메뉴 순서 편집'}).click();
-  await dragSidebarRow(menuRow(page,'strategy.reports'),menuRow(page,'daily_work.manage'));
-  await dragSidebarRow(sectionRow(page,'work-reports'),sectionRow(page,'sales'),true);
+  await dragSidebarRow(menuRow(page,'notice.manage'),menuRow(page,'daily_work.manage'));
+  await dragSidebarRow(sectionRow(page,'strategy'),sectionRow(page,'sales-settlement'),true);
   await before('erp_sales.quotation','strategy.reports');
-  await before('strategy.reports','daily_work.manage');
+  await before('notice.manage','daily_work.manage');
   await page.getByRole('button',{name:'메뉴 순서 저장'}).click();
   await page.getByRole('button',{name:'사이드바 메뉴 순서 편집'}).waitFor();
   await page.evaluate(() => window.TaejangPlatformUiSettings.refresh());
   await before('erp_sales.quotation','strategy.reports');
-  await before('strategy.reports','daily_work.manage');
+  await before('notice.manage','daily_work.manage');
   assert.deepEqual(browserErrors,[], 'unexpected JavaScript errors during real drag');
   console.log('REAL_SIDEBAR_MOUSE_DRAG_PASS');
 
@@ -131,7 +131,7 @@ try {
   await mobile.locator('#sidebar-toggle').tap();
   await mobile.locator('#sidebar-toggle[aria-expanded="true"]').waitFor();
   const sourceHandle = menuRow(mobile,'daily_work.manage').locator('[data-sidebar-drag-handle]');
-  const targetRow = menuRow(mobile,'strategy.reports');
+  const targetRow = menuRow(mobile,'notice.manage');
   await sourceHandle.scrollIntoViewIfNeeded();
   const from = await sourceHandle.boundingBox(), to = await targetRow.boundingBox();
   assert.ok(from && to && from.x >= 0 && to.x >= 0,'touch drag endpoints must be on-screen');
@@ -145,10 +145,10 @@ try {
     await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[point]});
   }
   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-  const mobileOrder = () => mobile.locator('#app-nav > [data-nav-section="work-reports"]').evaluateAll(
+  const mobileOrder = () => mobile.locator('#app-nav > [data-nav-section="work-schedule"]').evaluateAll(
     rows=>rows.map(row=>row.dataset.menuKey)
   );
-  const reordered = ['strategy.reports','daily_work.manage'];
+  const reordered = ['notice.manage','daily_work.manage','daily_briefing.manage'];
   assert.deepEqual(await mobileOrder(),reordered,'touch should move the first item after the target');
   await mobile.keyboard.press('Escape');
   await mobile.locator('#sidebar-toggle[aria-expanded="false"]').waitFor({state:'attached'});

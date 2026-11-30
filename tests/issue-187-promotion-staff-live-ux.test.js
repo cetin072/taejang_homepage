@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { loadNavigationContract } = require('./helpers/navigation-contract');
 const { execFileSync } = require('node:child_process');
 
 const root = path.resolve(__dirname, '..');
@@ -98,8 +99,8 @@ test('promotion staff starts from the shared master sidebar and capability-scope
   assert.match(dashboard, /card\(\s*'보완 요청받은 글'/);
   assert.match(dashboard, /label: '보완 글 확인', run: \(\) => openPromotion\('revision'\)/);
   assert.match(roleNavigation, /const MASTER_ORDER = Object\.freeze/);
-  assert.match(roleNavigation, /'홍보 글 작성', '승인 검토', '보완 요청받은 글', '보낸 글'/);
-  assert.match(roleNavigation.slice(roleNavigation.indexOf('const MASTER_ORDER'), roleNavigation.indexOf('const MASTER_SECTIONS')), /공지/);
+  const { order } = loadNavigationContract();
+  for (const label of ['홍보 글 작성', '승인 검토', '보완 요청받은 글', '보낸 글', '공지 관리']) assert.ok(order.includes(label));
   assert.doesNotMatch(roleNavigation, /promotion_staff:\s*\[/);
   assert.doesNotMatch(source, /ensurePromotionStaffNavigation/);
   assert.doesNotMatch(source, /makePromotionNavButton/);
