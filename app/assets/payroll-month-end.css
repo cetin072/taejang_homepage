@@ -65,6 +65,7 @@
 }
 .pme-body[inert],.pme-steps[inert] { opacity:.65; }
 .pme-body .pme-field:has(>input[type=checkbox]) { display:flex; align-items:center; flex-direction:row-reverse; justify-content:flex-end; }
+.pme-table-box th .pme-field > input[type=checkbox] { margin:0; flex:none; }
 .pme-amount-stack { display:grid; grid-template-columns:auto 1fr; gap:5px 10px; margin:0 0 7px; white-space:nowrap; }
 .pme-amount-stack dt { color:#496253; }
 .pme-amount-stack dd { margin:0; text-align:right; }
