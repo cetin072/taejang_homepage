@@ -22,6 +22,7 @@
 .daily-briefing h3 { font-size: 1rem; margin: 0 0 .55rem; }
 .daily-briefing .briefing-section-head { justify-content: space-between; margin-bottom: .35rem; }
 .daily-briefing .briefing-section-head h3 { margin: 0; }
+.daily-briefing .briefing-preview .briefing-section-head .button { min-height: 44px; }
 .daily-briefing .briefing-section .button { margin-top: .35rem; }
 .daily-briefing textarea { display: block; width: 100%; min-height: 3.25rem; resize: vertical; }
 .daily-briefing label > span, .daily-briefing .briefing-weekdays legend { font-size: .9rem; font-weight: 600; }

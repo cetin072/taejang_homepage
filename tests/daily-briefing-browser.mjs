@@ -87,13 +87,23 @@ try {
     });
     const element=by=>page.getByRole('button',{name:by,exact:true});
     const text=page.locator('pre.briefing-output');
+    const copy=page.locator('.briefing-preview .briefing-section-head').getByRole('button',{name:'복사하기'});
+    const defaultRules='05. 기본 근무수칙\n출퇴근 기록\n사원증 패용\n인사\n청결\n건강관리';
+    const manualRules='05. 기본 근무수칙\n조례 내용\n(1) 출퇴근 기록\n(2) 작업장 청소';
     assert.match(await text.innerText(),/외부활동 참석 인원 확인/);
     assert.match(await text.innerText(),/오전반 — 장애인 6명 · 비장애인\(미등록\) 2명 · 연차 1명/);
     assert.match(await text.innerText(),/오후반 — 장애인 5명 · 비장애인\(미등록\) 2명 · 연차 없음/);
     if(width<=768)assert.equal(await page.locator('.briefing-tabs .button').evaluateAll(items=>
       new Set(items.map(item=>item.getBoundingClientRect().top)).size),1,'mobile tabs share one row');
     assert.equal(await page.getByRole('textbox',{name:'근무 현황'}).getAttribute('readonly'),'');
-    assert.equal(await element('전문 복사').count(),0,'draft has no delivery actions');
+    assert.equal(await element('카카오톡 공유').count(),0,'draft has no sharing action');
+    assert.ok((await text.textContent()).includes(defaultRules),'generated work rules use separate lines');
+    await page.getByRole('textbox',{name:'기본 근무수칙'}).fill('조례 내용\n(1) 출퇴근 기록\n(2) 작업장 청소');
+    assert.ok((await text.textContent()).includes(manualRules),'edited work rules preserve line breaks');
+    await copy.click();
+    await page.getByText('복사했습니다. 카카오톡 업무방에 붙여넣으세요.').waitFor();
+    assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),await text.textContent(),'draft copy uses the current message');
+    assert.equal(await page.evaluate(()=>mock.deliveries.length),0,'draft copy is not a delivery record');
     await page.getByLabel('오늘 특이사항').fill('> **15시 안전장비 확인**\n---');
     await page.getByRole('textbox',{name:'오늘의 업무'}).fill('## 09:00 조례\n- **오후반 업무**');
     assert.match(await text.textContent(),/01\. 오늘의 핵심\n· 외부활동 참석 인원 확인 및 안전교육 준비\n· 15시 안전장비 확인\n\n02\. 오늘의 업무\n· 09:00 조례\n· 오후반 업무/);
@@ -118,10 +128,11 @@ try {
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await page.screenshot({path:path.join(out,'editor-'+width+'.png'),fullPage:true});
     await element('브리핑 확정').click();
-    await element('전문 복사').click();
+    await copy.click();
     await page.getByText('복사했습니다. 카카오톡 업무방에 붙여넣으세요.').waitFor();
     const copied=await page.evaluate(()=>navigator.clipboard.readText());
     assert.equal(copied,await text.textContent(),'clipboard matches the live preview including line breaks');
+    assert.ok(copied.includes(manualRules),'confirmed copy preserves edited work rules');
     const paste=await page.evaluateHandle(()=>document.body.appendChild(document.createElement('textarea')));
     await paste.focus();
     await page.keyboard.press('Control+v');
@@ -138,6 +149,9 @@ try {
     await element('브리핑 이력').click();
     await element('내용 보기').click();
     await page.locator('pre').getByText(/15시 안전장비 확인/).waitFor();
+    await copy.click();
+    await page.getByText('복사했습니다. 카카오톡 업무방에 붙여넣으세요.').waitFor();
+    assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),copied,'history copy uses the same message');
     await element('반복 설정').click();
     const generation=page.getByLabel('생성 시각',{exact:true});
     assert.equal(await generation.inputValue(),'07:30');
