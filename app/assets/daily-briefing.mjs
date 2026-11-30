@@ -40,7 +40,7 @@ export function briefingMessage(brief) {
     const lines = messageLines(sectionText(brief,key));
     if (key === 'headlines' && brief.note) lines.push(...messageLines(brief.note));
     if (!lines.length) return [];
-    const body = key === 'rules' ? lines.join(' / ') : lines.map(line => '· ' + line).join('\n');
+    const body = (key === 'rules' ? lines : lines.map(line => '· ' + line)).join('\n');
     return ['0' + (i + 1) + '. ' + label + '\n' + body];
   });
   const stamp = brief.confirmed_at || brief.source.generated_at || brief.created_at;
@@ -158,6 +158,12 @@ export async function mountDailyBriefing(target) {
     el.setAttribute('aria-live','polite');
     return el;
   }
+  function drawMessagePreview(preview,title,brief,output) {
+    const heading = node('div',null,'briefing-section-head');
+    const status = createStatus();
+    heading.append(node('h3',title),button('복사하기',() => deliver(false,brief,output,status)));
+    preview.replaceChildren(heading,status,output);
+  }
   async function run(status, action) {
     if (busy) return;
     busy = true;
@@ -200,7 +206,7 @@ export async function mountDailyBriefing(target) {
     const form = node('div',null,'briefing-editor');
     const output = node('pre',null,'briefing-output');
     const preview = node('section',null,'briefing-preview');
-    preview.append(node('h3','카카오톡 메시지'),output);
+    drawMessagePreview(preview,'카카오톡 메시지',brief,output);
     preview.tabIndex = -1;
     toolbar.append(button('메시지 보기', () => {
       preview.scrollIntoView({block:'start'});
@@ -212,7 +218,7 @@ export async function mountDailyBriefing(target) {
     refreshPreview();
     if (brief.confirmed_at) {
       actions.append(button('수정본 작성', () => save('revise')));
-      addDeliveryButtons(actions,brief,output,status);
+      addShareButton(actions,brief,output,status);
       grid.append(preview);
     } else {
       for (const [key,caption] of sections) {
@@ -294,19 +300,20 @@ export async function mountDailyBriefing(target) {
     }
   }
 
-  function addDeliveryButtons(actions,brief,output,status) {
-    actions.append(button('전문 복사', () => deliver(false),false));
+  function addShareButton(actions,brief,output,status) {
     if (navigator.share && (!navigator.canShare || navigator.canShare({text:output.textContent}))) {
-      actions.append(button('카카오톡 공유', () => deliver(true)));
+      actions.append(button('카카오톡 공유', () => deliver(true,brief,output,status)));
       actions.append(node('span','공유 목록에서 카카오톡과 업무방을 선택하세요.','briefing-hint'));
     }
-    async function deliver(share) {
-      if (busy) return;
-      busy = true;
-      const text = output.textContent;
-      let result;
-      let message;
-      let failed = false;
+  }
+  async function deliver(share,brief,output,status) {
+    if (busy) return;
+    busy = true;
+    const text = output.textContent;
+    let result;
+    let message;
+    let failed = false;
+    try {
       try {
         if (share) await navigator.share({text});
         else await navigator.clipboard.writeText(text);
@@ -316,7 +323,7 @@ export async function mountDailyBriefing(target) {
         failed = true;
         result = share ? (error.name === 'AbortError' ? 'share_cancelled' : 'share_failed') : 'copy_failed';
         message = result === 'share_cancelled' ? '공유를 취소했습니다.'
-          : share ? '공유하지 못했습니다. 전문 복사를 사용해 주세요.' : '자동 복사에 실패했습니다. 미리보기에서 선택한 문장을 복사해 주세요.';
+          : share ? '공유하지 못했습니다. 복사하기 버튼을 사용해 주세요.' : '자동 복사에 실패했습니다. 미리보기에서 선택한 문장을 복사해 주세요.';
         if (!share) {
           const range = document.createRange();
           range.selectNodeContents(output);
@@ -325,13 +332,15 @@ export async function mountDailyBriefing(target) {
         }
       }
       status.replaceChildren(banner(message,failed && result!=='share_cancelled'));
-      try {
-        await app.rpc('record_daily_briefing_delivery',{p_id:crypto.randomUUID(),p_day:brief.work_date,
-          p_version:brief.version,p_action:result});
-      } catch {
-        status.append(banner('전달 이력을 저장하지 못했습니다.',true));
-      } finally { busy = false; }
-    }
+      if (brief.confirmed_at) {
+        try {
+          await app.rpc('record_daily_briefing_delivery',{p_id:crypto.randomUUID(),p_day:brief.work_date,
+            p_version:brief.version,p_action:result});
+        } catch {
+          status.append(banner('전달 이력을 저장하지 못했습니다.',true));
+        }
+      }
+    } finally { busy = false; }
   }
 
   async function renderHistory() {
@@ -357,8 +366,8 @@ export async function mountDailyBriefing(target) {
           const brief = await app.rpc('get_daily_briefing_version',{p_day:record.work_date,p_version:record.version});
           const output = node('pre',briefingMessage(brief),'briefing-output');
           const actions = node('div',null,'quick-links');
-          detail.replaceChildren(node('h3',record.work_date + ' · v' + record.version),output);
-          if (brief.confirmed_at) addDeliveryButtons(actions,brief,output,status);
+          drawMessagePreview(detail,record.work_date + ' · v' + record.version,brief,output);
+          if (brief.confirmed_at) addShareButton(actions,brief,output,status);
           actions.append(button('이 날짜 열기', () => {
             day = record.work_date;
             tab = 'today';
