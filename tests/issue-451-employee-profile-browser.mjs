@@ -48,6 +48,7 @@ try {
     await page.locator('[data-employee-id="fixture-2"]').evaluate(node=>window.originalEmployeeTrigger=node);
     await open(2);
     const record=page.locator('dialog.erp-employee-review[open]');await record.waitFor();
+    await record.locator('.employee-section-basic .employee-work-summary dd').getByText('미등록',{exact:true}).waitFor();
     const bounds=await record.boundingBox();assert.ok(bounds&&bounds.x+bounds.width>=width-1&&(width<=700?bounds.x<1:bounds.x>0),device+' employee record bounds');
     await page.keyboard.press('Escape');await record.waitFor({state:'hidden'});
     assert.equal(await page.evaluate(()=>document.activeElement===originalEmployeeTrigger),true,device+' same list row restored');
@@ -124,6 +125,22 @@ try {
 
     await open(); await fits();
     assert.equal(await page.locator('[data-employee-profile] > details[open]').count(),0);
+    const basic = page.locator('.employee-section-basic');
+    const fields = basic.locator('dl.employee-meta > div');
+    const valueFor = name => fields.filter({has:page.getByText(name,{exact:true})}).locator('dd');
+    await valueFor('이메일').getByText('synthetic@example.test',{exact:true}).waitFor();
+    const workHours = valueFor('근무시간');
+    await workHours.getByText('변경 예정 · 09:00 ~ 17:00 (2026-12-01부터)',{exact:true}).waitFor();
+    assert.match(await workHours.innerText(),/^08:00 ~ 17:00 \(2026-11-05부터\)/);
+    if(device==='pc'){
+      const refreshWorkHours=()=>page.locator('[data-employee-profile]').dispatchEvent('employee-work-terms-saved',{bubbles:true});
+      await setFail('work-terms'); await refreshWorkHours();
+      await workHours.getByText('불러오기 실패',{exact:true}).waitFor();
+      await setFail('');
+      await page.evaluate(()=>workTerms[1].starts_at='08:30:00');
+      await refreshWorkHours();
+      await workHours.getByText('08:30 ~ 17:00 (2026-11-05부터)',{exact:false}).waitFor();
+    }
     const disability=page.locator('.employee-section-basic + .employee-disability-section');
     await disability.waitFor();
     assert.equal(await page.evaluate(()=>calls.some(call=>call.name==='get_employee_disability_info')),false);
@@ -182,7 +199,6 @@ try {
     assert.ok(await page.getByLabel('앱 설치 상태',{exact:true}).evaluate(n=>parseFloat(getComputedStyle(n).outlineWidth)>=2),'visible keyboard focus');
     await auditFold.click();
     assert.equal(await auditCheck.isVisible(),false,'field audit can close after opening');
-    const basic = page.locator('.employee-section-basic');
     await basic.getByText('가상시 테스트로 10', { exact:true }).waitFor();
     await basic.getByRole('button', {name:'수정',exact:true}).click();
     await basic.getByLabel('주소', {exact:true}).fill('가상시 변경로 20');
@@ -329,6 +345,8 @@ try {
     assert.equal(await page.getByRole('button',{name:'증명사진 변경',exact:true}).count(),0);
     await page.getByRole('button',{name:'← 직원 목록',exact:true}).click(); await open();
     assert.equal(await page.locator('.employee-sensitive-section,input[type=password]').count(),0);
+    assert.equal(await valueFor('이메일').count(),0);
+    assert.equal(await workHours.count(),0);
     assert.doesNotMatch(await page.locator('[data-employee-profile]').innerText(),/synthetic@example|2000-01-01|26세/);
     assert.doesNotMatch(await page.locator('.employee-profile-head').innerText(),/증명사진/);
     await page.getByRole('button',{name:'수정',exact:true}).click(); await page.getByLabel('이름',{exact:true}).fill('가상 팀장 요청');
@@ -372,6 +390,8 @@ try {
     await count(49);
     assert.equal(await page.getByText('직원 현장 전수조사',{exact:true}).count(),0);
     await open(0);
+    await workHours.getByText('변경 예정 · 09:00 ~ 17:00 (2026-12-01부터)',{exact:true}).waitFor();
+    assert.equal(await valueFor('이메일').count(),0);
     const leadDisability=page.locator('.employee-section-basic + .employee-disability-section');
     await leadDisability.getByText('장애정보 등록·수정',{exact:true}).click();
     await leadDisability.getByLabel('장애 정도',{exact:true}).selectOption('mild');

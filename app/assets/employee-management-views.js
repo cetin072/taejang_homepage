@@ -167,6 +167,7 @@
     function employeeProfile(context, employee, expandedSections = new Set()) {
       const card = el('article', null, 'employee-profile'); card.dataset.employeeProfile = employee.id;
       const account = accountState(employee, connectionReviewIds(context.employees));
+      const profile = employee.linked_profile;
       const back = button('← 직원 목록', backToList, true);
       const head = el('header', null, 'employee-profile-head');
       const title = el('div'); const heading = el('h2', employee.full_name); heading.tabIndex = -1; heading.dataset.employeeHeading = '1';
@@ -195,10 +196,18 @@
       };
 
       const basic = section('기본 인사정보', 'employee-section-basic');
+      const canShowEmail = context.access_level === 'operations_manager'
+        && window.TaejangApp?.getRoute?.() === 'operations_manager';
+      const canShowWorkTerms = ['operations_manager', 'promotion_lead_global'].includes(context.access_level);
       const values = meta([
         ['이름', employee.full_name], ['직원번호', employee.employee_id], ['부서', employee.department_name || '미배정'], ['직책', employee.position_name],
-        ['입사일', employee.hired_on], ['퇴사일', employee.departed_on || '—'], ['재직상태', statusLabel(employee.employment_status)], ['근태대상', employee.attendance_required ? '대상' : '제외']
+        ['입사일', employee.hired_on], ['퇴사일', employee.departed_on || '—'], ['재직상태', statusLabel(employee.employment_status)], ['근태대상', employee.attendance_required ? '대상' : '제외'],
+        ...(canShowEmail ? [['이메일', profile?.work_email || '미등록']] : [])
       ]); basic.append(values);
+      if (canShowWorkTerms) {
+        const summary = window.TaejangEmployeeLeave?.workSummary(employee);
+        if (summary) values.append(summary);
+      }
       if (roleSummaryPanel) basic.append(roleSummaryPanel(context, employee));
       const isGlobalLead = context.access_level === 'promotion_lead_global';
       const canEditInThisCard = context.access_level === 'operations_manager'
@@ -230,13 +239,11 @@
         }).catch(() => { addressValue.textContent = '불러오기 실패'; remoteValue.textContent = '확인 필요'; });
       }
 
-      if (context.access_level === 'operations_manager' || context.access_level === 'promotion_lead_global') {
-        const summary = window.TaejangEmployeeLeave?.workSummary(employee); if (summary) basic.append(summary);
+      if (canShowWorkTerms) {
         const leavePanel = window.TaejangEmployeeLeave?.employeePanel(employee);
         if (leavePanel) card.append(leavePanel);
       }
       const appSection = section('앱 계정', 'employee-section-account', 'account', account.label);
-      const profile = employee.linked_profile;
       const profileStatus = ({ active:'활성', inactive:'비활성', suspended:'정지', deleted:'삭제', pending:'승인 대기' })[profile?.account_status] || '확인 필요';
       appSection.append(meta([
         ['연결 상태', profile ? '앱 연결됨' : '앱 미연결'], ['앱 계정 상태', profile ? account.label : '연결 계정 없음'],

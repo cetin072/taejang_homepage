@@ -46,6 +46,10 @@ window.fetch=async(url,options={})=>{
 };
 const remoteInfo = new Map();
 const welfareInfo = new Map();
+window.workTerms = [
+  {effective_from:'2026-12-01',starts_at:'09:00:00',ends_at:'17:00:00'},
+  {effective_from:'2026-11-05',starts_at:'08:00:00',ends_at:'17:00:00'}
+];
 window.TaejangApp={getRoute:()=>fixtureRoute,getSession:()=>({access_token:fixtureAccessToken}),refreshSession:async()=>{fixtureRefreshCount++;fixtureAccessToken='synthetic-refreshed';return true;},hasCapabilityContract:()=>true,can:()=>fixtureRoute==='operations_manager',friendlyError:error=>error.message,rpc:async(name,args)=>{
   calls.push({name,args});
   if(name==='get_employee_management_context'){
@@ -53,6 +57,11 @@ window.TaejangApp={getRoute:()=>fixtureRoute,getSession:()=>({access_token:fixtu
     return structuredClone(fixtureContext);
   }
   if(name==='get_target_audit_trail')return {items:[]};
+  if(name==='get_employee_leave_admin_context'){
+    if(fail==='work-terms')throw Error('합성 근무시간 조회 실패');
+    const id=args.p_employee_uuid;
+    return {server_today:'2026-11-30',employees:[{id,terms:id==='fixture-0'?structuredClone(workTerms):[]}]};
+  }
   if(name==='get_employee_remote_work_location') return remoteInfo.get(args.p_employee_uuid)||{address:'가상시 테스트로 10',approved:false,revision:'fixture-address-revision'};
   if(name==='save_employee_basic_remote_address') return {address:args.p_address,approved:args.p_enabled,revision:'fixture-updated-revision'};
   if(name==='get_employee_welfare_info')return welfareInfo.get(args.p_employee_uuid)||{revision:0,basic_recipient:null,near_poverty:null};
@@ -84,6 +93,7 @@ window.TaejangApp={getRoute:()=>fixtureRoute,getSession:()=>({access_token:fixtu
 }};
 </script>
 <script src="../../app/assets/employee-remote-work.js"></script>
+<script src="../../app/assets/employee-leave.js"></script>
 <script src="../../app/assets/employee-management-views.js"></script>
 <script src="../../app/assets/employee-management.js"></script>
 <script src="../../app/assets/operations-delete-controls.js"></script>
