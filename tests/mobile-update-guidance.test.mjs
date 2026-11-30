@@ -41,7 +41,8 @@ function nodes(tree) {
 function fixture(initialPolicy = optional, qa = false, legacy = false) {
   const states = [], dependencies = [], pending = [], cleanups = [];
   let cursor = 0, listener, nextPolicy = initialPolicy, fetchFailure = false;
-  const urls = [], fetches = [], failUrls = new Set();
+  let versionOverride;
+  const urls = [], fetches = [], playChecks = [], failUrls = new Set();
   const react = {
     useState(initial) {
       const index = cursor++;
@@ -63,6 +64,10 @@ function fixture(initialPolicy = optional, qa = false, legacy = false) {
     } } };
   const lifecycle = load(legacy ? 'tests/fixtures/mobile-0.1.3/update-lifecycle.tsx.txt' : 'mobile/src/platform/update-lifecycle.tsx', {
     react, 'react-native': native, './app-variant': { isQaApp: qa }, './release-policy': legacy ? legacyRelease : release,
+    './play-update-adapter': { getAvailablePlayVersion: async () => {
+      playChecks.push('play');
+      return versionOverride === undefined ? (fetchFailure ? null : nextPolicy?.latestVersionCode ?? null) : versionOverride;
+    } },
     './config': { loadPublicMobileReleasePolicy: async () => {
       fetches.push('policy'); if (fetchFailure) throw new Error('offline'); return nextPolicy;
     } },
@@ -73,7 +78,8 @@ function fixture(initialPolicy = optional, qa = false, legacy = false) {
   function render() { cursor = 0; return nodes(lifecycle.UpdateLifecycle()); }
   function visible() { return render().filter(n => n?.type === 'Modal' && n.props.visible).flatMap(nodes); }
   const button = label => visible().find(n => n?.type === 'Pressable' && n.props.accessibilityLabel === label);
-  return { urls, fetches, failUrls, render, visible, button,
+  return { urls, fetches, playChecks, failUrls, render, visible, button,
+    playVersion(code) { versionOverride = code; },
     async flush() { render(); for (const effect of pending.splice(0)) effect(); await settle(); render(); },
     async press(label) { assert.ok(button(label), label); await button(label).props.onPress(); await settle(); },
     async resume(policy = nextPolicy, fail = false) {
@@ -107,10 +113,55 @@ test('startup latest has no prompt; optional later survives rerender/resume acro
   await app.press('나중에'); assert.equal(app.visible().length, 0);
   app.render(); assert.equal(app.visible().length, 0);
   await app.resume(); assert.equal(app.visible().length, 0); assert.equal(app.fetches.length, 1);
-  await app.activeAgain(); assert.equal(app.fetches.length, 1);
+  await app.activeAgain(); assert.equal(app.fetches.length, 1); assert.equal(app.playChecks.length, 2);
   await app.resume({ ...optional, latestVersionCode: 6 }); assert.equal(app.visible().length, 0);
   await app.resume({ ...optional, latestVersionCode: 6, forceUpdate: true });
   assert.ok(app.button('업데이트하기')); assert.equal(app.button('나중에'), undefined); app.dispose();
+});
+
+test('startup and resume follow the actual Play account, and policy alone cannot block attendance', async () => {
+  const app = fixture({ ...forced, latestVersionCode: 8, minimumVersionCode: 8 });
+  app.playVersion(null);
+  await app.flush();
+  assert.equal(app.visible().length, 0);
+  app.playVersion(6);
+  await app.resume();
+  assert.ok(app.button('나중에'));
+  app.playVersion(8);
+  await app.resume();
+  assert.ok(app.button('업데이트하기'));
+  assert.equal(app.button('나중에'), undefined);
+  app.dispose();
+  const noPolicy = fixture(null);
+  noPolicy.playVersion(6);
+  await noPolicy.flush();
+  assert.ok(noPolicy.button('나중에'));
+  noPolicy.dispose();
+});
+
+test('native Play adapter shares concurrent calls, retries on reopen, and fails quietly', async () => {
+  let reads = 0;
+  const android = load('mobile/src/platform/play-update-adapter.ts', {
+    'react-native': { Platform: { OS: 'android' } },
+    expo: { requireOptionalNativeModule: name => {
+      assert.equal(name, 'TaejangPlayUpdate');
+      return { getAvailableVersionCode: async () => {
+        if (++reads === 1) throw Error('offline');
+        return reads === 2 ? 16 : '16';
+      } };
+    } },
+  });
+  assert.deepEqual(await Promise.all([android.getAvailablePlayVersion(), android.getAvailablePlayVersion()]), [null, null]);
+  assert.equal(reads, 1);
+  assert.equal(await android.getAvailablePlayVersion(), 16);
+  assert.equal(await android.getAvailablePlayVersion(), null);
+  for (const os of ['android', 'ios']) {
+    const unavailable = load('mobile/src/platform/play-update-adapter.ts', {
+      'react-native': { Platform: { OS: os } },
+      expo: { requireOptionalNativeModule: () => null },
+    });
+    assert.equal(await unavailable.getAvailablePlayVersion(), null);
+  }
 });
 
 test('forced update only has update, Android back cannot dismiss it, and offline policy refresh releases the stale gate', async () => {
@@ -125,8 +176,10 @@ test('forced update only has update, Android back cannot dismiss it, and offline
 });
 
 test('Play uses the canonical production package, falls back to HTTPS, and retains a retry button on both failures', async () => {
-  const app = fixture({ ...optional, storeUrl: 'https://wrong-app.example/' }); await app.flush();
-  await app.press('업데이트하기'); assert.deepEqual(app.urls, [release.DEFAULT_PLAY_STORE_URL]);
+  const dismissed = fixture(); await dismissed.flush(); await dismissed.press('업데이트하기');
+  assert.deepEqual(dismissed.urls, [release.DEFAULT_PLAY_STORE_URL]);
+  await dismissed.resume(); assert.equal(dismissed.visible().length, 0); dismissed.dispose();
+  const app = fixture({ ...forced, storeUrl: 'https://wrong-app.example/' }); await app.flush();
   app.failUrls.add(release.DEFAULT_PLAY_STORE_URL);
   await app.press('업데이트하기'); assert.deepEqual(app.urls.slice(-2), [release.DEFAULT_PLAY_STORE_URL, release.PLAY_STORE_WEB_URL]);
   app.failUrls.add(release.PLAY_STORE_WEB_URL);
@@ -137,7 +190,7 @@ test('Play uses the canonical production package, falls back to HTTPS, and retai
 
 test('QA never renders production updates/maintenance, fetches a production policy, or opens Play', async () => {
   const app = fixture({ ...forced, maintenanceMode: true }, true); await app.flush(); await app.resume();
-  assert.equal(app.render().length, 0); assert.equal(app.fetches.length, 0); assert.equal(app.urls.length, 0); app.dispose();
+  assert.equal(app.render().length, 0); assert.equal(app.fetches.length, 0); assert.equal(app.playChecks.length, 0); assert.equal(app.urls.length, 0); app.dispose();
 });
 
 test('update modal has scroll, scalable text and large labeled buttons, and never stacks release notes', async () => {
@@ -174,7 +227,7 @@ test('a fresh app process may prompt again after later; current and higher insta
   const policy = { ...base, latestVersion: '0.1.5', latestVersionCode: 6 };
   const app = fixture(policy); await app.flush();
   assert.ok(app.visible().includes('새로운 업데이트가 있습니다'));
-  assert.ok(app.visible().includes('태장 직원앱의 새로운 버전이 나왔습니다.\n\n지금 업데이트하시겠습니까?'));
+  assert.ok(app.visible().includes('태장 출근앱의 새 버전을 Play 스토어에서 업데이트할 수 있습니다.'));
   await app.press('나중에'); await app.resume(); assert.equal(app.visible().length, 0); app.dispose();
   const restarted = fixture(policy); await restarted.flush(); assert.ok(restarted.button('업데이트하기')); restarted.dispose();
   for (const code of [6, 7]) assert.equal(release.decideUpdate({ version: '0.1.5', versionCode: code }, policy), 'none');
