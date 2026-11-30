@@ -47,6 +47,7 @@ function renderHome(access, phase = 'ready', qa = false, persona = 'operations_l
     if (name.endsWith('qa-preview-state')) return qaState;
     if (name.endsWith('qa-preview-controls')) return { QaPreviewControls: 'QaPreviewControls' };
     if (name.endsWith('brand-loading-view')) return brand;
+    if (name === '@/src/notifications/attendance-notification-prompt') return { AttendanceNotificationPrompt: 'AttendanceNotificationPrompt' };
     if (name.endsWith('attendance-card')) return { AttendanceCard: 'AttendanceCard' };
     if (name.endsWith('employee-bottom-tabs')) return { EmployeeBottomTabs: 'EmployeeBottomTabs' };
     if (name.endsWith('notice-home-action')) return { NoticeHomeAction: 'NoticeHomeAction' };
@@ -138,4 +139,13 @@ test('staff and QA operations lead mount the same notice section without attenda
   const qa = renderHome(access, 'ready', true, 'operations_lead').find(node => node?.type === 'NoticeHomeAction');
   assert.deepEqual({ ...qa.props }, { ...staff.props });
   assert.equal(staff.props.minHeight, undefined);
+});
+
+test('notification onboarding only mounts on the active production employee home', () => {
+  const hasPrompt = nodes => nodes.some(node => node?.type === 'AttendanceNotificationPrompt');
+  const active = { account_status: 'active', capabilities: [] };
+  assert.equal(hasPrompt(renderHome(active)), true);
+  assert.equal(hasPrompt(renderHome(active, 'ready', true)), false);
+  assert.equal(hasPrompt(renderHome({ ...active, account_status: 'pending' })), false);
+  assert.equal(hasPrompt(renderHome(null, 'loading')), false);
 });

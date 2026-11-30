@@ -32,6 +32,7 @@ import {
   type QaHomePersona,
   type QaInspectionMode,
 } from '@/src/features/qa/qa-preview-state';
+import { AttendanceNotificationPrompt } from '@/src/notifications/attendance-notification-prompt';
 import { isQaApp } from '@/src/platform/app-variant';
 import { usePlatform } from '@/src/providers/platform-provider';
 import { friendlyError } from '@/src/platform/friendly-error';
@@ -599,6 +600,7 @@ export default function HomeScreen() {
   return (
     <View style={[styles.page, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <StatusBar style="dark" />
+      {!isQaApp ? <AttendanceNotificationPrompt key={session.user.id} /> : null}
       <ScrollView contentContainerStyle={styles.homeScroll}>
         <View style={styles.homeTop}>
           <View style={styles.homeHeader}>
