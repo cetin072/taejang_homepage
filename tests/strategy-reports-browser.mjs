@@ -164,6 +164,25 @@ try {
     const sectionBox = await page.locator('.strategy-reports').boundingBox();
     assert.ok(historyBox.y + historyBox.height <= detailBox.y, 'history is above the report at every width');
     assert.ok(Math.abs(detailBox.width - sectionBox.width) <= 1, 'body uses the full report width');
+    const keyword = page.getByRole('searchbox', { name: '보고서 검색' });
+    const searchToggle = page.getByRole('button', { name: '보고서 검색', exact: true });
+    if (sectionBox.width > 780) {
+      assert.equal(await searchToggle.isVisible(), false);
+      assert.ok(Math.abs((await keyword.boundingBox()).y - historyBox.y) <= 1, 'desktop search shares the history row');
+    } else {
+      assert.equal(await keyword.isVisible(), false, 'compact search starts collapsed');
+      await searchToggle.click();
+      assert.equal(await searchToggle.getAttribute('aria-expanded'), 'true');
+      assert.equal(await keyword.evaluate(el => el === document.activeElement), true);
+      await noOverflow(page, 'expanded search fits narrow screen');
+      await searchToggle.click();
+      assert.equal(await keyword.isVisible(), false);
+    }
+    assert.equal(await reportBody.locator('.strategy-report-subject').first().evaluate(item => {
+      const heading = item.closest('.strategy-report-numbered').querySelector('h4');
+      const inset = Number.parseFloat(getComputedStyle(item, '::before').insetInlineStart);
+      return item.getBoundingClientRect().left + inset >= heading.getBoundingClientRect().left;
+    }), true, 'subject marker sits inside the section heading edge');
     if (width < 900) {
       const switcher = page.locator('.role-simulation-switcher');
       assert.equal(await switcher.evaluate(node => getComputedStyle(node).position), 'static', 'staff preview stays in the toolbar');
@@ -214,7 +233,7 @@ try {
     assert.equal(await input().inputValue(), '아침 보고에만 남길 합성 회신', 'returning to the original month restores its report draft');
     await input().fill('');
 
-    const keyword = page.getByRole('searchbox', { name: '보고서 검색' });
+    if (await searchToggle.isVisible()) await searchToggle.click();
     const search = async value => { await keyword.fill(value); await keyword.press('Enter'); };
     await search('지난달 보관 키워드');
     await page.getByText('전체 기간 ‘지난달 보관 키워드’ · 1건', { exact: true }).waitFor();

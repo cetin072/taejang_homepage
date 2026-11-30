@@ -3,10 +3,20 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 const source = await readFile('app/assets/menu-authority.js','utf8');
-const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><main></main>
+const styles = Object.fromEntries(await Promise.all(['dashboard-shell.css','admin-authoring.css','dashboard-accent-theme.css']
+  .map(async name=>['/'+name,await readFile('app/assets/'+name,'utf8')])));
+const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<link rel="stylesheet" href="/dashboard-shell.css"><link rel="stylesheet" href="/admin-authoring.css"><link rel="stylesheet" href="/dashboard-accent-theme.css">
+<div id="desktop-app-shell"><main class="dashboard-main"></main></div>
 <script>
 window.calls=[];
-window.context={accounts:[{id:'00000000-0000-4000-8000-000000000002',display_name:'합성 직원'}],
+const lead={code:'lead',name:'부서 팀장',sort_order:40};
+const worker={code:'worker',name:'일반 근로자',sort_order:90};
+window.context={accounts:[
+ {id:'00000000-0000-4000-8000-000000000002',display_name:'다 합성 직원',position:worker},
+ {id:'00000000-0000-4000-8000-000000000004',display_name:'자 합성 팀장',position:lead},
+ {id:'00000000-0000-4000-8000-000000000005',display_name:'직책 미등록 계정',position:null},
+ {id:'00000000-0000-4000-8000-000000000003',display_name:'가 합성 직원',position:worker}],
  menus:[{menu_key:'employee.manage',label:'직원 관리',scope_summary:'조회·수정·보관·복원, 권한 재위임 제외',sensitive_fields:['이메일','주민번호'],adapter_ready:true},
  {menu_key:'payroll.manage',label:'급여 관리',scope_summary:'급여 조회·수정',sensitive_fields:['급여'],adapter_ready:false}],decisions:[]};
 window.TaejangApp={rpc:async(name,body)=>{
@@ -21,8 +31,9 @@ window.TaejangApp={rpc:async(name,body)=>{
 TaejangMenuAuthority.administrationPanel().then(panel=>document.querySelector('main').append(panel));
 </script>`;
 const server = http.createServer((req,res)=>{
-  res.setHeader('Content-Type',req.url==='/menu-authority.js'?'application/javascript':'text/html; charset=utf-8');
-  res.end(req.url==='/menu-authority.js'?source:html);
+  const type = req.url === '/menu-authority.js' ? 'application/javascript' : styles[req.url] ? 'text/css' : 'text/html; charset=utf-8';
+  res.setHeader('Content-Type',type);
+  res.end(req.url==='/menu-authority.js'?source:styles[req.url]||html);
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 let browser;
@@ -34,9 +45,16 @@ try {
     await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
     page.on('dialog',dialog=>dialog.accept());
     await page.goto(`http://127.0.0.1:${server.address().port}`);
-    await page.getByLabel('권한을 변경할 계정').selectOption('00000000-0000-4000-8000-000000000002');
+    const accounts=page.getByLabel('권한을 변경할 계정');
+    assert.deepEqual(await accounts.locator('optgroup').evaluateAll(groups=>groups.map(group=>[
+      group.label,...Array.from(group.children,option=>option.value.slice(-1))
+    ])),[['부서 팀장','4'],['일반 근로자','3','2'],['직책 미지정','5']]);
+    await accounts.selectOption('00000000-0000-4000-8000-000000000002');
     const employee=page.locator('fieldset').filter({has:page.locator('legend',{hasText:'직원 관리'})});
     const payroll=page.locator('fieldset').filter({has:page.locator('legend',{hasText:'급여 관리'})});
+    assert.equal(await employee.evaluate(el=>getComputedStyle(el).display),'grid','permission cards load the ERP style');
+    assert.ok((await employee.getByRole('button',{name:'허용',exact:true}).boundingBox()).height>=44);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     assert.equal(await payroll.getByRole('button',{name:'허용',exact:true}).isDisabled(),true);
     await employee.getByRole('button',{name:'허용',exact:true}).click();
     assert.equal(await page.evaluate(()=>calls.length),0,'reason required before write');
@@ -51,7 +69,7 @@ try {
     assert.deepEqual(errors,[]);
     await page.close();
   }
-  console.log('PASS: synthetic menu authority administration, 390/1440, grant/revoke/revision/not-ready');
+  console.log('PASS: synthetic menu authority administration, 390/1440, position/name ordering, styles and grant/revoke/revision/not-ready');
 } finally {
   await browser?.close(); await new Promise(resolve=>server.close(resolve));
 }
