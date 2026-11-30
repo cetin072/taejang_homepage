@@ -12,6 +12,12 @@ export type PatchNoteEntry = {
 // mobile/src/features/settings/patch-notes.ts. No runtime dependency on that app.
 export const MOBILE_PATCH_NOTES: readonly PatchNoteEntry[] = [
   {
+    id: '2026-11-30-attendance-notification-setup', date: '2026-11-30',
+    title: '출퇴근 알림 켜기 안내',
+    summary: '알림이 꺼져 있으면 출퇴근 홈에서 켜는 방법을 안내합니다.',
+    items: ['나중에 하기를 선택하면 7일간 다시 안내하지 않습니다.', '알림을 켜지 않아도 출퇴근을 기록할 수 있습니다.'],
+  },
+  {
     id: '2026-11-30-play-update', date: '2026-11-30',
     title: '앱을 열 때 업데이트 확인',
     summary: 'Google Play에서 받을 수 있는 새 버전이 있을 때만 앱을 열거나 돌아오면 안내합니다.',
