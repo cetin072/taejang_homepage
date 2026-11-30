@@ -273,13 +273,13 @@ test('central navigation derives one order and the eight work categories from th
   ]);
   assert.deepEqual(inSection('work-schedule'), ['daily_work.manage', 'notice.manage', 'daily_briefing.manage']);
   assert.deepEqual(inSection('strategy'), ['strategy.reports']);
-  assert.deepEqual(inSection('crm'), [], 'planned CRM must not create unusable menu entries');
+  assert.deepEqual(inSection('crm'), ['erp_sales.customers']);
 });
 
 test('menu regrouping preserves every existing canonical destination and restricted role contract', () => {
   const { registry, plain } = loadNavigationContract();
   const expectedKeys = [
-    'dashboard', 'daily_work.manage', 'strategy.reports', 'erp_sales.manage', 'erp_sales.quotation',
+    'dashboard', 'daily_work.manage', 'strategy.reports', 'erp_sales.customers', 'erp_sales.manage', 'erp_sales.quotation',
     'logistics.manage', 'erp_sales.contracts', 'monthly_client_documents.manage', 'employee.manage',
     'employee.new', 'account.approval', 'attendance.view', 'attendance.correct', 'leave.manage',
     'payroll.manage', 'payslip.issue', 'notice.manage', 'daily_briefing.manage', 'promotion.write',
@@ -289,6 +289,7 @@ test('menu regrouping preserves every existing canonical destination and restric
   ];
   assert.deepEqual(plain(registry.items()).map(item => item.key).sort(), expectedKeys.sort());
   assert.deepEqual(plain(registry.byKey('strategy.reports').visibleRoles), ['operations_manager']);
+  assert.deepEqual(plain(registry.byKey('erp_sales.customers').visibleRoles), ['operations_manager']);
   assert.deepEqual(plain(registry.byKey('erp_sales.manage').visibleRoles), ['operations_manager']);
   assert.deepEqual(plain(registry.byKey('payroll.manage').visibleRoles), ['operations_manager']);
   assert.deepEqual(plain(registry.byKey('logistics.manage').visibleRoles), ['department_lead', 'promotion_lead', 'operations_manager', 'ceo']);

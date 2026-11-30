@@ -1,0 +1,36 @@
+.crm-workspace, .crm-body, .crm-panel, .crm-row > * { min-width: 0; }
+.crm-body { display: grid; gap: 14px; }
+.crm-status { margin: 0 0 8px; }
+.crm-status:empty { display: none; }
+.crm-search, .crm-fields { display: grid; gap: 12px; align-items: end; }
+.crm-search { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; }
+.crm-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); border: 0; padding: 0; margin: 0; }
+.crm-fields label:has(textarea) { grid-column: 1 / -1; }
+.crm-heading, .crm-actions { display: flex; gap: 8px 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.crm-heading :is(h2,h3), .crm-editor h3 { margin: 0; overflow-wrap: anywhere; }
+.crm-panel { background: #fff; border: 1px solid #dce5df; padding: 16px; border-radius: 12px; }
+.crm-panel > p { margin: 8px 0; }
+.crm-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.crm-row, .crm-activity { padding: 10px 0; border-bottom: 1px solid #e3ebe6; overflow-wrap: anywhere; }
+.crm-row { display: flex; gap: 8px 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.crm-row:last-child, .crm-activity:last-child { border-bottom: 0; }
+.crm-row p, .crm-activity p { margin: 4px 0; }
+.crm-row button { text-align: left; overflow-wrap: anywhere; max-width: 100%; white-space: normal; }
+.crm-muted { color: #53695d; }
+.crm-note { white-space: pre-wrap; }
+.crm-dialog {
+  box-sizing: border-box; width: min(620px, calc(100% - 24px)); max-height: calc(100dvh - 24px);
+  border: 1px solid #b9cdc1; border-radius: 14px; padding: 16px; background: #fff; color: inherit; overflow: auto;
+}
+.crm-dialog::backdrop { background: rgb(14 35 26 / 48%); }
+.crm-editor { display: grid; gap: 14px; }
+.crm-actions { justify-content: flex-end; }
+@media (max-width: 650px) {
+  .crm-search, .crm-fields { grid-template-columns: minmax(0, 1fr); }
+  .crm-workspace .button { min-height: 44px; }
+}
+
+@media (min-width: 980px) {
+  .crm-detail { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .crm-detail > :first-child, .crm-detail > :last-child { grid-column: 1 / -1; }
+}

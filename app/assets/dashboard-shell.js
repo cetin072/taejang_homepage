@@ -336,6 +336,16 @@
         }
       },
       {
+        key: 'erp_sales.customers',
+        label: '고객관리',
+        run: async () => {
+          const crm = await import('/app/assets/erp-customer-management.mjs');
+          window.TaejangCustomerManagement = crm;
+          return crm.mountCustomerManagement(el('dashboard-main'));
+        },
+        capabilities: ['erp_sales.read']
+      },
+      {
         key: 'erp_sales.manage',
         label: '기준정보·매출 관리',
         run: () => window.TaejangErpSalesLoader?.(),
@@ -417,7 +427,7 @@
     const action = document.querySelector('[data-platform-settings-action]');
     if (action) action.disabled = openingView;
   }
-  const viewMenuKey = key => ['erp_sales.contracts','erp_sales.quotation'].includes(key) ? 'erp_sales.manage' : key;
+  const viewMenuKey = key => ['erp_sales.contracts','erp_sales.quotation','erp_sales.customers'].includes(key) ? 'erp_sales.manage' : key;
   function viewUrl(key, serviceDocument) {
     const url = new URL(location.href);
     url.searchParams.set('view', key);
@@ -431,6 +441,7 @@
   }
   function currentViewDirty() {
     if(window.TaejangEmployeeCalendar?.hasUnsavedChanges?.())return true;
+    if(activeView === 'erp_sales.customers')return window.TaejangCustomerManagement?.customerManagementDirty?.() ?? viewDirty;
     if(activeView === 'monthly_client_documents.manage')return window.MonthlyClientDocuments?.hasUnsavedChanges?.() ?? viewDirty;
     if(activeView === 'payroll.manage')return window.TaejangMonthEndPayroll?.hasUnsavedChanges?.() ?? viewDirty;
     if(activeView === 'daily_work.manage')return window.TaejangDailyWork?.dailyWorkDirty?.() ?? viewDirty;

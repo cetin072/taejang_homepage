@@ -56,6 +56,7 @@ register('mobile', `
 `);
 register('sales', `
   app/assets/erp-sales.js app/assets/erp-sales.css tests/erp-sales-auth-integration.mjs
+  app/assets/erp-customer-management.mjs app/assets/erp-customer-management.css tests/erp-customer-management-browser.mjs
   tests/erp-sales-isolated.mjs tests/erp-sales-amount-adjustments.mjs
   tests/erp-product-automation-isolated.mjs tests/erp-product-automation-browser.mjs
   tests/erp-sales-browser.mjs tests/erp-sales-usability.mjs tests/erp-sales-workflow-browser.mjs

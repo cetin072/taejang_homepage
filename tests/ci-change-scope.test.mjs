@@ -79,6 +79,9 @@ test('an isolated change uses its consumers and a mixed change takes their union
   const single = validationPlan(['app/assets/erp-single-service-documents.mjs']);
   assert.equal(single.flags.monthly,true);
   assert.equal(single.flags.notice || single.flags.sales,false);
+  const crm = validationPlan(['app/assets/erp-customer-management.mjs','app/assets/erp-customer-management.css','tests/erp-customer-management-browser.mjs']);
+  assert.equal(crm.flags.sales && crm.flags.db,true);
+  assert.equal(crm.flags.notice || crm.flags.monthly,false);
   const sales = validationPlan(['app/assets/erp-sales.js']);
   assert.equal(sales.flags.sales && sales.flags.db,true);
   assert.equal(sales.flags.notice || sales.flags.monthly,false);

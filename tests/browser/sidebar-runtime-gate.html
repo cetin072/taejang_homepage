@@ -303,7 +303,10 @@
         assert(strategy?.querySelector('.app-nav-section-title')?.textContent === '전략·경영관리', '전략·경영관리 분류 누락');
         assert(visibleItems()[1] === strategy, '전략·경영관리의 기본 위치 오류');
       } else assert(!strategyReport, '운영총괄 이외 직책에 내 전략보고 노출');
-      assert(!document.querySelector('#app-nav > [data-section-key="crm"]'), '미구현 CRM 분류가 빈 메뉴로 노출됨');
+      const crm = document.querySelector('#app-nav > [data-section-key="crm"]');
+      const crmAvailable = hasStrategyReport && window.TaejangApp.can('erp_sales.read');
+      assert(Boolean(crm) === crmAvailable, '고객·영업관리가 기존 매출 조회 권한과 다르게 노출됨');
+      if (crmAvailable) assert(find('고객관리')?.dataset.navSection === 'crm', '고객관리 분류 오류');
 
       category.click();
       await wait(30);
