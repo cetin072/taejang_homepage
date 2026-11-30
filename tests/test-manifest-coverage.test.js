@@ -11,6 +11,7 @@ const manifestPath = path.join(root, 'scripts', 'test-manifest.mjs');
 const workflowsDir = path.join(root, '.github', 'workflows');
 // Imported helpers execute through a registered runner; verify every import edge.
 const IMPORTED_HELPERS = new Map([
+  ['tests/helpers/navigation-contract.js', 'tests/app-role-navigation.test.js'],
   ['tests/helpers/erp-sales-isolated-db.mjs', 'tests/erp-sales-isolated.mjs'],
   ['tests/helpers/erp-sales-browser-server.mjs', 'tests/erp-sales-browser.mjs'],
   ['tests/helpers/photo-safe-browser.mjs', 'tests/promotion-blog-card-browser.mjs'],
@@ -96,7 +97,7 @@ function importedHelperCovered(file, workflows, seen = new Set()) {
   const relative = './' + posix(path.relative(path.dirname(importer), file));
   const source = fs.readFileSync(path.join(root, importer), 'utf8');
   return (source.includes("'" + relative + "'") || source.includes('"' + relative + '"'))
-    && (workflowCovers(importer, workflows) || importedHelperCovered(importer, workflows, seen));
+    && (manifestFiles().has(importer) || workflowCovers(importer, workflows) || importedHelperCovered(importer, workflows, seen));
 }
 
 test('workflow test globs count as explicit execution paths', () => {

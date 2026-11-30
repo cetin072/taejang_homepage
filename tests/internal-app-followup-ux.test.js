@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { loadNavigationContract } = require('./helpers/navigation-contract');
 const { execFileSync } = require('node:child_process');
 
 const root = path.resolve(__dirname, '..');
@@ -220,17 +221,15 @@ test('employee management uses canonical sidebar labels and capability-driven ex
   assert.match(source, /\.employee-view-tabs \{ display:none !important; \}/);
 });
 
-test('master sidebar keeps signup approval and recovery inside the shared employee/account section', () => {
-  const order = roleNavigation.slice(
-    roleNavigation.indexOf('const MASTER_ORDER'),
-    roleNavigation.indexOf('const MASTER_SECTIONS')
-  );
-  assert.ok(order.indexOf("'직원 관리'") >= 0);
-  assert.ok(order.indexOf("'신규 직원 등록'") >= 0);
-  assert.ok(order.indexOf("'직원앱 가입 승인'") > order.indexOf("'신규 직원 등록'"));
-  assert.equal(order.includes("'복구·계정 관리'"), false);
-  assert.equal(order.includes("'작업 매뉴얼'"), false);
-  assert.match(roleNavigation, /label: '직원·계정', items: \['직원 관리', '신규 직원 등록', '직원앱 가입 승인'\]/);
+test('master sidebar keeps signup approval and recovery inside the shared people section', () => {
+  const { registry, order } = loadNavigationContract();
+  for (const label of ['직원 관리', '신규 직원 등록', '직원앱 가입 승인']) assert.ok(order.includes(label));
+  assert.ok(order.indexOf('직원앱 가입 승인') > order.indexOf('신규 직원 등록'));
+  assert.equal(order.includes('복구·계정 관리'), false);
+  assert.equal(order.includes('작업 매뉴얼'), false);
+  for (const key of ['employee.manage', 'employee.new', 'account.approval']) {
+    assert.equal(registry.sectionForItem(registry.byKey(key)).key, 'people-attendance');
+  }
 });
 
 test('manager shell shows one logout header while general worker keeps the legacy header', () => {

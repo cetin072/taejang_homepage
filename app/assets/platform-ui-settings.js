@@ -89,9 +89,11 @@
 
   function sidebarSectionKeys() { return registry()?.sections?.().filter(section=>section.key!=='official_channels').map(section=>section.key) || []; }
   function sidebarMenuKeys() { return registry()?.items?.().filter(item=>!item.public && item.section).map(item=>item.key) || []; }
+  const sectionOrder = value => registry()?.normalizeSectionOrder?.(value) || uniqueArray(value);
+  const collapsedSections = value => registry()?.normalizeCollapsedSections?.(value) || uniqueArray(value);
   function sidebarPreference() {
     return {
-      sectionOrder:mergeSavedOrder(state.sidebarSectionOrder,sidebarSectionKeys()),
+      sectionOrder:mergeSavedOrder(sectionOrder(state.sidebarSectionOrder),sidebarSectionKeys()),
       menuOrder:mergeSavedOrder(state.sidebarMenuOrder,sidebarMenuKeys())
     };
   }
@@ -198,7 +200,7 @@
     const result=await app().rpc('save_my_ui_preferences',payload);
     state.dashboardOrder=dashboardOrder(result?.dashboard_order);
     state.dashboardCustomized=dashboardCustomized(result?.dashboard_order);
-    state.sidebarSectionOrder=uniqueArray(result?.sidebar_section_order);
+    state.sidebarSectionOrder=sectionOrder(result?.sidebar_section_order);
     state.sidebarMenuOrder=uniqueArray(result?.sidebar_menu_order);
     applyDashboardOrder();
     window.TaejangRoleNavigationPriority?.reorder?.();
@@ -840,10 +842,10 @@
     state.roleCode=role;
     try {
       const result=await app().rpc('get_my_ui_preferences',{p_role_code:role});
-      state.collapsedSections=new Set(cleanArray(result?.collapsed_sections));
+      state.collapsedSections=new Set(collapsedSections(result?.collapsed_sections));
       state.dashboardOrder=dashboardOrder(result?.dashboard_order);
       state.dashboardCustomized=dashboardCustomized(result?.dashboard_order);
-      state.sidebarSectionOrder=uniqueArray(result?.sidebar_section_order);
+      state.sidebarSectionOrder=sectionOrder(result?.sidebar_section_order);
       state.sidebarMenuOrder=normalizeLegacySidebarMenuOrder(result?.sidebar_menu_order);
     } catch {
       state.collapsedSections=new Set();

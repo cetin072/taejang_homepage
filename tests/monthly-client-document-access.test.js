@@ -3,18 +3,20 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { loadNavigationContract } = require('./helpers/navigation-contract');
 const vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 
 test('monthly document route belongs to the operations manager and existing sidebar owner', () => {
   const shell = read('app/assets/dashboard-shell.js');
-  const registry = read('app/assets/platform-navigation-registry.js');
-  const priority = read('app/assets/role-navigation-priority.js');
   assert.match(shell, /key: 'monthly_client_documents\.manage',[\s\S]*?label: '용역 서류',[\s\S]*?capabilities: \['monthly_client_documents\.manage'\]/);
-  assert.match(registry, /key:'monthly_client_documents\.manage',[^\n]*section:'용역',[^\n]*capabilities:\['monthly_client_documents\.manage'\],[^\n]*visibleRoles:\['operations_manager'\]/);
-  assert.match(priority, /label: '용역', items: \[[^\]]*'월간 용역 서류'/);
-  assert.match(priority, /'용역 계약·월 매출', '월간 용역 서류'/);
+  const { registry: menuRegistry, plain } = loadNavigationContract();
+  const monthly = menuRegistry.byKey('monthly_client_documents.manage');
+  assert.equal(menuRegistry.sectionForItem(monthly).key, 'services');
+  assert.deepEqual(plain(monthly.capabilities), ['monthly_client_documents.manage']);
+  assert.deepEqual(plain(monthly.visibleRoles), ['operations_manager']);
+  assert.deepEqual(plain(menuRegistry.items()).filter(item => menuRegistry.sectionForItem(item)?.key === 'services').map(item => item.label), ['용역 계약·월 매출', '월간 용역 서류']);
 });
 
 test('monthly document assets load locally before the feature and no CDN runtime dependency remains', () => {

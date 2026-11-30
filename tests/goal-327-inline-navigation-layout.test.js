@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { loadNavigationContract } = require('./helpers/navigation-contract');
 
 const root = path.resolve(__dirname,'..');
 const read = file => fs.readFileSync(path.join(root,file),'utf8');
@@ -37,7 +38,8 @@ test('Goal 327 keeps regular navigation and cards non-draggable until Settings e
 
 test('Issue 463 master notice-first sidebar and connected drag/drop', () => {
   assert.doesNotMatch(registry, /task\.manage/);
-  assert.match(priority, /label: '공지', items: \['공지 관리'\]/);
+  const { registry: menuRegistry } = loadNavigationContract();
+  assert.equal(menuRegistry.sectionForItem(menuRegistry.byKey('notice.manage')).key, 'work-schedule');
   assert.doesNotMatch(shell, /업무 배정/);
   assert.match(settings,/state\.editingSidebar=true;\s*bindSidebarDropTargets\(\);\s*decorateEditableSidebar\(\)/);
 });

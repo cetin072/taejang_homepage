@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { loadNavigationContract } = require('./helpers/navigation-contract.js');
 
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'app/assets/dashboard-shell.js'), 'utf8');
@@ -250,33 +251,74 @@ test('operations mobile menu actions close the sidebar and dispatch one destinat
   assert.equal(operations.getApprovalOpens(), 1);
 });
 
-test('central navigation uses one master order and section contract for every desktop role', () => {
-  const masterStart = navPriority.indexOf('const MASTER_ORDER');
-  const masterEnd = navPriority.indexOf('const MASTER_SECTIONS');
-  const masterBlock = navPriority.slice(masterStart, masterEnd);
-
-  assertOrdered(masterBlock, [
-    '대시보드', '매출·정산', '공용 견적서', '물류 견적·거래',
-    '용역 계약·월 매출', '월간 용역 서류', '직원 관리', '신규 직원 등록', '직원앱 가입 승인',
-    '출근부', '근태 기록 보정', '연차 관리', '급여 관리', '급여명세서', '공지 관리',
-    '홍보 글 작성', '승인 검토', '보완 요청받은 글', '보낸 글', '발행 관리', '공개 글 관리',
-    '내용 수정 요청', '직접 편집', '지원사업 찾기', '내 지원사업', '기업 프로필'
+test('central navigation derives one order and the eight work categories from the canonical registry', () => {
+  const { registry, navigation, plain, order, sections } = loadNavigationContract();
+  assert.deepEqual(sections.map(section => section.label), [
+    '전략·경영관리', '고객·영업관리', '매출·정산관리', '용역 관리',
+    '인사·근태관리', '업무·일정관리', '홍보·홈페이지', '지원사업 관리', '공식 채널'
   ]);
+  assert.deepEqual(sections.map(section => section.key), plain(registry.sections()).map(section => section.key));
+  for (const [role, roleOrder] of Object.entries(navigation.ROLE_ORDER)) {
+    assert.deepEqual(plain(roleOrder), order, `${role}: default ordering must share the registry`);
+    assert.deepEqual(plain(navigation.ROLE_SECTIONS[role]), sections, `${role}: categories must share the registry`);
+  }
+  assert.equal(order[0], '대시보드');
+  assert.ok(!order.includes('설정'));
+  assert.ok(!order.includes('홍보글 관리·복구'));
+  const inSection = key => plain(registry.items()).filter(item => registry.sectionForItem(item)?.key === key).map(item => item.key);
+  assert.deepEqual(inSection('sales-settlement'), ['erp_sales.manage', 'erp_sales.quotation', 'logistics.manage']);
+  assert.deepEqual(inSection('people-attendance'), [
+    'employee.manage', 'employee.new', 'account.approval', 'attendance.view', 'attendance.correct',
+    'leave.manage', 'payroll.manage', 'payslip.issue'
+  ]);
+  assert.deepEqual(inSection('work-schedule'), ['daily_work.manage', 'notice.manage', 'daily_briefing.manage']);
+  assert.deepEqual(inSection('strategy'), ['strategy.reports']);
+  assert.deepEqual(inSection('crm'), [], 'planned CRM must not create unusable menu entries');
+});
 
-  assert.match(navPriority, /const MASTER_SECTIONS = Object\.freeze/);
-  assert.match(navPriority, /label:\s*'직원·계정'/);
-  assert.match(navPriority, /label:\s*'홍보'/);
-  assert.doesNotMatch(masterBlock, /홍보글 관리·복구/);
-  assert.match(navPriority, /label:\s*'홈페이지'/);
-  assert.match(navPriority, /label:\s*'공지'/);
-  assert.doesNotMatch(navPriority.slice(masterStart, navPriority.indexOf('const DESKTOP_ROLES')), /label:\s*'공지·안내'/);
-  assert.match(navPriority, /label:\s*'근태·급여'/);
-  assert.match(navPriority, /DESKTOP_ROLES\.map\(role => \[role, MASTER_ORDER\]\)/);
-  assert.match(navPriority, /DESKTOP_ROLES\.map\(role => \[role, MASTER_SECTIONS\]\)/);
-  assert.doesNotMatch(navPriority, /promotion_staff:\s*\[/);
-  assert.doesNotMatch(navPriority, /operations_manager:\s*\[/);
-  assert.match(navPriority, /key: 'official_channels', label: '공식 채널'/);
-  assert.doesNotMatch(navPriority, /navSection === 'official_channels'\) return 9000/);
+test('menu regrouping preserves every existing canonical destination and restricted role contract', () => {
+  const { registry, plain } = loadNavigationContract();
+  const expectedKeys = [
+    'dashboard', 'daily_work.manage', 'strategy.reports', 'erp_sales.manage', 'erp_sales.quotation',
+    'logistics.manage', 'erp_sales.contracts', 'monthly_client_documents.manage', 'employee.manage',
+    'employee.new', 'account.approval', 'attendance.view', 'attendance.correct', 'leave.manage',
+    'payroll.manage', 'payslip.issue', 'notice.manage', 'daily_briefing.manage', 'promotion.write',
+    'promotion.review', 'promotion.revision', 'promotion.sent', 'promotion.publication', 'promotion.existing',
+    'homepage.content', 'homepage.direct', 'support.radar', 'support.mywork', 'support.profile',
+    'platform.settings', 'public.homepage', 'public.blog', 'public.youtube'
+  ];
+  assert.deepEqual(plain(registry.items()).map(item => item.key).sort(), expectedKeys.sort());
+  assert.deepEqual(plain(registry.byKey('strategy.reports').visibleRoles), ['operations_manager']);
+  assert.deepEqual(plain(registry.byKey('erp_sales.manage').visibleRoles), ['operations_manager']);
+  assert.deepEqual(plain(registry.byKey('payroll.manage').visibleRoles), ['operations_manager']);
+  assert.deepEqual(plain(registry.byKey('logistics.manage').visibleRoles), ['department_lead', 'promotion_lead', 'operations_manager', 'ceo']);
+  assert.equal(registry.byKey('promotion.publication').roleLabels.operations_manager, '발행 현황');
+  assert.equal(registry.byKey('platform.settings').locked, true);
+  assert.ok(plain(registry.items()).filter(item => item.public).every(item => item.locked));
+});
+
+test('legacy personal category preferences migrate once without losing ordering or hiding expanded work', () => {
+  const { registry, plain } = loadNavigationContract();
+  const order = registry.normalizeSectionOrder([
+    'homepage', 'promotion', 'payroll', 'employee-account', 'logistics', 'sales',
+    'work-reports', 'operations', 'services', 'support', 'unknown', 'homepage'
+  ]);
+  assert.deepEqual(plain(order), [
+    'promotion-homepage', 'people-attendance', 'sales-settlement', 'strategy', 'work-schedule', 'services', 'support'
+  ]);
+  assert.deepEqual(plain(registry.normalizeSectionOrder(order)), plain(order), 'save/reload is idempotent');
+  const partial = registry.normalizeCollapsedSections(['sales', 'payroll', 'promotion', 'work-reports', 'support']);
+  assert.deepEqual(plain(partial).sort(), ['strategy', 'support'], 'an expanded old child keeps its merged category expanded');
+  const complete = registry.normalizeCollapsedSections([
+    'sales', 'logistics', 'employee-account', 'payroll', 'promotion', 'homepage',
+    'work-reports', 'operations', 'services', 'support', 'official_channels'
+  ]);
+  assert.deepEqual(plain(complete).sort(), [
+    'sales-settlement', 'people-attendance', 'promotion-homepage', 'work-schedule',
+    'strategy', 'services', 'support', 'official_channels'
+  ].sort());
+  assert.deepEqual(plain(registry.normalizeCollapsedSections(complete)), plain(complete), 'new collapsed keys survive later loads');
+  assert.deepEqual(plain(registry.normalizeCollapsedSections(['sales-settlement', 'payroll', 'bogus'])), ['sales-settlement']);
 });
 
 test('official channels use the same canonical accordion hierarchy as other sidebar categories', () => {

@@ -1,34 +1,13 @@
 (() => {
   'use strict';
 
-  const MASTER_ORDER = Object.freeze([
-    '대시보드',
-    '일일 업무일지', '내 전략보고',
-    '매출·정산', '공용 견적서',
-    '물류 견적·거래',
-    '용역 계약·월 매출', '월간 용역 서류',
-    '직원 관리', '신규 직원 등록', '직원앱 가입 승인',
-    '출근부', '근태 기록 보정', '연차 관리', '급여 관리', '급여명세서',
-    '공지 관리',
-    '홍보 글 작성', '승인 검토', '보완 요청받은 글', '보낸 글', '발행 관리', '발행 현황', '공개 글 관리',
-    '내용 수정 요청', '직접 편집',
-    '지원사업 찾기', '내 지원사업', '기업 프로필',
-    '신규 사업 기획'
-  ]);
-
-  const MASTER_SECTIONS = Object.freeze([
-    { key: 'work-reports', label: '업무·보고', items: ['일일 업무일지', '내 전략보고'] },
-    { key: 'sales', label: '영업·매출', items: ['매출·정산', '공용 견적서'] },
-    { key: 'logistics', label: '물류', items: ['물류 견적·거래'] },
-    { key: 'services', label: '용역', items: ['용역 계약·월 매출', '월간 용역 서류'] },
-    { key: 'employee-account', label: '직원·계정', items: ['직원 관리', '신규 직원 등록', '직원앱 가입 승인'] },
-    { key: 'payroll', label: '근태·급여', items: ['출근부', '근태 기록 보정', '연차 관리', '급여 관리', '급여명세서'] },
-    { key: 'operations', label: '공지', items: ['공지 관리'] },
-    { key: 'promotion', label: '홍보', items: ['홍보 글 작성', '승인 검토', '보완 요청받은 글', '보낸 글', '발행 관리', '공개 글 관리'] },
-    { key: 'homepage', label: '홈페이지', items: ['내용 수정 요청', '직접 편집'] },
-    { key: 'support', label: '지원사업', items: ['지원사업 찾기', '내 지원사업', '기업 프로필'] },
-    { key: 'official_channels', label: '공식 채널', items: ['홈페이지', '공식 블로그', '공식 유튜브'] }
-  ]);
+  const navigation = window.TaejangPlatformNavigationRegistry;
+  const MASTER_ORDER = Object.freeze((navigation?.items?.() || [])
+    .filter(item => item.key !== 'platform.settings').map(item => item.label));
+  const MASTER_SECTIONS = Object.freeze((navigation?.sections?.() || []).map(section => ({
+    ...section,
+    items: (navigation?.items?.() || []).filter(item => item.section === section.label).map(item => item.label)
+  })));
 
   const DESKTOP_ROLES = Object.freeze([
     'promotion_staff', 'promotion_lead', 'operations_manager', 'department_lead',

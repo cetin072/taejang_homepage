@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { loadNavigationContract } = require('./helpers/navigation-contract');
 
 const root = path.resolve(__dirname,'..');
 const read = file => fs.readFileSync(path.join(root,file),'utf8');
@@ -19,9 +20,11 @@ const css = read('app/assets/dashboard-shell.css');
 
 test('Goal 331 keeps one canonical notice-management menu with an in-panel create action', () => {
   assert.doesNotMatch(registry, /key:'notice\.create'/);
-  assert.match(registry, /key:'notice\.manage', label:'공지 관리', section:'공지', capabilities:\['notice\.manage'\]/);
+  const { registry: menuRegistry, plain } = loadNavigationContract();
+  assert.equal(menuRegistry.sectionForItem(menuRegistry.byKey('notice.manage')).key, 'work-schedule');
+  assert.deepEqual(plain(menuRegistry.byKey('notice.manage').capabilities), ['notice.manage']);
   assert.match(shell, /label: '공지 관리'[\s\S]*openPanel\('notice-admin-panel', 'manage'\)[\s\S]*notice\.manage/);
-  assert.match(nav, /label: '공지', items: \['공지 관리'\]/);
+  assert.equal(menuRegistry.byKey('notice.manage').label, '공지 관리');
   assert.match(shell, /'공지 등록':'notice\.manage'/);
   assert.match(priority, /'공지 등록':'notice\.manage'/);
   assert.match(read('app/index.html'), /id="new-notice-admin"[^>]*>\+ 공지 등록/);
