@@ -3,6 +3,7 @@
 import '../../assets/js/content.js';
 
 export default function legacyArticleUrl(request, context) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return context.next();
   const url = new URL(request.url);
   const id = url.searchParams.get('id');
   const group = url.pathname.slice(1).replace(/\.html$/, '');
@@ -18,5 +19,4 @@ export default function legacyArticleUrl(request, context) {
 }
 export const config = {
   path: ['/activities', '/activities.html', '/workplace', '/workplace.html'],
-  method: ['GET', 'HEAD'],
 };
