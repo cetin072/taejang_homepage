@@ -7,12 +7,13 @@ const FINAL_TIMEOUT_MS = 14000;
 export type AttendanceLocationFailureCode =
   | 'PERMISSION_DENIED'
   | 'POSITION_UNAVAILABLE'
+  | 'LOCATION_UNCERTAIN'
   | 'TIMEOUT';
 
 export class AttendanceLocationError extends Error {
   code: AttendanceLocationFailureCode;
 
-  constructor(code: AttendanceLocationFailureCode, message: string) {
+  constructor(code: AttendanceLocationFailureCode, message: string, readonly settings?: 'app' | 'device') {
     super(message);
     this.name = 'AttendanceLocationError';
     this.code = code;
@@ -26,11 +27,16 @@ export type AttendancePosition = {
   timestamp: number;
 };
 
-function normalizePosition(location: Location.LocationObject): AttendancePosition {
+function normalizePosition(location: Location.LocationObject, startedAt: number): AttendancePosition | null {
+  const { latitude, longitude, accuracy } = location.coords;
+  if (!Number.isFinite(latitude) || Math.abs(latitude) > 90
+    || !Number.isFinite(longitude) || Math.abs(longitude) > 180
+    || accuracy === null || !Number.isFinite(accuracy) || accuracy < 0 || accuracy > 5000
+    || !Number.isFinite(location.timestamp) || location.timestamp < startedAt - 1000) return null;
   return {
-    latitude: location.coords.latitude,
-    longitude: location.coords.longitude,
-    accuracy: Math.max(0, Number(location.coords.accuracy || 0)),
+    latitude,
+    longitude,
+    accuracy,
     timestamp: location.timestamp,
   };
 }
@@ -39,21 +45,28 @@ export async function getBestAttendancePosition(options: {
   onStage?: (stage: 'locating' | 'improving', accuracy?: number) => void;
 } = {}): Promise<AttendancePosition> {
   let permission = await Location.getForegroundPermissionsAsync();
-  if (!permission.granted) permission = await Location.requestForegroundPermissionsAsync();
+  if (!permission.granted && permission.canAskAgain) permission = await Location.requestForegroundPermissionsAsync();
   if (!permission.granted) {
-    throw new AttendanceLocationError('PERMISSION_DENIED', '출퇴근을 위해 위치 권한이 필요합니다.');
+    throw new AttendanceLocationError('PERMISSION_DENIED', '앱 설정에서 위치를 ‘앱 사용 중’ 허용해주세요.', 'app');
   }
 
   if (!await Location.hasServicesEnabledAsync()) {
-    throw new AttendanceLocationError('POSITION_UNAVAILABLE', '휴대폰 위치 기능이 꺼져 있습니다.');
+    throw new AttendanceLocationError('POSITION_UNAVAILABLE', '휴대폰 설정에서 위치를 켠 뒤 다시 눌러주세요.', 'device');
+  }
+
+  if (permission.android?.accuracy === 'coarse' || permission.ios?.accuracy === 'reduced') {
+    throw new AttendanceLocationError('LOCATION_UNCERTAIN', '앱의 위치 권한에서 ‘정확한 위치’를 켜주세요.', 'app');
   }
 
   options.onStage?.('locating');
+  const startedAt = Date.now();
 
   return new Promise<AttendancePosition>((resolve, reject) => {
     let settled = false;
     let best: AttendancePosition | null = null;
     let subscription: Location.LocationSubscription | null = null;
+    let watchFailed = false;
+    let retry: 'idle' | 'pending' | 'finished' = 'idle';
 
     const cleanup = () => {
       clearTimeout(improvementTimer);
@@ -75,9 +88,45 @@ export async function getBestAttendancePosition(options: {
       reject(error);
     };
 
+    const accept = (location: Location.LocationObject) => {
+      if (settled) return;
+      const next = normalizePosition(location, startedAt);
+      if (!next) return;
+      if (!best || next.accuracy < best.accuracy) best = next;
+      if (next.accuracy <= MAX_ACCEPTABLE_ACCURACY_M) finish(next);
+      else options.onStage?.('improving', best.accuracy);
+    };
+
+    const finishAfterWatchFailure = () => {
+      if (settled || !watchFailed || retry !== 'finished') return;
+      if (best) finish(best);
+      else fail(new AttendanceLocationError('POSITION_UNAVAILABLE', '휴대폰에서 현재 위치를 받지 못했습니다.'));
+    };
+
+    const retryCurrentPosition = () => {
+      if (settled || retry !== 'idle') return;
+      retry = 'pending';
+      // A failed or slow subscription can still be recovered by asking for one fresh fix.
+      void Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.High,
+        timeInterval: 0,
+        mayShowUserSettingsDialog: false,
+      }).then(accept, () => undefined).finally(() => {
+        retry = 'finished';
+        finishAfterWatchFailure();
+      });
+    };
+
+    const onWatchFailure = () => {
+      watchFailed = true;
+      retryCurrentPosition();
+      finishAfterWatchFailure();
+    };
+
     const improvementTimer = setTimeout(() => {
       if (settled) return;
       options.onStage?.('improving', best?.accuracy);
+      retryCurrentPosition();
     }, IMPROVEMENT_NOTICE_MS);
 
     const finalTimer = setTimeout(() => {
@@ -92,21 +141,11 @@ export async function getBestAttendancePosition(options: {
         distanceInterval: 0,
         mayShowUserSettingsDialog: true,
       },
-      location => {
-        const next = normalizePosition(location);
-        if (!best || next.accuracy < best.accuracy) best = next;
-        if (next.accuracy <= MAX_ACCEPTABLE_ACCURACY_M) finish(next);
-        else options.onStage?.('improving', next.accuracy);
-      },
-      () => {
-        if (best) finish(best);
-        else fail(new AttendanceLocationError('POSITION_UNAVAILABLE', '현재 위치를 확인하지 못했습니다.'));
-      },
+      accept,
+      onWatchFailure,
     ).then(nextSubscription => {
       subscription = nextSubscription;
       if (settled) subscription.remove();
-    }).catch(() => {
-      fail(new AttendanceLocationError('POSITION_UNAVAILABLE', '현재 위치를 확인하지 못했습니다.'));
-    });
+    }).catch(onWatchFailure);
   });
 }

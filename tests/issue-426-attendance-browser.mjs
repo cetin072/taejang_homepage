@@ -267,13 +267,34 @@ try{
   const fieldWidth=await field.evaluate(el=>({rendered:el.clientWidth,content:el.scrollWidth}));
   assert.ok(fieldWidth.content<=fieldWidth.rendered+1,device+': field review panel must fit the viewport');
   await field.screenshot({path:path.join(output,device+'-field-work-review.png')});
+  await page.evaluate(async () => {
+    TaejangApp.can = capability => ['attendance.admin_view', 'attendance.correct', 'attendance.exception_review'].includes(capability);
+    rows[1].clock_in = { ...rows[1].clock_in, status: 'exception_approved', failure_code: 'TIMEOUT' };
+    rows[1].clock_out = { id: 'fixture-exception', requested_at: '2026-11-26T16:00:00+09:00', status: 'exception_pending', failure_code: 'POSITION_UNAVAILABLE' };
+    await TaejangAttendanceAdmin.openAttendance('2026-11-26');
+  });
+  const exceptionSummary = page.locator('.attendance-compact summary').filter({ hasText: missing.display_name });
+  await exceptionSummary.click();
+  const reason = page.getByText('GPS 위치 확인 실패 · 관리자 승인 필요', { exact: true });
+  await reason.waitFor();
+  assert.equal(await reason.count(), 1);
+  const exceptionCell = page.locator('.attendance-cell').filter({ has: reason });
+  assert.match(await exceptionCell.innerText(), /16:00 · 확인 필요/);
+  assert.equal(await exceptionCell.locator('.attendance-review-reason + .attendance-review-actions')
+    .getByRole('button', { name: '승인', exact: true }).count(), 1);
+  const approvedCell = page.locator('.attendance-cell').filter({ has: page.getByText('GPS 위치 확인 시간 초과', { exact: true }) });
+  assert.match(await approvedCell.innerText(), /관리자 승인/);
+  assert.doesNotMatch(await approvedCell.innerText(), /승인 필요/);
   await page.evaluate(()=>{
     TaejangApp.can=capability=>capability==='attendance.admin_view';
     window.calls=[];
-    return TaejangAttendanceAdmin.openAttendance();
+    return TaejangAttendanceAdmin.openAttendance('2026-11-26');
   });
   assert.equal(await registration.count(),0,'view-only accounts do not see the field-work management button');
   assert.equal(await page.evaluate(()=>calls.some(call=>call.name==='get_attendance_field_work')),false);
+  await exceptionSummary.click();
+  await reason.waitFor();
+  assert.equal(await exceptionCell.getByRole('button', { name: '승인', exact: true }).count(), 0);
   await page.evaluate(()=>{TaejangApp.can=()=>false;window.calls=[];});
   await page.evaluate(()=>TaejangAttendanceAdmin.openAttendance('2026-09-01'));assert.equal(await page.evaluate(()=>calls.length),0,'unauthorized UI performs no attendance reads');
   await context.close();

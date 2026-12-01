@@ -69,10 +69,11 @@ async function attendance({
   result = { ok: true, writes_attendance: false, server_time: '2026-10-08T01:00:00Z' },
   locationFailure = false,
   locationCode = 'TIMEOUT',
+  locationSettings,
   persistRecord = false,
   reduced = false, autoAnimation = true, hapticFailure = false, recordGate = null, serverFailure = false, refreshFailure = false, initialClockIn = null,
 } = {}) {
-  const h = hooks(), calls = [];
+  const h = hooks(), calls = [], settingsOpened = [];
   let latestRequired = required, locationRequests = 0;
   let recordedIn = initialClockIn, recordedOut = null;
   const animations = [], pendingAnimations = [], haptics = [], appListeners = [];
@@ -127,12 +128,16 @@ async function attendance({
   } };
   const api = load('mobile/src/features/attendance/attendance-api.ts', {});
   const previewState = load('mobile/src/features/qa/qa-preview-state.ts', {});
-  class AttendanceLocationError extends Error { constructor() { super('location'); this.code = locationCode; } }
+  const { AttendanceLocationError } = load('mobile/src/features/attendance/attendance-location.ts', { 'expo-location': {} });
   const card = load('mobile/src/features/attendance/attendance-card.tsx', {
     react: h.react,
     './attendance-feedback': feedback,
     'react-native': {
       ...feedbackNative,
+      Linking: {
+        openSettings: async () => { settingsOpened.push('app'); },
+        sendIntent: async intent => { settingsOpened.push(intent); },
+      },
       Alert: { alert: (_title, _message, buttons) => { confirmations++; buttons.at(-1).onPress(); } },
       AppState: { addEventListener: (_event, callback) => {
         onAppStateChange = callback; appListeners.push(callback);
@@ -142,7 +147,7 @@ async function attendance({
     './attendance-api': api,
     './attendance-location': { AttendanceLocationError, getBestAttendancePosition: async () => {
       locationRequests++;
-      if (locationFailure) throw new AttendanceLocationError();
+      if (locationFailure) throw new AttendanceLocationError(locationCode, '가상 위치 실패 안내', locationSettings);
       return { latitude: 1, longitude: 1, accuracy: 5 };
     } },
     '@/src/features/qa/qa-preview-state': previewState,
@@ -157,7 +162,7 @@ async function attendance({
     reduceMotion(value) { motionListener(value); },
     async background() { active = 'background'; appListeners.forEach(fn => fn('background')); await settle(); },
     confirmations: () => confirmations,
-    calls, render, locationRequests: () => locationRequests, changeRequired(value) { latestRequired = value; },
+    calls, render, settingsOpened, locationRequests: () => locationRequests, changeRequired(value) { latestRequired = value; },
     openClockIn() { clockInAvailable = true; },
     async foreground() {
       active = 'active'; appListeners.forEach(fn => fn('active'));
@@ -395,12 +400,27 @@ test('production server state progresses from 06:00 opening through clock-in/out
 
 test('denied location never writes attendance or offers an exception after repeated taps', async () => {
   for (const mode of ['record', 'qa']) {
-    const fixture = await attendance({ mode, required: mode === 'record', locationFailure: true, locationCode: 'PERMISSION_DENIED' });
+    const fixture = await attendance({ mode, required: mode === 'record', locationFailure: true, locationCode: 'PERMISSION_DENIED', locationSettings: 'app' });
     await fixture.press(); await fixture.press();
     assert.deepEqual(mutations(fixture), []);
-    assert.ok(fixture.render().includes('출퇴근을 위해 휴대폰의 위치 권한을 허용해주세요.'));
+    assert.ok(fixture.render().includes('가상 위치 실패 안내'));
+    assert.ok(fixture.render().includes('앱 위치 권한 열기'));
     assert.equal(fixture.render().includes('관리자 확인 요청'), false);
   }
+});
+
+test('disabled phone location opens device settings before an exception is needed', async () => {
+  const fixture = await attendance({ mode: 'record', required: true, locationFailure: true, locationCode: 'POSITION_UNAVAILABLE', locationSettings: 'device' });
+  await fixture.press();
+  assert.ok(fixture.render().includes('휴대폰 위치 설정 열기'));
+  const button = fixture.render().filter(node => node?.type === 'Pressable')[1];
+  button.props.onPress();
+  await settle();
+  assert.deepEqual(fixture.settingsOpened, ['android.settings.LOCATION_SOURCE_SETTINGS']);
+  assert.deepEqual(mutations(fixture), []);
+  assert.equal(fixture.render().includes('관리자 확인 요청'), false);
+  await fixture.press();
+  assert.ok(fixture.render().includes('관리자 확인 요청'));
 });
 
 test('SecureStore adapter restores a long session on module restart and removes all chunks on signout', async () => {
