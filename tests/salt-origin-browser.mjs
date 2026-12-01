@@ -69,8 +69,15 @@ try {
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no horizontal overflow');
     await page.evaluate(() => { document.activeElement?.blur(); scrollTo({top:0,behavior:'instant'}); });
     await page.screenshot({path:output+'/'+width+'-js-'+javaScriptEnabled+'.png',fullPage:true});
-    // On mobile the persistent inquiry action stays reachable after reading product details.
-    await page.locator(width <= 760 ? '.salt-sticky' : '.salt-actions .salt-button').click();
+    const shortcut = page.locator('.salt-sticky');
+    await shortcut.waitFor({state:'hidden'});
+    if (javaScriptEnabled && width <= 760) {
+      await page.locator('#salt-product').evaluate(el => el.scrollIntoView({behavior:'instant'}));
+      await shortcut.click();
+      await shortcut.waitFor({state:'hidden'});
+    } else {
+      await page.locator('.salt-actions .salt-button').click();
+    }
     assert.equal(new URL(page.url()).hash,'#salt-contact');
     const form=page.locator('form[name="taejang-salt-inquiry"]');
     assert.equal(await form.count(),1);

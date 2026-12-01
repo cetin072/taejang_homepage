@@ -154,8 +154,7 @@
   .salt-form-columns,.salt-quote-fields{grid-template-columns:1fr;gap:0}
   .salt-inquiry-form{padding:20px 16px}
   .salt-submit{max-width:none}
-  .salt-sticky{position:fixed;left:12px;right:12px;bottom:12px;z-index:30;display:block;text-align:center;padding:13px;background:#173e40;color:#fff;text-decoration:none;font-weight:800;border-radius:4px;box-shadow:0 6px 18px #0003}
-  .salt-page{padding-bottom:72px}
+  .salt-sticky:not([hidden]){position:fixed;left:12px;right:12px;bottom:12px;z-index:30;display:block;text-align:center;padding:13px;background:#173e40;color:#fff;text-decoration:none;font-weight:800;border-radius:4px;box-shadow:0 6px 18px #0003}
   .salt-inquiry-form :focus-visible{scroll-margin-bottom:80px}
 }
 

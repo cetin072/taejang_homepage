@@ -8,10 +8,10 @@
 .community-esg-hero .lead { color: rgba(255,255,255,.9); }
 .community-esg-intro { display:grid; grid-template-columns:minmax(0,1fr) minmax(280px,.76fr); gap:64px; align-items:start; }
 .community-esg-intro-copy p { margin:0; color:var(--ink-soft); font-size:16px; line-height:1.9; }
-.community-esg-intro-copy p + p { margin-top:16px; }
-.community-esg-current { padding:28px; border:1px solid var(--line); background:var(--green-soft); }
-.community-esg-current h2 { margin:8px 0 12px; color:var(--green-deep); font:700 24px/1.5 var(--myeongjo); }
-.community-esg-current p { margin:0; color:var(--ink-soft); }
+.community-esg-field { margin: 0; }
+.community-esg-field img { display: block; width: 100%; height: auto; }
+.community-esg-field figcaption { margin-top: 8px; color: var(--ink-soft); font-size: 14px; }
+.community-esg-intro-copy .page-link { display: inline-flex; align-items: center; min-height: 44px; margin-top: 10px; }
 .community-esg-steps { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1px; margin:34px 0 0; padding:0; list-style:none; border:1px solid var(--line); background:var(--line); }
 .community-esg-steps li { min-width:0; padding:23px 20px; background:#fff; }
 .community-esg-steps span { display:block; margin-bottom:10px; color:var(--green); font-size:12px; font-weight:800; letter-spacing:.1em; }

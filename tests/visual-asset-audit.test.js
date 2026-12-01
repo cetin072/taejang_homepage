@@ -36,7 +36,7 @@ for (const relativePath of [
   'assets/images/workplace/packing-completion-check.webp',
   'assets/images/workplace/packing-labeling.webp'
 ]) assert.ok(fs.existsSync(path.join(root, relativePath)), `${relativePath} 공개용 최적화 사진이 존재합니다`);
-assert.match(business, /images\/homepage\/photo-02\.webp/);
+assert.match(business, /assets\/images\/minhwa\/minhwa-goods-concept-800\.webp[\s\S]*?<figcaption>민화 굿즈 활용 예시 · 콘셉트 이미지<\/figcaption>/);
 assert.match(business, /images\/homepage\/photo-05\.webp/);
 assert.match(communityEsg, /assets\/images\/business\/environment-cleanup-group\.webp|assets\/js\/community-esg\.js/);
 assert.match(content, /id: "environment-cleanup-first"[\s\S]*thumbnail: "assets\/images\/business\/environment-cleanup-group\.webp"/);

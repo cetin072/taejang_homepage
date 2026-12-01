@@ -117,10 +117,13 @@
 .business-page .title { margin-bottom: 16px; font-weight: 700; }
 .business-page .lead { line-height: 1.8; }
 .business-page .section { padding: clamp(40px, 5.5vw, 72px) 0; }
-.business-operations > .container > .title { margin-bottom: 24px; }
+.business-page .business-operations { padding-top: clamp(20px, 3vw, 40px); }
+.business-goods-example { position: relative; margin: 0; background: var(--beige); }
+.business-goods-example img { display: block; width: 100%; height: auto; }
+.business-goods-example figcaption { padding: 6px 12px; color: var(--ink-soft); font-size: 14px; }
 .business-page .business-card { border-radius: 12px; }
 .business-page .business-card-body { min-height: 0; padding: 24px; }
-.business-page .business-card h3 { margin: 0 0 8px; }
+.business-page .business-card h2 { margin: 0 0 8px; color: var(--green-deep); font: 700 23px/1.5 var(--myeongjo); }
 .business-card-actions { margin-top: auto; padding-top: 24px; }
 
 .business-page .btn {
