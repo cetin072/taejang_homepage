@@ -170,7 +170,7 @@ test('same-page links and native FAQ work without new JavaScript or duplicate ID
 
 test('home business and services keep the already approved hub navigation', () => {
   assert.match(homepage, /<h3>태장 테라리움<\/h3>[\s\S]*?href="terrarium\.html"/);
-  assert.match(homepage, /테라리움 제작 교육과 식물 관리/);
+  assert.match(homepage, /테라리움 제작 교육과 식물 관리 활동을 운영/);
   assert.match(business, /<h2>테라리움 제작<\/h2>[\s\S]*?href="terrarium\.html"/);
   for (const html of [homepage, business]) {
     assert.doesNotMatch(html, /href="terrarium-custom\.html"/);
