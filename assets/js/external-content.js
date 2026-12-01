@@ -215,10 +215,10 @@
 
   if (typeof document !== 'undefined' && typeof fetch === 'function') {
     window.TAEJANG_ARCHIVE_FEED = { status: 'loading' };
-    fetch('/.netlify/functions/public-promotion-feed?format=json&media=browser', {
+    const request = window.TAEJANG_ARCHIVE_FEED_REQUEST || fetch('/.netlify/functions/public-promotion-feed?format=json&media=browser', {
       cache: 'no-store', signal: globalThis.AbortSignal?.timeout?.(10000)
-    })
-      .then(response => { if (!response.ok) throw new Error('feed unavailable'); return response.json(); })
+    });
+    request.then(response => { if (!response?.ok) throw new Error('feed unavailable'); return response.json(); })
       .then(payload => {
         if (!Array.isArray(payload.items)) throw new Error('invalid feed');
         window.TAEJANG_ARCHIVE_FEED = { status: 'ready', items: payload.items };

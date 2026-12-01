@@ -28,6 +28,9 @@ try {
       const config = ids.map((id,i) => ({id,summary: '태장에서 함께 일하는 사람들과 기업 협력, 지역사회 활동을 소개합니다.'}));
       const items = ids.map((id,i) => ({ id: 'promotion-' + id, editorialSlot: i+1, type: 'internal', source: 'homepage', status: 'published', category:'회사소식', detailUrl:'promotion.html?id='+id,
         title: '네 기업이 함께 만든 일터 태장, 지속 가능한 일자리를 만드는 사람들의 이야기 ' + (i+1), summary: '글의 순서 1 목차', publishedAt:'2026-11-11', thumbnail:'assets/images/archive/partner-company-plaques-v3.webp',thumbnailAlt:'태장 공동출자 기업 현판' }));
+      // Reserve space for the approved fixture even if the build's live feed was unavailable.
+      const fixtureHtml = html.replace(/<section class="featured-stories-section"[^>]*>/, tag =>
+        tag.replace(/data-featured-count="\d+"/, 'data-featured-count="'+count+'"').replace(/ hidden>$/, '>'));
       const context = await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce'});
       let release; const ready = new Promise(resolve => {release=resolve;});
       await context.route('**/*', async route => {
@@ -35,7 +38,7 @@ try {
         if (url.includes('/.netlify/functions/public-promotion-feed')) { await ready; return route.fulfill({contentType:'application/json',body:JSON.stringify({items})}); }
         if (!url.startsWith(base)) return route.abort();
         if (url.endsWith('/featured-stories.js')) return route.fulfill({contentType:'text/javascript',body:featureSource.replace(/const editorial = Object.freeze\(\[[\s\S]*?\]\);/, 'const editorial = Object.freeze('+JSON.stringify(config)+');')});
-        if (url.endsWith('/archive.html')) return route.fulfill({contentType:'text/html',body:html.replace(/data-featured-count="\d+"/,'data-featured-count="'+count+'"')});
+        if (url.endsWith('/archive.html')) return route.fulfill({contentType:'text/html',body:fixtureHtml});
         return route.continue();
       });
       const page = await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));

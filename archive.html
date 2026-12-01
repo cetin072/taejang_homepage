@@ -3,6 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+  // Start the live publication check alongside the page's styles and scripts.
+  if (typeof fetch === 'function') {
+    window.TAEJANG_ARCHIVE_FEED_REQUEST = fetch('/.netlify/functions/public-promotion-feed?format=json&media=browser', {
+      cache: 'no-store', signal: globalThis.AbortSignal?.timeout?.(10000)
+    }).catch(() => null);
+  }
+</script>
 <script src="assets/js/public-navigation.js"></script>
 <meta name="robots" content="index, follow">
 <link rel="icon" type="image/png" href="images/favicon.png">
