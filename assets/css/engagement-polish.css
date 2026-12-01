@@ -138,6 +138,7 @@
   display: block;
   font-size: clamp(16px, 1.5vw, 20px);
   line-height: 1.5;
+  text-wrap: balance;
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
