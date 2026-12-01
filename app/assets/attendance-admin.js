@@ -45,6 +45,15 @@
     if (record.status === 'correction_invalidated') return '무효 처리';
     return record.status;
   };
+  const exceptionReason = record => {
+    if (!record?.status?.startsWith('exception_')) return '';
+    switch (record.failure_code) {
+      case 'POSITION_UNAVAILABLE': return '휴대폰 위치를 받지 못함';
+      case 'TIMEOUT': return '위치 확인 시간 초과';
+      case 'LOCATION_UNCERTAIN': return '정확한 위치를 확인하지 못함';
+      default: return '';
+    }
+  };
 
   const DAY_STATUS_LABELS = Object.freeze({
     work: '정상 근무',
@@ -231,6 +240,8 @@
       el('span', label, 'eyebrow'),
       el('strong', `${time(record?.event_at || record?.requested_at)} · ${statusText(record)}`)
     );
+    const reason = exceptionReason(record);
+    if (reason) box.append(el('span', reason, 'attendance-evidence-line'));
     if (fingerprintValue) box.append(el('span', `과거 외부 기록 ${time(fingerprintValue)}`, 'attendance-evidence-line'));
     const actions = reviewButtons(record);
     if (actions) box.append(actions);

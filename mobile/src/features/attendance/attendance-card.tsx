@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Animated, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Animated, AppState, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
   loadMyAttendanceToday,
@@ -77,6 +77,7 @@ export function AttendanceCard({
   const [busy, setBusy] = useState<AttendanceEventType | null>(null);
   const [message, setMessage] = useState('');
   const [messageError, setMessageError] = useState(false);
+  const [locationSettings, setLocationSettings] = useState<AttendanceLocationError['settings']>();
   const [exceptionTarget, setExceptionTarget] = useState<{
     eventType: AttendanceEventType;
     failureCode: ExceptionFailureCode;
@@ -157,6 +158,7 @@ export function AttendanceCard({
     setQaClockInAt(null);
     setQaClockOutAt(null);
     setExceptionTarget(null);
+    setLocationSettings(undefined);
     attempts.current = { clock_in: 0, clock_out: 0 };
     if (mode === 'preview') {
       setToday(null);
@@ -243,6 +245,7 @@ export function AttendanceCard({
     operation.current = true;
     setBusy(eventType);
     setExceptionTarget(null);
+    setLocationSettings(undefined);
     attempts.current[eventType] += 1;
     let position: AttendancePosition | null = null;
 
@@ -323,8 +326,8 @@ export function AttendanceCard({
       } else if (result.code === 'LOCATION_UNCERTAIN') {
         show(
           attempts.current[eventType] < 2
-            ? '위치가 정확하지 않습니다. 잠시 후 다시 눌러주세요.'
-            : '위치를 두 번 확인했지만 정확하지 않습니다.',
+            ? '위치가 정확하지 않습니다. 창가나 건물 입구에서 다시 눌러주세요.'
+            : '위치를 두 번 확인했지만 정확하지 않습니다. 필요하면 관리자에게 확인을 요청하세요.',
           true,
         );
         allowException(eventType, 'LOCATION_UNCERTAIN', position);
@@ -363,14 +366,13 @@ export function AttendanceCard({
       }
     } catch (error) {
       if (error instanceof AttendanceLocationError) {
+        setLocationSettings(error.settings);
         if (error.code === 'PERMISSION_DENIED') {
           attempts.current[eventType] = Math.max(0, attempts.current[eventType] - 1);
-          show('출퇴근을 위해 휴대폰의 위치 권한을 허용해주세요.', true);
+          show(error.message, true);
         } else {
           show(
-            attempts.current[eventType] < 2
-              ? '위치를 확인하지 못했습니다. 다시 한 번 눌러주세요.'
-              : '위치를 두 번 확인하지 못했습니다.',
+            error.settings ? error.message : `${error.message} 창가나 건물 입구에서 다시 눌러주세요.`,
             true,
           );
           allowException(eventType, error.code, position);
@@ -392,6 +394,18 @@ export function AttendanceCard({
     }
   }
 
+  async function openLocationSettings() {
+    try {
+      if (locationSettings === 'device' && Platform.OS === 'android') {
+        await Linking.sendIntent('android.settings.LOCATION_SOURCE_SETTINGS');
+      } else {
+        await Linking.openSettings();
+      }
+    } catch {
+      show('휴대폰 설정에서 위치가 켜져 있고 앱이 정확한 위치를 사용할 수 있는지 확인해주세요.', true);
+    }
+  }
+
   async function requestException() {
     if (mode !== 'record' || !client || !exceptionTarget || busy || operation.current) return;
     operation.current = true;
@@ -407,6 +421,7 @@ export function AttendanceCard({
         throw new Error(result.code || 'REQUEST_FAILED');
       }
       show('관리자에게 확인을 요청했습니다.');
+      setLocationSettings(undefined);
       attempts.current[exceptionTarget.eventType] = 0;
       setExceptionTarget(null);
       await refresh();
@@ -594,6 +609,13 @@ export function AttendanceCard({
       ) : null}
 
       {message ? <Text accessibilityLiveRegion="polite" style={messageError ? styles.error : styles.message}>{message}</Text> : null}
+
+      {action && (locationSettings === 'app' || (locationSettings === 'device' && Platform.OS === 'android')) ? (
+        <Pressable accessibilityRole="button" disabled={Boolean(busy)} onPress={() => void openLocationSettings()}
+          style={styles.qaResetButton}>
+          <Text style={styles.qaResetText}>{locationSettings === 'app' ? '앱 위치 권한 열기' : '휴대폰 위치 설정 열기'}</Text>
+        </Pressable>
+      ) : null}
 
       {previewMode && clockedOut ? (
         <Pressable

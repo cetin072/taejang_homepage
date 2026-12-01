@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import vm from 'node:vm';
+import ts from '../mobile/node_modules/typescript/lib/typescript.js';
 
 async function text(path) {
   return readFile(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -25,6 +27,96 @@ test('native attendance location improves accuracy without client-side geofence 
   assert.match(location, /FINAL_TIMEOUT_MS = 14000/);
   assert.doesNotMatch(location, /background|startLocationUpdatesAsync|startGeofencingAsync/i);
   assert.doesNotMatch(location, /60\s*\*|radius|haversine|taejang_main/i);
+});
+
+const locationSource = ts.transpileModule(await text('mobile/src/features/attendance/attendance-location.ts'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+
+function locationFixture(overrides = {}) {
+  const exports = {};
+  const timers = new Map();
+  const now = 1796100000000;
+  const sdk = {
+    Accuracy: { High: 4, Highest: 5 },
+    getForegroundPermissionsAsync: async () => ({ granted: true, android: { accuracy: 'fine' } }),
+    hasServicesEnabledAsync: async () => true,
+    ...overrides,
+  };
+  vm.runInNewContext(locationSource, {
+    exports, require: () => sdk, Date: { now: () => now },
+    setTimeout: (callback, ms) => { timers.set(ms, callback); return ms; },
+    clearTimeout: ms => timers.delete(ms),
+  });
+  return {
+    acquire: exports.getBestAttendancePosition,
+    runTimer: ms => timers.get(ms)?.(),
+    sample: (accuracy, timestamp = now) => ({ coords: { latitude: 35, longitude: 128, accuracy }, timestamp }),
+  };
+}
+
+test('native attendance recovers a failed subscription using one fresh location request', async () => {
+  let retried = 0;
+  const fixture = locationFixture({
+    watchPositionAsync: async () => { throw Error('watch unavailable'); },
+    getCurrentPositionAsync: async options => {
+      retried++;
+      assert.equal(options.mayShowUserSettingsDialog, false);
+      assert.equal(options.timeInterval, 0);
+      return fixture.sample(24);
+    },
+  });
+  assert.equal((await fixture.acquire()).accuracy, 24);
+  assert.equal(retried, 1);
+});
+
+test('native attendance keeps waiting after a slow watch and ignores stale or missing accuracy', async () => {
+  let emit;
+  let removed = 0;
+  let retried = 0;
+  const watched = Promise.withResolvers();
+  const fixture = locationFixture({
+    watchPositionAsync: async (_, callback) => { emit = callback; watched.resolve(); return { remove: () => removed++ }; },
+    getCurrentPositionAsync: async () => { retried++; return fixture.sample(15, 0); },
+  });
+  const result = fixture.acquire();
+  await watched.promise;
+  emit(fixture.sample(null));
+  emit(fixture.sample(125));
+  fixture.runTimer(6000);
+  await new Promise(resolve => setImmediate(resolve));
+  emit(fixture.sample(33));
+  assert.equal((await result).accuracy, 33);
+  assert.equal(retried, 1);
+  assert.equal(removed, 1);
+});
+
+test('native attendance distinguishes unavailable providers from a bounded timeout', async () => {
+  const rejected = locationFixture({
+    watchPositionAsync: async () => { throw Error('watch unavailable'); },
+    getCurrentPositionAsync: async () => { throw Error('lookup unavailable'); },
+  });
+  await assert.rejects(rejected.acquire(), { code: 'POSITION_UNAVAILABLE' });
+
+  const watched = Promise.withResolvers();
+  const hanging = locationFixture({
+    watchPositionAsync: () => { watched.resolve(); return new Promise(() => {}); },
+    getCurrentPositionAsync: () => new Promise(() => {}),
+  });
+  const timeout = assert.rejects(hanging.acquire(), { code: 'TIMEOUT' });
+  await watched.promise;
+  hanging.runTimer(6000);
+  hanging.runTimer(14000);
+  await timeout;
+});
+
+test('native attendance guides disabled services, denied permissions and approximate permissions separately', async () => {
+  const disabled = locationFixture({ hasServicesEnabledAsync: async () => false });
+  await assert.rejects(disabled.acquire(), { code: 'POSITION_UNAVAILABLE', settings: 'device' });
+  const denied = locationFixture({ getForegroundPermissionsAsync: async () => ({ granted: false, canAskAgain: false }) });
+  await assert.rejects(denied.acquire(), { code: 'PERMISSION_DENIED', settings: 'app' });
+  const approximate = locationFixture({ getForegroundPermissionsAsync: async () => ({ granted: true, android: { accuracy: 'coarse' } }) });
+  await assert.rejects(approximate.acquire(), { code: 'LOCATION_UNCERTAIN', settings: 'app' });
 });
 
 test('mobile attendance reuses existing server RPC contracts', async () => {

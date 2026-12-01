@@ -267,6 +267,17 @@ try{
   const fieldWidth=await field.evaluate(el=>({rendered:el.clientWidth,content:el.scrollWidth}));
   assert.ok(fieldWidth.content<=fieldWidth.rendered+1,device+': field review panel must fit the viewport');
   await field.screenshot({path:path.join(output,device+'-field-work-review.png')});
+  await page.evaluate(async () => {
+    rows[1].clock_out = { id: 'fixture-exception', requested_at: '2026-11-26T16:00:00+09:00', status: 'exception_pending', failure_code: 'POSITION_UNAVAILABLE' };
+    await TaejangAttendanceAdmin.openAttendance('2026-11-26');
+  });
+  await page.locator('.attendance-compact summary').filter({ hasText: missing.display_name }).click();
+  const reason = page.getByText('휴대폰 위치를 받지 못함', { exact: true });
+  await reason.waitFor();
+  assert.equal(await reason.count(), 1);
+  const exceptionCell = page.locator('.attendance-cell').filter({ has: reason });
+  assert.match(await exceptionCell.innerText(), /16:00 · 확인 필요/);
+  assert.equal(await exceptionCell.getByRole('button', { name: '승인', exact: true }).count(), 1);
   await page.evaluate(()=>{
     TaejangApp.can=capability=>capability==='attendance.admin_view';
     window.calls=[];
