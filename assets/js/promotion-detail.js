@@ -115,7 +115,10 @@
     const contentPresentation = globalThis.TAEJANG_PUBLIC_CONTENT.present(item);
     const robots = document.querySelector('meta[name="robots"]');
     if (robots) robots.content = 'index, follow';
-    document.title = `${item.title} | 태장`;
+    const search = globalThis.TAEJANG_PUBLIC_CONTENT.searchMetadata(item);
+    document.title = search.title;
+    const description = document.querySelector('meta[name="description"]');
+    if (description) description.content = search.description;
     const article = el('article', null, 'article');
 
     const back = el('a', '← 소식·기록으로', 'text-link page-link');

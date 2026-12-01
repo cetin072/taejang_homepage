@@ -276,3 +276,14 @@ test('old database contract preserves discovery without inventing a modification
     assert.doesNotMatch(xml,/<lastmod>/);
   } finally {env.restore();}
 });
+
+test('imported blog previews with the same greeting retain distinct search snippets', () => {
+  const blog = { external_url: 'https://blog.naver.com/taejang-official/123456', summary: '안녕하세요. 함께 만드는 지속 가능한 일터, 태장입니다...' };
+  const make = (title) => globalThis.TAEJANG_PUBLIC_CONTENT.searchMetadata({ ...blog, title });
+  const first = make('작은 정원에서 함께 시작한 테라리움 수업 - 장애인 표준사업장 태장');
+  const second = make('포장에서 검수까지 한 단계씩 익혀가는 창원 작업장의 하루 - 장애인 표준사업장 태장');
+  assert.notEqual(first.description, second.description);
+  assert.match(first.description, /테라리움/);
+  assert.ok(first.description.length <= 94);
+  assert.ok(make('태장의 현장을 사진으로 담은 기록 '.repeat(6)).title.length <= 60);
+});

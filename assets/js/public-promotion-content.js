@@ -61,6 +61,30 @@
     };
   }
 
+  function excerptAtWord(text, limit) {
+    if (text.length <= limit) return text;
+    const part = text.slice(0, limit - 1).replace(/\s+\S*$/, '').trimEnd();
+    return (part || Array.from(text).slice(0, limit - 2).join('')) + '…';
+  }
+
+  function searchMetadata(item) {
+    const topic = normalized(item.title || '태장 소식').replace(/\s*[-–|]\s*장애인 표준사업장 태장$/, '');
+    const legalTitle = topic + ' | 농업회사법인 태장 주식회사';
+    const title = legalTitle.length <= 60 ? legalTitle : excerptAtWord(topic, 55) + ' | 태장';
+    let description = normalized(item.summary || topic);
+    if (/글의 순서/.test(description)) {
+      const sections = String(item.public_body || '').split(/\n\s*\n/);
+      const contents = sections.findIndex(part => /글의 순서/.test(part));
+      if (contents >= 0) description = sections.slice(contents + 1).map(normalized)
+        .find(part => part.length >= 30) || description;
+    }
+    // Imported previews often stop mid-sentence after the same greeting.
+    if (source(item)?.label === '태장 공식 블로그' && excerpt(description)) {
+      description = '태장 공식 블로그에 실린 「' + topic + '」입니다. 이날의 활동과 현장 이야기를 원문에서 확인할 수 있습니다.';
+    }
+    return { title, description: excerptAtWord(description, 94) };
+  }
+
   function canonicalLink(href) {
     const url = new URL(href);
     if (url.origin !== ORIGIN) return href;
@@ -69,5 +93,5 @@
     return url.href;
   }
 
-  root.TAEJANG_PUBLIC_CONTENT = Object.freeze({ present, source, canonicalLink });
+  root.TAEJANG_PUBLIC_CONTENT = Object.freeze({ present, source, canonicalLink, searchMetadata });
 }(globalThis));

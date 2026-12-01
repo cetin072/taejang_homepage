@@ -68,18 +68,6 @@ function publicLink(value) {
   }
 }
 
-// If an imported featured article's generated summary starts with a table of
-// contents, use its first actual paragraph for search and sharing metadata.
-function searchDescription(item, fallback) {
-  if (!/글의 순서/.test(fallback)) return fallback;
-  const sections = String(item.public_body || '').split(/\n\s*\n/);
-  const contents = sections.findIndex(part => /글의 순서/.test(part));
-  if (contents < 0) return fallback;
-  const intro = sections.slice(contents + 1).map(part => part.replace(/\s+/g, ' ').trim())
-    .find(part => part.length >= 30);
-  return intro ? intro.slice(0, 200).trim() : fallback;
-}
-
 async function approvedRows(name, parameters) {
   const base = globalThis.Netlify?.env?.get('SUPABASE_URL');
   const key = globalThis.Netlify?.env?.get('SUPABASE_PUBLISHABLE_KEY');
@@ -157,8 +145,7 @@ function renderPage(template, item) {
   const data = articleHtml(item);
   let html = template.replace(/<link rel="canonical" href="[^"]*">/g, '')
     .replace(/<meta property="og:url" content="[^"]*">/g, '');
-  const titleText = data.title + ' | 농업회사법인 태장 주식회사';
-  const description = searchDescription(item, data.summary);
+  const { title: titleText, description } = globalThis.TAEJANG_PUBLIC_CONTENT.searchMetadata(item);
   html = html.replace(/<title>[^<]*<\/title>/, '<title>' + escapeHtml(titleText) + '</title>');
   html = metadata(html, 'name', 'description', description);
   html = metadata(html, 'property', 'og:title', titleText);
