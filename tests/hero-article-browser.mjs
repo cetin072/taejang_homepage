@@ -45,6 +45,8 @@ try {
     if (width <= 760) {
       const actionBox = await page.locator('.hero-actions').boundingBox();
       assert.ok(actionBox.y + actionBox.height <= (await slider.boundingBox()).y, 'mobile introduction and actions come before the slider');
+      const [intro, contact] = await Promise.all([actions.nth(0).boundingBox(), actions.nth(1).boundingBox()]);
+      assert.equal(intro.y, contact.y, 'mobile action links fit on the same row');
     }
     const toolbar = slider.locator('.hero-video-toolbar');
     assert.ok(await toolbar.locator('button').evaluateAll(items => items.every(item => item.offsetHeight >= 44 && item.offsetWidth >= 44)));

@@ -68,9 +68,9 @@ test('metadata and layout support sharing and mobile/reduced-motion friendly rea
   assert.match(page, /aria-labelledby="developer-notes-title"/);
   assert.match(css, /@media \(max-width: 760px\)/);
   assert.doesNotMatch(main, /업무 플랫폼/);
-  assert.match(page, /<figcaption>직원앱 홈 화면 예시<\/figcaption>/);
+  assert.match(page, /<figcaption>출근앱 홈 화면 예시<\/figcaption>/);
   assert.equal((page.match(/class="employee-app-screen-preview /g) || []).length, 3);
-  assert.match(page, /class="btn employee-app-hero-link page-link" href="#app-features"/);
+  assert.match(page, /class="btn line employee-app-hero-link page-link" href="#app-features"/);
   assert.doesNotMatch(page, /개발자 노트|data-hero-motion/);
   assert.equal((page.match(/class="employee-app-note-flow"/g) || []).length, 2);
   assert.doesNotMatch(page, /이 기록 링크|employee-app-note-link/, 'no misleading self-link on notes');

@@ -23,7 +23,8 @@
   font-size: clamp(17px, 2.4vw, 23px);
   line-height: 1.65;
 }
-.employee-app-hero-link { min-height: 44px; }
+.employee-app-hero .btns { flex-direction: row; gap: 8px; }
+.employee-app-hero .btns .btn { min-height: 48px; }
 .employee-app-hero-art {
   display: grid;
   justify-items: center;

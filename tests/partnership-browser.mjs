@@ -92,7 +92,7 @@ try {
     assert.equal(await page.locator('.partner-company-list li').count(), 4);
     assert.equal(await page.locator('.partner-company-list a').count(), 0);
     assert.equal(await page.locator('.partner-company-list img').count(), 4);
-    assert.match(await page.locator('#partnership-title').innerText(), /장애인 고용의무/);
+    assert.match(await page.locator('#partnership-title').innerText(), /태장과 함께하는 두 가지 방법/);
     assert.equal(await page.locator('.partner-company-section').getByRole('link', { name: '참여기업 현판 보기', exact: true }).count(), 1);
     assert.equal(await page.locator('#partnership-faq-title').textContent(), '참여 안내');
     const metric = await layout(page, String(width));
@@ -102,7 +102,7 @@ try {
     const before = await boxes(); await page.waitForTimeout(600); assert.deepEqual(await boxes(), before, 'stable layout');
     await page.screenshot({ path: path.join(output, `partnership-${width}.png`), fullPage: true });
     await page.screenshot({ path: path.join(output, `partnership-${width}-hero.png`) });
-    const secondary = page.getByRole('link', { name: '공동출자·참여기업 상담', exact: true });
+    const secondary = page.getByRole('link', { name: '공동출자를 상담하고 싶어요', exact: true });
     await secondary.hover();
     const buttonStyle = await secondary.evaluate(el => {
       const style = getComputedStyle(el);
@@ -116,7 +116,7 @@ try {
     assert.equal(await guide.isVisible(), false);
     const form = page.locator('form[name="taejang-inquiry"]');
     assert.equal(await form.evaluate(el => el.checkValidity()), false, 'native required');
-    await page.getByRole('link', { name: '공동출자·참여기업 상담', exact: true }).click();
+    await page.getByRole('link', { name: '공동출자를 상담하고 싶어요', exact: true }).click();
     assert.equal(await field(page, 'inquiry-type').inputValue(), '모회사·고용 연계');
     assert.equal(await field(page, 'inquiry-type').locator('option:checked').textContent(), '공동출자·참여기업 상담');
     await field(page, 'inquiry-type').selectOption({ label: '채용·근무 문의' });
@@ -129,7 +129,7 @@ try {
     await field(page, 'email').fill('qa@example.invalid');
     await field(page, 'message').fill('개발 검수용 합성 문의입니다. 실제 전송하지 않습니다.');
     await page.getByRole('button', { name: '문의창 닫기' }).click();
-    await page.getByRole('link', { name: '상품·용역 협력 문의', exact: true }).click();
+    await page.getByRole('link', { name: '상품·용역을 의뢰하고 싶어요', exact: true }).click();
     assert.equal(await field(page, 'inquiry-type').inputValue(), '기업 업무·건별 프로젝트');
     assert.equal(await guide.isVisible(), false);
     assert.equal(await field(page, 'name').inputValue(), '개발 검수용');

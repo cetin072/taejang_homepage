@@ -106,11 +106,11 @@ try {
           assert.deepEqual(await page.locator('.workplace-job-grid').boundingBox(), layout, 'workplace index stays stable after returning');
         }
         if (file === 'business.html') {
-          assert.equal(await page.locator('#business-operations-title').textContent(), '태장의 사업과 활동');
+          assert.equal(await page.locator('.business-card h2').first().textContent(), '기업·기관용 문화 굿즈');
           const cards = page.locator('.business-card');
           assert.equal(await cards.count(), 4);
           assert.deepEqual(await cards.getByRole('link').evaluateAll(links => links.map(link => link.getAttribute('href'))), [
-            'why-minhwa.html', 'community-esg.html', 'workplace/packing-care.html', 'terrarium.html'
+            'minhwa-gallery.html#mh-gallery', 'community-esg.html', 'workplace/packing-care.html', 'terrarium.html'
           ]);
           for (const image of await cards.locator('img').all()) {
             await image.scrollIntoViewIfNeeded();
@@ -145,7 +145,7 @@ try {
           assert.equal(await form.count(), 1);
           if (javaScriptEnabled) {
             assert.equal(await form.isVisible(), false, 'the form starts in a closed dialog');
-            await page.getByRole('link', { name: '공동출자·참여기업 상담' }).click();
+            await page.getByRole('link', { name: '공동출자를 상담하고 싶어요' }).click();
             assert.equal(await form.isVisible(), true);
             assert.equal(await form.locator('[name="inquiry-type"]').inputValue(), '모회사·고용 연계');
             await form.locator('[name="name"]').fill('검증용');

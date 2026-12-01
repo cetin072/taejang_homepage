@@ -126,7 +126,7 @@
 }
 
 /* Reuse the homepage's approved monochrome logos and keep the existing evidence photo. */
-.partnership-hero-condition { margin: 16px 0 0; max-width: 760px; color: var(--ink-soft); font-size: 14px; line-height: 1.7; }
+.relationship-card p + p { margin-top: 12px; }
 .partnership-page .partner-company-section { background: var(--white); }
 .partner-company-list.home-partner-grid { gap: 0; }
 .partner-company-list.home-partner-grid li { border-bottom: 0; padding: 16px 12px; min-height: 100px; }

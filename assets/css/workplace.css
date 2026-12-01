@@ -24,7 +24,17 @@
 }
 
 /* The overview gives every job equal space; process detail belongs to packing-care. */
-.workplace-index-intro { display: grid; grid-template-columns: 1fr 1.2fr; gap: 64px; align-items: center; }
+.workplace-index-intro {
+  display: grid;
+  grid-template: "title photo" auto "copy photo" auto / 1fr 1.2fr;
+  gap: 16px clamp(24px, 5vw, 64px);
+  align-items: center;
+}
+.workplace-index-intro .title { grid-area: title; align-self: end; }
+.workplace-cover { grid-area: photo; }
+.workplace-cover img { display: block; }
+.workplace-cover-copy { grid-area: copy; align-self: start; }
+.workplace-cover-copy .lead { margin: 0; }
 .workplace-index-intro .title { margin: 0; }
 .workplace-page .btn { min-height: 48px; border-radius: 8px; gap: 8px; padding: 12px 20px; transition-property: color, background-color, border-color; }
 .workplace-page .btn:hover { transform: none; background: var(--green-soft); color: var(--green-deep); }
@@ -45,7 +55,7 @@
 .workplace-support--plain { margin-top: 0; padding-top: 0; border-top: 0; }
 .packing-page .back-link { margin-bottom: 24px; }
 @media (max-width: 900px) {
-  .workplace-index-intro { grid-template-columns: 1fr; gap: 24px; }
+  .workplace-index-intro { grid-template: "title" auto "photo" auto "copy" auto / minmax(0, 1fr); gap: 20px; }
   .workplace-job-grid { gap: 48px 32px; }
   .workplace-support { align-items: flex-start; flex-direction: column; gap: 24px; }
 }

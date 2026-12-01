@@ -7,8 +7,11 @@ import { pathToFileURL } from 'node:url';
 // Unknown files, shared JS, build/dependency/CI changes always require full QA.
 const publicPages = new Set(`404 about account-deletion activities archive business certifications community-esg-records community-esg employee-app-privacy employee-app farm greeting history index location minhwa-gallery new-zealand-salt partnership privacy promotion resources terms terrarium thanks why-minhwa worklog workplace`.split(' ').map(name => `${name}.html`));
 const publicStyles = new Set(`certifications community-esg content-hub-polish employee-app engagement-polish farm featured-article featured-stories home-partners-contact listing-polish location minhwa-gallery mobile-layout-fixes new-zealand-salt partnership-compact partnership-dialog photo-mode product-inquiry public-share resources site-polish story-pages styles terrarium visual-hierarchy worklog workplace`.split(' ').map(name => `assets/css/${name}.css`));
+const saltShortcut = 'assets/js/salt-inquiry-shortcut.js';
 const publicTests = new Set([
+  'tests/salt-origin-browser.mjs',
   'tests/business-section-hierarchy.test.js',
+  'tests/visual-asset-audit.test.js',
   'tests/public-homepage-main-simplification.test.js',
   'tests/hero-article-browser.mjs',
   'tests/public-seo-content-browser.mjs',
@@ -25,7 +28,7 @@ const publicTests = new Set([
   'tests/certifications-browser.mjs',
 ]);
 const isDocument = file => /^(?:docs\/.*|[^/]+)\.md$/.test(file);
-const isPublic = file => publicPages.has(file) || publicStyles.has(file) || publicTests.has(file) || /^assets\/images\/.*\.(?:png|jpe?g|webp|gif|avif)$/.test(file);
+const isPublic = file => file === saltShortcut || publicPages.has(file) || publicStyles.has(file) || publicTests.has(file) || /^assets\/images\/.*\.(?:png|jpe?g|webp|gif|avif)$/.test(file);
 
 // A reviewed file may have several consumers. Add the consumer tests in the
 // same change as its registration. Unregistered paths keep the broad suite.
@@ -122,6 +125,8 @@ const pageChecks = {
   'assets/css/location.css': ['location'],
   'archive.html': ['archive', 'navigation', 'seo'],
   'new-zealand-salt.html': ['salt', 'navigation', 'seo'],
+  [saltShortcut]: ['salt'],
+  'tests/salt-origin-browser.mjs': ['salt'],
 };
 const browserChecks = ['hero', 'salt', 'archive', 'navigation', 'certifications', 'location', 'seo'];
 export function selectBrowserChecks(files) {
