@@ -13,7 +13,7 @@ const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 
 const server = http.createServer(async (req, res) => {
   try {
     const pathname = new URL(req.url, 'http://localhost').pathname;
-    const file = path.resolve(root, '.' + (pathname === '/' ? '/index.html' : pathname));
+    const file = path.resolve(root, '.' + (pathname === '/' ? '/index.html' : path.extname(pathname) ? pathname : pathname+'.html'));
     if (!file.startsWith(root + path.sep)) throw Error('Invalid path');
     res.setHeader('Content-Type', types[path.extname(file)] || 'application/octet-stream');
     res.end(await fs.readFile(file));
@@ -34,8 +34,8 @@ try {
         await page.goto(`${origin}/${file}`, { waitUntil: 'load' });
         const cards = page.locator('.community-esg-record');
         assert.equal(await cards.count(), expected.length);
-        const links = await cards.locator('a').evaluateAll(nodes => nodes.map(node => node.getAttribute('href')));
-        assert.deepEqual(links, expected.map(id => `activities/environment-cleanup-${id}.html`));
+        const links = await cards.locator('a').evaluateAll(nodes => nodes.map(node => new URL(node.href).pathname));
+        assert.deepEqual(links, expected.map(id => `/activities/environment-cleanup-${id}`));
         // Lazy images outside Chrome's current loading distance are deliberately
         // not fetched yet. Bring each into view before checking actual decoding.
         for (const image of await cards.locator('img').all()) {
@@ -67,14 +67,14 @@ try {
   await page.route('https://**/*', route => route.abort());
   await page.goto(`${origin}/community-esg.html`);
   await page.getByRole('link', { name: '환경정비 활동 더보기', exact: false }).first().click();
-  assert.match(page.url(), /community-esg-records\.html$/);
+  assert.match(page.url(), /community-esg-records$/);
   for (const word of ['fifth', 'fourth']) {
-    await page.locator(`.community-esg-record a[href="activities/environment-cleanup-${word}.html"]`).click();
+    await page.locator(`.community-esg-record a[href$="activities/environment-cleanup-${word}"]`).click();
     const image = page.locator('.article-representative-media img');
     await image.evaluate(img => img.decode());
     assert.equal(await image.getAttribute('src'), `assets/images/archive/environment-cleanup-${word}.webp`);
     await page.locator('.back-link--bottom').click();
-    assert.match(page.url(), /community-esg-records\.html$/);
+    assert.match(page.url(), /community-esg-records$/);
   }
   console.log('PASS: 320/390/1440px; runtime/no-JS/missing-data; latest 3/full 5; both more links; both new details and return links; images load; desktop row; no overflow');
 } finally {

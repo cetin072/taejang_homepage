@@ -28,7 +28,7 @@ test('terrarium public hub retains static navigation and existing published entr
   assert.match(landing, /href="activities\/terrarium-business-start-2026-08.html"/);
   assert.match(landing, /href="#th-contact"/);
   assert.match(landing, /mailto:taejang2025@naver\.com/);
-  assert.match(sitemap, /https:\/\/taejang\.co\.kr\/terrarium\.html/);
+  assert.match(sitemap, /https:\/\/taejang\.co\.kr\/terrarium/);
   assert.match(build, /'terrarium\.html'/);
   assert.match(styles, /@media\(max-width:760px\)/);
 });

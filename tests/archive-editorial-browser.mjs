@@ -26,7 +26,7 @@ try {
     for (const count of width === 1440 ? [1,2,3,4] : [1,4]) {
       const ids = Array.from({length:count}, (_, i) => i ? 'editorial-fixture-' + i : originalId);
       const config = ids.map((id,i) => ({id,summary: '태장에서 함께 일하는 사람들과 기업 협력, 지역사회 활동을 소개합니다.'}));
-      const items = ids.map((id,i) => ({ id: 'promotion-' + id, editorialSlot: i+1, type: 'internal', source: 'homepage', status: 'published', category:'회사소식', detailUrl:'promotion.html?id='+id,
+      const items = ids.map((id,i) => ({ id: 'promotion-' + id, editorialSlot: i+1, type: 'internal', source: 'homepage', status: 'published', category:'회사소식', detailUrl:'promotion?id='+id,
         title: '네 기업이 함께 만든 일터 태장, 지속 가능한 일자리를 만드는 사람들의 이야기 ' + (i+1), summary: '글의 순서 1 목차', publishedAt:'2026-11-11', thumbnail:'assets/images/archive/partner-company-plaques-v3.webp',thumbnailAlt:'태장 공동출자 기업 현판' }));
       // Reserve space for the approved fixture even if the build's live feed was unavailable.
       const fixtureHtml = html.replace(/<section class="featured-stories-section"[^>]*>/, tag =>
@@ -53,7 +53,7 @@ try {
       assert.ok(Math.abs(after.y-before.y)<=4,`late editorial changed reading position ${width}/${count}: ${before.y} -> ${after.y}`);
       assert.equal(await search.inputValue(),'민화');
       assert.equal(await page.locator('[data-featured-stories-list] article p').first().textContent(),config[0].summary);
-      assert.equal(await page.locator('[data-featured-stories-list] article a').first().getAttribute('href'),'promotion.html?id='+originalId);
+      assert.equal(await page.locator('[data-featured-stories-list] article a').first().getAttribute('href'),'promotion?id='+originalId);
       await page.getByRole('button',{name:'검색어 지우기',exact:true}).click();
       const share=page.locator('[data-hub-list] .public-external-share').first();
       const shareToggle=share.locator('summary');

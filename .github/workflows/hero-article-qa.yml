@@ -109,7 +109,9 @@ jobs:
           if-no-files-found: ignore
       - name: Verify public SEO content and source presentation
         if: steps.scope.outputs.browser_seo == 'true'
-        run: node tests/public-seo-content-browser.mjs
+        run: |
+          node tests/public-seo-content-browser.mjs
+          node tests/public-search-browser.mjs
 
       - uses: actions/upload-artifact@v4
         if: (always()) && steps.scope.outputs.public_browser == 'true'
