@@ -268,6 +268,7 @@ try{
   assert.ok(fieldWidth.content<=fieldWidth.rendered+1,device+': field review panel must fit the viewport');
   await field.screenshot({path:path.join(output,device+'-field-work-review.png')});
   await page.evaluate(async () => {
+    TaejangApp.can = capability => ['attendance.admin_view', 'attendance.correct', 'attendance.exception_review'].includes(capability);
     rows[1].clock_out = { id: 'fixture-exception', requested_at: '2026-11-26T16:00:00+09:00', status: 'exception_pending', failure_code: 'POSITION_UNAVAILABLE' };
     await TaejangAttendanceAdmin.openAttendance('2026-11-26');
   });
