@@ -244,6 +244,20 @@ test('visual article body and positioned captions are readable without JavaScrip
     assert.match(html,/<h2>새 소제목<\/h2>/);
     assert.match(html,/<figcaption>직접 작성한 사진 설명<\/figcaption>/);
     assert.ok(html.indexOf('사진 앞 문단')<html.indexOf('<figcaption>')&&html.indexOf('<figcaption>')<html.indexOf('사진 뒤 문단'));
-    assert.doesNotMatch(html,/TAEJANG_ARTICLE_V1|article-gallery-item/);
+    assert.doesNotMatch(html,/TAEJANG_ARTICLE_V1|article-gallery-item|data-article-cover/);
   } finally {env.restore();}
+});
+
+test('a published rich article renders the list cover above its body without JavaScript', async () => {
+  const format = globalThis.TAEJANG_ARTICLE_DOCUMENT;
+  const item = { ...full, hero_image_url: full.public_media[0].url, public_body: format.PREFIX + JSON.stringify(format.fromPlain(full.public_body)) };
+  const env = setup({ detail: [item] });
+  try {
+    const response = await handler(new Request('https://preview.example/promotion.html?id=' + id), context);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.match(html, /<div class="article-body"><div class="taejang-article"><figure data-article-cover><img src="[^"]+\/approved-photo\.webp" alt="공개 승인된 현장"/);
+    assert.ok(html.indexOf('data-article-cover') < html.indexOf('첫 번째 현장을 소개합니다.'));
+    assert.equal((html.match(/<img src="[^"]+\/approved-photo\.webp"/g) || []).length, 1);
+  } finally { env.restore(); }
 });

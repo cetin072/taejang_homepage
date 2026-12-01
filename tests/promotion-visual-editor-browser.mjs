@@ -37,8 +37,16 @@ for(const width of [320,390,768,1440]){
   // New trailing paragraph using the real editor command exercises schema/serialization.
   await page.evaluate(()=>{const api=document.querySelector('textarea.app-form-body')._articleEditor;api.editor.commands.insertContentAt(api.editor.state.doc.content.size,{type:'paragraph',content:[{type:'text',text:'마지막 문단'}]});});
   await page.getByRole('button',{name:'모바일 미리보기',exact:true}).click();
-  assert.match(await page.locator('.article-editor-preview').innerText(),/문단 사이 사진 설명/);
-  assert.equal(await page.locator('.article-editor-preview img').count(),1,'unplaced attachments do not reappear');
+  const preview = page.locator('.article-editor-preview');
+  const coverPicker = page.getByRole('combobox', { name: '목록 대표사진', exact: true });
+  assert.match(await preview.innerText(), /문단 사이 사진 설명/);
+  assert.equal(await preview.locator('img').count(), 2, 'preview shows the selected cover and the positioned photo');
+  assert.equal(await preview.locator('[data-article-cover] img').getAttribute('src'), photo2);
+  await coverPicker.selectOption(photo);
+  assert.equal(await preview.locator('img').count(), 1, 'an inline cover appears only at its chosen position');
+  assert.equal(await preview.locator('[data-article-cover]').count(), 0);
+  await coverPicker.selectOption(photo2);
+  assert.equal(await preview.locator('[data-article-cover] img').getAttribute('src'), photo2);
   const before=await page.locator('textarea.app-form-body').inputValue();
   await page.evaluate(()=>failSave=true);await page.getByRole('button',{name:'수정본 저장',exact:true}).click();
   assert.equal(await page.locator('textarea.app-form-body').inputValue(),before,'failed save preserves full document');
@@ -63,6 +71,28 @@ for(const width of [320,390,768,1440]){
    assert.equal(await page.locator('textarea.app-form-body').inputValue(),original.public_body);
    assert.equal(await page.locator('.article-editor-surface h2').count(),4);
    assert.equal(await page.locator('.article-editor-surface img').count(),6);
+
+   const id = '11111111-1111-4111-8111-111111111111';
+   await page.addInitScript(({ id, photo, photo2 }) => {
+     const fetchOriginal = window.fetch;
+     window.fetch = (url, ...args) => String(url).startsWith('/.netlify/functions/public-promotion-feed?id=')
+       ? Promise.resolve(Response.json({ item: {
+         content_id: id, title: '기존 공개 홍보글', content_type: 'homepage_article',
+         public_body: 'TAEJANG_ARTICLE_V1\n' + JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '현장 활동 내용' }] }] }),
+         public_media: [{ url: photo }, { url: photo2 }], hero_image_url: photo,
+         public_image: { url: photo, alt: '현장 사진', candidates: [photo, photo2] }
+       } }))
+       : fetchOriginal(url, ...args);
+   }, { id, photo, photo2 });
+   await page.route(photo, route => route.abort());
+   await page.goto(pathToFileURL(path.join(root, 'promotion.html')).href + '?id=' + id);
+   const publicCover = page.locator('.article-body [data-article-cover] img');
+   await publicCover.waitFor();
+   await page.waitForFunction(url => {
+     const image = document.querySelector('.article-body [data-article-cover] img');
+     return image?.src === url && image.complete && image.naturalWidth > 0;
+   }, photo2);
+   assert.equal(await page.locator('.article-body img').count(), 1, 'client detail recovers the body cover without adding an extra image');
  }
  assert.deepEqual(errors,[]);await page.close();
 }

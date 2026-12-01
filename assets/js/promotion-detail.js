@@ -5,11 +5,12 @@
   if (!target) return;
 
   const mediaPolicy = globalThis.TAEJANG_PUBLIC_MEDIA;
-  target.querySelectorAll('img').forEach(image => {
+  function bindMedia(image) {
     let candidates = [];
     try { candidates = JSON.parse(image.getAttribute('data-public-image-candidates') || '[]'); } catch {}
     mediaPolicy.bind(image, [image.getAttribute('src'), ...candidates]);
-  });
+  }
+  target.querySelectorAll('img').forEach(bindMedia);
 
   const params = new URLSearchParams(window.location.search);
   const id = params.get('id') || '';
@@ -141,6 +142,7 @@
     const heroUrl = presentation?.url || candidates[0];
     const editorial = globalThis.TAEJANG_ARTICLE_DOCUMENT?.renderDOM(item, document) || globalThis.TAEJANG_FEATURED_ARTICLE?.renderDOM(item, document);
     if (!editorial) article.append(imageNode(heroUrl, presentation?.alt || mediaPolicy.alt(item, heroUrl), 'article-representative-media', candidates));
+    editorial?.querySelectorAll('[data-public-image-candidates]').forEach(bindMedia);
 
     const body = el('div', null, 'article-body');
     const paragraphs = String(item.public_body || '')

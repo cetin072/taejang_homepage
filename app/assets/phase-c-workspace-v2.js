@@ -651,7 +651,7 @@
     const cover = document.createElement('select');
     cover.className = 'article-cover-select';
     cover.setAttribute('aria-label', '목록 대표사진');
-    cover.addEventListener('change', () => { state.coverFromMedia = false; state.heroImage = cover.value || null; renderLivePreview(); });
+    cover.addEventListener('input', () => { state.coverFromMedia = false; state.heroImage = cover.value || null; });
     function refreshCover() {
       if (!media.some(entry => entry.url === state.heroImage)) state.heroImage = media[0]?.url || null;
       cover.replaceChildren(...media.map((entry, index) => new Option(`${index + 1}. ${entry.alt || '사진'}`, entry.url)));
@@ -660,8 +660,8 @@
     const livePreview = el('section', null, 'phase-c-composer-preview app-form-section');
     livePreview.dataset.composerPreview = '1';
     function renderLivePreview() {
-      articleEditor?.refresh();
       refreshCover();
+      articleEditor?.refresh();
       livePreview.replaceChildren(el('h3', '게시글 미리보기'), previewCard({
         content_type: type.value, title: title.value, public_body: body.value,
         hero_image_url: state.heroImage, public_media: media,
@@ -783,10 +783,12 @@
       pendingIndex = 0;
       uploadSelected();
     });
-    editor.append(toolbar, field('목록 대표사진', cover, '대표사진은 소식 목록에 표시됩니다. 본문 사진 위치와 별도로 선택하세요.'), mediaGrid);
+    editor.append(toolbar, field('목록 대표사진', cover, '대표사진은 소식 목록과 본문에 표시됩니다. 본문에 직접 넣으면 지정한 위치에 표시되고, 자동으로 표시될 때는 본문 맨 앞에 들어갑니다.'), mediaGrid);
     // The operations-manager reference order is shared by all authoring roles.
     form.append(field('본문', body), el('h3', '사진 자료'), editor, livePreview, topRow);
-    articleEditor = globalThis.TaejangArticleEditor?.mount(body, { getMedia: () => media, getTitle: () => title.value, item: existingItem });
+    articleEditor = globalThis.TaejangArticleEditor?.mount(body, {
+      getMedia: () => media, getTitle: () => title.value, getHeroImage: () => state.heroImage, item: existingItem
+    });
     if (articleEditor) livePreview.hidden = true;
     if (scheduleField) form.append(scheduleField);
     form.append(externalWrap);

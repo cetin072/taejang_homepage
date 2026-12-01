@@ -40,8 +40,9 @@
   function render(item, resolvePhoto) {
     if (!isRich(item?.public_body)) return null;
     const doc = parse(item.public_body);
-    if (!doc) return '<div class="taejang-article"><p>본문 형식을 확인할 수 없습니다.</p></div>';
-    const allowed = new Set((Array.isArray(item.public_media) ? item.public_media : []).filter(entry => root.TAEJANG_PUBLIC_MEDIA?.persistent(entry?.url)).map(entry => entry.url));
+    const mediaPolicy = root.TAEJANG_PUBLIC_MEDIA;
+    const allowed = new Set((Array.isArray(item.public_media) ? item.public_media : []).filter(entry => mediaPolicy?.persistent(entry?.url)).map(entry => entry.url));
+    const placedPhotos = new Set();
     function node(n, depth = 0) {
       if (!n || depth > 30) return '';
       if (n.type === 'text') {
@@ -59,6 +60,7 @@
         const ref = n.attrs?.src;
         const url = resolvePhoto ? resolvePhoto(ref) : allowed.has(ref) && ref;
         if (!url) return '';
+        placedPhotos.add(url);
         const caption = String(n.attrs?.alt || '');
         return '<figure><img src="' + escape(url) + '" alt="' + escape(caption) + '" loading="lazy" decoding="async">' + (caption ? '<figcaption>' + escape(caption) + '</figcaption>' : '') + '</figure>';
       }
@@ -69,8 +71,20 @@
       if (!tag) return '';
       return '<' + tag + '>' + (Array.isArray(n.content) ? n.content : []).map(c => node(c,depth+1)).join('') + '</' + tag + '>';
     }
-    const body = node(doc);
-    return '<div class="taejang-article">' + body + '</div>';
+    const body = doc ? node(doc) : '<p>본문 형식을 확인할 수 없습니다.</p>';
+    let cover = '';
+    if (!resolvePhoto && allowed.size) {
+      const image = item.public_image;
+      const candidates = image?.candidates || mediaPolicy.candidates(item);
+      const url = image?.url || candidates[0];
+      if (url !== mediaPolicy.DEFAULT_IMAGE && allowed.has(url) && !placedPhotos.has(url)) {
+        const fallbacks = candidates.filter(candidate => allowed.has(candidate) && !placedPhotos.has(candidate));
+        cover = '<figure data-article-cover><img src="' + escape(url) + '" alt="' +
+          escape(image?.alt || mediaPolicy.alt(item, url)) + '" data-public-image-candidates="' +
+          escape(JSON.stringify(fallbacks)) + '" loading="eager" decoding="async"></figure>';
+      }
+    }
+    return '<div class="taejang-article">' + cover + body + '</div>';
   }
   function renderDOM(item, document) {
     const html = render(item);
