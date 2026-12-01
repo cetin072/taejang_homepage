@@ -78,11 +78,9 @@ try {
     assert.equal(await page.locator('[data-hub-list] article').filter({ hasText: '이전 승인형 블로그 소식' }).locator('a.card-link').getAttribute('href'), source + '0');
     assert.equal(await link.getAttribute('target'), '_blank');
     assert.match(await link.getAttribute('rel'), /noopener noreferrer/);
-    assert.match(await link.getAttribute('aria-label'), /새 탭에서 열림/);
-    assert.match(await card.innerText(), /네이버 블로그/);
-    // Compact mobile cards hide the existing CTA, while retaining the source
-    // badge and the accessible label on the same full-card link.
-    assert.match(await card.locator('.text-link').textContent(), /네이버 블로그에서 보기/);
+    assert.equal(await link.getAttribute('aria-label'), '네이버 블로그에서 보기: 직원 블로그 소식 (새 탭에서 열림)');
+    assert.equal(await link.locator('.source-badge').innerText(), '네이버 블로그');
+    assert.doesNotMatch(await link.innerText(), /네이버 블로그에서 보기/, 'the source badge and linked headline need no repeated action label');
     assert.equal(await link.locator('a').count(), 0, 'no nested links');
     assert.equal(await page.locator('[data-hub-list] article').filter({ hasText: '홈페이지 자체 소식' }).locator('a.card-link').getAttribute('href'), 'promotion?id=' + rows[1].content_id);
     for (const action of ['image', 'title', 'keyboard']) {

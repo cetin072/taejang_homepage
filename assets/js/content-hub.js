@@ -119,11 +119,6 @@
     createCard
   };
 
-  function linkText(item) {
-    if (item.type === 'internal') return '자세히 보기';
-    return item.externalLabel || '원문 보기';
-  }
-
   function createCard(item, headingTag) {
     item = window.TAEJANG_ARCHIVE_PRESENTATION?.present(item) || item;
     const article = document.createElement('article');
@@ -160,7 +155,6 @@
     body.append(date);
     appendText(body, headingTag, item.title);
     appendText(body, 'p', item.summary);
-    appendText(body, 'span', item.type === 'external' ? `${linkText(item)} ↗` : linkText(item), 'text-link');
     link.append(body);
     article.append(link);
     if (item.type === 'external') {

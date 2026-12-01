@@ -17,7 +17,7 @@ const server = createServer(async (req, res) => {
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const browser = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }), headless: true });
 const originalId = 'e584c9eb-21bb-4777-8752-f0d36d79cd8d';
 const featureSource = await readFile(path.join(root,'assets/js/featured-stories.js'), 'utf8');
 const html = await readFile(path.join(root,'archive.html'), 'utf8');
@@ -89,13 +89,13 @@ try {
             const link=el.querySelector('.card-link'),body=el.querySelector('.card-body'),title=el.querySelector('h2');
             return {height:link.getBoundingClientRect().height,cardHeight:el.getBoundingClientRect().height,padding:getComputedStyle(body).padding,
               titleHeight:title.getBoundingClientRect().height,lineHeight:parseFloat(getComputedStyle(title).lineHeight),
-              cta:getComputedStyle(el.querySelector('.text-link')).display};
+              cta:el.querySelector('.text-link')};
           });
           assert.ok(metrics.height<=150,`compact mobile row ${width}px: ${JSON.stringify(metrics)}`);
           assert.ok(metrics.cardHeight<=metrics.height+2,'collapsed sharing adds no row height');
           assert.equal(metrics.padding,'0px');
           assert.ok(metrics.titleHeight<=metrics.lineHeight*2+1,'mobile headline stays within two lines');
-          assert.equal(metrics.cta,'none','no separate CTA takes up mobile list space');
+          assert.equal(metrics.cta,null,'no separate CTA takes up mobile list space');
         }
         if(count===1) {
           await page.locator('.archive-records-title').scrollIntoViewIfNeeded();
@@ -107,8 +107,7 @@ try {
       for (const card of await cards.all()) {
         const title=card.locator('h3');const link=card.locator('a');await link.focus();
         assert.notEqual(await link.evaluate(el=>getComputedStyle(el).outlineStyle),'none');
-        const box=await card.boundingBox();const cta=await card.locator('.text-link').boundingBox();
-        assert.ok(cta.y+cta.height<=box.y+box.height+1,'editorial CTA stays within card');
+        assert.equal(await card.locator('.text-link').count(),0,'the headline is the article link');
         assert.ok((await title.boundingBox()).height>=48,'title stays readable');
       }
       if(width<=620 && count>1) {

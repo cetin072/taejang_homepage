@@ -81,7 +81,7 @@ function renderArticle(group, item, siblings) {
   const related = siblings.filter(entry => entry.id !== item.id).slice(0, 2)
     .map(entry => '<a class="related-post" href="' + htmlText(articlePath(group, entry)) +
       '"><h3>' + htmlText(entry.title) + '</h3><p>' +
-      htmlText(entry.summary) + '</p><span class="text-link">글 보기 →</span></a>').join('');
+      htmlText(entry.summary) + '</p></a>').join('');
   const body = [
     '<main id="main-content">',
     '<section class="section"><div class="container">',

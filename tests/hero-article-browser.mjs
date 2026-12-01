@@ -112,7 +112,7 @@ try {
       const captionBox = await videoCaption.boundingBox();
       const indicatorBox = await slider.locator('.hero-video-indicators').boundingBox();
       assert.ok(posterBox.height >= 100 && captionBox.y >= posterBox.y + posterBox.height - 1, 'caption does not cover thumbnail or play button');
-      const textBox = await videoCaption.locator('span').boundingBox();
+      const textBox = await videoCaption.locator(':scope > :last-child').boundingBox();
       assert.ok(textBox.y + textBox.height <= indicatorBox.y, 'caption text clears slide indicators');
       await page.screenshot({ path: path.join(output, `hero-video-${indicator}-${width}.png`), fullPage: false });
       await active.locator('[data-youtube-play]').click();

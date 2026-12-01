@@ -16,7 +16,7 @@ assert.equal((index.match(/\bdata-hero-video-slide(?:\s|=|>)/g) || []).length, 3
 assert.ok(index.indexOf('class="hero-video hero-article"') < index.indexOf('data-youtube-video="FbEOcteBSJ4"'), '첨부 기사 사진을 첫 번째로 표시합니다');
 assert.ok(index.indexOf('data-youtube-video="FbEOcteBSJ4"') < index.indexOf('data-youtube-video="8x7yg5YBK9g"'), '기존 영상 순서를 유지합니다');
 assert.match(index, /민·관이 함께 만든 장애인 동행 일자리 1호점 태장\(주\)/);
-assert.match(index, /출처: 경남공감/);
+assert.doesNotMatch(index.match(/<figcaption>[\s\S]*?<\/figcaption>/)[0], /출처|기사 읽기|새 탭/);
 assert.match(index, /class="hero-article-image"[^>]*src="assets\/images\/home\/gonggam-taejang-team\.webp"[^>]*width="2048" height="1035"/);
 const articleLink = index.match(/<a class="hero-article-link"[\s\S]*?<\/a>/)?.[0];
 assert.ok(articleLink, '사진과 캡션을 하나의 링크로 묶습니다');
