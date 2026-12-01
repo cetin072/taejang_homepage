@@ -525,7 +525,7 @@
     section.dataset.promotionComposer = 'v2';
     section.dataset.composerLayout = 'writing-first';
     section.append(el('h2', existingItem ? '홍보자료 수정' : currentRole === 'promotion_staff' ? '새 태장 소식 작성' : '새 홍보자료 작성'));
-    section.append(el('p', existingItem ? '보완할 내용을 고쳐 새 수정본으로 저장합니다. 이전 제출본은 그대로 보존됩니다.' : '제목과 본문을 작성하고 사진을 첨부하세요.', 'help'));
+    section.append(el('p', existingItem ? '보완할 내용을 고쳐 새 수정본으로 저장합니다. 이전 제출본은 그대로 보존됩니다.' : '제목과 본문을 작성한 뒤 저장하거나 승인 요청하세요.', 'help'));
 
     const form = document.createElement('form');
     form.className = 'phase-c-board-form app-authoring';
