@@ -905,7 +905,8 @@
     const actions = el('div', null, 'quick-links');
     actions.append(button('미리보기', () => {
       main().querySelector('.promotion-preview-panel:not(.promotion-preview-live)')?.remove();
-      main().querySelector('.dashboard-intro')?.after(previewCard(item));
+      const anchor = main().querySelector('.dashboard-intro') || card;
+      anchor.after(previewCard(item));
     }, true));
     if (allowEdit && ['draft', 'needs_revision'].includes(item.lifecycle)) {
       actions.append(button(item.lifecycle === 'needs_revision' ? '보완해서 새 수정본 만들기' : '열어 수정', () => {
