@@ -96,6 +96,7 @@ try{
   for(const role of ['operations_manager','promotion_lead']){
    await page.evaluate(async r=>{testRole=r;await TaejangPromotionWorkspaceV2Api.openPromotion('write');document.dispatchEvent(new CustomEvent('taejang-open-promotion-workspace',{detail:{mode:'write'}}));},role);await page.waitForTimeout(300);
    assert.equal(await page.locator('[data-promotion-composer="v2"]').count(),1,'one composer for '+role);
+   assert.equal(await page.getByRole('heading',{name:'새 홍보자료 작성',exact:true}).count(),1);
    const layout=await page.evaluate(()=>{
     const composer=document.querySelector('.phase-c-board-composer');
     const children=[...composer.querySelector('.phase-c-board-form').children];

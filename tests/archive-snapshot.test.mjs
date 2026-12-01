@@ -12,7 +12,7 @@ test('archive snapshot reuses latest approved data, escapes text, deduplicates l
     await cp(path.join(root, 'assets/js'), path.join(temp, 'assets/js'), { recursive: true });
     await cp(path.join(root, 'archive.html'), path.join(temp, 'archive.html'));
     const approved = await archiveItems(root);
-    const item = { id: 'promotion-fixture', type: 'external', source: 'naver-blog', category: '회사소식', title: '</script><b>새 승인 기록</b>', summary: '공개 fixture', thumbnail: 'images/og-taejang.png', publishedAt: '2099-01-01', status: 'published', externalUrl: 'https://blog.naver.com/taejang-official/999999999999' };
+    const item = { id: 'promotion-fixture', type: 'external', source: 'naver-blog', category: '회사소식', title: '</script><b>새 승인 기록</b>', summary: '**함께 일하는 기쁨, 함께 나누는 행복!** · 별표 * 유지', thumbnail: 'images/og-taejang.png', publishedAt: '2099-01-01', status: 'published', externalUrl: 'https://blog.naver.com/taejang-official/999999999999' };
     let calls = 0;
     const liveVideo = { ...item, id: 'youtube-liveOnly01', source: 'youtube', externalUrl: 'https://www.youtube.com/watch?v=liveOnly01', runtimeOnly: true };
     const items = await generateArchiveSnapshot({ outputRoot: temp, request: async url => { calls++; assert.match(url, /public-promotion-feed\?format=json$/); return Response.json({ items: [item, { ...item, id: 'duplicate' }, liveVideo] }); } });
@@ -27,6 +27,8 @@ test('archive snapshot reuses latest approved data, escapes text, deduplicates l
     assert.equal((html.match(/data-archive-date-controls/g) || []).length, 1);
     const snapshot = JSON.parse(html.match(/id="archive-snapshot">(.*?)<\/script>/s)[1]);
     assert.equal(snapshot[0].title, item.title);
+    assert.equal(snapshot[0].summary, item.summary);
+    assert.ok(html.includes('<p>함께 일하는 기쁨, 함께 나누는 행복! · 별표 * 유지</p>'));
     await generateArchiveSnapshot({ outputRoot: temp, request: async () => { throw new Error('offline'); } });
     html = await readFile(path.join(temp, 'archive.html'), 'utf8');
     assert.ok(!html.includes('promotion-fixture'), 'rebuild does not preserve stale runtime snapshot');

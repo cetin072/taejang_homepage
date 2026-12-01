@@ -1063,7 +1063,7 @@
     const target = main();
     const role = workspace.role;
     document.getElementById('desktop-page-title').textContent = '홍보 작성';
-    target.replaceChildren(renderIntro('홍보 업무', '새 홍보자료 작성', '제목과 본문을 작성한 뒤 저장하거나 승인 요청하세요.'));
+    target.replaceChildren();
     const actualRoles = app()?.getActualRoles?.();
     if (role === 'promotion_lead' && (!actualRoles || actualRoles.includes('promotion_lead'))
       && can('promotion.queue_publication', true)) target.append(buildYouTubePublisher());
