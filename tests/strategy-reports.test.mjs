@@ -51,11 +51,13 @@ function fixture(options = {}) {
     assert.equal(u.searchParams.get('metadata->taejangStrategy->>schema'), 'eq.v1');
     if (u.searchParams.get('metadata->taejangStrategy->>kind') === 'eq.report') {
       assert.equal(u.searchParams.get('created_by_user_id'), 'is.null'); assert.equal(u.searchParams.get('metadata->author->>kind'), 'eq.chatgpt_automation');
+      const slots = u.searchParams.get('metadata->taejangStrategy->>slot');
+      if (slots) return Response.json(reports.filter(row => slots.slice(4, -1).split(',').includes(row.metadata.taejangStrategy.slot)));
       return Response.json(reports);
     }
     assert.equal(u.searchParams.get('metadata->taejangStrategy->>kind'), 'eq.reply');
     assert.equal(u.searchParams.get('created_by_user_id'), 'eq.' + actor);
-    assert.ok(u.searchParams.get('metadata->taejangStrategy->>reportId').includes(reportId));
+    assert.ok(reports.some(row => u.searchParams.get('metadata->taejangStrategy->>reportId').includes(row.id)));
     return Response.json(replies);
   };
   const handler = createHandler({ env: { ...env,
@@ -79,7 +81,7 @@ test('read is owner-scoped, system authored and exposes only the report contract
   assert.equal(data.personalAccess, true);
   assert.equal(data.replies[0].reportId, reportId); assert.match(data.reports[0].content, /<script>/);
   for (const privateValue of [actor, space, 'fixture-public', 'erp-fixture']) assert.equal(JSON.stringify(data).includes(privateValue), false);
-  assert.match(res.headers.get('cache-control'), /no-store/); assert.equal(res.headers.get('vary'), 'Authorization');
+  assert.match(res.headers.get('cache-control'), /no-store/); assert.equal(res.headers.get('vary'), 'Authorization, X-Strategy-Report-Slots');
 });
 test('only the configured individual can read, search or reply even if another account has the same role', async () => {
   const f = fixture({ loginId: other, role: 'operations_manager' });
@@ -212,4 +214,40 @@ test('empty/month-bound and failure states distinguish no data from unavailable 
   for (const options of [{ network: true }, { schemaMissing: true }]) {
     const res = await fixture(options).run(); assert.equal(res.status, 502); assert.equal((await res.text()).includes('private'), false);
   }
+});
+
+test('only three-slot clients get the midday report and can read a full 31-day month', async () => {
+  const make = (day, slot, i) => {
+    const row = report();
+    const date = `2026-12-${String(day).padStart(2, '0')}`;
+    row.id = `44444444-4444-4444-8444-${String(i).padStart(12, '0')}`;
+    Object.assign(row.metadata.taejangStrategy, { kstDate: date, slot });
+    return row;
+  };
+  const rows = Array.from({ length: 31 }, (_, i) => ['morning', 'evening', 'midday'].map((slot, j) => make(i + 1, slot, i * 3 + j))).flat();
+  const f = fixture({ reports: rows, replies: [] });
+  const legacy = await f.run(null, '?month=2026-12');
+  assert.equal(legacy.status, 200);
+  const legacyData = await legacy.json();
+  assert.equal(legacyData.reports.length, 62);
+  assert.ok(legacyData.reports.every(row => row.slot !== 'midday'));
+  const upgraded = await f.run(null, '?month=2026-12', { Authorization: 'Bearer erp-fixture', 'X-Strategy-Report-Slots': '3' });
+  assert.equal(upgraded.status, 200);
+  const data = await upgraded.json();
+  assert.equal(data.reports.length, 93);
+  assert.equal(data.limited, false);
+  assert.deepEqual(data.reports.slice(0, 3).map(row => row.slot), ['evening', 'midday', 'morning']);
+  assert.equal(data.reports[1].content, rows.at(-1).content);
+  const limit = f.calls.filter(({ u }) => u.pathname.endsWith('/work_records') && u.searchParams.has('metadata->taejangStrategy->>slot')).map(({ u }) => u.searchParams.get('limit'));
+  assert.deepEqual(limit, ['71', '94']);
+});
+
+test('midday replies target their own report and use the midday label', async () => {
+  const row = report();
+  row.metadata.taejangStrategy.slot = 'midday';
+  const f = fixture({ reports: [row] });
+  const res = await f.run(input());
+  assert.equal(res.status, 200);
+  assert.equal(f.saved.p_metadata.taejangStrategy.reportId, reportId);
+  assert.match(f.saved.p_title, /점심 전략보고 답변/);
 });

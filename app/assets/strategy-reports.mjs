@@ -11,7 +11,7 @@ const button = (label, action, quiet = true) => {
 const dateTime = value => value && Number.isFinite(Date.parse(value))
   ? new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'short' }).format(new Date(value)) : '미확인';
 const dateKey = value => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(value));
-const slotLabel = slot => slot === 'morning' ? '오전 보고' : '오후 보고';
+const slotLabel = slot => ({ morning: '오전 보고', midday: '점심 보고', evening: '오후 보고' })[slot] || '전략보고';
 function notionLink(value) {
   try {
     const url = new URL(value);
@@ -214,6 +214,7 @@ export async function mountStrategyReports(target) {
     try {
       const query = method === 'GET' ? '?' + new URLSearchParams(search ? { q: search } : { month: monthInput.value }) : '';
       const response = await fetch('/api/strategy-reports' + query, { method, headers: { Authorization: `Bearer ${app.getSession?.()?.access_token}`,
+        ...(method === 'GET' ? { 'X-Strategy-Report-Slots': '3' } : {}),
         ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}), cache: 'no-store', signal: controller.signal });
       let result;
       try { result = await response.json(); } catch { throw new Error('INVALID_RESPONSE'); }
@@ -318,9 +319,9 @@ export async function mountStrategyReports(target) {
         : `화면 조회 ${dateTime(data.fetchedAt)}${data.limited ? ' · 일부 기록만 표시됩니다. 상세 기록은 노션에서 확인해 주세요.' : ''}`;
       if (!activeSearch && data.reports.length && monthInput.value === data.today?.slice(0, 7)) {
         const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', hourCycle: 'h23' }).format(new Date(data.fetchedAt)));
-        const dueSlot = hour >= 18 ? 'evening' : hour >= 8 ? 'morning' : null;
+        const dueSlot = hour >= 18 ? 'evening' : hour >= 13 ? 'midday' : hour >= 8 ? 'morning' : null;
         if (dueSlot && !data.reports.some(report => report.date === data.today && report.slot === dueSlot))
-          status.textContent += ` · 오늘 ${dueSlot === 'morning' ? '오전 8시' : '오후 6시'} 보고는 아직 저장되지 않았습니다.`;
+          status.textContent += ` · 오늘 ${{ morning: '오전 8시', midday: '오후 1시', evening: '오후 6시' }[dueSlot]} 보고는 아직 저장되지 않았습니다.`;
       }
       drawHistory(); drawDetail();
     } catch (error) {

@@ -2,12 +2,13 @@ import { createHash } from 'node:crypto';
 
 // Reuses personal-worklog's verified ERP session and owner workspace contract.
 // Never accepts a user/workspace/role, and never uses a service-role credential.
-const HEADERS = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', Vary: 'Authorization' };
+const HEADERS = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', Vary: 'Authorization, X-Strategy-Report-Slots' };
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: HEADERS });
 const fail = (status, code) => Object.assign(new Error(code), { status, code });
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 const bearer = value => /^Bearer ([^\s]{1,16000})$/i.exec(value || '')?.[1];
 const kstDay = date => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+const strategySlots = ['morning', 'midday', 'evening'];
 const strategy = row => row?.metadata?.taejangStrategy;
 const automationId = value => typeof value === 'string' && /^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(value);
 const iso = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value) && Number.isFinite(Date.parse(value)) ? value : null;
@@ -45,7 +46,7 @@ function isReport(row, workspace) {
   const meta = strategy(row);
   return isNote(row, workspace, null) && row.metadata?.author?.kind === 'chatgpt_automation' && automationId(row.metadata.author.automationId)
     && meta.kind === 'report' && /^20\d{2}-\d{2}-\d{2}$/.test(meta.kstDate || '')
-    && ['morning', 'evening'].includes(meta.slot);
+    && strategySlots.includes(meta.slot);
 }
 function reportPayload(row) {
   const meta = strategy(row);
@@ -139,7 +140,7 @@ export function createHandler({ env = process.env, fetchImpl = fetch, now = () =
           actionEngine: { actionKind: 'note', journalDate: kstDay(current) },
           taejangStrategy: { schema: 'v1', kind: 'reply', reportId: report.id, processing: 'pending' } };
         const saved = await request('/rest/v1/rpc/save_my_worklog_with_schedule', 'STRATEGY_SAVE_FAILED', { method: 'POST', body: JSON.stringify({
-          p_client_request_id: requestId, p_title: `${report.date} ${report.slot === 'morning' ? '오전' : '오후'} 전략보고 답변`,
+          p_client_request_id: requestId, p_title: `${report.date} ${{ morning: '오전', midday: '점심', evening: '오후' }[report.slot]} 전략보고 답변`,
           p_content: content, p_original_text: content, p_record_type: 'other', p_status: 'in_progress', p_institution: '태장',
           p_amount: null, p_follow_up: null, p_recorded_at: stamp, p_due_at: null, p_metadata: metadata, p_source_excerpt: content,
           p_schedule_title: null, p_schedule_starts_at: null
@@ -152,13 +153,17 @@ export function createHandler({ env = process.env, fetchImpl = fetch, now = () =
       const dateFilter = searchAll ? {} : {
         and: `(metadata->taejangStrategy->>kstDate.gte.${range.start},metadata->taejangStrategy->>kstDate.lt.${range.end})`
       };
+      // Opt in so installed two-slot clients do not reject a whole month.
+      const slots = req.headers.get('x-strategy-report-slots') === '3' ? strategySlots : ['morning', 'evening'];
+      const limit = slots.length === 3 ? 93 : 70;
       const rows = await query('work_records', { ...reportScope, ...dateFilter, select: fields,
+        'metadata->taejangStrategy->>slot': `in.(${slots.join(',')})`,
         ...(search ? { or: literalReportFilter(search) } : {}),
-        order: 'recorded_at.desc,id.desc', limit: '71' });
-      if (!Array.isArray(rows) || rows.some(row => !isReport(row, workspace)
+        order: 'recorded_at.desc,id.desc', limit: String(limit + 1) });
+      if (!Array.isArray(rows) || rows.some(row => !isReport(row, workspace) || !slots.includes(strategy(row).slot)
         || (!searchAll && (strategy(row).kstDate < range.start || strategy(row).kstDate >= range.end)))) throw fail(502, 'STRATEGY_READ_FAILED');
-      const reports = rows.slice(0, 70).map(reportPayload).sort((a, b) => b.date.localeCompare(a.date)
-        || Number(b.slot === 'evening') - Number(a.slot === 'evening') || (b.recordedAt || '').localeCompare(a.recordedAt || ''));
+      const reports = rows.slice(0, limit).map(reportPayload).sort((a, b) => b.date.localeCompare(a.date)
+        || strategySlots.indexOf(b.slot) - strategySlots.indexOf(a.slot) || (b.recordedAt || '').localeCompare(a.recordedAt || ''));
       let replies = [];
       let repliesLimited = false;
       if (reports.length) {
@@ -169,7 +174,7 @@ export function createHandler({ env = process.env, fetchImpl = fetch, now = () =
         repliesLimited = replyRows.length > 300;
         replies = replyRows.slice(0, 300).map(replyPayload);
       }
-      return json(200, { personalAccess: true, month, today: kstDay(current), fetchedAt: current.toISOString(), reports, replies, limited: rows.length > 70 || repliesLimited });
+      return json(200, { personalAccess: true, month, today: kstDay(current), fetchedAt: current.toISOString(), reports, replies, limited: rows.length > limit || repliesLimited });
     } catch (error) {
       return json(error.status || 502, { code: error.code || 'STRATEGY_UNAVAILABLE' });
     }
