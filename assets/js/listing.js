@@ -102,7 +102,6 @@
           <time class="card-date" datetime="${dateTimeValue(item.date)}">${item.date}</time>
           <h2>${item.title}</h2>
           <p>${item.summary}</p>
-          <span class="text-link">${item.linkLabel || '자세히 보기'} <span aria-hidden="true">→</span></span>
         </div>
       </a>
     </article>`;
@@ -207,7 +206,6 @@
           <span class="related-post-meta"><span class="tag tag--subtle">${related.category}</span><time datetime="${dateTimeValue(related.date)}">${related.date}</time></span>
           <h3>${related.title}</h3>
           <p>${related.summary}</p>
-          <span class="text-link">글 보기 →</span>
         </a>`).join('')}
       </div>
     </section>`;

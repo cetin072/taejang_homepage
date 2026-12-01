@@ -131,7 +131,7 @@ for (const selector of [/\<nav class="desktop-nav"[^>]*>[\s\S]*?<\/nav>/, /\<nav
 }
 
 const index = read('index.html');
-assert.match(index, /href="community-esg\.html">활동과 협력 이야기/);
+assert.match(index, /href="community-esg\.html">환경정화 활동 기록/);
 assert.doesNotMatch(index, /href="activities\.html">태장의 활동 보기/);
 assert.match(index, /data-recent-activities[\s\S]*id="partnership-title"/);
 assert.match(index, /태장과 협력할 수 있는 분야[\s\S]*?협력 방식 자세히 보기/);
