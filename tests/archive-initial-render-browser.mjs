@@ -38,7 +38,9 @@ try {
       await context.route('https://fonts.*/**', route => route.abort());
       await context.route('https://taejang.co.kr/images/og-taejang.png', route => route.fulfill({ contentType: 'image/png', path: path.join(root, 'images/og-taejang.png') }));
       let releaseFeed; const feedReady = new Promise(resolve => { releaseFeed = resolve; });
+      let feedRequests = 0;
       await context.route('**/.netlify/functions/public-promotion-feed*', async route => {
+        feedRequests++;
         if (mode === 'slow') await feedReady;
         if (mode === 'failure') return route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"fixture"}' });
         return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: [fixture, { ...fixture, id: 'duplicate-same-link' }] }) });
@@ -49,8 +51,24 @@ try {
         if (mode === 'normal' || mode === 'early') await hubReady;
         return route.continue();
       });
+      let releaseContent;
+      if (mode === 'early') {
+        const contentReady = new Promise(resolve => { releaseContent = resolve; });
+        await context.route('**/assets/js/content.js', async route => {
+          await contentReady;
+          return route.continue();
+        });
+      }
       const page = await context.newPage(); const errors = []; page.on('pageerror', error => errors.push(error.message));
+      const earlyRequest = mode === 'early' ? page.waitForRequest('**/.netlify/functions/public-promotion-feed?format=json&media=browser', { timeout: 5000 }) : null;
       await page.goto(base + '/archive.html', { waitUntil: 'commit' });
+      if (earlyRequest) {
+        // Hold a script the old footer request depended on, including in dist.
+        try {
+          await earlyRequest;
+          assert.equal(await page.evaluate(() => typeof window.TAEJANG_CONTENT), 'undefined');
+        } finally { releaseContent(); }
+      }
       await page.locator('[data-hub-list] article').first().waitFor();
       if (mode === 'normal' || mode === 'early') {
         // Exact HTML and hydrated view must use the same first record and controls.
@@ -140,6 +158,7 @@ try {
       await page.evaluate(() => document.fonts.ready);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       assert.deepEqual(errors, []);
+      assert.equal(feedRequests, mode === 'no-js' ? 0 : 1, 'reuse the early request without a second public lookup');
       await page.screenshot({ path: path.join(output, `${mode}-${width}.png`), fullPage: false });
       if (process.env.ARCHIVE_QA_ROOT || process.env.ARCHIVE_QA_BASE) {
         const firstImage = page.locator('[data-hub-list] article img').first();
