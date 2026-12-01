@@ -43,7 +43,7 @@ test('canonical review renderer keeps approval separate from publication managem
   assert.match(workspace, /승인·운영총괄 검토/);
   assert.match(workspace, /승인·대표이사 검토/);
   assert.match(workspace, /detail\.required_stage === 'lead'[\s\S]*운영총괄 상신/);
-  assert.match(workspace, /detail\.required_stage !== 'ceo'[\s\S]*대표이사 상신/);
+  assert.match(workspace, /requiredStage !== 'ceo'[\s\S]*대표이사 상신/);
   assert.match(live, /공개와 예약은 별도 발행 관리/);
   assert.doesNotMatch(live, /승인·공개|승인·예약|홈페이지에 즉시 공개/);
 });
