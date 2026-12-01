@@ -65,7 +65,7 @@
 
       if (valid) {
         const link = document.createElement('a');
-        link.href = href;
+        link.href = globalThis.TAEJANG_PUBLIC_CONTENT.canonicalLink(href);
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
         link.className = 'article-inline-link';
@@ -91,7 +91,7 @@
     article.append(el('h1', '공개된 글을 찾을 수 없습니다'));
     article.append(el('p', message || '숨김 처리되었거나 삭제된 글일 수 있습니다.'));
     const back = el('a', '← 소식·기록으로', 'btn line');
-    back.href = 'archive.html';
+    back.href = 'archive';
     article.append(back);
     target.replaceChildren(article);
     document.title = '글을 찾을 수 없습니다 | 태장';
@@ -119,7 +119,7 @@
     const article = el('article', null, 'article');
 
     const back = el('a', '← 소식·기록으로', 'text-link page-link');
-    back.href = 'archive.html';
+    back.href = 'archive';
     article.append(back);
 
     const header = el('header', null, 'article-header');
@@ -185,7 +185,7 @@
     target.replaceChildren(article);
     if (contentPresentation.allowArticleAttribution) {
       window.TAEJANG_PUBLIC_SHARE?.mount(article, {
-        url: 'https://taejang.co.kr/promotion.html?id=' + encodeURIComponent(id),
+        url: 'https://taejang.co.kr/promotion?id=' + encodeURIComponent(id),
         title: item.title,
         description: item.summary
       });

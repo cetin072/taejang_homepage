@@ -67,12 +67,12 @@
   .filters {
     flex-wrap: nowrap;
     gap: 8px;
-    margin-right: -18px;
+    margin-right: 0;
     margin-bottom: 24px;
-    margin-left: -18px;
+    margin-left: 0;
     overflow-x: auto;
-    padding: 0 18px 8px;
-    scroll-padding-inline: 18px;
+    padding: 0 0 8px;
+    scroll-padding-inline: 0;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
   }

@@ -20,7 +20,7 @@
       publishedAt: typeof activity.date === 'string' ? activity.date.replaceAll('.', '-') : '',
       featured: Boolean(activity.hub.featured),
       status: activity.status,
-      detailUrl: `activities/${encodeURIComponent(activity.id)}.html`,
+      detailUrl: `activities/${encodeURIComponent(activity.id)}`,
       series: activity.series || ''
     }));
   let snapshot = [];
@@ -66,7 +66,13 @@
   function orderedItems(items = baseItems) {
     const seen = new Set();
     return items
-      .map((item, index) => ({ item, index }))
+      .map((item, index) => {
+        // A running client can still receive the previous deployment's feed or snapshot.
+        if (typeof item?.detailUrl === 'string' && /^(?:activities\/[a-z0-9-]+|promotion)\.html(?:\?|$)/.test(item.detailUrl)) {
+          item = { ...item, detailUrl: item.detailUrl.replace('.html', '') };
+        }
+        return { item, index };
+      })
       .filter(({ item }) => isUsableItem(item))
       .sort((left, right) => dateValue(right.item.publishedAt) - dateValue(left.item.publishedAt)
         || left.index - right.index)
@@ -256,7 +262,7 @@
     appendText(panel, 'p', text);
     const link = document.createElement('a');
     link.className = 'btn line';
-    link.href = 'activities.html';
+    link.href = 'activities';
     link.textContent = '태장의 활동 보기';
     panel.append(link);
     return panel;

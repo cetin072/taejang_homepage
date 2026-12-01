@@ -32,7 +32,7 @@
     const record = (content?.activities || []).find(item => item.status === 'published'
       && ((blog && item.resources?.blogPost === blog) || (video && item.resources?.youtubeId === video)));
     if (!record || !/^[a-z0-9-]+$/.test(record.id)) return null;
-    return { url: ORIGIN + '/activities/' + record.id + '.html', title: record.title, date: record.date, summary: record.summary };
+    return { url: ORIGIN + '/activities/' + record.id, title: record.title, date: record.date, summary: record.summary };
   }
 
   function present(item, content = root.TAEJANG_CONTENT) {
@@ -61,5 +61,13 @@
     };
   }
 
-  root.TAEJANG_PUBLIC_CONTENT = Object.freeze({ present, source });
+  function canonicalLink(href) {
+    const url = new URL(href);
+    if (url.origin !== ORIGIN) return href;
+    url.pathname = url.pathname.replace(/^\/index\.html$/, '/')
+      .replace(/^(\/(?:[a-z0-9-]+|(?:activities|workplace)\/[a-z0-9-]+))\.html$/, '$1');
+    return url.href;
+  }
+
+  root.TAEJANG_PUBLIC_CONTENT = Object.freeze({ present, source, canonicalLink });
 }(globalThis));

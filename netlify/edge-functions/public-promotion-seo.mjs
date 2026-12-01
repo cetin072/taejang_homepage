@@ -47,7 +47,7 @@ function linkifyParagraph(value) {
       valid = parsed.protocol === 'http:' || parsed.protocol === 'https:';
     } catch { /* keep malformed addresses as harmless text */ }
     if (valid) {
-      output += '<a class="article-inline-link" href="' + escapeHtml(href) +
+      output += '<a class="article-inline-link" href="' + escapeHtml(globalThis.TAEJANG_PUBLIC_CONTENT.canonicalLink(href)) +
         '" target="_blank" rel="noopener noreferrer">' + escapeHtml(href) + '</a>' +
         escapeHtml(trailing);
     } else {
@@ -107,7 +107,7 @@ function metadata(html, field, marker, value) {
 
 function articleHtml(item) {
   const id = item.content_id;
-  const canonical = ORIGIN + '/promotion.html?id=' + encodeURIComponent(id);
+  const canonical = ORIGIN + '/promotion?id=' + encodeURIComponent(id);
   const title = String(item.title || '태장 소식');
   const summary = String(item.summary || title);
   const presentation = globalThis.TAEJANG_PUBLIC_CONTENT.present(item);
@@ -132,7 +132,7 @@ function articleHtml(item) {
       '" target="_blank" rel="noopener noreferrer">' + sourceLabel + '</a>' : '';
   const article = [
     '<article class="article" data-seo-promotion-id="' + escapeHtml(id) + '">',
-    '<a class="back-link" href="archive.html">← 소식·기록으로</a>',
+    '<a class="back-link" href="/archive">← 소식·기록으로</a>',
     '<header class="article-header">',
     '<div class="article-meta">' + (date ? escapeHtml(presentation.dateLabel) + '<time datetime="' + date + '">' + date.replaceAll('-', '.') + '</time>' : '') +
       (item.byline ? '<span>' + escapeHtml(item.byline) + '</span>' : '') + '</div>',
@@ -177,7 +177,20 @@ function renderPage(template, item) {
   };
   const json = JSON.stringify(entry).replaceAll('<', '\\u003c');
   const externalSource = !data.presentation.allowArticleAttribution;
+  const breadcrumbs = {'@context':'https://schema.org','@type':'BreadcrumbList',itemListElement:[
+    {'@type':'ListItem',position:1,name:'홈',item:ORIGIN+'/'},
+    {'@type':'ListItem',position:2,name:'소식·기록',item:ORIGIN+'/archive'},
+    {'@type':'ListItem',position:3,name:data.title,item:data.canonical}
+  ]};
+  // The generic shell has its own breadcrumb. Replace only that node, preserving the organization.
+  html = html.replace(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g, (tag, raw) => {
+    const structured = JSON.parse(raw);
+    if (!Array.isArray(structured['@graph'])) return tag;
+    structured['@graph'] = structured['@graph'].filter(n => n['@type'] !== 'BreadcrumbList');
+    return '<script type="application/ld+json">'+JSON.stringify(structured).replaceAll('<','\\u003c')+'</script>';
+  });
   const extras = [
+    '<script type="application/ld+json">'+JSON.stringify(breadcrumbs).replaceAll('<','\\u003c')+'</script>',
     '<link rel="canonical" href="' + escapeHtml(data.canonical) + '">',
     '<meta property="og:url" content="' + escapeHtml(data.canonical) + '">',
     '<meta property="og:image:alt" content="' + escapeHtml(data.image.alt) + '">',
@@ -194,11 +207,15 @@ function renderPage(template, item) {
 function sitemapResponse(rows) {
   const links = rows
     .filter(row => row && UUID.test(row.content_id || ''))
-    .map(row => ORIGIN + '/promotion.html?id=' + encodeURIComponent(row.content_id));
-  const unique = [...new Set(links)].sort();
+    .map(row => {
+      const modified = new Date(row.last_modified);
+      if (!row.last_modified || !Number.isFinite(+modified)) throw Error('Missing approved modification time');
+      return [ORIGIN + '/promotion?id=' + encodeURIComponent(row.content_id), modified.toISOString()];
+    });
+  const unique = [...new Map(links).entries()].sort(([a],[b]) => a.localeCompare(b));
   const xml = '<?xml version="1.0" encoding="UTF-8"?>\n' +
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-    unique.map(url => '  <url><loc>' + escapeHtml(url) + '</loc></url>').join('\n') + '\n</urlset>\n';
+    unique.map(([url,date]) => '  <url><loc>' + escapeHtml(url) + '</loc><lastmod>' + date + '</lastmod></url>').join('\n') + '\n</urlset>\n';
   return new Response(xml, { status: 200, headers: { ...HEADERS, 'Content-Type': 'application/xml; charset=utf-8' } });
 }
 
@@ -207,12 +224,12 @@ export default async function publicPromotionSeo(request, context) {
   const route = new URL(request.url);
   if (route.pathname === '/sitemap-promotions.xml') {
     try {
-      return sitemapResponse(await approvedRows('list_public_promotion_feed', {}));
+      return sitemapResponse(await approvedRows('list_public_promotion_sitemap', {}));
     } catch {
       return fail(503);
     }
   }
-  if (route.pathname !== '/promotion.html') return context.next();
+  if (route.pathname !== '/promotion') return context.next();
   const id = route.searchParams.get('id');
   if (!id) return context.next();
   if (!UUID.test(id)) return fail(404);
@@ -234,4 +251,4 @@ export default async function publicPromotionSeo(request, context) {
   }
 }
 
-export const config = { path: ['/promotion.html', '/sitemap-promotions.xml'], method: 'GET' };
+export const config = { path: ['/promotion', '/sitemap-promotions.xml'], method: 'GET' };

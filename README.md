@@ -54,3 +54,22 @@ python3 -m http.server 8000
 ## 콘텐츠 주의 사항
 
 공개 저장소에는 민감정보, 주주명부, 주민등록번호, 비공개 계약 자료, 초상권 확인 전 사진을 올리지 않습니다. 태장 공식 정보와 대외 표현은 별도 기준 문서를 기준으로 검토합니다.
+
+### 공개 검색 설정과 IndexNow
+
+공개 HTML 원본을 편집한 뒤 `npm run build:netlify`로 실제 게시 폴더 `dist`를 생성합니다. 빌드는 승인된 글을 생성한 후 메뉴·본문·공유 주소와 구조화 데이터를 정식 경로로 변환하고, 명시적 Netlify 규칙과 사이트맵을 작성합니다. 내부 직원 화면은 공개 사이트맵에서 제외됩니다.
+
+`site-config.json`에는 공개 인증 메타 값과 공식 채널, 공개 대표전화만 입력합니다. `DAUM_PIN`에는 다음이 발급한 공개용 `#DaumWebMasterTool:…:…` 전체 줄을 입력합니다. 개인 로그인 PIN은 입력하지 않습니다. 비어 있는 인증값·전화·채널은 출력하지 않습니다.
+
+홍보 사이트맵에는 승인된 현재 리비전의 변경 시각이 필요합니다. 운영 반영 시 `20261202013000_public_promotion_sitemap.sql`을 먼저 적용한 뒤 웹을 배포합니다. 이 RPC는 공개 피드의 승인 범위에서 글 ID와 수정 시각만 반환합니다.
+
+IndexNow를 사용할 때는 공개 키(영문자·숫자·하이픈 8~128자)를 `INDEXNOW_KEY`에 입력합니다. 운영 배포 직전 기존 사이트맵 두 개를 파일로 보관하고, 배포가 성공한 뒤 아래 명령을 실행합니다. 이전 사이트맵도 lastmod를 제공하는 버전이어야 하므로 최초 도입 배포 직후의 사이트맵을 다음 배포의 기준으로 보관합니다.
+
+```sh
+curl --fail https://taejang.co.kr/sitemap.xml -o /tmp/taejang-before.xml
+curl --fail https://taejang.co.kr/sitemap-promotions.xml -o /tmp/taejang-promotions-before.xml
+# 운영 배포 성공 후
+node tools/indexnow.mjs /tmp/taejang-before.xml /tmp/taejang-promotions-before.xml
+```
+
+빈 키는 네트워크 요청 없이 종료합니다. 키가 있으면 운영 사이트가 제공하는 소유 확인 파일을 확인하고, 추가·수정·삭제된 정식 URL만 제출합니다.

@@ -8,7 +8,7 @@ const test = require('node:test');
 
 const script = fs.readFileSync('assets/js/public-share.js', 'utf8');
 const origin = 'https://taejang.co.kr';
-const canonical = origin + '/activities/environment-cleanup-third.html';
+const canonical = origin + '/activities/environment-cleanup-third';
 
 class FakeElement {
   constructor(tag) {
@@ -140,7 +140,7 @@ test('clipboard fallback selects the readonly official URL; cancellation is neut
 
 test('noindex or unknown/external URLs cannot create sharing UI', () => {
   for (const scenario of [
-    { url: 'https://evil.example/activities/environment-cleanup-third.html' },
+    { url: 'https://evil.example/activities/environment-cleanup-third' },
     { url: 'https://taejang.co.kr/activities.html?id=environment-cleanup-third' },
     { url: canonical, robots: 'noindex, follow' },
     { url: canonical, articleMode: false },
@@ -153,7 +153,7 @@ test('noindex or unknown/external URLs cannot create sharing UI', () => {
 
 test('published promotion URL supports native and copied links and prevents duplicate mounting', async () => {
   const id = '0eb6951c-a908-4cfc-af72-af32c46a3b2e';
-  const url = origin + '/promotion.html?id=' + id;
+  const url = origin + '/promotion?id=' + id;
   const calls = [];
   const app = setup({ url, navigator: { clipboard: { writeText: async value => calls.push(value) } } });
   const copy = find(app.box, e => e.tag === 'button' && e.textContent === '링크 복사');

@@ -65,7 +65,7 @@ function hubItem(row, image) {
     status: 'published',
     ...(external
       ? { externalUrl: row.external_url, externalLabel: link.label }
-      : { detailUrl: `promotion.html?id=${encodeURIComponent(row.content_id)}` })
+      : { detailUrl: `promotion?id=${encodeURIComponent(row.content_id)}` })
   };
 }
 

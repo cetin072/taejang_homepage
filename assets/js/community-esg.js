@@ -28,7 +28,7 @@
     const article = document.createElement('article');
     article.className = 'community-esg-record';
     const link = document.createElement('a');
-    link.href = `activities/${encodeURIComponent(activity.id)}.html`;
+    link.href = `activities/${encodeURIComponent(activity.id)}`;
     link.setAttribute('aria-label', `${activity.title} 자세히 보기`);
 
     const media = document.createElement('div');

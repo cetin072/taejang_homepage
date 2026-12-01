@@ -4,7 +4,7 @@ import { readFile, readdir, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import vm from 'node:vm';
 
-const ORIGIN = 'https://taejang.co.kr';
+import { ORIGIN, canonicalPath, excluded, sourceModified } from './public-search.mjs';
 const GROUPS = [
   { key: 'activities', page: 'activities.html', label: '태장의 활동' },
   { key: 'workplace', page: 'workplace.html', label: '우리의 일터' }
@@ -230,29 +230,25 @@ export async function generatePublicArticles({ repoRoot, outputRoot }) {
       const dest = path.join(outputRoot, relative);
       await mkdir(path.dirname(dest), { recursive: true });
       await writeFile(dest, html, 'utf8');
-      urls.push(ORIGIN + '/' + relative);
+      urls.push(relative);
       // Preserve known approved legacy ?id= links without indexing a duplicate detail URL.
-      legacyRedirects.push(`/${group.page} id=${item.id} /${relative} 301!`);
+      for (const from of ['/'+group.page, canonicalPath(group.page)]) {
+        legacyRedirects.push(`${from} id=${item.id} ${canonicalPath(relative)} 301!`);
+      }
     }
   }
   // Netlify _redirects precede netlify.toml and only redirect approved IDs.
   await writeFile(path.join(outputRoot, '_redirects'), legacyRedirects.join('\n') + '\n', 'utf8');
-  const sitemapPath = path.join(outputRoot, 'sitemap.xml');
-  let sitemap = await readFile(sitemapPath, 'utf8');
-  const missing = urls.filter(url => !sitemap.includes('<loc>' + xmlText(url) + '</loc>'));
-  const additions = missing.map(url => '  <url><loc>' + xmlText(url) + '</loc></url>').join('\n');
-  sitemap = replaceRequired(sitemap, /<\/urlset>/, (additions ? additions + '\n' : '') + '</urlset>', 'sitemap urlset');
-  await writeFile(sitemapPath, sitemap, 'utf8');
   return { pages: urls.length, urls };
 }
 
-const NON_CONTENT = new Set(['404.html', 'thanks.html', 'promotion.html']);
+
 
 function attr(tag, name) {
   return tag.match(new RegExp('\\b' + name + '\\s*=\\s*(["\'])(.*?)\\1', 'i'))?.[2] || '';
 }
 
-export async function buildPublicSitemap({ repoRoot, outputRoot, publicFiles }) {
+export async function buildPublicSitemap({ repoRoot, outputRoot, publicFiles, articleFiles = [], modified = new Map() }) {
   const publishedHtml = publicFiles.filter(file => /^[^/]+\.html$/.test(file));
   const rootHtml = (await readdir(repoRoot)).filter(file => file.endsWith('.html'));
   const unclassified = rootHtml.filter(file => !publishedHtml.includes(file));
@@ -261,8 +257,8 @@ export async function buildPublicSitemap({ repoRoot, outputRoot, publicFiles }) 
   }
   const urls = [];
   const titles = new Set();
-  for (const file of publishedHtml) {
-    if (NON_CONTENT.has(file)) continue;
+  for (const file of [...publishedHtml, ...articleFiles]) {
+    if (excluded.has(file)) continue;
     const html = await readFile(path.join(outputRoot, file), 'utf8');
     const metas = [...html.matchAll(/<meta\b[^>]*>/gi)].map(match => match[0]);
     const links = [...html.matchAll(/<link\b[^>]*>/gi)].map(match => match[0]);
@@ -270,18 +266,20 @@ export async function buildPublicSitemap({ repoRoot, outputRoot, publicFiles }) 
     const title = html.match(/<title>\s*([^<]+?)\s*<\/title>/i)?.[1];
     const description = attr(metas.find(tag => attr(tag, 'name').toLowerCase() === 'description') || '', 'content');
     const canonical = attr(links.find(tag => attr(tag, 'rel').toLowerCase() === 'canonical') || '', 'href');
-    const expected = ORIGIN + (file === 'index.html' ? '/' : '/' + file);
+    const expected = ORIGIN + canonicalPath(file);
     if (!/\bindex\b/i.test(robots) || /\bnoindex\b/i.test(robots) || !/\bfollow\b/i.test(robots) || /\bnofollow\b/i.test(robots) || !title || !description || canonical !== expected) {
       throw new Error('Public SEO metadata needs review: ' + file + ' (index, title, description, canonical)');
     }
     if (titles.has(title.trim().toLowerCase())) throw new Error('Duplicate public page title: ' + file);
     titles.add(title.trim().toLowerCase());
-    urls.push(canonical);
+    const source = file.includes('/') ? 'assets/js/content.js' : file;
+    const lastmod = modified.get(source) || await sourceModified(repoRoot,source);
+    urls.push({canonical,lastmod});
   }
-  if (new Set(urls).size !== urls.length) throw new Error('Duplicate public sitemap canonical URL');
+  if (new Set(urls.map(row=>row.canonical)).size !== urls.length) throw new Error('Duplicate public sitemap canonical URL');
   const xml = '<?xml version="1.0" encoding="UTF-8"?>\n' +
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-    urls.map(url => '  <url><loc>' + url.replaceAll('&', '&amp;') + '</loc></url>').join('\n') + '\n</urlset>\n';
+    urls.map(({canonical,lastmod}) => '  <url><loc>' + xmlText(canonical) + '</loc><lastmod>' + lastmod + '</lastmod></url>').join('\n') + '\n</urlset>\n';
   await writeFile(path.join(outputRoot, 'sitemap.xml'), xml, 'utf8');
   return urls;
 }

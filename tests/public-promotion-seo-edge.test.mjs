@@ -34,7 +34,7 @@ function setup({ detail = [full], feed = [full], error = false } = {}) {
     assert.equal(request.headers.apikey, 'public-anon-only');
     assert.equal(request.headers.Authorization, 'Bearer public-anon-only');
     const status = error ? 503 : 200;
-    return new Response(JSON.stringify(rpc === 'get_public_promotion_content' ? detail : feed), { status });
+    return new Response(JSON.stringify(rpc === 'get_public_promotion_content' ? detail : feed.map(row => ({content_id:row.content_id,last_modified:'2026-11-28T10:00:00Z'}))), { status });
   };
   return {
     rpcNames,
@@ -47,14 +47,14 @@ const context = { next: async () => new Response(base, { status: 200, headers: {
 test('approved promotion detail provides unique bot-readable head and body', async () => {
   const env = setup();
   try {
-    const response = await handler(new Request('https://preview.example/promotion.html?id=' + id), context);
+    const response = await handler(new Request('https://preview.example/promotion?id=' + id), context);
     assert.equal(response.status, 200);
     assert.match(response.headers.get('cache-control'), /no-store/);
     const html = await response.text();
     assert.match(html, /<title>태장 &lt;환경&gt; 활동 &amp; 기록 \| 농업회사법인 태장 주식회사<\/title>/);
-    assert.match(html, /<link rel="canonical" href="https:\/\/taejang.co.kr\/promotion.html\?id=11111111/);
+    assert.match(html, /<link rel="canonical" href="https:\/\/taejang.co.kr\/promotion\?id=11111111/);
     assert.match(html, /<meta property="og:image" content="https:\/\/public-example.supabase.co\/storage\/v1\/object\/public\/promotion-media\/approved-photo.webp">/);
-    assert.match(html, /<meta property="og:url" content="https:\/\/taejang.co.kr\/promotion.html\?id=/);
+    assert.match(html, /<meta property="og:url" content="https:\/\/taejang.co.kr\/promotion\?id=/);
     assert.match(html, /<meta name="twitter:card" content="summary_large_image">/);
     assert.match(html, /"@type":"Article"/);
     assert.match(html, /"datePublished":"2026-10-08"/);
@@ -72,11 +72,11 @@ test('approved promotion detail provides unique bot-readable head and body', asy
 test('invalid/unpublished promotion URLs are not indexed or revealed', async () => {
   const env = setup({ detail: [] });
   try {
-    let response = await handler(new Request('https://preview.example/promotion.html?id=not-a-uuid'), context);
+    let response = await handler(new Request('https://preview.example/promotion?id=not-a-uuid'), context);
     assert.equal(response.status, 404);
     assert.match(response.headers.get('x-robots-tag'), /noindex/);
     assert.equal(env.rpcNames.length, 0, 'invalid ID does not query RPC');
-    response = await handler(new Request('https://preview.example/promotion.html?id=' + id), context);
+    response = await handler(new Request('https://preview.example/promotion?id=' + id), context);
     assert.equal(response.status, 404);
     assert.match(response.headers.get('cache-control'), /no-store/);
     assert.deepEqual(env.rpcNames, ['get_public_promotion_content']);
@@ -86,7 +86,7 @@ test('invalid/unpublished promotion URLs are not indexed or revealed', async () 
 test('unparameterized template preserves original static behavior', async () => {
   const env = setup();
   try {
-    const response = await handler(new Request('https://preview.example/promotion.html'), context);
+    const response = await handler(new Request('https://preview.example/promotion'), context);
     assert.equal(response.status, 200);
     assert.match(await response.text(), /글을 불러오고 있습니다/);
     assert.deepEqual(env.rpcNames, []);
@@ -105,13 +105,14 @@ test('dynamic sitemap lists approved public promotion URLs, including source int
     const response = await handler(new Request('https://preview.example/sitemap-promotions.xml'), context);
     assert.equal(response.status, 200);
     const xml = await response.text();
-    assert.match(xml, /<loc>https:\/\/taejang.co.kr\/promotion.html\?id=11111111/);
-    assert.match(xml, /<loc>https:\/\/taejang.co.kr\/promotion.html\?id=22222222/);
+    assert.match(xml, /<loc>https:\/\/taejang.co.kr\/promotion\?id=11111111/);
+    assert.match(xml, /<loc>https:\/\/taejang.co.kr\/promotion\?id=22222222/);
     assert.equal((xml.match(/<url>/g) || []).length, 3);
+    assert.equal((xml.match(/<lastmod>2026-11-28T10:00:00.000Z<\/lastmod>/g) || []).length, 3);
     assert.match(xml, /33333333/);
     assert.doesNotMatch(xml, /bad-id|example.org/);
-    assert.deepEqual(env.rpcNames, ['list_public_promotion_feed']);
-    assert.deepEqual(config.path, ['/promotion.html', '/sitemap-promotions.xml']);
+    assert.deepEqual(env.rpcNames, ['list_public_promotion_sitemap']);
+    assert.deepEqual(config.path, ['/promotion', '/sitemap-promotions.xml']);
     assert.match(readFileSync('robots.txt', 'utf8'), /sitemap-promotions\.xml/);
   } finally { env.restore(); }
 });
@@ -120,7 +121,7 @@ test('approved external introductions are indexable without Taejang Article attr
   const external = { ...full, content_type: 'external_content', external_url: 'https://example.org/source' };
   const env = setup({ detail: [external] });
   try {
-    const response = await handler(new Request('https://preview.example/promotion.html?id=' + id), context);
+    const response = await handler(new Request('https://preview.example/promotion?id=' + id), context);
     assert.equal(response.status, 200);
     const html = await response.text();
     assert.match(html, /<meta name="robots" content="index, follow">/);
@@ -133,7 +134,7 @@ test('approved external introductions are indexable without Taejang Article attr
 test('public RPC outage fails closed without disclosing content', async () => {
   const env = setup({ error: true });
   try {
-    for (const route of ['/promotion.html?id=' + id, '/sitemap-promotions.xml']) {
+    for (const route of ['/promotion?id=' + id, '/sitemap-promotions.xml']) {
       const response = await handler(new Request('https://preview.example' + route), context);
       assert.equal(response.status, 503);
       assert.match(response.headers.get('x-robots-tag'), /noindex/);
@@ -145,10 +146,10 @@ test('SSR keeps clickable safe in-body URLs and escapes markup', async () => {
   const text = '관련 소식 https://taejang.co.kr/archive.html?a=1&b=2).\n<script>alert(1)</script>';
   const env = setup({ detail: [{ ...full, public_body: text }] });
   try {
-    const response = await handler(new Request('https://preview.example/promotion.html?id=' + id), context);
+    const response = await handler(new Request('https://preview.example/promotion?id=' + id), context);
     assert.equal(response.status, 200);
     const html = await response.text();
-    assert.match(html, /<a class="article-inline-link" href="https:\/\/taejang\.co\.kr\/archive\.html\?a=1&amp;b=2" target="_blank" rel="noopener noreferrer">/);
+    assert.match(html, /<a class="article-inline-link" href="https:\/\/taejang\.co\.kr\/archive\?a=1&amp;b=2" target="_blank" rel="noopener noreferrer">/);
     assert.match(html, /<\/a>\)\./);
     assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
     assert.doesNotMatch(html, /<script>alert\(1\)<\/script>/);
@@ -161,7 +162,7 @@ test('legacy press introductions retain correct source attribution and are disco
   const saved = JSON.stringify(item);
   const env = setup({ detail: [item], feed: [item] });
   try {
-    const html = await (await handler(new Request('https://preview.example/promotion.html?id=' + id), context)).text();
+    const html = await (await handler(new Request('https://preview.example/promotion?id=' + id), context)).text();
     assert.match(html, /index, follow/);
     assert.doesNotMatch(html, /"@type":"Article"/);
     assert.equal((html.match(/경남형 업무협약을 소개합니다\.<\/p>/g) || []).length, 1);
@@ -179,9 +180,9 @@ test('blog snippets link to the approved complete activity record and survive mi
   const { public_body, ...listRow } = item;
   const env = setup({ detail: [item], feed: [listRow] });
   try {
-    const html = await (await handler(new Request('https://preview.example/promotion.html?id=' + id), context)).text();
+    const html = await (await handler(new Request('https://preview.example/promotion?id=' + id), context)).text();
     assert.match(html, /index, follow/);
-    assert.match(html, /https:\/\/taejang.co.kr\/activities\/environment-cleanup-fifth.html/);
+    assert.match(html, /https:\/\/taejang.co.kr\/activities\/environment-cleanup-fifth/);
     assert.match(html, /활동일: 2026.10.23/);
     assert.equal((html.match(/안전교육과 \.\.\.<\/p>/g) || []).length, 1);
     const xml = await (await handler(new Request('https://preview.example/sitemap-promotions.xml'), context)).text();
@@ -194,10 +195,10 @@ test('distinct complete video descriptions stay indexable and link the activity 
   const { public_body, ...listRow } = item;
   const env = setup({ detail: [item], feed: [listRow] });
   try {
-    const html = await (await handler(new Request('https://preview.example/promotion.html?id=' + id), context)).text();
+    const html = await (await handler(new Request('https://preview.example/promotion?id=' + id), context)).text();
     assert.match(html, /"@type":"Article"/);
     assert.match(html, /공식 활동 기록:/);
-    assert.match(html, new RegExp('rel="canonical" href="https://taejang.co.kr/promotion.html\\?id=' + id));
+    assert.match(html, new RegExp('rel="canonical" href="https://taejang.co.kr/promotion\\?id=' + id));
     const xml = await (await handler(new Request('https://preview.example/sitemap-promotions.xml'), context)).text();
     assert.match(xml, new RegExp(id));
   } finally { env.restore(); }
@@ -216,7 +217,7 @@ test('a source with summary only shows its preview once without inventing body t
   const item = { ...full, summary: '원문에서 제공한 미리보기입니다.', public_body: '', external_url: 'https://www.gnen.net/news/articleView.html?idxno=141330' };
   const env = setup({ detail: [item] });
   try {
-    const html = await (await handler(new Request('https://preview.example/promotion.html?id=' + id), context)).text();
+    const html = await (await handler(new Request('https://preview.example/promotion?id=' + id), context)).text();
     assert.equal((html.match(/원문에서 제공한 미리보기입니다\.<\/p>/g) || []).length, 1);
     assert.match(html, /원문 미리보기입니다/);
     assert.doesNotMatch(html, /class="lead"/);
@@ -227,7 +228,7 @@ test('featured article search description starts with the actual article introdu
   const item = JSON.parse(readFileSync('tests/fixtures/featured-article.json', 'utf8'));
   const env = setup({ detail: [{ ...full, ...item, content_id: id, summary: '연재 기획기사 1편 글의 순서 1 네 기업...' }] });
   try {
-    const html = await (await handler(new Request('https://preview.example/promotion.html?id=' + id), context)).text();
+    const html = await (await handler(new Request('https://preview.example/promotion?id=' + id), context)).text();
     assert.match(html, /<meta name="description" content="경남 창원시 팔용동에 있는 농업회사법인 태장/);
     assert.doesNotMatch(html, /<meta name="description" content="연재 기획기사/);
   } finally { env.restore(); }
@@ -239,7 +240,7 @@ test('visual article body and positioned captions are readable without JavaScrip
   const item = {...full,public_body:f.PREFIX+JSON.stringify(doc)};
   const env = setup({detail:[item]});
   try {
-    const response=await handler(new Request('https://preview.example/promotion.html?id='+id),context);
+    const response=await handler(new Request('https://preview.example/promotion?id='+id),context);
     const html=await response.text();
     assert.match(html,/<h2>새 소제목<\/h2>/);
     assert.match(html,/<figcaption>직접 작성한 사진 설명<\/figcaption>/);
@@ -253,7 +254,7 @@ test('a published rich article renders the list cover above its body without Jav
   const item = { ...full, hero_image_url: full.public_media[0].url, public_body: format.PREFIX + JSON.stringify(format.fromPlain(full.public_body)) };
   const env = setup({ detail: [item] });
   try {
-    const response = await handler(new Request('https://preview.example/promotion.html?id=' + id), context);
+    const response = await handler(new Request('https://preview.example/promotion?id=' + id), context);
     assert.equal(response.status, 200);
     const html = await response.text();
     assert.match(html, /<div class="article-body"><div class="taejang-article"><figure data-article-cover><img src="[^"]+\/approved-photo\.webp" alt="공개 승인된 현장"/);

@@ -113,7 +113,11 @@
     if (!config || currentPageName() !== 'index.html' || typeof item.link_url !== 'string' || typeof item.link_label !== 'string') return;
     const target = document.querySelector(config.selector);
     if (!target) return;
-    target.href = item.link_url;
+    const destination = new URL(item.link_url, document.baseURI);
+    if (destination.origin === window.location.origin || destination.origin === 'https://taejang.co.kr') {
+      destination.pathname = destination.pathname.replace(/^\/index\.html$/, '/').replace(/^(\/(?:[a-z0-9-]+|(?:activities|workplace)\/[a-z0-9-]+))\.html$/, '$1');
+    }
+    target.href = destination.href;
     target.replaceChildren(document.createTextNode(item.link_label));
     if (config.arrow) {
       target.append(document.createTextNode(' '));
