@@ -13,6 +13,7 @@ import {
 } from './attendance-api';
 import {
   AttendanceLocationError,
+  getAttendanceLocationBlocker,
   getBestAttendancePosition,
   type AttendancePosition,
 } from './attendance-location';
@@ -36,6 +37,10 @@ function formatTime(value: string | null | undefined) {
 
 function completed(event: AttendanceEvent | null) {
   return Boolean(event && ['recorded', 'exception_approved', 'corrected'].includes(event.status));
+}
+
+function needsAttendanceLocation(day: AttendanceToday, eventType: AttendanceEventType) {
+  return day.remote_work !== true && day.field_work?.[eventType] !== true;
 }
 
 function attendanceLine(event: AttendanceEvent | null) {
@@ -78,6 +83,7 @@ export function AttendanceCard({
   const [message, setMessage] = useState('');
   const [messageError, setMessageError] = useState(false);
   const [locationSettings, setLocationSettings] = useState<AttendanceLocationError['settings']>();
+  const [clockInLocationBlocker, setClockInLocationBlocker] = useState<AttendanceLocationError | null>();
   const [exceptionTarget, setExceptionTarget] = useState<{
     eventType: AttendanceEventType;
     failureCode: ExceptionFailureCode;
@@ -122,7 +128,18 @@ export function AttendanceCard({
       } else {
         next = await loadMyAttendanceToday(client);
       }
+      const checkLocation = mode === 'record' && next.attendance_required !== false && next.is_workday !== false
+        && next.clock_in_available !== false && (!next.clock_in || next.clock_in.status === 'exception_rejected')
+        && needsAttendanceLocation(next, 'clock_in');
       if (requestId !== readSequence.current) return null;
+      const blocker = checkLocation ? await getAttendanceLocationBlocker() : null;
+      if (requestId !== readSequence.current) return null;
+      setClockInLocationBlocker(blocker);
+      if (blocker) {
+        attempts.current.clock_in = 0;
+        setExceptionTarget(current => current?.eventType === 'clock_in' ? null : current);
+        setMessage('');
+      }
       if (mode === 'preview') {
         // Simulated attendance must survive background → foreground on the
         // same simulated workday, just as a real employee's saved clock does.
@@ -142,6 +159,7 @@ export function AttendanceCard({
       // Keep the existing Production/QA-server error behavior. Only preview
       // must drop stale simulated day data when its calendar read fails.
       if (mode === 'preview') setToday(null);
+      if (mode === 'record') setClockInLocationBlocker(undefined);
       setMessage(mode === 'preview'
         ? '서버 근무일 상태를 확인하지 못했습니다. 잠시 후 다시 시도해주세요.'
         : '출퇴근 정보를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.');
@@ -173,11 +191,26 @@ export function AttendanceCard({
   }, [client, session, refresh]);
 
   useEffect(() => {
+    let blurredWhileActive = false;
     const subscription = AppState.addEventListener('change', nextState => {
+      blurredWhileActive = false;
       if (nextState === 'active') void refresh();
     });
-    return () => subscription.remove();
-  }, [refresh]);
+    // Android's notification shade can change location without leaving the active state.
+    const blur = mode === 'record' && Platform.OS === 'android'
+      ? AppState.addEventListener('blur', () => { blurredWhileActive = AppState.currentState === 'active'; })
+      : null;
+    const focus = blur && AppState.addEventListener('focus', () => {
+      if (!blurredWhileActive) return;
+      blurredWhileActive = false;
+      void refresh();
+    });
+    return () => {
+      subscription.remove();
+      blur?.remove();
+      focus?.remove();
+    };
+  }, [mode, refresh]);
 
   useEffect(() => {
     if (
@@ -279,7 +312,8 @@ export function AttendanceCard({
         return;
       }
 
-      position = !qaAttempt && (latest.remote_work === true || latest.field_work?.[eventType] === true) ? null : await getBestAttendancePosition({
+      position = !qaAttempt && !needsAttendanceLocation(latest, eventType) ? null : await getBestAttendancePosition({
+        requestPermission: mode !== 'record' || eventType !== 'clock_in',
         onStage: stage => {
           show(stage === 'improving'
             ? '위치 정확도를 확인하고 있습니다.'
@@ -366,11 +400,14 @@ export function AttendanceCard({
       }
     } catch (error) {
       if (error instanceof AttendanceLocationError) {
-        setLocationSettings(error.settings);
-        if (error.code === 'PERMISSION_DENIED') {
+        if (mode === 'record' && eventType === 'clock_in' && (error.settings || error.code === 'PERMISSION_DENIED')) {
+          blockClockIn(error);
+        } else if (error.code === 'PERMISSION_DENIED') {
+          setLocationSettings(error.settings);
           attempts.current[eventType] = Math.max(0, attempts.current[eventType] - 1);
           show(error.message, true);
         } else {
+          setLocationSettings(error.settings);
           show(
             error.settings ? error.message : `${error.message} 창가나 건물 입구에서 다시 눌러주세요.`,
             true,
@@ -394,23 +431,46 @@ export function AttendanceCard({
     }
   }
 
+  function blockClockIn(blocker: AttendanceLocationError) {
+    setClockInLocationBlocker(blocker);
+    setExceptionTarget(null);
+    attempts.current.clock_in = 0;
+    show('');
+  }
+
   async function openLocationSettings() {
+    if (operation.current) return;
+    operation.current = true;
     try {
-      if (locationSettings === 'device' && Platform.OS === 'android') {
+      if (clockInNeedsLocation && clockInLocationBlocker?.canRequestPermission) {
+        await getAttendanceLocationBlocker(true);
+        await refresh();
+      } else if (activeLocationSettings === 'device' && Platform.OS === 'android') {
         await Linking.sendIntent('android.settings.LOCATION_SOURCE_SETTINGS');
-      } else {
+      } else if (activeLocationSettings === 'app') {
         await Linking.openSettings();
+      } else {
+        await refresh();
       }
     } catch {
       show('휴대폰 설정에서 위치가 켜져 있고 앱이 정확한 위치를 사용할 수 있는지 확인해주세요.', true);
+    } finally {
+      operation.current = false;
     }
   }
 
   async function requestException() {
-    if (mode !== 'record' || !client || !exceptionTarget || busy || operation.current) return;
+    if (mode !== 'record' || !client || !exceptionTarget || busy || loading || clockInLocationBlocked || operation.current) return;
     operation.current = true;
     setBusy(exceptionTarget.eventType);
     try {
+      if (exceptionTarget.eventType === 'clock_in') {
+        const blocker = await getAttendanceLocationBlocker();
+        if (blocker) {
+          blockClockIn(blocker);
+          return;
+        }
+      }
       const result = await requestAttendanceException(
         client,
         exceptionTarget.eventType,
@@ -513,8 +573,21 @@ export function AttendanceCard({
     subtitle = `현장근무 · ${today.field_work.site}`;
   }
 
+  const clockInNeedsLocation = mode === 'record' && action === 'clock_in'
+    && (!today || needsAttendanceLocation(today, 'clock_in'));
+  const clockInLocationBlocked = clockInNeedsLocation && clockInLocationBlocker !== null;
+  const activeLocationSettings = clockInNeedsLocation ? clockInLocationBlocker?.settings : locationSettings;
+  const showLocationAction = action && !loading && (
+    clockInLocationBlocked || activeLocationSettings === 'app'
+      || (activeLocationSettings === 'device' && Platform.OS === 'android')
+  );
+  const actionDisabled = loading || Boolean(busy) || feedback.turning || !action || clockInLocationBlocked;
+  if (clockInLocationBlocked) {
+    subtitle = clockInLocationBlocker?.message ?? '위치 설정을 다시 확인해 주세요.';
+  }
+
   function handleAction() {
-    if (!action || busy || loading || operation.current || feedback.locked.current || confirmationOpen.current) return;
+    if (!action || actionDisabled || operation.current || feedback.locked.current || confirmationOpen.current) return;
     if (action === 'clock_out') {
       confirmationOpen.current = true;
       Alert.alert(
@@ -566,15 +639,15 @@ export function AttendanceCard({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={loading ? '출퇴근 확인 중' : busy ? '확인 중' : feedback.face?.title || title}
-          accessibilityState={{ disabled: loading || Boolean(busy) || feedback.turning || !action, busy: Boolean(busy) || feedback.turning }}
-          accessibilityHint={action === 'clock_out' ? '퇴근 확인창을 엽니다' : undefined}
-          disabled={loading || Boolean(busy) || feedback.turning || !action}
+          accessibilityState={{ disabled: actionDisabled, busy: Boolean(busy) || feedback.turning }}
+          accessibilityHint={clockInLocationBlocked ? subtitle : action === 'clock_out' ? '퇴근 확인창을 엽니다' : undefined}
+          disabled={actionDisabled}
           onPress={handleAction}
           style={({ pressed }) => [
             styles.action,
             { minHeight },
-            (!action || loading) ? styles.actionInactive : null,
-            pressed && action ? styles.actionPressed : null,
+            (!action || loading || clockInLocationBlocked) ? styles.actionInactive : null,
+            pressed && !actionDisabled ? styles.actionPressed : null,
           ]}
         >
           <Text style={styles.actionTitle}>
@@ -610,10 +683,14 @@ export function AttendanceCard({
 
       {message ? <Text accessibilityLiveRegion="polite" style={messageError ? styles.error : styles.message}>{message}</Text> : null}
 
-      {action && (locationSettings === 'app' || (locationSettings === 'device' && Platform.OS === 'android')) ? (
+      {showLocationAction ? (
         <Pressable accessibilityRole="button" disabled={Boolean(busy)} onPress={() => void openLocationSettings()}
           style={styles.qaResetButton}>
-          <Text style={styles.qaResetText}>{locationSettings === 'app' ? '앱 위치 권한 열기' : '휴대폰 위치 설정 열기'}</Text>
+          <Text style={styles.qaResetText}>
+            {clockInNeedsLocation && clockInLocationBlocker?.canRequestPermission ? '위치 권한 허용'
+              : activeLocationSettings === 'app' ? '앱 위치 권한 열기'
+                : activeLocationSettings === 'device' && Platform.OS === 'android' ? '휴대폰 위치 설정 열기' : '위치 설정 다시 확인'}
+          </Text>
         </Pressable>
       ) : null}
 
@@ -640,7 +717,7 @@ export function AttendanceCard({
         </Pressable>
       ) : null}
 
-      {!qaMode && exceptionTarget ? (
+      {!qaMode && exceptionTarget && !clockInLocationBlocked && !loading ? (
         <Pressable
           accessibilityRole="button"
           disabled={Boolean(busy)}
