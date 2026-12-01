@@ -48,9 +48,9 @@
   const exceptionReason = record => {
     if (!record?.status?.startsWith('exception_')) return '';
     switch (record.failure_code) {
-      case 'POSITION_UNAVAILABLE': return '휴대폰 위치를 받지 못함';
-      case 'TIMEOUT': return '위치 확인 시간 초과';
-      case 'LOCATION_UNCERTAIN': return '정확한 위치를 확인하지 못함';
+      case 'POSITION_UNAVAILABLE': return 'GPS 위치 확인 실패';
+      case 'TIMEOUT': return 'GPS 위치 확인 시간 초과';
+      case 'LOCATION_UNCERTAIN': return 'GPS 위치 정확도 부족';
       default: return '';
     }
   };
@@ -116,6 +116,7 @@
       .attendance-cell { font-size:15px; line-height:1.45; }
       .attendance-cell strong { display:block; font-size:17px; }
       .attendance-evidence-line { display:block; margin-top:4px; color:#60746a; font-size:13px; }
+      .attendance-review-reason { color:#854d0e; font-weight:700; word-break:keep-all; }
       .attendance-compare { font-size:14px; font-weight:800; line-height:1.45; }
       .attendance-compare[data-review="true"] { color:#9a5c09; }
       .attendance-review-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
@@ -240,9 +241,13 @@
       el('span', label, 'eyebrow'),
       el('strong', `${time(record?.event_at || record?.requested_at)} · ${statusText(record)}`)
     );
-    const reason = exceptionReason(record);
-    if (reason) box.append(el('span', reason, 'attendance-evidence-line'));
     if (fingerprintValue) box.append(el('span', `과거 외부 기록 ${time(fingerprintValue)}`, 'attendance-evidence-line'));
+    const reason = exceptionReason(record);
+    if (reason) {
+      const pending = record.status === 'exception_pending';
+      box.append(el('span', pending ? `${reason} · 관리자 승인 필요` : reason,
+        pending ? 'attendance-evidence-line attendance-review-reason' : 'attendance-evidence-line'));
+    }
     const actions = reviewButtons(record);
     if (actions) box.append(actions);
     return box;
