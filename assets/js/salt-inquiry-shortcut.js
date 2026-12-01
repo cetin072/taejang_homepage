@@ -3,14 +3,15 @@
   const firstLink = document.querySelector('.salt-actions .salt-button');
   const formSection = document.getElementById('salt-contact');
   const shortcut = document.querySelector('.salt-sticky');
-  if (!firstLink || !formSection || !shortcut || !window.IntersectionObserver) return;
+  if (!firstLink || !formSection || !shortcut) return;
 
   function updateShortcut() {
     shortcut.hidden = firstLink.getBoundingClientRect().bottom > 0
-      || formSection.getBoundingClientRect().top < window.innerHeight;
+      || formSection.getBoundingClientRect().top <= window.innerHeight;
   }
-  const observer = new IntersectionObserver(updateShortcut);
-  observer.observe(firstLink);
-  observer.observe(formSection);
+  // Anchor jumps, history restoration and viewport changes can skip intersections.
+  window.addEventListener('scroll', updateShortcut, { passive: true });
+  window.addEventListener('resize', updateShortcut);
+  window.addEventListener('pageshow', updateShortcut);
   updateShortcut();
 })();

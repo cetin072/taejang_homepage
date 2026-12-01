@@ -118,7 +118,10 @@
 .business-page .lead { line-height: 1.8; }
 .business-page .section { padding: clamp(40px, 5.5vw, 72px) 0; }
 .business-page .business-operations { padding-top: clamp(20px, 3vw, 40px); }
-.business-goods-example { position: relative; margin: 0; background: var(--beige); }
+.business-goods-example { margin: 0; background: var(--beige); }
+@media (min-width: 761px) {
+  .business-goods-example { display: grid; align-content: center; aspect-ratio: 4 / 3; }
+}
 .business-goods-example img { display: block; width: 100%; height: auto; }
 .business-goods-example figcaption { padding: 6px 12px; color: var(--ink-soft); font-size: 14px; }
 .business-page .business-card { border-radius: 12px; }
