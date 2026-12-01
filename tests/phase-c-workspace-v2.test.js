@@ -69,7 +69,7 @@ test('promotion review hold is immediate, listed separately, and resumable', () 
 
 test('operations final approval clearly communicates immediate publication', () => {
   const source = fs.readFileSync(v2Path, 'utf8');
-  assert.match(source, /최종 승인·즉시 공개/);
+  assert.match(source, /최종 승인·홈페이지 즉시 공개/);
   assert.match(source, /승인·대표이사 검토/);
 });
 
