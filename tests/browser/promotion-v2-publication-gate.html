@@ -2,7 +2,9 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>promotion v2 publication gate</title>
+  <link rel="stylesheet" href="../../app/assets/dashboard-shell.css">
 </head>
 <body>
   <section id="desktop-app-shell">
@@ -19,6 +21,8 @@
       promptResponses: [],
       queueCalls: [],
       archiveCalls: [],
+      reviewCalls: [],
+      review: null,
       publication: {
         content_id: '11111111-1111-4111-8111-111111111111',
         title: '발행 검수 글',
@@ -44,10 +48,21 @@
         if (name === 'get_my_promotion_workspace') {
           return {
             role: state.role,
-            review_items: [],
+            review_items: state.review ? [{
+              content_id: state.review.content_id,
+              stage: state.review.stage,
+              title: state.review.title,
+              required_stage: state.review.minimum_review_stage
+            }] : [],
             my_items: [],
             publication_items: [{ ...state.publication }]
           };
+        }
+        if (name === 'get_promotion_review_detail' && body.p_content_id === state.review?.content_id) return { ...state.review };
+        if (name === 'review_promotion_revision') {
+          state.reviewCalls.push({ ...body });
+          state.review = null;
+          return { ok: true };
         }
         if (name === 'get_promotion_publication_overview') return ['published', 'archived'].includes(state.publication.lifecycle) ? [] : [{ ...state.publication }];
         if (name === 'queue_promotion_revision') {
@@ -145,6 +160,51 @@
         await window.TaejangPromotionWorkspaceV2Api.openPromotion('review');
         assert(document.getElementById('desktop-page-title').textContent === '홍보 승인 검토', 'operations-manager review did not return to its separate destination');
         assert(!document.getElementById('dashboard-main').textContent.includes('발행 대상'), 'operations-manager review contains publication data');
+
+        state.review = {
+          content_id: '22222222-2222-4222-8222-222222222222',
+          content_type: 'homepage_article',
+          title: '봉사활동 소식을 전합니다',
+          public_body: '검수용 홈페이지 소식입니다.',
+          stage: 'operations',
+          minimum_review_stage: 'operations',
+          external_url: null
+        };
+        const destination = '게시처 · 태장 홈페이지 소식·기록';
+        const checkDestination = (container, heading, linked) => {
+          const badge = container.querySelector('.phase-c-review-destination');
+          assert(badge?.textContent === destination, '홈페이지 게시처 누락');
+          const bounds = badge.getBoundingClientRect();
+          assert(bounds.height > 0 && bounds.bottom <= container.querySelector(heading).getBoundingClientRect().top,
+            '제목 위에서 게시처가 보여야 함');
+          assert(bounds.right <= document.documentElement.clientWidth, '좁은 화면에서 게시처가 잘림');
+          assert((container.querySelector('.phase-c-review-link')?.textContent ?? null) === linked, '연결 링크 구분 오류');
+        };
+        for (const [url, linked] of [
+          [null, null],
+          ['https://m.blog.naver.com/taejang-official/12345', '연결 링크 · 네이버 블로그']
+        ]) {
+          state.review.external_url = url;
+          await window.TaejangPromotionWorkspaceV2Api.openPromotion('review');
+          checkDestination(document.querySelector('.phase-c-v2-card'), 'h3', linked);
+          buttonByText('미리보기').click();
+          checkDestination(document.querySelector('.promotion-preview-panel'), 'h2', linked);
+          assert(document.querySelector('.promotion-preview-body')?.textContent === state.review.public_body, '미리보기 본문 누락');
+          buttonByText('미리보기 닫기').click();
+          assert(!document.querySelector('.promotion-preview-panel'), '미리보기 닫기 실패');
+        }
+        assert(state.reviewCalls.length === 0, '미리보기에서 승인 요청이 실행됨');
+        state.review.minimum_review_stage = 'ceo';
+        await window.TaejangPromotionWorkspaceV2Api.openPromotion('review');
+        assert(buttonByText('승인·대표이사 검토') && !buttonByText('최종 승인·홈페이지 즉시 공개'), '대표이사 검토 건에 즉시 공개가 표시됨');
+
+        state.review.minimum_review_stage = 'operations';
+        await window.TaejangPromotionWorkspaceV2Api.openPromotion('review');
+        const reviewId = state.review.content_id;
+        buttonByText('최종 승인·홈페이지 즉시 공개').click();
+        await wait(80);
+        assert(state.reviewCalls.length === 1 && state.reviewCalls[0].p_action === 'approve'
+          && state.reviewCalls[0].p_content_id === reviewId, '기존 승인 요청과 달라짐');
 
         output.textContent = 'PROMOTION_V2_PUBLICATION_GATE_PASS';
       } catch (error) {
