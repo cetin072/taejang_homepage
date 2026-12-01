@@ -70,13 +70,17 @@ async function attendance({
   locationFailure = false,
   locationCode = 'TIMEOUT',
   locationSettings,
+  locationBlocker = null,
+  remoteWork = false,
+  fieldWork,
   persistRecord = false,
   reduced = false, autoAnimation = true, hapticFailure = false, recordGate = null, serverFailure = false, refreshFailure = false, initialClockIn = null,
 } = {}) {
   const h = hooks(), calls = [], settingsOpened = [];
-  let latestRequired = required, locationRequests = 0;
+  let latestRequired = required, locationRequests = 0, permissionRequests = 0;
   let recordedIn = initialClockIn, recordedOut = null;
   const animations = [], pendingAnimations = [], haptics = [], appListeners = [];
+  const shadeListeners = {};
   let motionListener, active = 'active', recordFinished = false, confirmations = 0;
   class Value {
     constructor(value) { this.value = value; }
@@ -104,7 +108,6 @@ async function attendance({
       haptics.push(type); if (hapticFailure) throw Error('no motor');
     } },
   });
-  let onAppStateChange = null;
   const client = { rpc: async (name, args) => {
     calls.push({ name, args });
     if (name === 'get_my_attendance_today' && recordFinished && refreshFailure) throw Error('refresh offline');
@@ -117,8 +120,13 @@ async function attendance({
       work_date: '2026-10-09', attendance_required: latestRequired,
       is_workday: isWorkday, day_reason: dayReason,
       clock_in_available: clockInAvailable, clock_in: recordedIn, clock_out: recordedOut,
+      remote_work: remoteWork, field_work: fieldWork,
     } };
     if (name === 'get_attendance_workday_status') return { data: calendarDay };
+    if (name === 'request_attendance_exception') {
+      recordedIn = { status: 'exception_pending', event_at: null, requested_at: '2026-10-09T01:00:00Z' };
+      return { data: { ok: true, code: 'EXCEPTION_REQUESTED' } };
+    }
     if (persistRecord && name === 'record_attendance_event' && result.ok) {
       const event = { status: 'recorded', event_at: '2026-10-09T01:00:00Z', requested_at: null };
       if (args.p_event_type === 'clock_in') recordedIn = event;
@@ -139,17 +147,30 @@ async function attendance({
         sendIntent: async intent => { settingsOpened.push(intent); },
       },
       Alert: { alert: (_title, _message, buttons) => { confirmations++; buttons.at(-1).onPress(); } },
-      AppState: { addEventListener: (_event, callback) => {
-        onAppStateChange = callback; appListeners.push(callback);
+      AppState: { get currentState() { return active; }, addEventListener: (event, callback) => {
+        if (event === 'change') appListeners.push(callback);
+        else shadeListeners[event] = callback;
         return { remove() {} };
       } },
     },
     './attendance-api': api,
-    './attendance-location': { AttendanceLocationError, getBestAttendancePosition: async () => {
-      locationRequests++;
-      if (locationFailure) throw new AttendanceLocationError(locationCode, '가상 위치 실패 안내', locationSettings);
-      return { latitude: 1, longitude: 1, accuracy: 5 };
-    } },
+    './attendance-location': {
+      AttendanceLocationError,
+      getAttendanceLocationBlocker: async requestPermission => {
+        if (requestPermission) {
+          permissionRequests++;
+          if (locationBlocker?.canRequestPermission) locationBlocker = null;
+        }
+        return locationBlocker && new AttendanceLocationError(
+          locationBlocker.code, '가상 위치 설정 안내', locationBlocker.settings, locationBlocker.canRequestPermission,
+        );
+      },
+      getBestAttendancePosition: async () => {
+        locationRequests++;
+        if (locationFailure) throw new AttendanceLocationError(locationCode, '가상 위치 실패 안내', locationSettings);
+        return { latitude: 1, longitude: 1, accuracy: 5 };
+      },
+    },
     '@/src/features/qa/qa-preview-state': previewState,
     '@/src/providers/platform-provider': { usePlatform: () => ({ client, session: {} }) },
   });
@@ -163,6 +184,18 @@ async function attendance({
     async background() { active = 'background'; appListeners.forEach(fn => fn('background')); await settle(); },
     confirmations: () => confirmations,
     calls, render, settingsOpened, locationRequests: () => locationRequests, changeRequired(value) { latestRequired = value; },
+    permissionRequests: () => permissionRequests,
+    changeLocationBlocker(value) { locationBlocker = value; },
+    async changeQuickLocation(value) {
+      shadeListeners.blur();
+      locationBlocker = value;
+      shadeListeners.focus();
+      await settle();
+    },
+    async pressSecondaryAction() {
+      render().filter(node => node?.type === 'Pressable')[1].props.onPress();
+      await settle();
+    },
     openClockIn() { clockInAvailable = true; },
     async foreground() {
       active = 'active'; appListeners.forEach(fn => fn('active'));
@@ -409,18 +442,89 @@ test('denied location never writes attendance or offers an exception after repea
   }
 });
 
-test('disabled phone location opens device settings before an exception is needed', async () => {
-  const fixture = await attendance({ mode: 'record', required: true, locationFailure: true, locationCode: 'POSITION_UNAVAILABLE', locationSettings: 'device' });
-  await fixture.press();
+test('disabled phone location blocks clock-in before any GPS read or exception and recovers on return', async () => {
+  const off = { code: 'POSITION_UNAVAILABLE', settings: 'device' };
+  const fixture = await attendance({ mode: 'record', required: true, locationBlocker: off, persistRecord: true });
+  const button = fixture.render().find(node => node?.type === 'Pressable');
+  assert.equal(button.props.disabled, true);
+  assert.equal(button.props.accessibilityState.disabled, true);
+  await fixture.press(); await fixture.press();
   assert.ok(fixture.render().includes('휴대폰 위치 설정 열기'));
-  const button = fixture.render().filter(node => node?.type === 'Pressable')[1];
-  button.props.onPress();
-  await settle();
+  await fixture.pressSecondaryAction();
   assert.deepEqual(fixture.settingsOpened, ['android.settings.LOCATION_SOURCE_SETTINGS']);
+  assert.equal(fixture.locationRequests(), 0);
   assert.deepEqual(mutations(fixture), []);
+  assert.equal(fixture.render().includes('관리자 확인 요청'), false);
+  await fixture.background();
+  fixture.changeLocationBlocker(null);
+  await fixture.foreground();
+  assert.equal(fixture.render().find(node => node?.type === 'Pressable').props.disabled, false);
+  await fixture.changeQuickLocation(off);
+  assert.equal(fixture.render().find(node => node?.type === 'Pressable').props.disabled, true);
+  await fixture.changeQuickLocation(null);
+  await fixture.press();
+  assert.deepEqual(mutations(fixture).map(call => call.name), ['record_attendance_event']);
+});
+
+test('blocked clock-in offers a separate permission action, with no automatic prompt', async () => {
+  const fixture = await attendance({ mode: 'record', required: true,
+    locationBlocker: { code: 'PERMISSION_DENIED', settings: 'app', canRequestPermission: true } });
+  assert.equal(fixture.render().find(node => node?.type === 'Pressable').props.disabled, true);
+  assert.ok(fixture.render().includes('위치 권한 허용'));
+  await fixture.press();
+  assert.equal(fixture.permissionRequests(), 0);
+  await fixture.pressSecondaryAction();
+  assert.equal(fixture.permissionRequests(), 1);
+  assert.equal(fixture.render().find(node => node?.type === 'Pressable').props.disabled, false);
+  assert.deepEqual(mutations(fixture), []);
+});
+
+test('a settings failure between rendering and tapping disables further clock-in attempts', async () => {
+  const fixture = await attendance({ mode: 'record', required: true, locationFailure: true,
+    locationCode: 'POSITION_UNAVAILABLE', locationSettings: 'device' });
+  await fixture.press(); await fixture.press();
+  assert.equal(fixture.locationRequests(), 1);
+  assert.equal(fixture.render().find(node => node?.type === 'Pressable').props.disabled, true);
+  assert.equal(fixture.render().includes('관리자 확인 요청'), false);
+  assert.deepEqual(mutations(fixture), []);
+});
+
+test('two GPS timeouts still offer administrator confirmation only while settings are usable', async () => {
+  const fixture = await attendance({ mode: 'record', required: true, locationFailure: true });
+  await fixture.press();
   assert.equal(fixture.render().includes('관리자 확인 요청'), false);
   await fixture.press();
   assert.ok(fixture.render().includes('관리자 확인 요청'));
+  await fixture.pressSecondaryAction();
+  assert.deepEqual(mutations(fixture).map(call => call.name), ['request_attendance_exception']);
+  assert.equal(fixture.render().find(node => node?.type === 'Pressable').props.accessibilityLabel, '관리자 확인 중');
+
+  const blocked = await attendance({ mode: 'record', required: true, locationFailure: true });
+  await blocked.press(); await blocked.press();
+  blocked.changeLocationBlocker({ code: 'POSITION_UNAVAILABLE', settings: 'device' });
+  await blocked.pressSecondaryAction();
+  assert.deepEqual(mutations(blocked), []);
+  assert.equal(blocked.render().includes('관리자 확인 요청'), false);
+});
+
+test('repeated outside-geofence responses never show success or an exception action', async () => {
+  const fixture = await attendance({ mode: 'record', required: true, result: { ok: false, code: 'OUTSIDE_GEOFENCE' } });
+  await fixture.press(); await fixture.press(); await fixture.press();
+  assert.ok(fixture.render().includes('등록된 근무지에서만 출퇴근할 수 있습니다.'));
+  assert.equal(fixture.render().includes('관리자 확인 요청'), false);
+  assert.equal(fixture.animations.length, 0);
+  assert.deepEqual(mutations(fixture).map(call => call.name), Array(3).fill('record_attendance_event'));
+});
+
+test('remote and designated field clock-in keep the server-approved location exemption', async () => {
+  for (const work of [{ remoteWork: true }, { fieldWork: { site: '가상 현장', clock_in: true } }]) {
+    const fixture = await attendance({ mode: 'record', required: true, locationFailure: true,
+      locationBlocker: { code: 'POSITION_UNAVAILABLE', settings: 'device' }, ...work });
+    assert.equal(fixture.render().find(node => node?.type === 'Pressable').props.disabled, false);
+    await fixture.press();
+    assert.equal(fixture.locationRequests(), 0);
+    assert.equal(mutations(fixture)[0].args.p_latitude, null);
+  }
 });
 
 test('SecureStore adapter restores a long session on module restart and removes all chunks on signout', async () => {
