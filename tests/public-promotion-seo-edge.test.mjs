@@ -262,3 +262,17 @@ test('a published rich article renders the list cover above its body without Jav
     assert.equal((html.match(/<img src="[^"]+\/approved-photo\.webp"/g) || []).length, 1);
   } finally { env.restore(); }
 });
+
+test('old database contract preserves discovery without inventing a modification date', async () => {
+  const env = setup();
+  const mock = globalThis.fetch;
+  globalThis.fetch = (url, init) => String(url).endsWith('/list_public_promotion_sitemap')
+    ? Response.json({code:'PGRST202'}, {status:404}) : mock(url,init);
+  try {
+    const response=await handler(new Request('https://preview.example/sitemap-promotions.xml'),context);
+    assert.equal(response.status,200);
+    const xml=await response.text();
+    assert.ok(xml.includes('/promotion?id='+id));
+    assert.doesNotMatch(xml,/<lastmod>/);
+  } finally {env.restore();}
+});

@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import os from 'node:os';
+import { mkdtemp, mkdir, writeFile, readFile, rm, access } from 'node:fs/promises';
+import { publishSearch, validateKey } from '../scripts/public-search.mjs';
+import { changedUrls, sitemapEntries } from '../tools/indexnow.mjs';
+import legacy from '../netlify/edge-functions/legacy-article-url.mjs';
+
+test('configured search tags, public Daum token, IndexNow proof and phone are emitted only when present', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'taejang-index-'));
+  const out = path.join(root, 'dist');
+  const markup =
+    '<html lang="ko"><head><title>태장</title></head><body><footer><a href="mailto:taejang2025@naver.com">메일</a></footer></body></html>';
+  try {
+    await mkdir(out);
+    await writeFile(path.join(root, 'index.html'), markup);
+    for (const value of ['', 'abc12345']) {
+      const config = {
+        GOOGLE_SITE_VERIFICATION: value,
+        BING_SITE_VERIFICATION: value,
+        NAVER_SITE_VERIFICATION: value,
+        INDEXNOW_KEY: value,
+        DAUM_PIN: value ? '#DaumWebMasterTool:public:proof' : '',
+        TELEPHONE: value ? '055-000-0000' : '',
+        SAME_AS: [],
+      };
+      await writeFile(path.join(root, 'site-config.json'), JSON.stringify(config));
+      await writeFile(path.join(out, 'index.html'), markup);
+      await writeFile(path.join(out, 'robots.txt'), 'User-agent: *\n');
+      await writeFile(path.join(out, '_redirects'), '');
+      await publishSearch({ repoRoot: root, outputRoot: out, files: ['index.html'] });
+      const page = await readFile(path.join(out, 'index.html'), 'utf8');
+      for (const name of [
+        'google-site-verification',
+        'msvalidate.01',
+        'naver-site-verification',
+        'tel:',
+        '"telephone"',
+      ])
+        assert.equal(page.includes(name), !!value, name);
+      assert.equal(page.includes('"sameAs"'), false);
+      assert.equal(
+        (await readFile(path.join(out, 'robots.txt'), 'utf8')).includes('#DaumWebMasterTool:'),
+        !!value,
+      );
+      if (value) assert.equal(await readFile(path.join(out, value + '.txt'), 'utf8'), value);
+      else await assert.rejects(access(path.join(out, '.txt')));
+    }
+    assert.throws(() => validateKey('../bad-key'));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('IndexNow compares added, revised and removed public pages', () => {
+  const after = sitemapEntries(
+    '<urlset><url><loc>https://taejang.co.kr/about</loc><lastmod>2026-12-01</lastmod></url></urlset>',
+  );
+  const before = new Map([
+    ['https://taejang.co.kr/about', '2026-11-01'],
+    ['https://taejang.co.kr/old', '2026-10-01'],
+  ]);
+  assert.deepEqual(changedUrls(before, after), [...before.keys()]);
+  assert.deepEqual(changedUrls(after, after), []);
+  assert.deepEqual(changedUrls(new Map(), after), [...after.keys()]);
+});
+
+test('published legacy article drops only its consumed id and unapproved IDs use the existing handler', () => {
+  const next = { next: () => null };
+  const res = legacy(
+    new Request('https://preview.example/activities.html?id=new-workplace-opening&utm_source=link'),
+    next,
+  );
+  assert.equal(res.status, 301);
+  assert.equal(
+    res.headers.get('location'),
+    'https://preview.example/activities/new-workplace-opening?utm_source=link',
+  );
+  assert.equal(legacy(new Request('https://preview.example/workplace?id=unknown'), next), null);
+});

@@ -84,7 +84,7 @@ try {
     // badge and the accessible label on the same full-card link.
     assert.match(await card.locator('.text-link').textContent(), /네이버 블로그에서 보기/);
     assert.equal(await link.locator('a').count(), 0, 'no nested links');
-    assert.equal(await page.locator('[data-hub-list] article').filter({ hasText: '홈페이지 자체 소식' }).locator('a.card-link').getAttribute('href'), 'promotion.html?id=' + rows[1].content_id);
+    assert.equal(await page.locator('[data-hub-list] article').filter({ hasText: '홈페이지 자체 소식' }).locator('a.card-link').getAttribute('href'), 'promotion?id=' + rows[1].content_id);
     for (const action of ['image', 'title', 'keyboard']) {
       const opened = page.waitForEvent('popup');
       if (action === 'keyboard') await link.press('Enter');

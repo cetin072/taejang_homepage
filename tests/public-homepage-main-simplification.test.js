@@ -378,7 +378,7 @@ for (const [filename, html] of Object.entries(pages).concat([['privacy.html', pr
     if (/^(?:https?:|mailto:|tel:|#)/.test(href)) continue;
     const localPath = href.split(/[?#]/)[0];
     if (!localPath) continue;
-    const resolved = localPath.endsWith('/') ? `${localPath}index.html` : localPath;
+    const resolved = localPath.endsWith('/') ? `${localPath}index.html` : path.extname(localPath) ? localPath : localPath + '.html';
     // Article files are generated in dist from approved content at publish time.
     const generated = resolved.match(/^(activities|workplace)\/([a-z0-9-]+)\.html$/);
     if (generated) {

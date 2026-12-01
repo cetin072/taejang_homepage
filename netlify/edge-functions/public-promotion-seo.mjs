@@ -91,7 +91,10 @@ async function approvedRows(name, parameters) {
     body: JSON.stringify(parameters || {}),
     signal: AbortSignal.timeout(7000)
   });
-  if (!response.ok) throw new Error('PUBLIC_SEO_READ_FAILED');
+  if (!response.ok) {
+    if (name === 'list_public_promotion_sitemap' && response.status === 404 && (await response.json()).code === 'PGRST202') return null;
+    throw new Error('PUBLIC_SEO_READ_FAILED');
+  }
   const rows = await response.json();
   if (!Array.isArray(rows)) throw new Error('PUBLIC_SEO_INVALID_RESPONSE');
   return rows;
@@ -152,7 +155,8 @@ function articleHtml(item) {
 
 function renderPage(template, item) {
   const data = articleHtml(item);
-  let html = template;
+  let html = template.replace(/<link rel="canonical" href="[^"]*">/g, '')
+    .replace(/<meta property="og:url" content="[^"]*">/g, '');
   const titleText = data.title + ' | 농업회사법인 태장 주식회사';
   const description = searchDescription(item, data.summary);
   html = html.replace(/<title>[^<]*<\/title>/, '<title>' + escapeHtml(titleText) + '</title>');
@@ -204,18 +208,18 @@ function renderPage(template, item) {
   return html;
 }
 
-function sitemapResponse(rows) {
+function sitemapResponse(rows, legacy = false) {
   const links = rows
     .filter(row => row && UUID.test(row.content_id || ''))
     .map(row => {
       const modified = new Date(row.last_modified);
-      if (!row.last_modified || !Number.isFinite(+modified)) throw Error('Missing approved modification time');
-      return [ORIGIN + '/promotion?id=' + encodeURIComponent(row.content_id), modified.toISOString()];
+      if (!legacy && (!row.last_modified || !Number.isFinite(+modified))) throw Error('Missing approved modification time');
+      return [ORIGIN + '/promotion?id=' + encodeURIComponent(row.content_id), legacy ? null : modified.toISOString()];
     });
   const unique = [...new Map(links).entries()].sort(([a],[b]) => a.localeCompare(b));
   const xml = '<?xml version="1.0" encoding="UTF-8"?>\n' +
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-    unique.map(([url,date]) => '  <url><loc>' + escapeHtml(url) + '</loc><lastmod>' + date + '</lastmod></url>').join('\n') + '\n</urlset>\n';
+    unique.map(([url,date]) => '  <url><loc>' + escapeHtml(url) + '</loc>' + (date ? '<lastmod>' + date + '</lastmod>' : '') + '</url>').join('\n') + '\n</urlset>\n';
   return new Response(xml, { status: 200, headers: { ...HEADERS, 'Content-Type': 'application/xml; charset=utf-8' } });
 }
 
@@ -224,7 +228,11 @@ export default async function publicPromotionSeo(request, context) {
   const route = new URL(request.url);
   if (route.pathname === '/sitemap-promotions.xml') {
     try {
-      return sitemapResponse(await approvedRows('list_public_promotion_sitemap', {}));
+      const revisions = await approvedRows('list_public_promotion_sitemap', {});
+      if (revisions !== null) return sitemapResponse(revisions);
+      // During a rolling schema upgrade preserve discovery; the old RPC knows
+      // publication time only, so do not advertise it as a modification time.
+      return sitemapResponse(await approvedRows('list_public_promotion_feed', {}), true);
     } catch {
       return fail(503);
     }
