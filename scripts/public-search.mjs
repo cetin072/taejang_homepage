@@ -176,7 +176,7 @@ export async function publishSearch({ repoRoot, outputRoot, files }) {
     const from = '/' + file,
       to = canonicalPath(file);
     const rules = [from + ' ' + to + ' 301!'];
-    if (to !== '/') rules.push(to + ' ' + from + (to === '/404' ? ' 404' : ' 200!'));
+    if (to !== '/') rules.push(to + ' ' + from + (to === '/404' ? ' 404!' : ' 200!'));
     return rules;
   });
   await writeFile(redirectFile, (await readFile(redirectFile, 'utf8')) + rules.join('\n') + '\n');

@@ -56,7 +56,7 @@ try {
     await link.focus();
     assert.equal(await link.evaluate(e => getComputedStyle(e).outlineStyle), 'solid');
     await page.keyboard.press('Enter');
-    await page.waitForURL('**/workplace/packing-care.html');
+    await page.waitForURL('**/workplace/packing-care');
     console.log(`PASS ${width}px: ${pages.length} pages, compact targets, contrast, no clipping, focus and JS-off navigation`);
     await context.close();
   }

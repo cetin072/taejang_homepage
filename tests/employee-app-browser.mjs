@@ -4,7 +4,7 @@ import { checkReadinessBoundary } from './helpers/public-page-ready-checks.mjs';
 import { gotoPublicReady } from './helpers/public-page-ready.mjs';
 import { exercisePublicHeaders } from './helpers/public-header-checks.mjs';
 import assert from 'node:assert/strict';
-import http from 'node:http';
+import { serveSearchPreview } from '../scripts/serve-search-preview.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -19,24 +19,8 @@ if (process.env.EMPLOYEE_APP_QA_REQUIRE_HOSTED === '1') {
 const root = path.resolve('dist');
 const output = process.env.EMPLOYEE_APP_QA_OUTPUT || path.join(os.tmpdir(), 'taejang-employee-app-qa');
 await fs.mkdir(output, { recursive: true });
-const types = new Map([
-  ['.html', 'text/html; charset=utf-8'], ['.css', 'text/css; charset=utf-8'],
-  ['.js', 'application/javascript; charset=utf-8'], ['.mjs', 'application/javascript; charset=utf-8'], ['.png', 'image/png'],
-  ['.webp', 'image/webp'], ['.svg', 'image/svg+xml']
-]);
-const server = http.createServer(async (req, res) => {
-  try {
-    const requested = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
-    const file = path.resolve(root, '.' + (requested.endsWith('/') ? requested + 'index.html' : requested));
-    if (!file.startsWith(root + path.sep)) throw new Error('invalid path');
-    res.setHeader('Content-Type', types.get(path.extname(file)) || 'application/octet-stream');
-    res.end(await fs.readFile(file));
-  } catch {
-    res.statusCode = 404;
-    res.end('Not found');
-  }
-});
-await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const rules = (await fs.readFile(path.join(root, '_redirects'), 'utf8')).trim().split('\n').map(line => line.split(/\s+/));
+const server = await serveSearchPreview(root, rules);
 // Optional hosted base runs the same checks on the real Deploy Preview; no writes/API mutations.
 const base = process.env.EMPLOYEE_APP_QA_BASE || 'http://127.0.0.1:' + server.address().port;
 const results = [];

@@ -7,6 +7,9 @@ export async function serveSearchPreview(root, rules) {
   const mime = {
     '.html': 'text/html',
     '.js': 'application/javascript',
+    '.mjs': 'application/javascript',
+    '.woff2': 'font/woff2',
+    '.ico': 'image/x-icon',
     '.css': 'text/css',
     '.webp': 'image/webp',
     '.png': 'image/png',
@@ -34,7 +37,7 @@ export async function serveSearchPreview(root, rules) {
       if (!local.startsWith(root + path.sep)) throw Error('Invalid test path');
       const data = await readFile(local);
       res
-        .writeHead(status === '404' ? 404 : 200, {
+        .writeHead(status === '404!' ? 404 : 200, {
           'content-type': mime[path.extname(local)] || 'application/octet-stream',
         })
         .end(data);
