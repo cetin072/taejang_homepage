@@ -131,6 +131,10 @@
       .phase-c-link-tools { display:grid; gap:9px; padding:14px; border:1px solid var(--app-border); border-radius:12px; background:#f8fbf9; }
       .phase-c-link-preview,.phase-c-youtube-preview { display:grid; grid-template-columns:120px 1fr; gap:12px; align-items:start; }
       .phase-c-link-preview img,.phase-c-youtube-preview img { width:120px; aspect-ratio:4/3; object-fit:cover; border-radius:9px; }
+      .phase-c-review-meta { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; min-width:0; overflow-wrap:anywhere; }
+      .phase-c-review-destination { padding:5px 9px; border-radius:8px; background:#e8f3ec; color:#204b37; font-weight:850; }
+      .phase-c-review-link { color:var(--app-muted); font-size:.875rem; }
+      .promotion-preview-panel>.phase-c-review-meta { margin-bottom:14px; }
       .phase-c-review-source { display:inline-flex; width:fit-content; padding:4px 9px; border-radius:999px; background:#edf3ff; color:#34568b; font-size:.8rem; font-weight:850; }
       .phase-c-review-source.returned { background:#fff1db; color:#805400; }
       .phase-c-review-note { white-space:pre-line; padding:11px 12px; border-radius:10px; background:#fff8e8; color:#5f4a13; }
@@ -830,9 +834,23 @@
     return section;
   }
 
-  function previewCard(item, { live = false } = {}) {
+  function reviewPublicationMeta(item) {
+    const meta = el('div', null, 'phase-c-review-meta');
+    meta.append(el('strong', '게시처 · 태장 홈페이지 소식·기록', 'phase-c-review-destination'));
+    try {
+      const url = new URL(item.external_url);
+      if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) {
+        const source = ['blog.naver.com', 'm.blog.naver.com'].includes(url.hostname) ? '네이버 블로그' : url.hostname;
+        meta.append(el('span', `연결 링크 · ${source}`, 'phase-c-review-link'));
+      }
+    } catch { /* Posts without a valid link only show the publication destination. */ }
+    return meta;
+  }
+
+  function previewCard(item, { live = false, review = false } = {}) {
     const panel = el('section', null, 'dashboard-section promotion-preview-panel');
     if (live) panel.classList.add('promotion-preview-live');
+    if (review) panel.append(reviewPublicationMeta(item));
     panel.append(el('p', TYPE_LABELS[item.content_type] || '홍보자료', 'eyebrow'), el('h2', item.title || '제목 없음'));
     if (item.requested_publish_date) panel.append(el('p', `게시 희망일 ${item.requested_publish_date}`));
     const rich = globalThis.TAEJANG_ARTICLE_DOCUMENT?.renderDOM(item, document);
@@ -1282,15 +1300,16 @@
       try { handoff = await app().rpc('get_promotion_review_handoff', { p_content_id: item.content_id }); }
       catch { handoff = null; }
     }
-    card.append(el('span', handoff ? '운영총괄 보완 요청' : `${STAGE_LABELS[detail.stage] || '검토'} 단계`, `phase-c-review-source${handoff ? ' returned' : ''}`));
-    card.append(el('h3', detail.title || item.title || '제목 없음'));
+    const meta = reviewPublicationMeta(detail);
+    meta.append(el('span', handoff ? '운영총괄 보완 요청' : `${STAGE_LABELS[detail.stage] || '검토'} 단계`, `phase-c-review-source${handoff ? ' returned' : ''}`));
+    card.append(meta, el('h3', detail.title || item.title || '제목 없음'));
     if (detail.requested_publish_date) card.append(el('p', `게시 희망일 ${detail.requested_publish_date}`));
     if (handoff?.comment) card.append(el('p', `운영총괄 보완 의견\n${handoff.comment}`, 'phase-c-review-note'));
     if (detail.previous_stage_comment) card.append(el('p', `이전 검토 의견\n${detail.previous_stage_comment}`, 'phase-c-review-note'));
     const actions = el('div', null, 'quick-links');
     actions.append(button('미리보기', () => {
       main().querySelector('.promotion-preview-panel:not(.promotion-preview-live)')?.remove();
-      main().querySelector('.dashboard-intro')?.after(previewCard(detail));
+      main().querySelector('.dashboard-intro')?.after(previewCard(detail, { review: true }));
     }, true));
 
     if (workspace.role === 'promotion_lead' && item.operations_owned_publication === true) {
@@ -1317,7 +1336,9 @@
         }
       }
     } else if (workspace.role === 'operations_manager') {
-      actions.append(button(detail.required_stage === 'ceo' ? '승인·대표이사 검토' : '최종 승인·즉시 공개', () => reviewAction(detail, 'approve')));
+      const requiredStage = detail.minimum_review_stage ?? item.required_stage;
+      const approvalLabel = requiredStage === 'ceo' ? '승인·대표이사 검토' : '최종 승인·홈페이지 즉시 공개';
+      actions.append(button(approvalLabel, () => reviewAction(detail, 'approve')));
       actions.append(button('운영팀장에게 보완 요청', async () => {
         const comment = window.prompt('운영팀장에게 내려보낼 보완 내용을 적어주세요.', '');
         if (!comment?.trim()) return;
@@ -1326,7 +1347,7 @@
           await openPromotion('review');
         } catch (error) { window.alert(app().friendlyError?.(error) || '보완 요청을 처리하지 못했습니다.'); }
       }, true));
-      if (detail.required_stage !== 'ceo') {
+      if (requiredStage !== 'ceo') {
         actions.append(button('대표이사 상신', () => reviewAction(detail, 'escalate_to_ceo'), true));
       }
       actions.append(button('검토 보류', () => reviewAction(detail, 'on_hold'), true));
