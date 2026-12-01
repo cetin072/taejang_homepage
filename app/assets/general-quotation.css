@@ -1,4 +1,8 @@
-.general-quotation { max-width: 1120px; display: grid; gap: 14px; }
+.general-quotation { max-width: 1120px; display: grid; gap: 12px; container-type: inline-size; }
+.general-quotation .gq-editor { display: grid; gap: 14px; }
+.general-quotation .gq-tabs { display: flex; gap: 6px; border-bottom: 1px solid #d8e3dd; }
+.general-quotation .gq-tabs [role=tab] { border-radius: 8px 8px 0 0; padding: 10px 16px; }
+.general-quotation .gq-tabs [aria-selected=true] { background: #e5f0e9; box-shadow: inset 0 -3px #2f5a49; }
 .general-quotation .gq-card { margin: 0; min-width: 0; padding: 16px; }
 .general-quotation h3 { margin: 0 0 12px; }
 .general-quotation summary { font-weight: 700; cursor: pointer; }
@@ -8,11 +12,39 @@
 .general-quotation .gq-party-picker { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 8px; }
 .general-quotation :is(.gq-party-note,.gq-party-status) { margin: 0; color: #415d51; font-size: 13px; }
 .general-quotation .gq-party-status { grid-column: 1/-1; }
+.general-quotation .gq-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.general-quotation .gq-toolbar h3 { margin: 0; }
+.general-quotation .gq-toolbar + p,.general-quotation .gq-customer-list { margin: 12px 0; }
+.general-quotation .gq-customer-list { padding: 0; list-style: none; }
+.general-quotation .gq-customer-list li { display: flex; gap: 10px; justify-content: space-between; align-items: center; border-bottom: 1px solid #dce5e0; padding: 8px 0; }
+.general-quotation .gq-customer-list button { flex: none; }
+.general-quotation .gq-customer-info { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.general-quotation .gq-pager { justify-content: center; }
+.general-quotation .gq-customer-dialog { box-sizing: border-box; width: min(640px,94vw); max-height: 90dvh; border: 1px solid #bacac1; border-radius: 12px; padding: 16px; }
+.general-quotation .gq-customer-dialog::backdrop { background: #101c19a8; }
+.general-quotation .gq-customer-dialog .gq-customer-list { max-height: 43dvh; overflow-y: auto; }
+.general-quotation .gq-customer-dialog > .button,.general-quotation .gq-customer-form .gq-actions { margin-top: 12px; }
+.general-quotation .gq-customer-form .gq-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.general-quotation .gq-customer-dialog .gq-party-note { margin-top: 8px; }
 .general-quotation .gq-field { display: grid; gap: 5px; align-content: start; min-width: 0; margin: 0; font-size: 14px; font-weight: 650; }
 .general-quotation :is(input,select,textarea) { width: 100%; min-width: 0; margin: 0; font-size: 16px; }
-.general-quotation .gq-items { display: grid; gap: 10px; margin-bottom: 12px; }
+.general-quotation .gq-items { display: grid; gap: 4px; margin-bottom: 12px; }
 .general-quotation .gq-add-item { width: auto; }
-.general-quotation .gq-item { display: grid; align-items: end; gap: 8px; grid-template-columns: 1.5fr 1.5fr .65fr .75fr 1fr 1.15fr auto; }
+.general-quotation .gq-item { display: grid; align-items: start; gap: 5px; grid-template-columns: minmax(0,1.45fr) minmax(0,1fr) minmax(76px,.9fr) minmax(87px,.95fr) minmax(0,1.05fr) minmax(0,1.05fr) minmax(0,.9fr) 56px; }
+.general-quotation .gq-item-header { padding: 8px 2px; margin-bottom: 4px; background: #ebf2ee; color: #284a3c; font-size: 13px; font-weight: 700; }
+.general-quotation .gq-item .gq-field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.general-quotation .gq-item .gq-field { margin: 0; }
+.general-quotation .gq-item-amount output { display: grid; align-items: center; text-align: right; min-height: 48px; padding: 4px 7px; border-radius: 4px; background: #edf4ef; color: #244637; font-weight: 750; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.general-quotation .gq-item > button { justify-content: center; padding-inline: 4px; white-space: nowrap; }
+#desktop-app-shell .general-quotation .gq-item > button { padding-inline: 8px; }
+.general-quotation .gq-unit { display: grid; gap: 4px; min-width: 0; }
+.general-quotation .gq-quantity { display: grid; align-items: end; grid-template-columns: minmax(0,1fr) 25px; }
+.general-quotation .gq-quantity input { appearance: textfield; }
+.general-quotation .gq-quantity input::-webkit-inner-spin-button,.general-quotation .gq-quantity input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.general-quotation .gq-stepper { display: grid; }
+.general-quotation .gq-stepper .button { box-sizing: border-box; display: grid; place-content: center; min-height: 24px; height: 24px; padding: 0; border-radius: 0 4px 0 0; line-height: 1; }
+.general-quotation .gq-stepper .button + .button { border-radius: 0 0 4px 0; border-top: 0; }
+#desktop-app-shell .general-quotation .gq-stepper .button { min-height: 24px; padding: 0; }
 .general-quotation .gq-totals { grid-column: 1/-1; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; margin: 0; }
 .general-quotation .gq-totals > div { padding: 10px; background: #f1f4f2; border-radius: 8px; }
 .general-quotation .gq-totals > div:last-child { background: #e3efe8; }
@@ -27,8 +59,15 @@
 @media(max-width: 860px) {
   .gq-preview-scroll { display: block; margin: 8px 0 0; color: #415d51; font-size: 13px; }
 }
-@media(max-width: 760px) {
+@container(max-width: 750px) {
   .general-quotation .gq-fields,.general-quotation .gq-totals { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .general-quotation .gq-item { grid-template-columns: repeat(2,minmax(0,1fr)); padding: 10px; border: 1px solid #d5ded9; border-radius: 8px; }
-  .general-quotation .gq-item > button { justify-self: start; }
+  .general-quotation .gq-item { align-items: end; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; padding: 10px; border: 1px solid #d5ded9; border-radius: 8px; }
+  .general-quotation .gq-item-header { display: none; }
+  .general-quotation .gq-item .gq-field-label { position: static; width: auto; height: auto; clip-path: none; white-space: normal; font-size: 13px; font-weight: 650; }
+  .general-quotation .gq-item > button { justify-self: start; padding-inline: 12px; }
+  .general-quotation .gq-item-amount { display: grid; gap: 5px; }
+  .general-quotation .gq-items { gap: 8px; }
+}
+@container(max-width: 360px) {
+  .general-quotation .gq-fields,.general-quotation .gq-customer-form .gq-fields { grid-template-columns: minmax(0,1fr); }
 }

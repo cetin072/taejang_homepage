@@ -9,7 +9,8 @@ const JSZip=createRequire(import.meta.url)('../app/assets/vendor/jszip-3.10.1.mi
 const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'})});
 const html=`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/staff/assets/staff.css"><link rel="stylesheet" href="/app/assets/dashboard-shell.css">
-<main id="dashboard-main"></main>
+<link rel="stylesheet" href="/app/assets/admin-authoring.css">
+<div id="desktop-app-shell"><main class="dashboard-main" id="dashboard-main"></main></div>
 <script type="module">
  import {mountGeneralQuotation} from '/app/assets/general-quotation.mjs';
  const actor=new URL(location.href).searchParams.get('actor')||'qa-operator';
@@ -22,7 +23,7 @@ try{
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     const resources=new Set(['/staff/assets/staff.css','/app/assets/dashboard-shell.css','/app/assets/erp-pdf.mjs',
-      '/app/assets/general-quotation.mjs','/app/assets/general-quotation.css','/app/assets/general-quotation-document.mjs',
+      '/app/assets/admin-authoring.css','/app/assets/general-quotation.mjs','/app/assets/general-quotation.css','/app/assets/general-quotation-document.mjs',
       '/app/assets/general-quotation-xlsx.mjs','/app/assets/vendor/jszip-3.10.1.min.js']);
     await page.route('**/*',route=>{
       const url=new URL(route.request().url());
@@ -32,20 +33,40 @@ try{
       return route.fulfill({path:'.'+url.pathname,contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript'});
     });
     await page.goto('https://fixture.test/');
-    await page.getByLabel('거래처',{exact:true}).fill('가상/거래처');
     await page.getByLabel('건명',{exact:true}).fill('가상 체험 꾸러미');
     await page.getByLabel('견적일',{exact:true}).fill('2026-11-25');
     await page.getByLabel('품명',{exact:true}).fill('체험 꾸러미');
     await page.getByLabel('규격·모델',{exact:true}).fill('기본형');
-    await page.getByLabel('단위',{exact:true}).fill('세트');
-    await page.getByLabel('수량',{exact:true}).fill('100');
+    await page.getByLabel('단위',{exact:true}).selectOption('세트');
+    const quantity=page.getByLabel('수량',{exact:true});
+    const lineAmount=page.getByLabel('품목 금액 (원)',{exact:true});
     await page.getByLabel('단가 (원)',{exact:true}).fill('13500');
+    await page.getByRole('button',{name:'수량 늘리기',exact:true}).click();
+    await expect(quantity).toHaveValue('2');
+    await expect(lineAmount).toHaveText('27,000');
+    await expect(page.locator('.gq-totals')).toContainText('27,000원');
+    await quantity.press('ArrowDown');
+    await expect(quantity).toHaveValue('1');
+    await quantity.fill('1.125');
+    await expect(lineAmount).toHaveText('15,188');
+    await quantity.press('ArrowUp');
+    await expect(quantity).toHaveValue('2.125');
+    await expect(lineAmount).toHaveText('28,688');
+    await quantity.fill('100');
+    await page.getByLabel('거래처',{exact:true}).fill('가상/거래처');
     await page.getByRole('button',{name:'+ 품목 추가',exact:true}).click();
     await page.getByLabel('품명',{exact:true}).last().fill('포장 용역');
+    await page.getByLabel('단위',{exact:true}).last().selectOption('custom');
+    await page.getByRole('textbox',{name:'직접 입력 단위',exact:true}).fill('꾸러미');
     await page.getByLabel('수량',{exact:true}).last().fill('286');
     await page.getByLabel('단가 (원)',{exact:true}).last().fill('3500');
     await page.getByLabel('할인·절사 (원)',{exact:true}).fill('1000');
     await expect(page.locator('.gq-totals')).toContainText('2,350,000원');
+    await page.getByLabel('부가세 기준',{exact:true}).selectOption('separate');
+    await expect(page.locator('.gq-totals')).toContainText('2,585,000원');
+    await page.getByLabel('부가세 기준',{exact:true}).selectOption('none');
+    await expect(page.locator('.gq-totals')).toContainText('0원');
+    await page.getByLabel('부가세 기준',{exact:true}).selectOption('included');
     await page.getByText('공급자 정보 · 배송·입금 안내',{exact:true}).click();
     await page.getByLabel('배송·기타사항',{exact:true}).fill('개별 포장\n지정 장소로 배송');
     await page.getByLabel('입금 계좌',{exact:true}).fill('가상은행 000-000');
@@ -57,6 +78,7 @@ try{
     const document=dialog.frameLocator('iframe');
     await expect(document.locator('main')).toContainText('2,350,000원');
     await expect(document.locator('main')).toContainText('가상은행 000-000');
+    await expect(document.getByText('꾸러미',{exact:true})).toBeVisible();
     await expect(document.getByText('합계금액',{exact:false})).toHaveCount(1);
     const frame=page.frames().find(candidate=>candidate.url()==='about:srcdoc');
     if(width<1440){
@@ -87,13 +109,19 @@ try{
     assert.equal(download.suggestedFilename(),'가상-거래처_2026-11-25.xlsx');
     const workbook=await JSZip.loadAsync(await readFile(await download.path()));
     const sheet=await workbook.file('xl/worksheets/sheet1.xml').async('string');
-    assert.match(sheet,/<mergeCell ref="B2:I2"\/>/);
-    assert.match(sheet,/<mergeCell ref="E16:I16"\/>/);
-    assert.match(sheet,/<col min="4" max="4" width="35"/);
-    assert.match(sheet,/<f>ROUND\(ROUND\(F10\*1000,0\)\*G10\/1000,0\)<\/f><v>1350000<\/v>/);
-    assert.match(sheet,/<f>SUM\(E14:E15\)<\/f><v>2350000<\/v>/);
+    assert.match(sheet,/<mergeCell ref="B2:F2"\/>/);
+    assert.match(sheet,/<mergeCell ref="C11:D11"\/>/);
+    assert.match(sheet,/<mergeCell ref="H18:I18"\/>/);
+    assert.match(sheet,/<f>ROUND\(ROUND\(F11\*1000,0\)\*G11\/1000,0\)<\/f><v>1350000<\/v>/);
+    assert.match(sheet,/<f>SUM\(H11:H12\)<\/f><v>2351000<\/v>/);
+    assert.match(sheet,/<f>SUM\(H16:H17\)<\/f><v>2350000<\/v>/);
+    assert.match(sheet,/체험 꾸러미<\/t><\/r><r>.*?기본형/s);
+    assert.match(sheet,/꾸러미<\/t><\/is>/);
     const workbookXml=await workbook.file('xl/workbook.xml').async('string');
-    assert.match(workbookXml,/'견적서'!\$2:\$9/);
+    assert.match(workbookXml,/'견적서'!\$10:\$10/);
+    const styleXml=await workbook.file('xl/styles.xml').async('string');
+    assert.match(styleXml,/FFEBF2EE/);
+    assert.match(styleXml,/formatCode='#,##0"원"'/);
     if(width===1440){
       await download.saveAs(output+'/synthetic.xlsx');
       const content=await frame.content();
@@ -114,17 +142,32 @@ try{
       await page.getByText('거래처 상세 정보',{exact:true}).click();
       await field('거래처 담당자·연락처').fill('가상 담당자');
       await field('거래처 주소').fill('가상시 테스트길 12');
+      const quoteTab=page.getByRole('tab',{name:'견적서 작성'});
+      const customerTab=page.getByRole('tab',{name:'거래처 목록'});
+      await quoteTab.focus();
+      await quoteTab.press('ArrowRight');
+      await expect(customerTab).toBeFocused();
       await click('거래처 등록');
-      const firstCustomer=await field('등록 거래처').inputValue();
-      await field('등록 거래처').selectOption('');
-      await expect(field('거래처 주소')).toHaveValue('');
-      await field('거래처').fill('두 번째 가상 거래처');
-      await click('거래처 등록');
-      await field('등록 거래처').selectOption(firstCustomer);
-      await expect(field('거래처 주소')).toHaveValue('가상시 테스트길 12');
-      await field('거래처 담당자·연락처').fill('수정한 가상 담당자');
-      await click('거래처 수정 저장');
+      let customerDialog=page.getByRole('dialog');
+      await customerDialog.getByRole('button',{name:'현재 견적의 거래처 가져오기'}).click();
+      await expect(customerDialog.getByLabel('거래처명',{exact:true})).toHaveValue('가상/거래처');
+      await customerDialog.getByLabel('거래처 사업자등록번호',{exact:true}).fill('123-45-67890');
+      await customerDialog.getByRole('button',{name:'저장',exact:true}).click();
+      await expect(page.getByText('거래처를 등록했습니다.')).toBeVisible();
+      await page.getByRole('button',{name:'가상/거래처 수정'}).click();
+      customerDialog=page.getByRole('dialog');
+      await customerDialog.getByLabel('거래처 담당자·연락처',{exact:true}).fill('수정한 가상 담당자');
+      await customerDialog.getByRole('button',{name:'저장',exact:true}).click();
+      await quoteTab.click();
+      await expect(field('거래처 담당자·연락처')).toHaveValue('가상 담당자');
       await expect(field('품명')).toHaveValue('체험 꾸러미');
+      await click('거래처 불러오기');
+      customerDialog=page.getByRole('dialog');
+      await expect(customerDialog.getByLabel('거래처 검색')).toBeFocused();
+      await customerDialog.getByLabel('거래처 검색').fill('1234567890');
+      await customerDialog.getByRole('button',{name:'가상/거래처 선택'}).click();
+      await expect(field('거래처 주소')).toHaveValue('가상시 테스트길 12');
+      await expect(field('거래처 담당자·연락처')).toHaveValue('수정한 가상 담당자');
       await field('공급자 상호').fill('가상 공급자 1');
       await click('공급자 등록');
       const firstSupplier=await field('등록 공급자').inputValue();
@@ -153,7 +196,28 @@ try{
       await expect(field('공급자 상호')).toHaveValue('가상 공급자 1');
       await page.goto('https://fixture.test/?actor=another-operator');
       await expect(field('거래처')).toHaveValue('');
-      await expect(field('등록 거래처').locator('option')).toHaveCount(1);
+      await click('거래처 불러오기');
+      await expect(page.getByRole('dialog').getByText('등록된 거래처가 없습니다.')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await page.goto('https://fixture.test/');
+      await page.evaluate(()=>{
+        const key='taejang.quotation.parties.v1:qa-operator:customer';
+        const data=JSON.parse(localStorage.getItem(key));
+        for(let index=1;index<=250;index++){
+          data.records.push({id:'legacy-'+index,values:{customer:'기존 거래처 '+index,customerContact:'담당 '+index}});
+        }
+        localStorage.setItem(key,JSON.stringify(data));
+      });
+      await click('거래처 불러오기');
+      const picker=page.getByRole('dialog');
+      await expect(picker.getByRole('listitem')).toHaveCount(20);
+      await expect(picker.getByText('검색 결과 251건')).toBeVisible();
+      await picker.getByRole('button',{name:'다음',exact:true}).click();
+      await expect(picker.getByText('2 / 13 페이지')).toBeVisible();
+      await picker.getByLabel('거래처 검색').fill('기존 250');
+      await expect(picker.getByRole('listitem')).toHaveCount(1);
+      await picker.getByRole('button',{name:'기존 거래처 250 선택'}).click();
+      await expect(field('거래처')).toHaveValue('기존 거래처 250');
     }
     assert.deepEqual(errors,[]);
     await page.close();
