@@ -7,11 +7,14 @@ const input = () => ({ workspaceId: '33333333-3333-4333-8333-333333333333', owne
   generatedAt: '2026-11-30T23:05:00Z', observedAt: '2026-11-30T23:00:00Z', status: 'ok', notionUrl: 'https://app.notion.com/p/synthetic-page',
   replies: [{ id: '55555555-5555-4555-8555-555555555555', updatedAt: '2026-11-30T09:30:00Z' }] });
 
-test('the same date and slot produce one stable key; morning and evening remain separate', () => {
+test('the same date and slot produce one stable key; morning, midday and evening remain separate', () => {
   const a = createStrategyReportStatements(input());
   assert.equal(a.requestId, 'taejang-strategy:v1:2026-12-01:morning');
   assert.equal(createStrategyReportStatements({ ...input(), content: '재검수한 합성 본문' }).requestId, a.requestId);
-  assert.notEqual(createStrategyReportStatements({ ...input(), slot: 'evening' }).requestId, a.requestId);
+  const midday = createStrategyReportStatements({ ...input(), slot: 'midday' });
+  assert.equal(midday.requestId, 'taejang-strategy:v1:2026-12-01:midday');
+  assert.equal(createStrategyReportStatements({ ...input(), slot: 'midday', content: '갱신' }).requestId, midday.requestId);
+  assert.equal(new Set([a.requestId, midday.requestId, createStrategyReportStatements({ ...input(), slot: 'evening' }).requestId]).size, 3);
   assert.ok(a.batchSql.startsWith('begin;')); assert.ok(a.batchSql.endsWith('commit;\n'));
 });
 test('hostile report text remains an encoded data literal in both independent SQL statements', () => {

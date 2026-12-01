@@ -5,6 +5,7 @@ import { chromium } from 'playwright';
 // Synthetic responses only: no production session, report, account, or workspace.
 const actor = '11111111-1111-4111-8111-111111111111';
 const eveningId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const middayId = '12121212-1212-4212-8212-121212121212';
 const morningId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const previousReplyId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const savedReplyId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
@@ -65,6 +66,7 @@ async function fixture(width, { role = 'operations_manager', simulation = false 
     return { month, today: '2027-01-02', fetchedAt: '2027-01-02T10:30:00Z', limited: false,
       reports: [
         { id: eveningReportId, title: `${month}-01 오후 보고${month === '2026-12' ? ' · 납품 점검' : ''}`, date: `${month}-01`, slot: 'evening', content: longText + (month === '2026-12' ? '\n\n지난달 보관 키워드' : ''), status: 'partial', observedAt: `${month}-01T08:50:00Z`, recordedAt: `${month}-01T09:00:00Z`, notionUrl: state.unsafeUrl ? 'javascript:window.fixtureXss=true' : sourceUrl },
+        ...(month === '2027-01' ? [{ id: middayId, title: `${month}-01 점심 보고`, date: `${month}-01`, slot: 'midday', content: '합성 점심 보고. 오후 일정 확인.', status: 'ok', observedAt: null, recordedAt: `${month}-01T04:00:00Z`, notionUrl: null }] : []),
         { id: morningReportId, title: `${month}-01 오전 보고`, date: `${month}-01`, slot: 'morning', content: '합성 오전 보고. 자료 확인 실패를 확인 중입니다.', status: 'failed', observedAt: null, recordedAt: new Date(`${month}-01T08:00:00+09:00`).toISOString(), notionUrl: null }
       ], replies: [
         { id: previousReplyId, reportId: morningReportId, content: '확인된 합성 회신 ' + unsafeText, recordedAt: month === '2026-12' ? '2026-12-31T10:00:00Z' : '2027-01-01T01:00:00Z', processing: 'processed', processedAt: '2027-01-01T23:00:00Z', processedByReportId: eveningId },
@@ -82,6 +84,7 @@ async function fixture(width, { role = 'operations_manager', simulation = false 
       assert.equal(request.headers().authorization, 'Bearer synthetic-erp-session');
       assert.equal(request.headers()['x-worklog-authorization'], undefined);
       if (request.method() === 'GET') {
+        assert.equal(request.headers()['x-strategy-report-slots'], '3');
         const month = url.searchParams.get('month');
         const search = url.searchParams.get('q');
         state.gets.push(search ? { search, month } : month);
@@ -114,7 +117,7 @@ async function fixture(width, { role = 'operations_manager', simulation = false 
   await page.goto('https://fixture.test/?view=strategy.reports');
   const choose = async slot => {
     const month = await page.getByLabel('보고 기준월', { exact: true }).inputValue();
-    const label = `${month}-01 ${slot === 'morning' ? '오전 보고' : '오후 보고'}`;
+    const label = `${month}-01 ${{ morning: '오전 보고', midday: '점심 보고', evening: '오후 보고' }[slot]}`;
     await page.getByRole('combobox', { name: '보고 이력' }).selectOption({ label });
   };
   const refresh = () => page.getByRole('button', { name: '새로고침', exact: true }).click();
@@ -193,6 +196,8 @@ try {
     await page.locator('.strategy-reports').screenshot({ path: `strategy-report-qa-artifacts/reports-${width}.png` });
 
     await input().fill('저녁 보고에만 남길 합성 회신');
+    await choose('midday');
+    await page.getByText('합성 점심 보고. 오후 일정 확인.', { exact: true }).waitFor();
     await choose('morning');
     assert.equal(await input().inputValue(), '');
     await page.getByText('자료 확인 실패', { exact: true }).waitFor();

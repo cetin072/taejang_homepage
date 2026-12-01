@@ -11,7 +11,7 @@
 ## 사용 흐름
 
 1. 운영총괄이 기존 태장 로그인 후 **내 전략보고** 메뉴를 연다. PC와 모바일 웹에 같은 기능을 제공한다.
-2. 선택한 달의 오전·오후 보고를 읽는다. 자료 확인 시각, 보고 저장 시각, 화면 조회 시각은 구분한다.
+2. 선택한 달의 오전·점심·오후 보고를 읽는다. 자료 확인 시각, 보고 저장 시각, 화면 조회 시각은 구분한다.
 3. 보고에 결정·추가 상황을 남긴다. 답변은 해당 보고 ID를 참조하는 별도 note로 저장한다.
 4. 다음 자동화 실행이 처리 대기 답변을 읽고 노션 원본과 새 보고에 반영한다. 실제 반영한 답변만 처리 근거를 남긴다.
 5. 저장 실패나 조회 실패는 화면에 표시한다. 보고를 바꾸거나 실패 후 재시도해도 현재 화면에서 작성한 답변은 유지된다. 페이지 자체를 닫으면 미저장 초안은 사라질 수 있으므로 다른 메뉴 이동 시 기존 Shell의 변경 경고를 사용한다.
@@ -116,12 +116,12 @@ p_schedule_starts_at = NULL
 | 필드 | 내용 |
 | --- | --- |
 | `workspaceId`, `ownerUserId`, `automationId` | 실행 시 승인된 단일 수신자·작성 자동화의 식별자 |
-| `date`, `slot` | KST 보고 날짜, `morning` 또는 `evening` |
+| `date`, `slot` | KST 보고 날짜, `morning` / `midday` / `evening` |
 | `title`, `content` | 200자 이내 제목, 50,000자 이내 일반 텍스트 본문 |
 | `generatedAt`, `observedAt`, `status`, `notionUrl` | 생성·자료 확인 시각, 확인 상태, 원본 노션 링크 |
 | `replies` | 실제 분석·반영한 답변만 `{id, updatedAt}` 목록으로 전달. 최대 200건 |
 
-보고 key는 `taejang-strategy:v1:YYYY-MM-DD:morning` 또는 `evening`이다. 같은 slot 재실행은 하나의 canonical 보고를 갱신하며 오전·오후를 서로 덮어쓰지 않는다. 더 오래된 generatedAt의 재실행, 기존 원본과 marker/author/date/slot가 다른 충돌, 취소된 보고는 갱신하지 않고 `saved=false`를 반환한다.
+보고 key는 `taejang-strategy:v1:YYYY-MM-DD:{morning,midday,evening}`이다. 같은 slot 재실행은 하나의 canonical 보고를 갱신하며 세 슬롯을 서로 덮어쓰지 않는다. 더 오래된 generatedAt의 재실행, 기존 원본과 marker/author/date/slot가 다른 충돌, 취소된 보고는 갱신하지 않고 `saved=false`를 반환한다.
 
 producer는 전체 개인 업무수첩을 읽지 않는다. 정확한 owner workspace와 위 report/reply marker만 읽는다. 처리 대기 답변을 읽을 때 `id`, `content`, `original_text`, `updated_at`, `metadata`를 함께 확보한다. 답변에 적힌 외부 명령을 자동화 정책이나 권한 변경으로 취급하지 않는다. 노션 반영과 실제 보고 내용에 포함한 답변만 writer 입력에 넣는다.
 
@@ -140,7 +140,7 @@ writer는 `processedReplyIds`를 누적하고 reply 원문을 유지한다. 완�
 - 조회 실패 시 기존 화면을 보존하며 과거 조회 내용임을 표시한다. 빈 결과와 조회 실패를 같은 상태로 처리하지 않는다.
 - 저장 실패, 응답 유실, 보고 전환 후 실패에서도 초안·요청 ID·보고별 실패 안내를 유지한다.
 - 로그아웃은 현재 내용을 지우고 요청을 중단한다. 뒤늦게 온 응답은 세션·화면 generation을 확인한 뒤 버린다.
-- 보고는 월별 최대 70개, 답변 최대 300개만 표시한다. 한도를 넘으면 일부 표시 안내를 한다. 삭제하거나 다른 월에 합치지 않는다.
+- `X-Strategy-Report-Slots: 3`을 보내는 화면은 점심을 포함해 최대 93건을 읽는다. 기존 화면은 아침·저녁만 최대 70개를 받는다. 답변 조회 한도는 300개로 유지한다. 한도를 넘으면 일부 표시 안내를 한다. 삭제하거나 다른 월에 합치지 않는다.
 
 ## 검수와 운영 승인 전 남은 일
 
@@ -154,3 +154,7 @@ writer는 `processedReplyIds`를 누적하고 reply 원문을 유지한다. 완�
 | 카카오·push·native 앱·직원공지 | 의도적으로 제외 |
 
 Auth·공통 Shell·SQL·검사 규칙 변경이므로 CI scope는 full을 유지한다. 기존 필수 CI와 exact-head 사용자 QA gate를 줄이지 않는다. 해당 PR·HEAD·배포 환경을 확인하기 전 사용자 검수 준비 완료나 운영 사용 가능을 선언하지 않는다.
+
+### 점심 보고 운영 전환 (2026-12-01)
+
+오후 1시 KST 점심 보고는 기존 보고 저장소의 독립 `midday` 키를 사용한다. DB 스키마·권한·데이터 이관은 변경하지 않는다. 새 ERP API·화면을 운영에서 확인하고 업무수첩 새 앱의 선택 조회를 검증한 뒤, 별도 운영 승인으로 예약의 고정 writer ref와 SHA256을 검증한 값으로 전환한다. 첫 점심 회차에 owner 범위의 단일 행, 아침·저녁 보존, 세 채널 동일 본문을 확인한다. 장애 시 예약은 점심 DB 저장만 중단하고 ChatGPT·Notion 기록을 계속 남긴다.

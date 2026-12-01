@@ -14,7 +14,7 @@ export function createStrategyReportStatements(input) {
   for (const key of ['workspaceId', 'ownerUserId']) requireValue(uuid(input[key]), key);
   requireValue(typeof input.automationId === 'string' && /^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(input.automationId), 'automationId');
   requireValue(/^20\d{2}-\d{2}-\d{2}$/.test(input.date || '') && Number.isFinite(Date.parse(input.date)) && new Date(input.date).toISOString().slice(0, 10) === input.date, 'date');
-  requireValue(['morning', 'evening'].includes(input.slot), 'slot');
+  requireValue(['morning', 'midday', 'evening'].includes(input.slot), 'slot');
   requireValue(typeof input.title === 'string' && input.title.trim().length >= 1 && input.title.length <= 200, 'title');
   requireValue(typeof input.content === 'string' && input.content.trim().length >= 1 && input.content.length <= 50000, 'content');
   requireValue(stamp(input.generatedAt) && (input.observedAt === null || stamp(input.observedAt)), 'timestamps');
