@@ -5,7 +5,10 @@ import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 
 const format = () => globalThis.TAEJANG_ARTICLE_DOCUMENT;
-function mount(textarea, {getMedia = () => [], getTitle = () => '', item = null, preview = true, notice = false} = {}) {
+function mount(textarea, {
+  getMedia = () => [], getTitle = () => '', item = null, getHeroImage = () => item?.hero_image_url,
+  preview = true, notice = false
+} = {}) {
   if (!textarea || textarea._articleEditor) return textarea?._articleEditor;
   const f = format();
   if (!f || !textarea.parentNode) return null;
@@ -38,7 +41,15 @@ function mount(textarea, {getMedia = () => [], getTitle = () => '', item = null,
   const button = (parent, label, action) => {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.addEventListener('mousedown', e => e.preventDefault()); b.addEventListener('click', action); parent.append(b); return b;
   };
-  function drawPreview() { output.innerHTML = f.render({public_body: f.PREFIX + JSON.stringify(editor.getJSON()), public_media:getMedia()}) || ''; const title=document.createElement('h1');title.textContent=getTitle();if(title.textContent)output.prepend(title); }
+  function drawPreview() {
+    output.innerHTML = f.render({
+      title: getTitle(), public_body: f.PREFIX + JSON.stringify(editor.getJSON()),
+      public_media: getMedia(), hero_image_url: getHeroImage()
+    }) || '';
+    const title = document.createElement('h1');
+    title.textContent = getTitle();
+    if (title.textContent) output.prepend(title);
+  }
   function updated() {
     const doc = editor.getJSON();
     const value = editor.isEmpty ? '' : f.PREFIX + JSON.stringify(doc);
