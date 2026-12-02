@@ -126,7 +126,7 @@
     return section;
   }
 
-  window.TaejangMenuAuthority = { refresh, allowed, beforeOpen, decision, administrationPanel,
+  window.TaejangMenuAuthority = { refresh, allowed, beforeOpen, decision, administrationPanel, appendAccounts,
     isManager: () => snapshot?.can_manage === true,
     delegated: key => !snapshot?.unavailable && decision(key) === true,
     hasDelegatedMenus: () => !snapshot?.unavailable && (snapshot?.decisions || []).some(row => row.allowed),

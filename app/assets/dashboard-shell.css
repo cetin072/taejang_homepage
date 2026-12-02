@@ -420,6 +420,14 @@
   color:var(--app-muted);
   font-size:.78rem;
 }
+.platform-settings-visibility-choice {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(6.5rem,8rem);
+  align-items:center;
+  gap:8px;
+  padding:4px 0;
+  overflow-wrap:anywhere;
+}
 .platform-settings-toggle {
   display:flex;
   align-items:center;

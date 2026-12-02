@@ -686,6 +686,134 @@
     return label;
   }
 
+  function sidebarVisibilityCard(context) {
+    const card=text('section','','platform-settings-card app-authoring');
+    const scope=document.createElement('select');
+    scope.className='platform-settings-role-select';
+    scope.setAttribute('aria-label','직책·역할 선택');
+    const targets=new Map();
+    const ordered=[
+      ...(context.roles||[]).map(role=>({...role,id:role.code,scope:'role'})),
+      ...(context.sidebar_positions||[]).map(position=>({...position,scope:'position'}))
+    ].sort((a,b)=>(a.sort_order ?? 9000)-(b.sort_order ?? 9000));
+    for(const target of ordered) {
+      const value=target.scope==='role' ? target.id : `position:${target.id}`;
+      targets.set(value,target);
+      scope.append(new Option(target.name,value));
+    }
+
+    const account=document.createElement('select');
+    account.className='platform-settings-role-select';
+    account.setAttribute('aria-label','메뉴를 설정할 직원 계정');
+    account.append(new Option('직원을 선택하세요',''));
+    if(context.sidebar_accounts?.length && window.TaejangMenuAuthority?.appendAccounts) {
+      scope.append(new Option('직원 개인별','profile'));
+      window.TaejangMenuAuthority.appendAccounts(account,context.sidebar_accounts);
+    }
+    const checklist=text('div','','platform-settings-checklist');
+    const status=text('p','','help');
+    status.setAttribute('role','status');
+    const help=text('p','업무 권한이 있는 메뉴에 표시 설정이 적용됩니다. 직원 개인 설정이 직책·역할의 공통 설정보다 우선합니다.','help');
+    const actions=text('div','','quick-links');
+    const save=button('메뉴 설정 저장',()=>persist(false));
+    const reset=button('기본값으로 초기화',()=>persist(true),true);
+    actions.append(save,reset);
+    card.append(text('h3','직책·역할별 사이드바 메뉴'),scope,account,help,checklist,actions,status);
+
+    function selectedTarget() {
+      return scope.value==='profile' ? {scope:'profile',id:account.value} : targets.get(scope.value);
+    }
+
+    function selectedOverride(target) {
+      return (context.sidebar_overrides||[]).find(row=>row[`${target.scope}_id`]===target.id);
+    }
+
+    function renderChecklist() {
+      account.hidden=scope.value!=='profile';
+      checklist.replaceChildren();
+      const target=selectedTarget();
+      actions.hidden=!target?.id;
+      if(!target?.id) return;
+      const isRole=target.scope==='role';
+      const roleVisibility=isRole ? roleVisibilityMap(context,target.id) : null;
+      const visibility=isRole ? null : selectedOverride(target)?.visibility;
+      const groups=new Map();
+      const navigation=registry();
+      for(const item of navigation.items()) {
+        if(item.public || !item.section) continue;
+        if(isRole && navigation.visibleForRole?.(item,target.id)===false) continue;
+        if(!isRole && item.locked) continue;
+        if(!groups.has(item.section)) {
+          const group=text('fieldset','','platform-settings-group');
+          group.append(text('legend',item.section));
+          groups.set(item.section,group);
+          checklist.append(group);
+        }
+        const group=groups.get(item.section);
+        if(isRole) {
+          group.append(settingsCheckbox(item,roleVisibility.get(item.key) ?? true,target.id));
+        } else {
+          const label=text('label','','platform-settings-visibility-choice');
+          const input=document.createElement('select');
+          input.setAttribute('aria-label',item.label);
+          input.dataset.visibilityKey=item.key;
+          input.append(new Option('기본값 따름',''),new Option('표시','show'),new Option('숨김','hide'));
+          input.value=visibility?.[item.key]===true ? 'show' : visibility?.[item.key]===false ? 'hide' : '';
+          label.append(text('span',item.label),input);
+          group.append(label);
+        }
+      }
+    }
+
+    async function persist(clear) {
+      const target=selectedTarget();
+      if(!target?.id || save.disabled) return;
+      if(clear && !window.confirm('선택한 대상의 메뉴 표시 설정을 기본값으로 되돌릴까요?')) return;
+      const controls=[scope,account,save,reset];
+      controls.forEach(control=>{control.disabled=true;});
+      status.textContent='';
+      try {
+        if(target.scope==='role') {
+          const visibility=Object.fromEntries([...checklist.querySelectorAll('input[type="checkbox"]')]
+            .map(input=>[input.value,input.checked]));
+          await app().rpc(clear ? 'reset_role_navigation_visibility' : 'save_role_navigation_visibility',
+            clear ? {p_role_code:target.id} : {p_role_code:target.id,p_visibility:visibility});
+          context.visibility=(context.visibility||[]).filter(row=>row.role_code!==target.id);
+          if(!clear) Object.entries(visibility).forEach(([menu_key,visible])=>{
+            context.visibility.push({role_code:target.id,menu_key,visible});
+          });
+          if(target.id===currentRole()) await loadRoleVisibility();
+        } else {
+          const existing=selectedOverride(target);
+          const visibility=clear ? {} : Object.fromEntries([...checklist.querySelectorAll('[data-visibility-key]')]
+            .filter(input=>input.value)
+            .map(input=>[input.dataset.visibilityKey,input.value==='show']));
+          const revision=await app().rpc('save_sidebar_visibility_override',{
+            p_scope:target.scope,p_target_id:target.id,p_expected_revision:existing?.revision ?? 0,p_visibility:visibility
+          });
+          context.sidebar_overrides=(context.sidebar_overrides||[]).filter(row=>row!==existing);
+          context.sidebar_overrides.push({[`${target.scope}_id`]:target.id,visibility,revision});
+          if(target.scope==='position') await loadRoleVisibility();
+        }
+        renderChecklist();
+        status.textContent=clear ? '메뉴 표시 설정을 초기화했습니다.' : '메뉴 표시 설정을 저장했습니다.';
+      } catch(error) {
+        status.textContent=String(error?.message).includes('SIDEBAR_VISIBILITY_STALE_RELOAD_REQUIRED')
+          ? '다른 곳에서 메뉴 설정을 변경했습니다. 설정 화면을 다시 열어 확인해 주세요.'
+          : app()?.friendlyError?.(error)||'메뉴 표시 설정을 저장하지 못했습니다.';
+      } finally {
+        controls.forEach(control=>{control.disabled=false;});
+      }
+    }
+
+    for(const select of [scope,account]) select.addEventListener('change',()=>{
+      status.textContent='';
+      renderChecklist();
+    });
+    renderChecklist();
+    return card;
+  }
+
   async function renderSettings() {
     if(!app()?.can?.('platform.navigation.manage')) return;
     const main=el('dashboard-main');
@@ -697,7 +825,7 @@
       state.navSettings=context;
       const shell=document.createElement('div'); shell.className='platform-settings-shell';
       const header=document.createElement('header'); header.className='dashboard-intro';
-      header.append(text('p','운영총괄 설정','eyebrow'),text('h2','플랫폼 설정'),text('p','직책별로 보일 메뉴를 정하고 내 화면 배치를 조정합니다. 메뉴 표시 설정은 기능 권한을 추가하지 않습니다.'));
+      header.append(text('p','운영총괄 설정','eyebrow'),text('h2','플랫폼 설정'),text('p','직책과 직원별로 보일 메뉴를 정하고 내 화면 배치를 조정합니다.'));
       shell.append(header);
       if (window.TaejangMenuAuthority?.isManager()) {
         shell.append(await window.TaejangMenuAuthority.administrationPanel());
@@ -758,61 +886,7 @@
       }
 
 
-      const roleCard=document.createElement('section'); roleCard.className='platform-settings-card app-authoring';
-      roleCard.append(text('h3','직책·역할별 사이드바 메뉴'));
-      const select=document.createElement('select'); select.className='platform-settings-role-select';
-      (context.roles||[]).forEach(role=>{
-        const option=document.createElement('option');option.value=role.code;option.textContent=role.name;select.append(option);
-      });
-      roleCard.append(select,text('p','체크 해제하면 해당 직책에서 메뉴만 숨깁니다. 실제 접근 권한은 기존 capability/RLS가 그대로 적용됩니다.','help'));
-      const checklist=document.createElement('div');checklist.className='platform-settings-checklist';
-      roleCard.append(checklist);
-      const actions=document.createElement('div');actions.className='quick-links';
-      const save=button('메뉴 설정 저장',async()=>{
-        const visibility={};
-        checklist.querySelectorAll('input[type="checkbox"]').forEach(input=>{visibility[input.value]=input.checked;});
-        try{
-          await app().rpc('save_role_navigation_visibility',{p_role_code:select.value,p_visibility:visibility});
-          context.visibility=(context.visibility||[]).filter(row=>row.role_code!==select.value);
-          Object.entries(visibility).forEach(([menu_key,visible])=>context.visibility.push({role_code:select.value,menu_key,visible}));
-          if(select.value===currentRole()) await loadRoleVisibility();
-          window.alert('메뉴 표시 설정을 저장했습니다.');
-        }catch(error){window.alert(app()?.friendlyError?.(error)||'메뉴 설정을 저장하지 못했습니다.');}
-      });
-      const reset=button('기본값으로 초기화',async()=>{
-        if(!window.confirm('이 직책의 메뉴 표시 설정을 기본값으로 되돌릴까요?')) return;
-        try{
-          await app().rpc('reset_role_navigation_visibility',{p_role_code:select.value});
-          context.visibility=(context.visibility||[]).filter(row=>row.role_code!==select.value);
-          renderChecklist();
-          if(select.value===currentRole()) await loadRoleVisibility();
-        }catch(error){window.alert(app()?.friendlyError?.(error)||'메뉴 설정을 초기화하지 못했습니다.');}
-      },true);
-      actions.append(save,reset);roleCard.append(actions);
-      shell.append(roleCard);
-
-      function renderChecklist(){
-        checklist.replaceChildren();
-        const overrides=roleVisibilityMap(context,select.value);
-        const sections=new Map();
-        const navigation=registry();
-        navigation.items()
-          .filter(item=>!item.public && item.section)
-          .filter(item=>navigation.visibleForRole?.(item,select.value)!==false)
-          .forEach(item=>{
-          const section=item.section||'기본';
-          if(!sections.has(section)) sections.set(section,[]);
-          sections.get(section).push(item);
-        });
-        sections.forEach((items,name)=>{
-          const group=document.createElement('fieldset');group.className='platform-settings-group';
-          const legend=document.createElement('legend');legend.textContent=name;group.append(legend);
-          items.forEach(item=>group.append(settingsCheckbox(item,overrides.has(item.key)?overrides.get(item.key):true,select.value)));
-          checklist.append(group);
-        });
-      }
-      select.addEventListener('change',renderChecklist);
-      renderChecklist();
+      shell.append(sidebarVisibilityCard(context));
 
       main.replaceChildren(shell);main.focus();
     } catch(error) {
@@ -826,9 +900,17 @@
     try {
       const result=await app().rpc('get_my_navigation_visibility',{p_role_code:role});
       state.hiddenMenuKeys=new Set(cleanArray(result?.hidden_menu_keys));
+      const denied=new Set();
       for (const row of window.TaejangMenuAuthority?.getSnapshot()?.decisions || []) {
         if (row.allowed) state.hiddenMenuKeys.delete(row.menu_key);
-        else state.hiddenMenuKeys.add(row.menu_key);
+        else {
+          denied.add(row.menu_key);
+          state.hiddenMenuKeys.add(row.menu_key);
+        }
+      }
+      for(const [key,visible] of Object.entries(result?.sidebar_visibility||{})) {
+        if(visible===false) state.hiddenMenuKeys.add(key);
+        if(visible===true && !denied.has(key)) state.hiddenMenuKeys.delete(key);
       }
     } catch {
       state.hiddenMenuKeys=new Set();
@@ -883,7 +965,7 @@
   }
 
   async function refresh() {
-    if(currentRole()==='general_worker') return;
+    if(currentRole()==='general_worker' && !window.TaejangMenuAuthority?.hasDelegatedMenus?.()) return;
     observeNavigation();
     observeDashboard();
     await Promise.all([loadPersonalPreferences(),loadRoleVisibility()]);
