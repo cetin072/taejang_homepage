@@ -96,11 +96,6 @@
 .location-visit-details dd { margin: 0; color: var(--ink); font-size: 14px; font-weight: 700; }
 .location-visit-note { margin: 16px 0 0; color: var(--ink-soft); font-size: 13px; line-height: 1.7; }
 
-.inquiry-scope { margin-top: 20px; padding: 22px; border: 1px solid var(--line); background: #f5f7f2; }
-.inquiry-scope h3 { margin: 0; color: var(--green-deep); font: 700 18px/1.5 var(--myeongjo); }
-.inquiry-scope ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 16px 0; padding: 0; list-style: none; }
-.inquiry-scope li { padding: 9px 10px; border: 1px solid #c7d8cc; background: #fff; color: var(--green-deep); font-size: 13px; font-weight: 700; line-height: 1.45; }
-.inquiry-scope p { margin: 0; color: var(--ink-soft); font-size: 13px; line-height: 1.7; }
 .contact-action--location > span:nth-of-type(2) { display: block; }
 .contact-action--location .contact-action-link { display: block; margin-top: 10px; color: var(--green); font-size: 13px; font-weight: 800; }
 
@@ -197,7 +192,7 @@
   .value-grid--visual article { min-height: 196px; }
   .greeting--about .photo-slot--4-5 { aspect-ratio: 4 / 5; }
   .greeting--about .photo-slot--4-5 { width: min(100%, 300px); justify-self: center; }
-  .location-visit-details, .inquiry-scope ul { grid-template-columns: 1fr; }
+  .location-visit-details { grid-template-columns: 1fr; }
 }
 @media (max-width: 480px) {
   .business-workflow-steps { grid-template-columns: 1fr; gap: 16px; }
