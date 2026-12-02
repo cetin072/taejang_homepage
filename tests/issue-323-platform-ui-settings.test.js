@@ -57,7 +57,7 @@ test('role menu visibility is display-only and composes with capability hiding',
   assert.match(settings, /get_my_navigation_visibility/);
   assert.match(settings, /save_role_navigation_visibility/);
   assert.match(settings, /reset_role_navigation_visibility/);
-  assert.match(settings, /메뉴 표시 설정은 기능 권한을 추가하지 않습니다/);
+  assert.match(settings, /업무 권한이 있는 메뉴에 표시 설정이 적용됩니다/);
 });
 
 test('operations manager can see the canonical promotion writer when capability permits', () => {
@@ -67,9 +67,9 @@ test('operations manager can see the canonical promotion writer when capability 
 });
 
 test('role menu checklist follows visibleRoles and role-specific navigation labels', () => {
-  assert.match(settings, /filter\(item=>navigation\.visibleForRole\?\.\(item,select\.value\)!==false\)/);
+  assert.match(settings, /if\(isRole && navigation\.visibleForRole\?\.\(item,target\.id\)===false\) continue/);
   assert.match(settings, /item\.roleLabels\?\.\[roleCode\] \|\| item\.label/);
-  assert.match(settings, /settingsCheckbox\(item,overrides\.has\(item\.key\)\?overrides\.get\(item\.key\):true,select\.value\)/);
+  assert.match(settings, /settingsCheckbox\(item,roleVisibility\.get\(item\.key\) \?\? true,target\.id\)/);
   assert.match(shell, /visibleForRole\?\.\(registryItem, _route\) === false/);
 });
 
