@@ -80,6 +80,7 @@
 /* Text accompanies the color so low balances remain identifiable. */
 .lg .lg-low-balance{display:inline-block;margin:4px 8px;padding:4px 8px;border:1px solid #c23737;border-radius:6px;background:#fff1f1;color:#a82020;font-size:.85rem;font-weight:700}
 .lg .lg-wallet-summary{margin-top:12px;border-top:1px solid #ccdede;padding-top:8px}
+.lg [data-storage-list] .lg-card{min-width:0;overflow-wrap:anywhere}
 @media print{
  #logistics-print .lg-wallet-summary{display:grid;grid-template-columns:1fr 1fr;column-gap:12px;break-inside:avoid;margin-top:6px;padding-top:4px;font-size:8.5pt}
  #logistics-print .lg-wallet-summary h3{grid-column:1/-1;margin:0 0 3px;font-size:10pt}

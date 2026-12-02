@@ -12,12 +12,15 @@ const literal=v=>"'"+JSON.stringify(v).replaceAll("'","''")+"'::jsonb";
 const rpc=(fn,args,{actor=OPS,role='authenticated'}={})=>JSON.parse(db.sql(`select public.${fn}(${args});`,{actor,role}));
 const read=(actor=OPS)=>rpc('get_logistics_workspace','',{actor});
 const mutate=(action,payload,id=randomUUID(),actor=OPS)=>rpc('mutate_logistics_workspace',`'${id}'::uuid,'${action}',${literal(payload)}`,{actor});
+const readStorage=(released=false,actor=OPS)=>rpc('get_logistics_storage',String(released),{actor});
+const storage=(action,payload,id=randomUUID(),actor=OPS)=>rpc('mutate_logistics_storage',`'${id}'::uuid,'storage.${action}',${literal(payload)}`,{actor});
 const rejects=(fn,re,label)=>{assert.throws(fn,re);passed++;console.log('PASS',label)};
 try{
  const files=readdirSync('supabase/migrations').filter(f=>f.endsWith('_logistics_workspace.sql'));
  db.raw(readFileSync(files.length?'supabase/migrations/'+files[files.length-1]:'supabase/sql/logistics_workspace.sql','utf8'));
  db.raw(readFileSync('supabase/migrations/20261117152728_logistics_wallet_summary.sql','utf8'));
  db.raw(readFileSync('supabase/migrations/20261124070445_logistics_split_inner_boxes.sql','utf8'));
+ db.raw(readFileSync('supabase/migrations/20261202051711_logistics_storage.sql','utf8'));
  // Existing isolated fixture supplies real role/capability foundation, not hosted accounts.
  const roles=['department_lead','promotion_lead','ceo','field_lead','super_admin'];const actors={};
  for(const role of roles){const id=randomUUID();actors[role]=id;db.raw(`insert into public.roles(code,name) select '${role}','Synthetic ${role}' where not exists(select 1 from public.roles where code='${role}');insert into public.profiles values('${id}','Synthetic ${role}','active');insert into public.profile_roles select '${id}',id,null from public.roles where code='${role}';`);}
@@ -29,6 +32,42 @@ try{
  const latest=()=>read().customers.find(c=>c.id===customer.id).latest_debit;
  ok(latest()===null,'no debit is distinguished from missing summary');
  const getBalance=()=>read().customers.find(c=>c.id===customer.id).balance;
+ const storedBy=actors.department_lead;
+ const stock={customerId:customer.id,itemName:'Synthetic package',quantity:3,shelf:'A-02',startedOn:'2026-11-20'};
+ const stockId=randomUUID();
+ rejects(()=>rpc('get_logistics_storage','',{role:'anon',actor:null}),/permission denied/,'anonymous storage RPC blocked');
+ rejects(()=>db.sql('select * from logistics_private.storage_items;'),/permission denied/,'direct storage table access blocked');
+ rejects(()=>readStorage(false,WORKER),/LOGISTICS_FORBIDDEN/,'lower role cannot list storage');
+ rejects(()=>storage('save',stock,randomUUID(),actors.super_admin),/LOGISTICS_FORBIDDEN/,'system role alone cannot register items');
+ rejects(()=>storage('save',{...stock,customerId:randomUUID()}),/LOGISTICS_CUSTOMER/,'storage requires an existing logistics customer');
+ for(const bad of [{quantity:1.5},{itemName:'  '},{shelf:'  '},{startedOn:'2026-02-30'},{startedOn:'9999-01-01'},{expectedOn:'2026-11-19'}]){
+  rejects(()=>storage('save',{...stock,...bad}),/LOGISTICS_INVALID/,'invalid storage input rejected');
+ }
+ assert.deepEqual(storage('save',stock,stockId,storedBy),storage('save',stock,stockId,storedBy));
+ assert.equal(readStorage().items.length,1,'same storage registration request inserts once');
+ assert.equal(readStorage().items[0].expected_on,null);
+ rejects(()=>mutate('wallet.deposit',{customerId:customer.id,amount:10,memo:'Cross-module retry'},stockId),/LOGISTICS_REQUEST_REUSE/,'storage and wallet share request id protection');
+ const edited=storage('save',{...stock,id:stockId,revision:1,shelf:'B-03',expectedOn:'2027-01-20'});
+ assert.equal(edited.revision,2);
+ rejects(()=>storage('release',{id:stockId,revision:1}),/LOGISTICS_CONFLICT/,'stale view cannot release edited item');
+ const release={id:stockId,revision:2};
+ const releaseId=randomUUID();
+ assert.deepEqual(storage('release',release,releaseId,storedBy),storage('release',release,releaseId,storedBy));
+ rejects(()=>storage('release',{id:stockId,revision:3}),/LOGISTICS_CONFLICT/,'already released item cannot be released again');
+ rejects(()=>storage('save',{...stock,id:stockId,revision:3}),/LOGISTICS_CONFLICT/,'released storage history cannot be edited');
+ assert.equal(readStorage().items.length,0);
+ assert.deepEqual(readStorage(true).items.map(item=>[item.id,item.shelf,item.expected_on]),[[stockId,'B-03','2027-01-20']]);
+ assert.equal(db.raw(`select released_by from logistics_private.storage_items where id='${stockId}';`),storedBy);
+ ok(Number(getBalance())===0,'storage lifecycle does not change the customer wallet');
+ db.raw(`insert into logistics_private.storage_items(id,customer_id,item_name,quantity,shelf,started_on,created_by)
+  select gen_random_uuid(),'${customer.id}','Pagination item',1,'A-01',date '2026-11-20','${OPS}' from generate_series(1,51);`);
+ const firstStockPage=readStorage();
+ const secondStockPage=rpc('get_logistics_storage','false,1');
+ assert.equal(firstStockPage.items.length,50);
+ assert.equal(secondStockPage.items.length,1);
+ assert.equal(firstStockPage.more,true);
+ assert.equal(secondStockPage.more,false);
+ assert.equal(new Set([...firstStockPage.items,...secondStockPage.items].map(item=>item.id)).size,51);
  const depositId=randomUUID(),deposit={customerId:customer.id,amount:50000,memo:'Synthetic received payment'};
  mutate('wallet.deposit',deposit,depositId);mutate('wallet.deposit',deposit,depositId);ok(Number(getBalance())===50000,'deposit retry exactly once');
  rejects(()=>mutate('wallet.deposit',{...deposit,amount:40000},depositId),/LOGISTICS_REQUEST_REUSE/,'idempotency key cannot be reused for different input');
@@ -73,12 +112,18 @@ try{
  for(const vector of vectors){const expected=C.calculate(vector),actual=JSON.parse(db.raw(`select logistics_private.calculate(${literal(vector)});`));for(const key of ['subtotal','supply','vat','platform','total','storageAmount'])assert.equal(actual[key],expected[key],key);}
  ok(true,'48 SQL and JS pricing vectors match');
  const invalid=C.draft();invalid.lines[0].unitPrice=999;rejects(()=>mutate('quote.confirm',{quote:{...invalid,customerId:customer.id}}),/LOGISTICS_INVALID/,'free item price manipulation rejected');
- db.raw(`insert into public.role_simulation_modes(profile_id,role_code,expires_at) values('${OPS}','promotion_lead',now()+interval '1 hour');`);rejects(()=>read(),/LOGISTICS_FORBIDDEN/,'role simulation cannot operate ledger');db.raw(`delete from public.role_simulation_modes where profile_id='${OPS}';`);
- db.raw(`update public.profiles set account_status='suspended' where id='${actors.department_lead}';`);rejects(()=>read(actors.department_lead),/LOGISTICS_FORBIDDEN/,'suspension revokes server access immediately');
+ db.raw(`insert into public.role_simulation_modes(profile_id,role_code,expires_at) values('${OPS}','promotion_lead',now()+interval '1 hour');`);rejects(()=>read(),/LOGISTICS_FORBIDDEN/,'role simulation cannot operate ledger');rejects(()=>readStorage(),/LOGISTICS_FORBIDDEN/,'simulation cannot read storage');db.raw(`delete from public.role_simulation_modes where profile_id='${OPS}';`);
+ db.raw(`update public.profiles set account_status='suspended' where id='${actors.department_lead}';`);rejects(()=>read(actors.department_lead),/LOGISTICS_FORBIDDEN/,'suspension revokes server access immediately');rejects(()=>readStorage(false,storedBy),/LOGISTICS_FORBIDDEN/,'suspension revokes storage access');
  // Two simultaneous workers attempt to spend the same available balance.
  const concurrent=mutate('customer.save',{name:'Synthetic Concurrent'}).customer;mutate('wallet.deposit',{customerId:concurrent.id,amount:10000,memo:'Synthetic concurrency seed'});
- const exec=promisify(execFile),run=()=>exec('docker',['exec',db.name,'psql','-XqAt','-U','postgres','-v','ON_ERROR_STOP=1','-c',`set role authenticated;select set_config('request.jwt.claim.sub','${OPS}',false);select public.mutate_logistics_workspace('${randomUUID()}'::uuid,'wallet.manual',${literal({customerId:concurrent.id,amount:7000,memo:'Synthetic concurrent debit'})});`]);
- const results=await Promise.allSettled([run(),run()]);ok(results.filter(r=>r.status==='fulfilled').length===1,'exactly one concurrent debit succeeds');ok(results.some(r=>r.status==='rejected'&&/LOGISTICS_FUNDS/.test(String(r.reason?.stderr))),'other concurrent debit rejected for funds');ok(Number(read().customers.find(c=>c.id===concurrent.id).balance)===3000,'concurrent balance never goes negative');
+ const exec=promisify(execFile);
+ const run=(fn,action,payload)=>exec('docker',['exec',db.name,'psql','-XqAt','-U','postgres','-v','ON_ERROR_STOP=1','-c',`set role authenticated;select set_config('request.jwt.claim.sub','${OPS}',false);select public.${fn}('${randomUUID()}'::uuid,'${action}',${literal(payload)});`]);
+ const debit=()=>run('mutate_logistics_workspace','wallet.manual',{customerId:concurrent.id,amount:7000,memo:'Synthetic concurrent debit'});
+ const results=await Promise.allSettled([debit(),debit()]);ok(results.filter(r=>r.status==='fulfilled').length===1,'exactly one concurrent debit succeeds');ok(results.some(r=>r.status==='rejected'&&/LOGISTICS_FUNDS/.test(String(r.reason?.stderr))),'other concurrent debit rejected for funds');ok(Number(read().customers.find(c=>c.id===concurrent.id).balance)===3000,'concurrent balance never goes negative');
+ const claim=()=>run('mutate_logistics_storage','storage.release',{id:secondStockPage.items[0].id,revision:1});
+ const releases=await Promise.allSettled([claim(),claim()]);
+ ok(releases.filter(r=>r.status==='fulfilled').length===1,'exactly one concurrent release succeeds');
+ ok(releases.some(r=>r.status==='rejected'&&/LOGISTICS_CONFLICT/.test(String(r.reason?.stderr))),'second concurrent release rejected');
  ok(Number(db.raw('select count(*) from logistics_private.audit;'))>0,'audit records written');
  console.log(`PASS ${passed} logistics database checks`);
 }finally{db.stop();}

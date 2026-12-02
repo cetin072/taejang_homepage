@@ -8,6 +8,7 @@ on:
       - 'supabase/migrations/*logistics_workspace.sql'
       - 'supabase/migrations/*logistics_wallet_summary.sql'
       - 'supabase/migrations/*logistics_split_inner_boxes.sql'
+      - 'supabase/migrations/*logistics_storage.sql'
       - 'tests/logistics*'
       - '.github/workflows/logistics-workspace-checks.yml'
   workflow_dispatch:
@@ -32,6 +33,8 @@ jobs:
           sudo apt-get install --no-install-recommends -y fonts-noto-cjk poppler-utils
       - name: Verify customer selection and historical quote navigation
         run: node tests/logistics-customer-browser.mjs
+      - name: Verify storage lifecycle on desktop and mobile
+        run: node tests/logistics-storage-browser.mjs
       - name: Verify wallet UI against isolated PostgreSQL
         run: node tests/logistics-wallet-browser.mjs
         env:
