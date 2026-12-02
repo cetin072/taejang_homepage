@@ -157,23 +157,40 @@ export async function exercisePublicHeaders(browser, base, root, output) {
     await page.goto(base+'/resources.html');
     await page.waitForFunction(()=>[...document.querySelectorAll('link[rel="stylesheet"]')].every(link=>link.sheet));
     assert.equal(await page.locator('h1').innerText(),'서비스·상품');
-    assert.equal(await page.locator('.resource-card').count(),5);
+    assert.equal(await page.locator('.resource-card').count(),7);
     const minhwaCard = page.locator('.resource-card--link[aria-labelledby~="resource-minhwa-title"]');
-    assert.equal(await minhwaCard.count(),1,'the fifth card introduces the Minhwa hub');
+    assert.equal(await minhwaCard.count(),1,'the catalog introduces the Minhwa hub');
     assert.equal(await minhwaCard.locator('.resource-status').innerText(),'초급반 상시 모집');
     assert.equal(await minhwaCard.locator('h3').innerText(),'태장 민화');
     assert.equal(canonicalHref(await minhwaCard.getAttribute('href')),'minhwa-gallery.html');
-    assert.equal(await page.locator('#resource-company-title').count(),0,'brochure card waits until its approved public release');
+    assert.equal(await page.getByText('회사소개서', { exact: false }).count(), 0, 'only approved materials are listed');
     assert.equal(await page.locator('.resource-card--pending').count(),0);
     assert.equal(await page.locator('#resource-salt-title').innerText(),'뉴질랜드 천일염');
     assert.equal(await page.getByText('태장 업무수첩', {exact:true}).count(),1);
     assert.equal(await page.locator('.resource-card--pending a, .resource-card--pending button, .resource-card--pending [tabindex]').count(),0,'unpublished cards are not interactive');
-    assert.equal(await page.locator('a[href="#"], a[download]').count(),0,'no fake downloads');
+    assert.equal(await page.locator('a[href="#"]').count(), 0);
+    assert.deepEqual(await page.locator('a[download]').evaluateAll(links => links.map(a => a.download)),
+      ['태장_방문상담_요청서.docx']);
+    for (const link of await page.locator('a[download]').all()) {
+      const downloaded = page.waitForEvent('download');
+      await link.click();
+      const file = await downloaded;
+      assert.equal(file.suggestedFilename(), await link.getAttribute('download'));
+      const contents = await fs.readFile(await file.path());
+      const source = await fs.readFile(path.join(root, new URL(await link.getAttribute('href'), page.url()).pathname));
+      assert.ok(contents.equals(source), 'downloaded document matches the build');
+    }
+    await page.locator('a[aria-labelledby~="resource-visit-online-title"]').click();
+    const visitType = page.locator('[name="inquiry-type"]');
+    await visitType.waitFor({state: 'visible'});
+    if (javaScriptEnabled) assert.equal(await visitType.inputValue(), '방문상담');
+    else await visitType.selectOption('방문상담');
+    await page.goBack();
     assert.equal(await page.locator('.desktop-nav .resources-nav').getAttribute('aria-current'),'page');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'resource cards fit viewport');
     assert.equal(await page.locator('.resources-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),width >= 1040 ? 3 : width >= 700 ? 2 : 1);
     const actions = page.locator('.resource-action');
-    assert.equal(await actions.count(), 5);
+    assert.equal(await actions.count(), 7);
     assert.ok(await actions.evaluateAll(items => items.every(item => {
       const style = getComputedStyle(item);
       return item.getBoundingClientRect().height >= 48 && style.borderRadius === '8px';
@@ -230,7 +247,7 @@ export async function exercisePublicHeaders(browser, base, root, output) {
     await page.goBack();
     await page.goBack();
     await page.waitForURL(url=>/\/resources(?:\.html)?$/.test(url.pathname));
-    assert.equal(await page.locator('.resource-card').count(),5,'Back preserves hub cards');
+    assert.equal(await page.locator('.resource-card').count(),7,'Back preserves hub cards');
     await context.close();
   }
   // Network failure boundaries: later enhancements cannot disable the menu;

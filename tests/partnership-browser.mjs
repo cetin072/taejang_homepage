@@ -183,7 +183,7 @@ try {
   const context = await newPhotoSafeContext(browser, { javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
   const page = await context.newPage(); await page.goto(base + '/partnership.html');
   assert.ok(await page.locator('#partnership-faq-answer-1').isVisible(), 'JS off FAQ');
-  assert.equal(await field(page, 'inquiry-type').locator('option').count(), 8);
+  assert.equal(await field(page, 'inquiry-type').locator('option').count(), 9);
   await field(page, 'inquiry-type').selectOption({ label: '일반 문의' });
   assert.equal(await field(page, 'inquiry-type').inputValue(), '일반 문의');
   await layout(page, 'JS off');

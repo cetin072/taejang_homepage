@@ -52,7 +52,8 @@ const PUBLIC_ROOT_FILES = Object.freeze([
 
 const PUBLIC_DIRECTORIES = Object.freeze(['assets', 'images', 'app', 'staff']);
 const REQUIRED_BINARY_FILES = Object.freeze([
-  'app/assets/monthly-client-document-package.zip'
+  'app/assets/monthly-client-document-package.zip',
+  'assets/downloads/taejang-visit-request.docx'
 ]);
 const ALLOWED_STATIC_EXTENSIONS = new Set([
   '.html', '.css', '.js', '.mjs', '.json', '.webmanifest',

@@ -213,7 +213,7 @@ assert.equal(fs.existsSync(path.join(root, 'thanks.html')), true);
 
 const services = read('resources.html');
 assert.match(services, /<h3 id="resource-staff-title">태장 출근앱<\/h3>/);
-assert.equal((services.match(/class="resource-card /g) || []).length, 5);
+assert.equal((services.match(/class="resource-card /g) || []).length, 7);
 const minhwa = services.match(/<a class="resource-card resource-card--link" href="minhwa-gallery.html"[\s\S]*?<\/a>/)?.[0] || '';
 assert.match(minhwa, /<h3 id="resource-minhwa-title">태장 민화<\/h3>/);
 assert.match(minhwa, /<p class="resource-status" id="resource-minhwa-status">초급반 상시 모집<\/p>/);

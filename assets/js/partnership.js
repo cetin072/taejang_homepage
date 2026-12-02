@@ -5,6 +5,10 @@
   const type = form?.elements.namedItem('inquiry-type');
   if (!type) return;
 
+  if (!type.value && new URLSearchParams(location.search).get('inquiry') === 'visit') {
+    type.value = '방문상담';
+  }
+
   const recruitmentGuide = document.getElementById('partnership-inquiry-type-guide');
   function updateTypeGuide() {
     const recruitment = type.value === '채용·근무 문의';
