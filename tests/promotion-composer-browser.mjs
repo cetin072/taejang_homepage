@@ -21,6 +21,7 @@ try{
  for(const width of [320,390,768,1440]){
   const context=await browser.newContext({viewport:{width,height:1000}}),page=await context.newPage(),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(origin=>{window.promotionFixtureStorageUrl=origin;},new URL(mediaBase).origin);
   await page.route('https://example.test/**',r=>r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="80" height="60" fill="green"/></svg>'}));
   await page.route('https://promotion-fixture.supabase.co/**',r=>r.fulfill({contentType:'image/png',body:photoFixture}));
   await page.goto(pathToFileURL(path.join(dir,'gate.html')).href);
