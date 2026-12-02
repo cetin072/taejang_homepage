@@ -52,11 +52,14 @@ try {
     page.on('dialog',dialog=>dialog.accept());
     await page.goto(`http://127.0.0.1:${server.address().port}`);
     await page.waitForFunction(()=>typeof window.TaejangMenuAuthority?.administrationPanel==='function');
-    assert.equal(await page.locator('link[data-admin-authoring]').count(),0,'common form CSS stays lazy before entering Settings');
+    const formImports = await page.locator('link[href="/assets/dashboard-shell.css"]').evaluate(link=>
+      Array.from(link.sheet.cssRules).filter(rule=>rule instanceof CSSImportRule
+        && rule.href.endsWith('/admin-authoring.css') && rule.styleSheet?.cssRules.length).length);
+    assert.equal(formImports,1,'the ERP shell has loaded the common form rules before opening Settings');
     await page.getByRole('button',{name:'설정',exact:true}).click();
     const accounts=page.getByLabel('권한을 변경할 계정');
     await accounts.waitFor();
-    await page.waitForFunction(()=>Boolean(document.querySelector('link[data-admin-authoring]')?.sheet),null,{timeout:5000});
+    assert.equal(await accounts.evaluate(select=>getComputedStyle(select.closest('label')).display),'grid','the first Settings visit uses the common form layout');
     assert.deepEqual(await accounts.locator('optgroup').evaluateAll(groups=>groups.map(group=>[
       group.label,...Array.from(group.children,option=>option.value.slice(-1))
     ])),[['부서 팀장','4'],['일반 근로자','3','2'],['직책 미지정','5']]);
@@ -78,7 +81,7 @@ try {
     assert.deepEqual(await page.evaluate(()=>calls.map(call=>[call.p_allowed,call.p_expected_revision])),[[true,0],[false,1]]);
     assert.equal(await employee.getByText('현재 회수 · 기존 역할 권한보다 우선').count(),1);
     await page.getByRole('button',{name:'설정',exact:true}).click();
-    assert.equal(await page.locator('link[data-admin-authoring]').count(),1,'reopening Settings reuses the stylesheet');
+    assert.equal(await page.locator('link[rel="stylesheet"][href$="/admin-authoring.css"]').count(),0,'opening Settings does not attach another authoring stylesheet');
     assert.deepEqual(errors,[]);
     await page.close();
   }

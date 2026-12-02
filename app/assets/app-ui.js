@@ -131,8 +131,6 @@
   loadStyleOnce('assets/dashboard-accent-theme.css', 'dashboard-accent-theme');
   loadStyleOnce('assets/support-radar.css', 'support-radar');
   loadStyleOnce('../assets/css/promotion-document.css', 'promotion-document');
-  const loadAdminAuthoringStyles = () => loadStyleOnce('assets/admin-authoring.css', 'admin-authoring');
-  document.addEventListener('taejang-open-platform-settings', loadAdminAuthoringStyles, true);
   // Start independent feature requests together, but do not release app-ready until
   // every module has registered or failed. `async = false` keeps dynamically
   // inserted classic scripts executing in insertion order.
@@ -205,7 +203,6 @@
     if (!app?.hasCapabilityContract?.() || !app.can?.('erp_sales.read')) return;
     try {
       if (!erpSalesLoading) erpSalesLoading = (async () => {
-        loadAdminAuthoringStyles();
         loadStyleOnce('assets/erp-sales.css', 'erp-sales');
         const result = await loadScriptOnce('assets/erp-sales.js', 'erp-sales');
         if (!result.ok || !window.TaejangErpSales?.open) throw new Error('ERP_MODULE_UNAVAILABLE');
