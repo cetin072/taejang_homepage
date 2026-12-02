@@ -2,6 +2,7 @@ import {erpDocumentName} from './erp-pdf.mjs';
 
 const won = new Intl.NumberFormat('ko-KR');
 const quantityFormat = new Intl.NumberFormat('ko-KR', {maximumFractionDigits:3});
+export const totalTaxLabel = mode => mode === 'none' ? '부가세 미적용' : '부가세 포함';
 export const TAX_MODES = {included:'부가세 포함', separate:'부가세 별도', none:'부가세 미적용'};
 export const MAX_QUOTE_ITEMS = 100;
 
@@ -150,5 +151,5 @@ export function quotationHtml(quote) {
     +'</tbody><tfoot class="quote-print-gap" aria-hidden="true"><tr><td colspan="7"></td></tr></tfoot></table><section class="quote-end" aria-label="견적 합계 및 안내">'
     +detailList(sections.notes,'quote-notes')
     +'<dl class="quote-amounts">'+amounts.map(([label,value])=>'<div><dt>'+label+'</dt><dd class="money">'+won.format(value)+'</dd></div>').join('')
-    +'<div class="quote-total"><dt>합계금액 <span class="quote-tax-mode">'+TAX_MODES[quote.taxMode]+'</span></dt><dd class="grand">'+won.format(quote.total)+'원</dd></div></dl></section></main></body></html>';
+    +'<div class="quote-total"><dt>합계금액 <span class="quote-tax-mode">'+totalTaxLabel(quote.taxMode)+'</span></dt><dd class="grand">'+won.format(quote.total)+'원</dd></div></dl></section></main></body></html>';
 }

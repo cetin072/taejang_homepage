@@ -14,7 +14,7 @@ const rows = [
   { content_id: '11111111-1111-4111-8111-111111111111', title: '직원 블로그 소식', external_url: source, link_source_type: 'taejang_blog', content_type: 'external_content' },
   { content_id: '22222222-2222-4222-8222-222222222222', title: '홈페이지 자체 소식', content_type: 'homepage_article' },
   { content_id: '33333333-3333-4333-8333-333333333333', title: '이전 승인형 블로그 소식', external_url: source + '0', link_source_type: 'taejang_blog', content_type: 'homepage_article' }
-].map(row => ({ ...row, summary: '공개 카드 이동 검수', public_media: [], published_date: '2099-01-01' }));
+].map(row => ({ ...row, summary: '**공개 카드** 이동 검수', public_media: [], published_date: '2099-01-01' }));
 const previous = { fetch: globalThis.fetch, Netlify: globalThis.Netlify };
 let script;
 let json;
@@ -71,6 +71,7 @@ try {
     const card = page.locator('[data-hub-list] article').filter({ hasText: '직원 블로그 소식' });
     const link = card.locator('a.card-link');
     await link.waitFor();
+    assert.equal(await link.locator('.card-body p').innerText(),'공개 카드 이동 검수');
     assert.equal(await page.locator('[data-archive-apply-updates]').isVisible(), false, 'fresh visit applies the live feed automatically');
     await link.locator('img').scrollIntoViewIfNeeded();
     await link.locator('img').evaluate(image => image.decode());

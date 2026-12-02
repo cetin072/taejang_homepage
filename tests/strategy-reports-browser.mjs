@@ -256,6 +256,12 @@ try {
     state.getMode = 'failure'; await refresh();
     await page.getByText(/최신 조회에 실패했습니다/).waitFor();
     await page.getByRole('heading', { name: '2027-01-01 오전 보고', exact: true }).waitFor();
+    await page.getByRole('button', { name: '다시 불러오기' }).click();
+    await page.getByRole('button', { name: '다시 불러오기' }).waitFor();
+    await search('재시도 검수');
+    await page.getByRole('button', { name: '다시 불러오기' }).waitFor();
+    assert.equal(await page.getByRole('alert').count(), 1);
+    await page.getByText(/오전 8시 · 오후 1시 · 오후 6시 보고/).waitFor();
     state.getMode = 'empty'; await refresh();
     await page.getByText(/이 달에 저장된 전략보고가 없습니다/).waitFor();
     assert.equal(await page.getByRole('combobox', { name: '보고 이력' }).isDisabled(), true);
