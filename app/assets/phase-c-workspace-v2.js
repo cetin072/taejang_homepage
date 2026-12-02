@@ -391,7 +391,7 @@
       .slice(0, 12);
   }
 
-  function renderMediaEditor(container, media, onChange) {
+  function renderMediaEditor(container, media, onChange, onReplace) {
     container.replaceChildren();
     if (!media.length) {
       container.hidden = true;
@@ -410,19 +410,19 @@
       alt.addEventListener('input', () => { entry.alt = alt.value; onChange(); });
       const remove = button('사진 빼기', () => {
         media.splice(index, 1);
-        renderMediaEditor(container, media, onChange);
+        renderMediaEditor(container, media, onChange, onReplace);
         onChange();
       }, true);
       const order = el('div', null, 'phase-c-photo-order');
       [-1, 1].forEach(delta => {
         const move = button(delta < 0 ? '앞으로' : '뒤로', () => {
           const [entry] = media.splice(index, 1); media.splice(index + delta, 0, entry);
-          renderMediaEditor(container, media, onChange); onChange();
+          renderMediaEditor(container, media, onChange, onReplace); onChange();
         }, true);
         move.disabled = index + delta < 0 || index + delta >= media.length;
         order.append(move);
       });
-      card.append(image, alt, remove, order);
+      card.append(image, alt, button('사진 교체', () => onReplace(entry), true), remove, order);
       container.append(card);
     });
   }
@@ -465,6 +465,25 @@
     try {
       formState.saving = true;
       formState.saveButtons.forEach(node => { node.disabled = true; });
+      if (formState.leadReview) {
+        await app().rpc('lead_replace_promotion_revision', {
+          p_content_id: existingItem.content_id,
+          p_expected_revision_id: existingItem.revision_id,
+          p_title: title,
+          p_public_body: payload.p_public_body,
+          p_summary: payload.p_summary,
+          p_external_url: payload.p_external_url,
+          p_requested_publish_date: payload.p_requested_publish_date,
+          p_public_media: formState.mediaEdited ? publicMedia : null,
+          p_hero_image_url: payload.p_hero_image_url
+        });
+        if (formState.body.isConnected && typeof window.TaejangIssue207Ux?.openSent === 'function' && existingItem.is_owner === true) {
+          await window.TaejangIssue207Ux.openSent();
+        } else if (formState.body.isConnected) {
+          await openPromotion('review');
+        }
+        return;
+      }
       if (action === 'publish_blog') {
         await app().rpc('publish_official_blog_link', {
           p_blog_post_id: blogPost,
@@ -503,6 +522,7 @@
       await openPromotion('write');
     } catch (error) {
       const messages = {
+        PROMOTION_LEAD_EDIT_STALE: '다른 화면에서 글이 변경됐습니다. 변경 내용을 확인하고 목록에서 최신 글을 열어 주세요.',
         CEO_APPROVAL_REQUIRED: '대표이사 확인이 필요한 글입니다. 대표이사 승인 요청 후 공개해 주세요.',
         PROMOTION_BLOG_DUPLICATE: '이미 등록된 블로그 링크입니다. 공개 기록이나 발행·승인 현황을 확인해 주세요.',
         PROMOTION_BLOG_DRAFT_CHANGED: '임시저장한 글이 다른 화면에서 변경되었습니다. 최신 글을 다시 열어 주세요.',
@@ -518,14 +538,15 @@
     }
   }
 
-  function buildComposer(existingItem = null) {
+  function buildComposer(existingItem = null, { leadReview = false, feedback = '' } = {}) {
     const currentRole = route();
     const roleUi = composerUiForRole(currentRole);
     const section = el('section', null, 'phase-c-board-composer');
     section.dataset.promotionComposer = 'v2';
     section.dataset.composerLayout = 'writing-first';
-    section.append(el('h2', existingItem ? '홍보자료 수정' : currentRole === 'promotion_staff' ? '새 태장 소식 작성' : '새 홍보자료 작성'));
+    section.append(el('h2', leadReview ? '홍보자료 직접 수정' : existingItem ? '홍보자료 수정' : currentRole === 'promotion_staff' ? '새 태장 소식 작성' : '새 홍보자료 작성'));
     section.append(el('p', existingItem ? '보완할 내용을 고쳐 새 수정본으로 저장합니다. 이전 제출본은 그대로 보존됩니다.' : '제목과 본문을 작성한 뒤 저장하거나 승인 요청하세요.', 'help'));
+    if (feedback) section.append(el('p', `운영총괄 보완 의견\n${feedback}`, 'phase-c-review-note'));
 
     const form = document.createElement('form');
     form.className = 'phase-c-board-form app-authoring';
@@ -634,24 +655,31 @@
     body.placeholder = '본문을 입력하세요. 아래 ‘사진 추가’ 버튼으로 사진도 함께 올릴 수 있습니다.';
     const editor = el('div', null, 'phase-c-editor-shell app-form-section app-form-section--media app-form-body');
     const toolbar = el('div', null, 'phase-c-editor-toolbar');
-    const uploadLabel = el('label', null, 'button button-quiet');
-    uploadLabel.textContent = '사진 추가';
-    uploadLabel.style.cursor = 'pointer';
+    const uploadButton = button('사진 추가', () => choosePhoto(), true);
     const fileInput = input('file');
     fileInput.accept = 'image/jpeg,image/png,image/webp,image/gif';
     fileInput.multiple = true;
     fileInput.hidden = true;
-    uploadLabel.append(fileInput);
     const uploadStatus = el('span', '사진은 최대 12장 · 원본 장당 15MB · 자동 압축 후 1MB 이하', 'phase-c-upload-status');
-    toolbar.append(uploadLabel, uploadStatus);
+    uploadStatus.setAttribute('role', 'status');
+    toolbar.append(uploadButton, fileInput, uploadStatus);
     const media = mediaFromExisting(existingItem);
+    const savedCover = existingItem?.hero_image_url;
+    if (leadReview && media.length < 12 && savedCover && !media.some(entry => entry.url === savedCover)
+        && globalThis.TAEJANG_PUBLIC_MEDIA?.persistent(savedCover)) {
+      media.unshift({ url: savedCover, alt: '', kind: 'selected' });
+    }
     const mediaGrid = el('div', null, 'phase-c-photo-grid');
-    const state = { type, title, date, numberOrAmount, bylineKind: operationsAuthor ? bylineKind : null, scheduleDate, uploading: false, external, body, media, coverFromMedia: false, heroImage: media.find(entry => entry.url === existingItem?.hero_image_url)?.url || media[0]?.url || null, saveButtons: [] };
+    const state = { type, title, date, numberOrAmount, bylineKind: operationsAuthor ? bylineKind : null, scheduleDate, uploading: false, external, body, media, leadReview, coverFromMedia: false, heroImage: media.find(entry => entry.url === savedCover)?.url || media[0]?.url || null, saveButtons: [] };
     let articleEditor;
     const cover = document.createElement('select');
     cover.className = 'article-cover-select';
     cover.setAttribute('aria-label', '목록 대표사진');
-    cover.addEventListener('input', () => { state.coverFromMedia = false; state.heroImage = cover.value || null; });
+    cover.addEventListener('input', () => {
+      state.mediaEdited = true;
+      state.coverFromMedia = false;
+      state.heroImage = cover.value || null;
+    });
     function refreshCover() {
       if (!media.some(entry => entry.url === state.heroImage)) state.heroImage = media[0]?.url || null;
       cover.replaceChildren(...media.map((entry, index) => new Option(`${index + 1}. ${entry.alt || '사진'}`, entry.url)));
@@ -670,8 +698,15 @@
       state.refreshBlogPublication?.();
     }
     function mediaChanged() {
+      state.mediaEdited = true;
       if (state.coverFromMedia) state.heroImage = media[0]?.url || null;
       renderLivePreview();
+    }
+    function renderPhotos() { renderMediaEditor(mediaGrid, media, mediaChanged, choosePhoto); }
+    function setUploadBusy(busy) {
+      state.uploading = busy;
+      uploadButton.disabled = fileInput.disabled = cover.disabled = mediaGrid.inert = busy;
+      state.saveButtons.forEach(node => { node.disabled = busy || state.autoPhotoPending; });
     }
     // One in-flight import per composer; generation invalidates results on every URL edit.
     const importedLinks = new Set(media.map(entry => entry.official_blog_post).filter(Boolean));
@@ -692,9 +727,7 @@
       const generation = importGeneration;
       const current = () => generation === importGeneration && officialBlogKey(external.value) === key && form.isConnected;
       importBusy = true;
-      state.uploading = true;
-      state.saveButtons.forEach(node => { node.disabled = true; });
-      fileInput.disabled = true;
+      setUploadBusy(true);
       metaButton.disabled = true;
       metaStatus.textContent = '태장 공식 블로그 대표사진을 가져오고 있습니다.';
       try {
@@ -714,22 +747,19 @@
         if (!media.some(entry => entry.url === url)) media.push({ url, alt: metadata.title || '태장 공식 블로그 대표사진', kind: 'selected', official_blog_post: key });
         importedLinks.add(key);
         if (!state.heroImage) state.heroImage = media[0]?.url || null;
-        renderMediaEditor(mediaGrid, media, mediaChanged);
+        renderPhotos();
         renderLivePreview();
         metaStatus.textContent = '공식 블로그 사진을 첨부했습니다. 사진 자료에서 제거하거나 대표사진을 바꿀 수 있습니다.';
       } catch (error) {
         if (current()) metaStatus.textContent = (error.message || '사진 가져오기 실패') + ' 작성 내용·기존 사진은 유지됩니다. 사진 추가로 직접 첨부하거나 링크 정보 가져오기로 재시도해 주세요. 사진이 없으면 공개 화면에는 태장 기본 이미지가 표시됩니다.';
       } finally {
         importBusy = false;
-        state.uploading = false;
-        state.saveButtons.forEach(node => { node.disabled = false; });
-        fileInput.disabled = false;
+        setUploadBusy(false);
         metaButton.disabled = false;
-        state.saveButtons.forEach(node => { node.disabled = state.autoPhotoPending; });
         if (generation !== importGeneration && form.isConnected) autoTimer = setTimeout(importOfficialPhoto, 450);
       }
     }
-    external.addEventListener('input', () => {
+    if (!leadReview) external.addEventListener('input', () => {
       importGeneration += 1;
       state.autoPhotoPending = !!officialBlogKey(external.value) && !importedLinks.has(officialBlogKey(external.value));
       if (state.autoPhotoPending) metaStatus.textContent = '공식 블로그 사진을 확인할 준비 중입니다.';
@@ -737,32 +767,58 @@
       clearTimeout(autoTimer);
       autoTimer = setTimeout(importOfficialPhoto, 600);
     });
-    renderMediaEditor(mediaGrid, media, mediaChanged);
+    renderPhotos();
     let pendingFiles = [];
     let pendingIndex = 0;
+    let pickerTarget = null;
+    let pendingReplacement = null;
     const retryUpload = button('실패한 사진 다시 시도', () => uploadSelected());
     retryUpload.hidden = true;
     toolbar.append(retryUpload);
+    function choosePhoto(entry = null) {
+      if (state.uploading || state.saving) return;
+      pickerTarget = entry;
+      fileInput.multiple = !entry;
+      fileInput.value = '';
+      fileInput.click();
+    }
     async function uploadSelected() {
-      if (state.uploading) return;
+      if (state.uploading || state.saving) return;
       const files = pendingFiles.slice(pendingIndex);
-      if (!files.length) return;
-      if (media.length + files.length > 12) { window.alert('사진은 최대 12장까지 올릴 수 있습니다.'); fileInput.value = ''; return; }
+      const replacement = pendingReplacement;
+      if (!files.length || (replacement && !media.includes(replacement))) {
+        retryUpload.hidden = true;
+        return;
+      }
+      if (!replacement && media.length + files.length > 12) { window.alert('사진은 최대 12장까지 올릴 수 있습니다.'); fileInput.value = ''; return; }
       if (!media.length) state.coverFromMedia = true;
-      state.uploading = true;
-      state.saveButtons.forEach(node => { node.disabled = true; });
-      uploadLabel.style.pointerEvents = 'none';
-      fileInput.disabled = true;
+      setUploadBusy(true);
       retryUpload.hidden = true;
       uploadStatus.textContent = '사진을 업로드하고 있습니다.';
       try {
         for (const file of files) {
           const url = await uploadImage(file);
-          media.push({ url, alt: file.name.replace(/\.[^.]+$/, ''), kind: 'selected' });
+          if (!form.isConnected) return;
+          if (replacement) {
+            const oldUrl = replacement.url;
+            replacement.url = url;
+            delete replacement.official_blog_post;
+            if (state.heroImage === oldUrl) state.heroImage = url;
+            articleEditor?.editor?.commands.command(({ tr }) => {
+              tr.doc.descendants((node, pos) => {
+                if (node.type.name === 'image' && node.attrs.src === oldUrl) {
+                  tr.setNodeMarkup(pos, undefined, { ...node.attrs, src: url });
+                }
+              });
+              return true;
+            });
+          } else {
+            media.push({ url, alt: file.name.replace(/\.[^.]+$/, '').slice(0, 300), kind: 'selected' });
+          }
+          state.mediaEdited = true;
           pendingIndex += 1;
         }
         if ((state.coverFromMedia || !state.heroImage) && media[0]) { state.heroImage = media[0].url; state.coverFromMedia = true; }
-        renderMediaEditor(mediaGrid, media, mediaChanged);
         uploadStatus.textContent = `${media.length}장 첨부됨`;
         fileInput.value = '';
       } catch (error) {
@@ -770,41 +826,52 @@
         uploadStatus.textContent = '사진 업로드 실패 · ' + error.message + ' 작성 내용과 첨부한 사진은 유지됩니다.';
         retryUpload.hidden = false;
       } finally {
-        renderMediaEditor(mediaGrid, media, mediaChanged);
-        mediaChanged();
-        state.uploading = false;
-        state.saveButtons.forEach(node => { node.disabled = false; });
-        uploadLabel.style.pointerEvents = '';
-        fileInput.disabled = false;
+        renderPhotos();
+        renderLivePreview();
+        setUploadBusy(false);
       }
     }
     fileInput.addEventListener('change', () => {
-      pendingFiles = [...(fileInput.files || [])];
+      pendingReplacement = pickerTarget;
+      pendingFiles = [...(fileInput.files || [])].slice(0, pickerTarget ? 1 : undefined);
       pendingIndex = 0;
+      pickerTarget = null;
       uploadSelected();
     });
     editor.append(toolbar, field('목록 대표사진', cover, '대표사진은 소식 목록과 본문에 표시됩니다. 본문에 직접 넣으면 지정한 위치에 표시되고, 자동으로 표시될 때는 본문 맨 앞에 들어갑니다.'), mediaGrid);
     // The operations-manager reference order is shared by all authoring roles.
-    form.append(field('본문', body), el('h3', '사진 자료'), editor, livePreview, topRow);
+    form.append(field('본문', body), el('h3', '사진 자료'), editor, livePreview);
     articleEditor = globalThis.TaejangArticleEditor?.mount(body, {
       getMedia: () => media, getTitle: () => title.value, getHeroImage: () => state.heroImage, item: existingItem
     });
     if (articleEditor) livePreview.hidden = true;
-    if (scheduleField) form.append(scheduleField);
-    form.append(externalWrap);
+    if (leadReview) {
+      form.append(field('연결 링크 (선택)', external, '네이버 블로그·유튜브·인터넷 기사 등 관련 주소를 연결할 수 있습니다.'), field('게시 희망일 (선택)', date));
+    } else {
+      form.append(topRow);
+      if (scheduleField) form.append(scheduleField);
+      form.append(externalWrap);
+    }
 
     const actions = el('div', null, 'quick-links');
-    const save = button(existingItem ? '수정본 저장' : '임시저장', () => savePromotion(state, false, existingItem), true);
+    const save = button(leadReview ? '수정본 저장·운영총괄 재상신' : existingItem ? '수정본 저장' : '임시저장',
+      () => savePromotion(state, false, existingItem), !leadReview);
+    state.saveButtons.push(save);
+    actions.append(save);
     const leadAuthor = currentRole === 'promotion_lead';
-    const submitLabel = leadAuthor
-      ? (existingItem ? '저장 후 운영총괄 재승인 요청' : '저장 후 운영총괄 승인 요청')
-      : operationsAuthor
-        ? '운영팀장 검토 요청'
-        : (existingItem ? '저장 후 다시 승인 요청' : '저장 후 승인 요청');
-    const submit = button(submitLabel, () => savePromotion(state, true, existingItem), false);
-    state.saveButtons.push(save, submit);
-    actions.append(save, submit);
-    if (leadAuthor) {
+    if (leadReview) {
+      actions.append(button('검토 목록으로', () => openPromotion('review'), true));
+    } else {
+      const submitLabel = leadAuthor
+        ? (existingItem ? '저장 후 운영총괄 재승인 요청' : '저장 후 운영총괄 승인 요청')
+        : operationsAuthor
+          ? '운영팀장 검토 요청'
+          : (existingItem ? '저장 후 다시 승인 요청' : '저장 후 승인 요청');
+      const submit = button(submitLabel, () => savePromotion(state, true, existingItem));
+      state.saveButtons.push(submit);
+      actions.append(submit);
+    }
+    if (leadAuthor && !leadReview) {
       const publishBlog = button('블로그 링크 즉시 게시', () => savePromotion(state, 'publish_blog', existingItem));
       const blogHelp = el('p', '홈페이지에는 제목·대표사진과 블로그 원문 링크가 표시됩니다.', 'field-help');
       state.refreshBlogPublication = () => {
@@ -826,7 +893,7 @@
       };
       bylineKind.addEventListener('change', syncCeoGate); syncCeoGate();
     }
-    if (existingItem) actions.append(button('수정 취소', () => { editingContentId = null; openPromotion('revision'); }, true));
+    if (existingItem && !leadReview) actions.append(button('수정 취소', () => { editingContentId = null; openPromotion('revision'); }, true));
     form.append(actions);
     section.append(form);
 
@@ -1255,48 +1322,19 @@
     }
   }
 
-  async function renderLeadEdit(detail) {
+  async function renderLeadEdit(detail, feedback) {
     const target = main();
     const review = target.firstElementChild;
     if (await window.TaejangLoadArticleEditor?.() === false || target.firstElementChild !== review) return;
     document.getElementById('desktop-page-title').textContent = '홍보자료 직접 수정';
-    const intro = renderIntro('홍보 검토', '홍보자료 직접 수정', '선택한 검토 건만 별도 화면에서 수정합니다. 카드가 길어지는 방식은 사용하지 않습니다.');
-    const section = el('section', null, 'dashboard-section phase-c-edit-page');
-    const title = input(); title.value = detail.title || ''; title.maxLength = 160; title.required = true;
-    const body = document.createElement('textarea');
-    body.classList.add('app-form-body'); body.value = detail.public_body || ''; body.rows = 14; body.maxLength = 30000;
-    const external = input('url'); external.value = detail.external_url || '';
-    const date = input('date'); date.value = detail.requested_publish_date || '';
-    const form = el('form', null, 'phase-c-board-form app-authoring');
-    form.addEventListener('submit', event => event.preventDefault());
-    form.append(field('제목', title), field('본문', body));
-    globalThis.TaejangArticleEditor?.mount(body, { getMedia: () => arr(detail.public_media), getTitle: () => title.value, item: detail });
-    form.append(field('연결 링크 (선택)', external, '네이버 블로그·유튜브·인터넷 기사 등 관련 주소를 연결할 수 있습니다.'));
-    form.append(field('게시 희망일 (선택)', date));
-    const actions = el('div', null, 'quick-links');
-    actions.append(button('수정본 저장', async () => {
-      if (globalThis.TaejangArticleEditor && !globalThis.TaejangArticleEditor.valid(body)) return;
-      if (!title.value.trim()) { window.alert('제목을 입력해 주세요.'); return; }
-      try {
-        await app().rpc('lead_replace_promotion_revision', {
-          p_content_id: detail.content_id,
-          p_title: title.value.trim(),
-          p_public_body: body.value.trim() || null,
-          p_external_url: external.value.trim() || null,
-          p_requested_publish_date: date.value || null
-        });
-        await openPromotion('review');
-      } catch (error) { window.alert(app().friendlyError?.(error) || '수정본을 저장하지 못했습니다.'); }
-    }), button('검토 목록으로', () => openPromotion('review'), true));
-    form.append(actions);
-    section.append(form);
-    target.replaceChildren(intro, section);
+    target.replaceChildren(buildComposer(detail, { leadReview: true, feedback }));
   }
 
   async function reviewCard(item, workspace) {
-    let detail;
-    try { detail = await app().rpc('get_promotion_review_detail', { p_content_id: item.content_id }); }
-    catch { detail = { ...item, content_id: item.content_id }; }
+    let reviewDetail;
+    try { reviewDetail = await app().rpc('get_promotion_review_detail', { p_content_id: item.content_id }); }
+    catch { /* The card can still show the workspace summary. */ }
+    const detail = reviewDetail || item;
     const card = el('article', null, 'dashboard-card phase-c-v2-card');
     let handoff = null;
     if (workspace.role === 'promotion_lead') {
@@ -1319,7 +1357,10 @@
       actions.append(button('보완 요청', () => reviewAction(detail, 'changes_requested'), true));
       actions.append(button(detail.required_stage === 'ceo' ? '검토 완료·대표이사 확인' : '검토 완료', () => reviewAction(detail, 'approve')));
     } else if (workspace.role === 'promotion_lead') {
-      actions.append(button('직접 수정', () => renderLeadEdit(detail), true));
+      if (reviewDetail?.revision_id) {
+        const isOwner = arr(workspace.my_items).some(row => row.content_id === item.content_id && row.is_owner === true);
+        actions.append(button('직접 수정', () => renderLeadEdit({ ...detail, is_owner: isOwner }, handoff?.comment), true));
+      }
       if (handoff) {
         actions.append(button('홍보직원에게 보완 전달', async () => {
           const comment = window.prompt('직원에게 전달할 보완 내용을 적어주세요.', handoff.comment || '');

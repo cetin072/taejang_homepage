@@ -7,12 +7,14 @@ import os from 'node:os';
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=path.resolve('.'), preview=process.env.PREVIEW_URL?.replace(/\/$/,'');
+const photoFixture=await readFile('images/og-taejang.png');
+const mediaBase='https://promotion-fixture.supabase.co/storage/v1/object/public/promotion-media';
 if(preview)assert.equal(new URL(preview).protocol,'https:');
 const dir=await mkdtemp(path.join(os.tmpdir(),'promotion-composer-'));
 const output=process.env.PROMOTION_QA_OUTPUT||path.join(os.tmpdir(),'promotion-composer-qa');await mkdir(output,{recursive:true});
 let html=await readFile('tests/browser/promotion-authoring-upload-gate.html','utf8');
-html=html.replace('<head>',`<head><base href="${pathToFileURL(path.join(root,'tests/browser/')).href}"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="../../staff/assets/staff.css"><link rel="stylesheet" href="../../app/assets/dashboard-shell.css">`);
-if(preview)html=html.replaceAll('src="../../app/assets/',`src="${preview}/app/assets/`).replaceAll('href="../../app/assets/',`href="${preview}/app/assets/`).replaceAll('href="../../staff/assets/',`href="${preview}/staff/assets/`);
+html=html.replace('<head>',`<head><base href="${pathToFileURL(path.join(root,'tests/browser/')).href}"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="../../staff/assets/staff.css"><link rel="stylesheet" href="../../app/assets/dashboard-shell.css"><link rel="stylesheet" href="../../assets/css/promotion-document.css">`);
+if(preview)html=html.replaceAll('src="../../app/assets/',`src="${preview}/app/assets/`).replaceAll('href="../../app/assets/',`href="${preview}/app/assets/`).replaceAll('href="../../staff/assets/',`href="${preview}/staff/assets/`).replaceAll('href="../../assets/css/',`href="${preview}/assets/css/`);
 await writeFile(path.join(dir,'gate.html'),html);
 const browser=await chromium.launch({headless:true,args:['--allow-file-access-from-files'],...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'})});
 try{
@@ -20,6 +22,7 @@ try{
   const context=await browser.newContext({viewport:{width,height:1000}}),page=await context.newPage(),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('https://example.test/**',r=>r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="80" height="60" fill="green"/></svg>'}));
+  await page.route('https://promotion-fixture.supabase.co/**',r=>r.fulfill({contentType:'image/png',body:photoFixture}));
   await page.goto(pathToFileURL(path.join(dir,'gate.html')).href);
   await page.waitForFunction(()=>document.querySelector('#result').textContent.includes('_GATE_'),null,{timeout:20000});
   assert.equal(await page.locator('#result').innerText(),'PROMOTION_AUTHORING_UPLOAD_GATE_PASS');
@@ -29,7 +32,15 @@ try{
    TaejangApp.getRoute=()=>testRole;
    TaejangApp.can=c=>c==='promotion.edit_any_unpublished'?testRole==='operations_manager':['promotion.write','promotion.edit_own','promotion.review_lead','promotion.queue_publication'].includes(c);
    TaejangApp.rpc=async(name,args)=>{testCalls.push({name,args:structuredClone(args)});
-    if(name==='get_my_promotion_workspace')return {role:testRole,my_items:testItems,review_items:[],publication_items:[]};
+    if(name==='get_my_promotion_workspace')return {role:testRole,my_items:testItems,review_items:window.testReviewItem?[window.testReviewItem]:[],publication_items:[]};
+    if(name==='get_promotion_review_detail' && window.testReviewItem)return structuredClone(testReviewItem);
+    if(name==='get_promotion_review_handoff')return {comment:'사진을 보충해 주세요.'};
+    if(name==='lead_replace_promotion_revision'){
+     if(window.testFailReviewSave)throw Error('수정본 저장 실패 검사');
+     testItems=[{...testReviewItem,summary:args.p_summary,public_body:args.p_public_body,public_media:args.p_public_media,hero_image_url:args.p_hero_image_url}];
+     window.testReviewItem=null;
+     return {ok:true,next_stage:'operations'};
+    }
     if(name==='save_promotion_draft'||name==='save_operations_promotion_draft'){if(testFailSave)throw Error('SYNTHETIC_SAVE_FAILED');return original('save_promotion_draft',args);}
     if(name==='submit_promotion_revision'){if(testFailSubmit)throw Error('SYNTHETIC_SUBMIT_FAILED');}
     if(name==='publish_official_blog_link'){
@@ -233,6 +244,76 @@ try{
   await page.evaluate(async()=>{testRole='promotion_staff';await TaejangPromotionWorkspaceV2Api.openPromotion('write');});
   await link.fill('https://blog.naver.com/taejang-official/224420000001');
   assert.equal(await directBlog.count(),0,'ordinary promotion staff have no direct action');
+  for(const script of ['assets/js/public-promotion-media.js','assets/js/promotion-document.js','app/assets/promotion-visual-editor.js','app/assets/issue-207-promotion-information-ux.js']){
+   await page.addScriptTag({url:preview?`${preview}/${script}`:pathToFileURL(path.join(root,script)).href});
+  }
+  const originalCover=`${mediaBase}/old-cover.png`, originalSecond=`${mediaBase}/old-second.png`;
+  await page.evaluate(async({originalCover,originalSecond})=>{
+   testRole='promotion_lead';
+   const richBody=TAEJANG_ARTICLE_DOCUMENT.PREFIX+JSON.stringify({type:'doc',content:[
+    {type:'paragraph',content:[{type:'text',text:'반송 글의 읽을 수 있는 본문'}]},
+    {type:'image',attrs:{src:originalCover,alt:'지정된 본문 위치와 설명'}},
+    {type:'image',attrs:{src:originalSecond,alt:'삭제 대상'}}]});
+   window.testReviewItem={content_id:'31111111-1111-4111-8111-111111111111',revision_id:'32222222-2222-4222-8222-222222222222',
+    title:'반송 기사',lifecycle:'review_pending',is_owner:true,stage:'lead',content_type:'homepage_article',
+    summary:'TAEJANG_ARTICLE_V1 {"type":"doc","truncated":',public_body:richBody,hero_image_url:originalCover,
+    public_media:[{url:originalCover,alt:'기존 대표사진'},{url:originalSecond,alt:'삭제할 사진'}]};
+   testItems=[testReviewItem];
+   await TaejangIssue207Ux.openSent();
+  },{originalCover,originalSecond});
+  const sentCard=page.locator('.dashboard-card').filter({hasText:'반송 기사'});
+  assert.match(await sentCard.innerText(),/반송 글의 읽을 수 있는 본문/);
+  assert.doesNotMatch(await sentCard.innerText(),/TAEJANG_ARTICLE_V1|truncated/);
+  await page.evaluate(()=>TaejangPromotionWorkspaceV2Api.openPromotion('review'));
+  await page.getByRole('button',{name:'직접 수정',exact:true}).click();
+  await page.getByRole('heading',{name:'홍보자료 직접 수정',level:2,exact:true}).waitFor();
+  assert.match(await page.locator('.phase-c-review-note').innerText(),/사진을 보충해 주세요/);
+  const cover=page.getByRole('combobox',{name:'목록 대표사진'});
+  const photoCards=page.locator('.phase-c-photo-card');
+  const add=page.getByRole('button',{name:'사진 추가',exact:true});
+  const editor=page.getByRole('textbox',{name:'기사 본문',exact:true});
+  async function selectPhoto(control, name) {
+   const [chooser]=await Promise.all([page.waitForEvent('filechooser'),control.click()]);
+   await chooser.setFiles({name,mimeType:'image/png',buffer:photoFixture});
+  }
+  assert.equal(await cover.inputValue(),originalCover);
+  await page.evaluate(()=>{state.uploadFailureStatus=403;});
+  await selectPhoto(photoCards.first().getByRole('button',{name:'사진 교체'}),'replacement.png');
+  const retryPhoto=page.getByRole('button',{name:'실패한 사진 다시 시도'});
+  await retryPhoto.waitFor();
+  assert.equal(await cover.inputValue(),originalCover,'failed replacement leaves cover and attachment intact');
+  await page.evaluate(()=>{state.uploadFailureStatus=null;});
+  await retryPhoto.click();
+  await page.waitForFunction(original=>document.querySelector('.article-cover-select')?.value!==original,originalCover);
+  const replacement=await cover.inputValue();
+  assert.equal(await editor.locator('img').first().getAttribute('src'),replacement);
+  assert.equal(await editor.locator('img').first().getAttribute('alt'),'지정된 본문 위치와 설명');
+  await photoCards.nth(1).getByRole('button',{name:'사진 빼기'}).click();
+  await selectPhoto(add,'added.png');
+  await page.waitForFunction(()=>document.querySelectorAll('.phase-c-photo-card').length===2);
+  assert.equal(await editor.locator('img').count(),1,'removed attachment is removed from body too');
+  assert.equal(await cover.inputValue(),replacement);
+  const added=await cover.locator('option').nth(1).getAttribute('value');
+  assert.notEqual(added,originalSecond);
+  await page.getByRole('combobox',{name:'본문에 넣을 사진'}).selectOption(added);
+  await page.getByRole('button',{name:'본문에 사진 넣기',exact:true}).click();
+  await page.getByRole('button',{name:'모바일 미리보기',exact:true}).click();
+  assert.equal(await page.locator('.article-editor-preview img').count(),2);
+  assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+2),'review media controls and preview fit the viewport');
+  const resubmit=page.getByRole('button',{name:'수정본 저장·운영총괄 재상신'});
+  await page.evaluate(()=>{window.testFailReviewSave=true;});
+  await resubmit.click();
+  await page.waitForFunction(()=>testAlerts.includes('수정본 저장 실패 검사'));
+  assert.equal(await photoCards.count(),2,'resubmission error keeps the selected attachments');
+  await page.evaluate(()=>{window.testFailReviewSave=false;});
+  await resubmit.click();
+  await page.getByRole('heading',{name:'보낸 글',level:2,exact:true}).waitFor();
+  const sentArgs=await page.evaluate(()=>testCalls.filter(call=>call.name==='lead_replace_promotion_revision').at(-1).args);
+  assert.deepEqual(sentArgs.p_public_media.map(entry=>entry.url),[replacement,added]);
+  assert.equal(sentArgs.p_hero_image_url,replacement);
+  assert.equal(sentArgs.p_expected_revision_id,'32222222-2222-4222-8222-222222222222');
+  assert.match(sentArgs.p_summary,/반송 글의 읽을 수 있는 본문/);
+  assert.doesNotMatch(sentArgs.p_summary,/TAEJANG_ARTICLE_V1/);
   assert.deepEqual(errors,[]);
   console.log(`PROMOTION_COMPOSER_PASS:${width}:${preview?'PREVIEW':'LOCAL'}`);await context.close();
  }
