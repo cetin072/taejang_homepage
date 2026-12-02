@@ -2,8 +2,8 @@ import { NoticeBody } from '@/src/features/notices/notice-body';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Button, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, Button, Image, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   acknowledgeMyNotice,
@@ -31,8 +31,11 @@ function NoticePhoto({
   userId: string;
   item: NoticeMediaItem;
 }) {
+  const { height } = useWindowDimensions();
   const [signedUrl, setSignedUrl] = useState(() => getCachedNoticeMediaUrl(userId, item.id));
   const [loading, setLoading] = useState(() => !getCachedNoticeMediaUrl(userId, item.id));
+  const [aspectRatio, setAspectRatio] = useState(4 / 3);
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -51,13 +54,30 @@ function NoticePhoto({
   }, [client, item, userId]);
 
   if (signedUrl) {
+    const label = item.alt_text || '공지 사진';
+    const source = { uri: signedUrl, cache: 'force-cache' } as const;
+    const close = () => setExpanded(false);
     return (
-      <Image
-        accessibilityLabel={item.alt_text || '공지 사진'}
-        resizeMethod="resize"
-        source={{ uri: signedUrl, cache: 'force-cache' }}
-        style={styles.photo}
-      />
+      <>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${label} 크게 보기`}
+          onPress={() => setExpanded(true)} style={[styles.photo, { aspectRatio, maxHeight: height * 0.7 }]}>
+          <Image accessible={false} source={source} resizeMode="contain" resizeMethod="resize"
+            onLoad={({ nativeEvent: { source: dimensions } }) => {
+              if (dimensions.width > 0 && dimensions.height > 0) setAspectRatio(dimensions.width / dimensions.height);
+            }} style={styles.photoImage} />
+        </Pressable>
+        {expanded ? (
+          <Modal visible animationType="fade" onRequestClose={close}>
+            <SafeAreaView style={styles.photoModal} accessibilityViewIsModal>
+              <Pressable accessibilityRole="button" onPress={close} style={styles.photoClose}>
+                <Text style={styles.photoCloseText}>닫기</Text>
+              </Pressable>
+              <Image accessibilityLabel={label} source={source} resizeMode="contain" resizeMethod="resize"
+                style={styles.expandedPhoto} />
+            </SafeAreaView>
+          </Modal>
+        ) : null}
+      </>
     );
   }
 
@@ -227,9 +247,13 @@ const styles = StyleSheet.create({
   },
   eyebrow: { color: '#35624d', fontSize: 13, fontWeight: '800' },
   title: { color: '#173f31', fontSize: 28, fontWeight: '800', lineHeight: 36 },
-  body: { color: '#344b40', fontSize: 17, lineHeight: 27 },
-  gallery: { gap: 12 },
-  photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: 14, backgroundColor: '#eef2ef' },
+  photo: { width: '100%', borderRadius: 14, overflow: 'hidden', backgroundColor: '#eef2ef' },
+  photoImage: { width: '100%', height: '100%' },
+  photoModal: { flex: 1, padding: 16, backgroundColor: '#17231d' },
+  photoClose: { alignSelf: 'flex-end', minWidth: 48, minHeight: 48, paddingHorizontal: 16,
+    alignItems: 'center', justifyContent: 'center' },
+  photoCloseText: { color: '#ffffff', fontSize: 17, fontWeight: '700' },
+  expandedPhoto: { flex: 1, width: '100%' },
   photoPlaceholder: {
     width: '100%',
     aspectRatio: 4 / 3,

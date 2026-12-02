@@ -72,8 +72,9 @@ export function NoticeBody({notice, photo, onLinkError}: {
       if (root?.type === 'doc' && Array.isArray(root.content)) content = draw(root);
     } catch { placed.clear(); }
   }
-  return <View style={styles.blocks}>{content}
+  return <View style={styles.blocks}>
     {notice.media.filter(item => !placed.has(item.id)).map(item => <Fragment key={item.id}>{photo(item)}</Fragment>)}
+    {content}
     {webAddress(notice.related_link_url || '') ? link(notice.related_link_label || '관련 링크', webAddress(notice.related_link_url!), -1) : null}
   </View>;
 }
