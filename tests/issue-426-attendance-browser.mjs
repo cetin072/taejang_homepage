@@ -17,6 +17,14 @@ const ledger={period_fingerprint:'fixture-only',rows:dates.map(d=>({employee_uui
 const deleted={...good,employee_uuid:'fixture-deleted',employee_id:'V003',display_name:'가상 삭제 계정',account_active:false};
 const scheduledEmployee={...good,employee_uuid:'fixture-scheduled',employee_id:'V004',display_name:'가상 예정일 직원'};
 const corrected={...good,employee_uuid:'fixture-corrected',employee_id:'V005',display_name:'가상 보정 직원',clock_out:{event_at:'2026-11-26T13:00:00+09:00',status:'corrected'}};
+const groupedDate='2026-10-15';
+const groupedRows=[
+ ['morning', '가상 오전 직원', 90], ['afternoon', '가상 오후 직원', 40],
+ ['full_day', '가상 종일 직원', 90], ['remote', '가상 자택 직원', 90],
+ ['morning', '가상 오전 팀장', 40], ['unassigned', '가상 미지정 직원', 40]
+].map(([roster_group,display_name,position_order],index)=>({
+ ...good,roster_group,display_name,position_order,employee_uuid:'fixture-shift-'+index,employee_id:'S00'+index
+}));
 const largeRosterDate='2026-12-01';
 const largeRoster=Array.from({length:28},(_,index)=>{
  const number=String(index+1).padStart(2,'0');
@@ -26,6 +34,7 @@ const html=`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta nam
 const rows=${JSON.stringify([good,missing,deleted])};const ledger=${JSON.stringify(ledger)};
 const scheduledEmployee=${JSON.stringify(scheduledEmployee)}, scheduledDate=${JSON.stringify(scheduledDate)};
 const largeRoster=${JSON.stringify(largeRoster)}, largeRosterDate=${JSON.stringify(largeRosterDate)};
+const groupedDate=${JSON.stringify(groupedDate)}, groupedRows=${JSON.stringify(groupedRows)};
 window.fail=false;window.calls=[];const fieldWorkByDate=new Map();
 const corrected=${JSON.stringify(corrected)};
 window.seedFieldReview=()=>{
@@ -43,6 +52,7 @@ window.TaejangApp={getRoute:()=> 'operations_manager',hasCapabilityContract:()=>
  calls.push({name,p});if(window.fail)throw Error('fixture network failure');
  if(name==='get_attendance_admin_today'){
   if(p.p_work_date===largeRosterDate)return {work_date:p.p_work_date,rows:largeRoster};
+  if(p.p_work_date===groupedDate)return {work_date:p.p_work_date,rows:groupedRows};
   if(p.p_work_date===scheduledDate){
    if(window.failRoster)throw Error('fixture roster read failure');
    return {work_date:p.p_work_date,rows:[...rows,scheduledEmployee]};
@@ -295,6 +305,28 @@ try{
   await exceptionSummary.click();
   await reason.waitFor();
   assert.equal(await exceptionCell.getByRole('button', { name: '승인', exact: true }).count(), 0);
+  await page.evaluate(day=>TaejangAttendanceAdmin.openAttendance(day),groupedDate);
+  const groupHeadings=page.locator('.attendance-roster-heading');
+  const expectedGroups=['자택근무','종일근무','오전반','오후반','근무반 미지정'];
+  const rosterNames=['가상 자택 직원','가상 종일 직원','가상 오전 팀장','가상 오전 직원','가상 오후 직원','가상 미지정 직원'];
+  assert.deepEqual(await groupHeadings.allTextContents(),expectedGroups);
+  assert.deepEqual(await page.locator('.attendance-compact summary strong').allTextContents(),rosterNames);
+  assert.equal(await groupHeadings.first().evaluate(e=>getComputedStyle(e,'::after').borderTopStyle),'solid');
+  const search=page.getByRole('searchbox',{name:'이름·사번 검색'});
+  await search.fill('가상 오전');
+  assert.deepEqual(await groupHeadings.allTextContents(),['오전반']);
+  assert.equal(await page.locator('.attendance-compact').count(),2);
+  await search.fill('');
+  await page.locator('.attendance-list').screenshot({path:path.join(output,device+'-grouped-daily.png')});
+  await page.getByRole('button',{name:'월별',exact:true}).click();
+  await page.waitForFunction(()=>!document.querySelector('[data-attendance-monthly] .attendance-toolbar button:last-child').disabled);
+  assert.deepEqual(await page.locator('.attendance-roster-divider th').allTextContents(),expectedGroups);
+  assert.deepEqual((await page.locator('.attendance-matrix tbody th button').allTextContents()).filter(name=>rosterNames.includes(name)),rosterNames);
+  const groupedDownload=page.waitForEvent('download');
+  await page.getByRole('button',{name:'엑셀 다운로드',exact:true}).click();
+  const groupedXlsx=await groupedDownload;
+  const workbook=await fs.readFile(await groupedXlsx.path(),'utf8');
+  assert.ok(rosterNames.every((name,index)=>workbook.includes(name) && (!index||workbook.indexOf(name)>workbook.indexOf(rosterNames[index-1]))),'Excel preserves grouped row order');
   await page.evaluate(()=>{TaejangApp.can=()=>false;window.calls=[];});
   await page.evaluate(()=>TaejangAttendanceAdmin.openAttendance('2026-09-01'));assert.equal(await page.evaluate(()=>calls.length),0,'unauthorized UI performs no attendance reads');
   await context.close();

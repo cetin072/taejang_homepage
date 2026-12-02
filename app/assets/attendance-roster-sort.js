@@ -14,6 +14,10 @@
   ];
   const knownRanks = new Map(positionCodes.map((code, index) => [code, (index + 1) * 10]));
   const korean = new Intl.Collator('ko-KR', { numeric: true });
+  const workGroups = [
+    ['remote', '자택근무'], ['full_day', '종일근무'],
+    ['morning', '오전반'], ['afternoon', '오후반'], ['unassigned', '근무반 미지정']
+  ];
 
   function positionOrders(context) {
     const positions = new Map((Array.isArray(context?.positions) ? context.positions : [])
@@ -45,5 +49,16 @@
     });
   }
 
-  return Object.freeze({ positionOrders, sortRows });
+  function groupRows(items, getRow = row => row) {
+    const groups = new Map(workGroups.map(([key, label]) => [key, { label, rows: [] }]));
+    for (const item of items) {
+      const row = getRow(item);
+      // Older attendance responses can still use a visible, explicitly named work group.
+      const key = row.roster_group ?? workGroups.find(([, label]) => row.groups?.includes(label))?.[0];
+      (groups.get(key) || groups.get('unassigned')).rows.push(item);
+    }
+    return [...groups.values()].filter(group => group.rows.length);
+  }
+
+  return Object.freeze({ positionOrders, sortRows, groupRows });
 });

@@ -80,12 +80,16 @@
       .attendance-compact summary{cursor:pointer;display:flex;gap:12px;align-items:center;flex-wrap:wrap;min-height:40px}
       .attendance-compact summary strong{min-width:130px}
       .attendance-compact[data-review="true"]{border-left:4px solid #a56400}
+      .attendance-roster-group{display:grid;gap:6px;min-width:0}
+      .attendance-roster-heading{display:flex;align-items:center;gap:12px;margin:8px 0 2px;color:var(--app-text,#1b3026);font-size:1rem;font-weight:800}
+      .attendance-roster-heading::after{content:"";flex:1;border-top:1px solid #b3c6ba}
       .attendance-table-wrap{overflow:auto;max-height:65vh;border:1px solid #c8d5cd;position:relative}
       .attendance-matrix{border-collapse:separate;border-spacing:0;font-size:13px;background:white}
       .attendance-matrix th,.attendance-matrix td{border-bottom:1px solid #ddd;border-right:1px solid #ddd;padding:8px;min-width:110px;vertical-align:top}
       .attendance-matrix thead th{position:sticky;top:0;z-index:2;background:#edf5ef}
       .attendance-matrix th:first-child{position:sticky;left:0;z-index:1;background:#edf5ef;min-width:140px}
       .attendance-matrix thead th:first-child{z-index:3}
+      .attendance-matrix .attendance-roster-divider > *{background:#edf5ef;border-top:1px solid #c8d5cd}
       .attendance-matrix td[data-review="true"]{background:#fff4dc}
       .attendance-matrix td span{display:block;white-space:nowrap}
       .attendance-matrix tbody th span{display:block;margin-top:3px}
@@ -1225,9 +1229,33 @@
       catch { window.alert('엑셀 파일을 만들지 못했습니다. 다시 시도해 주세요.'); }
     }
     excel.addEventListener('click', () => {
-      const rows=visibleRows();
+      const rows=window.TaejangAttendanceRosterSort.groupRows(visibleRows()).flatMap(group=>group.rows);
       exportRows(rows, exportScope(rows));
     });
+    function monthlyEmployeeRow(row) {
+      const line = el('tr'), person = el('th'); person.scope = 'row';
+      const button = el('button', row.display_name || '미등록', 'button button-quiet'); button.type = 'button';
+      button.addEventListener('click', () => {
+        const list = el('div', null, 'attendance-ledger-results');
+        const personal = el('button', '개인 엑셀 다운로드', 'button'); personal.type = 'button'; personal.addEventListener('click', () => exportRows([row], '선택 직원', true));
+        list.append(el('h3', row.display_name || '직원'), personal);
+        row.cells.forEach((cell, index) => {
+          const day = el('div', null, 'attendance-ledger-row attendance-person-day');
+          const copy = el('div');
+          const open = el('button', model.dates[index] + ' 출근부 보기', 'button button-quiet'); open.type = 'button';
+          open.addEventListener('click', () => { activeTab = 'daily'; void openAttendance(model.dates[index]); });
+          copy.append(el('strong', cell.label + ' ' + (cell.clockIn || '-') + '~' + (cell.clockOut || '-')));
+          if (cell.record) copy.append(el('span', cell.record.revision_no + '차 확정', 'attendance-evidence-line'));
+          day.append(copy, open);
+          list.append(day);
+        });
+        detail.replaceChildren(list); detail.scrollIntoView({block:'nearest'});
+      });
+      person.append(button, el('span', row.employee_id || '사번 미등록'));
+      person.append(el('span', row.department + ' · ' + row.account)); line.append(person);
+      row.cells.forEach(cell => { const td = el('td'); td.dataset.review = String(cell.review); td.append(el('span', cell.label), el('span', (cell.clockIn || '-') + '~' + (cell.clockOut || '-'))); line.append(td); });
+      return line;
+    }
     function render() {
       if (!model) return;
       filterBar.refresh();
@@ -1235,32 +1263,17 @@
       table.append(el('caption', model.month + ' 직원별 월간 근태'));
       const head = el('thead'), tr = el('tr'); tr.append(el('th', '직원'));
       model.dates.forEach(date => { const th = el('th', date.slice(8)); th.scope = 'col'; tr.append(th); }); head.append(tr);
-      const body = el('tbody');
-      rows.forEach(row => {
-        const line = el('tr'), person = el('th'); person.scope = 'row';
-        const button = el('button', row.display_name || '미등록', 'button button-quiet'); button.type = 'button';
-        button.addEventListener('click', () => {
-          const list = el('div', null, 'attendance-ledger-results');
-          const personal = el('button', '개인 엑셀 다운로드', 'button'); personal.type = 'button'; personal.addEventListener('click', () => exportRows([row], '선택 직원', true));
-          list.append(el('h3', row.display_name || '직원'), personal);
-          row.cells.forEach((cell, index) => {
-            const day = el('div', null, 'attendance-ledger-row attendance-person-day');
-            const copy = el('div');
-            const open = el('button', model.dates[index] + ' 출근부 보기', 'button button-quiet'); open.type = 'button';
-            open.addEventListener('click', () => { activeTab = 'daily'; void openAttendance(model.dates[index]); });
-            copy.append(el('strong', cell.label + ' ' + (cell.clockIn || '-') + '~' + (cell.clockOut || '-')));
-            if (cell.record) copy.append(el('span', cell.record.revision_no + '차 확정', 'attendance-evidence-line'));
-            day.append(copy, open);
-            list.append(day);
-          });
-          detail.replaceChildren(list); detail.scrollIntoView({block:'nearest'});
-        });
-        person.append(button, el('span', row.employee_id || '사번 미등록'));
-        person.append(el('span', row.department + ' · ' + row.account)); line.append(person);
-        row.cells.forEach(cell => { const td = el('td'); td.dataset.review = String(cell.review); td.append(el('span', cell.label), el('span', (cell.clockIn || '-') + '~' + (cell.clockOut || '-'))); line.append(td); });
-        body.append(line);
-      });
-      table.append(head, body);
+      table.append(head);
+      for (const group of window.TaejangAttendanceRosterSort.groupRows(rows)) {
+        const body = el('tbody');
+        const divider = el('tr', null, 'attendance-roster-divider');
+        const title = el('th', group.label);
+        title.scope = 'rowgroup';
+        const fill = el('td'); fill.colSpan = model.dates.length;
+        divider.append(title, fill);
+        body.append(divider, ...group.rows.map(monthlyEmployeeRow));
+        table.append(body);
+      }
       const wrap = el('div', null, 'attendance-table-wrap'); wrap.tabIndex = 0; wrap.setAttribute('aria-label', '월간 근태표 가로 스크롤'); wrap.append(table);
       results.replaceChildren(el('p', rows.length + '명 · 미확정 기록은 급여 계산 전에 확인하세요.'), wrap);
       if (!rows.length) results.append(el('p', '선택한 월·조건에 직원 기록이 없습니다.'));
@@ -1385,7 +1398,6 @@
 
       const list = el('section', null, 'attendance-list');
       const dayConfirmed = Boolean(confirmation?.is_confirmed);
-      if (!rows.length) list.append(el('p', '현재 출퇴근 대상 직원 계정이 없습니다.', 'empty'));
 
       const dailyEntries = [];
       rows.forEach((row,index)=>{
@@ -1403,8 +1415,13 @@
       });
       function renderDaily(){
         const entries=dailyEntries.filter(({row,comparison})=>matchesSearch(row)&&(!filters.reviewOnly||comparison.needsReview));
-        list.replaceChildren(...entries.map(item=>item.compact));
-        if(!entries.length)list.append(el('p','조건에 맞는 직원이 없습니다.','empty'));
+        const groups=window.TaejangAttendanceRosterSort.groupRows(entries, entry=>entry.row);
+        list.replaceChildren(...groups.map(group=>{
+          const section=el('section',null,'attendance-roster-group');
+          section.append(el('h3',group.label,'attendance-roster-heading'),...group.rows.map(item=>item.compact));
+          return section;
+        }));
+        if(!entries.length)list.append(el('p',rows.length?'조건에 맞는 직원이 없습니다.':'현재 출퇴근 대상 직원 계정이 없습니다.','empty'));
       }
       renderDaily();
       const dailyPanel=el('section'),detailPanel=el('section'),monthly=monthlyPanel(currentWorkDate);

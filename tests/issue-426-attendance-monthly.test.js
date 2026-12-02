@@ -145,3 +145,31 @@ test('same-position ties sort by Korean name, then employee number; missing rank
  assert.deepEqual(rosterSort.sortRows([{employee_uuid:'2',display_name:'하늘'},{employee_uuid:'1',display_name:'가영'}])
   .map(row=>row.employee_uuid),['1','2']);
 });
+
+test('grouping keeps rank order within remote, full-day, morning, afternoon and unassigned sections', () => {
+  const rows = [
+    {display_name:'오전 직원',roster_group:'morning',position_order:80},
+    {display_name:'오후 직원',roster_group:'afternoon',position_order:40},
+    {display_name:'종일 직원',roster_group:'full_day',position_order:90},
+    {display_name:'자택 직원',roster_group:'remote',position_order:90},
+    {display_name:'오전 팀장',roster_group:'morning',position_order:40},
+    {display_name:'이전 응답',groups:['오후반']},
+    {display_name:'미지정 직원',roster_group:'unassigned',position_order:40,groups:['오전반']},
+  ];
+  const groups = rosterSort.groupRows(rosterSort.sortRows(rows));
+  assert.deepEqual(groups.map(({label, rows}) => [label, rows.map(row => row.display_name)]), [
+    ['자택근무',['자택 직원']], ['종일근무',['종일 직원']], ['오전반',['오전 팀장','오전 직원']],
+    ['오후반',['오후 직원','이전 응답']], ['근무반 미지정',['미지정 직원']],
+  ]);
+  assert.deepEqual(rosterSort.groupRows(rows.slice(0,1)).map(group => group.label), ['오전반']);
+});
+
+test('monthly sorting uses the last available dated group and position for each authorized employee', () => {
+  const f = fixture();
+  f.daily[dates[0]].rows = [{...person,roster_group:'morning',position_order:90}];
+  f.daily[dates.at(-2)].rows = [{...person,roster_group:'afternoon',position_order:40}];
+  delete f.daily[dates.at(-1)];
+  const employee = monthly.buildMonth(f).rows[0];
+  assert.equal(employee.roster_group, 'afternoon');
+  assert.equal(monthly.classify(employee,{position_order:90}).position_order,40);
+});
