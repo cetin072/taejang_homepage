@@ -71,7 +71,12 @@
       people.set(String(r.employee_uuid),{employee_uuid:r.employee_uuid,employee_id:r.employee_id_at_confirmation,display_name:r.display_name_at_confirmation});
     }
     for (const date of dates) for (const r of daily[date]?.rows || []) {
-      people.set(String(r.employee_uuid),{...r,...people.get(String(r.employee_uuid))});
+      const key=String(r.employee_uuid);
+      const employee={...r,...people.get(key)};
+      // Classify by the last available roster in the month, keeping the existing identity.
+      if (Object.hasOwn(r,'roster_group')) employee.roster_group=r.roster_group;
+      if (Object.hasOwn(r,'position_order')) employee.position_order=r.position_order;
+      people.set(key,employee);
     }
     const rows=[...people.values()].map(person=>{
       const meta=metadata.get(String(person.employee_uuid)) || {};
@@ -98,7 +103,7 @@
       ...row,
       department: metadata.department_name || (Object.hasOwn(metadata,'department_name') ? '미배정' : '미확인'),
       job: metadata.position_name || '미확인',
-      position_order: Number.isFinite(metadata.position_order) ? metadata.position_order : (Number.isFinite(row.position_order) ? row.position_order : null),
+      position_order: Number.isFinite(row.position_order) ? row.position_order : (Number.isFinite(metadata.position_order) ? metadata.position_order : null),
       groups: metadata.groups || [],
       leaders: metadata.leaders || [],
       groupState: metadata.groupsKnown ? ((metadata.groups || []).length ? '배정' : '미배정') : '미확인',
