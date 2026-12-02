@@ -129,10 +129,10 @@ try {
           assert.ok(await contact.evaluate(element => getComputedStyle(element).outlineStyle !== 'none'), 'business link has a keyboard focus outline');
           await page.screenshot({ path: `seo-qa-artifacts/business-${width}-${javaScriptEnabled}.png`, fullPage: true });
           await contact.click();
-          assert.ok(page.url().endsWith('/partnership#contact'));
+          assert.ok(page.url().endsWith('/partnership#inquiry'));
           assert.ok(await page.locator('form[name="taejang-inquiry"]').isVisible());
           await page.goto(base + '/business');
-          await page.getByRole('link', { name: '포장·검수 현장 보기' }).click();
+          await page.getByRole('link', { name: '기업 물품 포장·검수' }).click();
           assert.ok(page.url().endsWith('/workplace/packing-care'));
           assert.ok(await page.getByRole('heading', { level: 1 }).isVisible());
           await page.goto(base + '/business');
@@ -143,22 +143,14 @@ try {
           assert.ok(await page.locator('#partnership-faq-answer-7').isVisible());
           const form = page.locator('form[name="taejang-inquiry"]');
           assert.equal(await form.count(), 1);
+          assert.equal(await form.isVisible(), true, 'collaboration form is inline');
           if (javaScriptEnabled) {
-            assert.equal(await form.isVisible(), false, 'the form starts in a closed dialog');
             await page.getByRole('link', { name: '공동출자를 상담하고 싶어요' }).click();
-            assert.equal(await form.isVisible(), true);
-            assert.equal(await form.locator('[name="inquiry-type"]').inputValue(), '모회사·고용 연계');
+            assert.equal(await form.locator('[name="inquiry-type"]:checked').inputValue(), '모회사·고용 연계');
             await form.locator('[name="name"]').fill('검증용');
-            await page.getByRole('button', { name: '문의창 닫기' }).click();
-            await page.getByRole('button', { name: '문의하기', exact: true }).click();
+            await page.getByRole('link', { name: '상품·용역을 의뢰하고 싶어요' }).click();
+            assert.equal(await form.locator('[name="inquiry-type"]:checked').inputValue(), '기업 업무·건별 프로젝트');
             assert.equal(await form.locator('[name="name"]').inputValue(), '검증용');
-            await page.keyboard.press('Escape');
-            assert.equal(await form.isVisible(), false);
-            await page.goto(base + '/partnership#contact');
-            assert.equal(await form.isVisible(), true, 'contact deep link opens the dialog');
-            await page.getByRole('button', { name: '문의창 닫기' }).click();
-          } else {
-            assert.equal(await form.isVisible(), true, 'without JS the original form stays visible');
           }
         }
         if (['about.html', 'business.html', 'location.html'].includes(file)) {
@@ -222,7 +214,7 @@ try {
           await page.waitForTimeout(400);
           assert.deepEqual(await page.locator('#farm-story').boundingBox(), current, 'farm layout stable');
           await page.getByRole('link', { name: '농장 관련 협력 문의', exact: true }).click();
-          assert.ok((await page.url()).endsWith('/partnership#contact'));
+          assert.ok((await page.url()).endsWith('/partnership#inquiry'));
           await page.waitForLoadState('load');
           assert.equal(await page.locator('form[name="taejang-inquiry"]').count(), 1);
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'farm inquiry destination overflow');
@@ -259,12 +251,12 @@ try {
 
       const contact = page.locator('#contact');
       assert.equal(await contact.locator('.contact-direct .contact-action').count(), 2, 'original email and directions cards remain');
-      assert.equal(await contact.locator('form').count(), 0, 'the large form stays in the popup');
+      assert.equal(await contact.locator('form').count(), 0, 'the home call to action links to the form');
       await contact.scrollIntoViewIfNeeded();
       await page.screenshot({ path: `seo-qa-artifacts/home-contact-${width}-${javaScriptEnabled}.png`, fullPage: false });
-      const trigger = page.locator('[data-home-inquiry-open]');
+      const trigger = contact.locator('.home-contact-cta a[href$="#inquiry"]');
       assert.equal(await trigger.count(), 1);
-      assert.equal(await trigger.getAttribute('href'), '/partnership#contact');
+      assert.equal(await trigger.getAttribute('href'), '/partnership#inquiry');
       const leftBox = await contact.locator('.contact-actions').boundingBox();
       const buttonBox = await trigger.boundingBox();
       const ctaBox = await contact.locator('.home-contact-cta').boundingBox();
@@ -277,67 +269,10 @@ try {
       const contactBox = await contact.boundingBox();
       assert.ok(illustrationBox.y + illustrationBox.height <= contactBox.y + contactBox.height, 'illustration stays inside the contact section');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'homepage contact and partners do not overflow');
-      const dialog = page.locator('#home-inquiry-dialog');
-      assert.equal(await dialog.isVisible(), false);
+      assert.equal(await page.locator('#home-inquiry-dialog').count(), 0);
       await trigger.click();
-      if (javaScriptEnabled) {
-        await dialog.waitFor({ state: 'visible' });
-        assert.equal(await page.locator('body').evaluate(el => el.style.overflow), 'hidden');
-        assert.equal(await dialog.getAttribute('aria-modal'), null, 'native dialog supplies modal semantics');
-        await dialog.getByRole('link', { name: '오시는 길 보기 →', exact: true }).focus();
-        await page.keyboard.press('Tab');
-        assert.equal(await dialog.locator('[data-home-inquiry-close]').evaluate(el => el === document.activeElement), true, 'focus wraps within the modal');
-        await page.keyboard.press('Shift+Tab');
-        assert.equal(await dialog.getByRole('link', { name: '오시는 길 보기 →', exact: true }).evaluate(el => el === document.activeElement), true, 'reverse focus wraps within the modal');
-        const form = dialog.locator('form[name="taejang-inquiry"]');
-        await form.locator('[name="name"]').fill('합성 문의자');
-        await form.locator('[name="message"]').fill('합성 검증: 협력 방식을 문의합니다.');
-        assert.equal(await form.evaluate(el => el.checkValidity()), false, 'required fields still enforced');
-        await dialog.locator('[data-home-inquiry-close]').click();
-        await dialog.waitFor({ state: 'hidden' });
-        assert.equal(await trigger.evaluate(el => el === document.activeElement), true, 'focus returns to the opener');
-        await page.waitForFunction(() => document.body.style.overflow === '');
-        await trigger.click();
-        assert.equal(await form.locator('[name="name"]').inputValue(), '합성 문의자');
-        assert.equal(await form.locator('[name="message"]').inputValue(), '합성 검증: 협력 방식을 문의합니다.');
-        await page.keyboard.press('Escape');
-        await dialog.waitFor({ state: 'hidden' });
-        await trigger.click();
-        await page.mouse.click(1, 1);
-        await dialog.waitFor({ state: 'hidden' });
-        await page.goto(base + '/#contact', { waitUntil: 'load' });
-        await dialog.waitFor({ state: 'visible' });
-        await form.locator('[name="inquiry-type"]').selectOption({ label: '일반 문의' });
-        await form.locator('[name="name"]').fill('합성 문의자');
-        await form.locator('[name="organization"]').fill('합성 검증 기관');
-        await form.locator('[name="email"]').fill('qa@example.test');
-        await form.locator('[name="message"]').fill('합성 브라우저 접수 검증');
-        await form.locator('[name="privacy-consent"]').check();
-        assert.equal(await form.evaluate(el => el.checkValidity()), true);
-        const bounds = await dialog.boundingBox();
-        assert.ok(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= width + 1 && bounds.y + bounds.height <= 901, 'dialog fits the viewport');
-        assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'dialog has no horizontal overflow');
-        await dialog.evaluate(el => { el.scrollTop = 0; document.activeElement?.blur(); });
-        await page.screenshot({ path: `seo-qa-artifacts/home-inquiry-${width}.png`, fullPage: false });
-        let captured;
-        await page.route(base + '/thanks', async route => {
-          captured = { method: route.request().method(), body: route.request().postData() };
-          await route.fulfill({ contentType: 'text/html', body: '<title>Synthetic inquiry accepted</title><p>합성 응답</p>' });
-        });
-        await form.getByRole('button', { name: '문의 보내기', exact: true }).click();
-        await page.waitForURL(base + '/thanks');
-        assert.equal(captured.method, 'POST');
-        const payload = new URLSearchParams(captured.body);
-        assert.equal(payload.get('form-name'), 'taejang-inquiry');
-        assert.equal(payload.get('name'), '합성 문의자');
-        assert.equal(payload.get('email'), 'qa@example.test');
-        assert.equal(payload.get('message'), '합성 브라우저 접수 검증');
-        assert.equal(payload.get('privacy-consent'), '동의함');
-        await page.unroute(base + '/thanks');
-      } else {
-        assert.ok(page.url().endsWith('/partnership#contact'));
-        assert.equal(await page.locator('form[name="taejang-inquiry"]').count(), 1, 'no-JS inquiry remains reachable');
-      }
+      assert.ok(page.url().endsWith('/partnership#inquiry'));
+      assert.ok(await page.locator('#inquiry form[name="taejang-inquiry"]').isVisible());
       for (const client of javaScriptEnabled ? [false, true] : [false]) {
         await page.goto(base + '/promotion?id=' + id + (client ? '&client=1' : ''), { waitUntil: 'load' });
         await page.locator('h1').filter({ hasText: row.title }).waitFor();

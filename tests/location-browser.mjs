@@ -45,7 +45,7 @@ try {
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no horizontal overflow');
   assert.ok(await page.locator('.location-farm-scale').innerText().then(s=>s.includes('1만 평')));
   assert.equal(await page.getByRole('link',{name:'농장 소개 보기',exact:true}).getAttribute('href'),'/farm');
-  assert.equal(await page.getByRole('link',{name:'농장 관련 문의',exact:true}).getAttribute('href'),'/partnership#contact');
+  assert.equal(await page.getByRole('link',{name:'농장 관련 문의',exact:true}).getAttribute('href'),'/partnership#inquiry');
   await page.evaluate(()=>{document.querySelector('[data-copy-status]').textContent='';scrollTo(0,0);});
   await page.screenshot({path:path.join(output,`location-${width}.png`),fullPage:true});
   assert.deepEqual(errors,[]);await context.close();console.log(`PASS ${width}px: address, map, copy success/failure/retry, imagery, links and layout`);

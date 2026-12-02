@@ -25,7 +25,7 @@ const publicPages = [
   'location.html'
 ];
 
-const headerHrefs = ['about.html', 'business.html', 'workplace.html', 'archive.html', 'partnership.html', 'resources.html', 'staff/'];
+const headerHrefs = ['about.html', 'business.html', 'workplace.html', 'archive.html', 'partnership.html#inquiry', 'resources.html', 'staff/'];
 const footerHrefs = ['about.html', 'business.html', 'workplace.html', 'archive.html', 'partnership.html', 'resources.html', 'location.html'];
 const compactFooterPages = new Set(['resources.html', 'minhwa-gallery.html']);
 
@@ -76,7 +76,7 @@ for (const filename of publicPages) {
     assert.match(desktopNav, /<a class="staff-nav" href="staff\/">임직원 로그인<\/a>/, `${filename} 데스크톱 임직원 메뉴는 첫 페인트부터 정적으로 있어야 합니다`);
     assert.match(mobileNav, /<a class="staff-nav" href="staff\/">임직원 로그인<\/a>/, `${filename} 모바일 임직원 로그인 메뉴는 첫 페인트부터 정적으로 있어야 합니다`);
     assert.ok(desktopNav.indexOf('href="resources.html"') < desktopNav.indexOf('href="staff/"'), `${filename} 데스크톱 서비스·상품은 임직원 앞에 둡니다`);
-    assert.ok(mobileNav.indexOf('href="staff/"') > mobileNav.indexOf('href="partnership.html"'), `${filename} 모바일 직원용 메뉴는 공개 메뉴 아래에 분리합니다`);
+    assert.ok(mobileNav.indexOf('href="staff/"') > mobileNav.indexOf('href="partnership.html#inquiry"'), `${filename} 모바일 직원용 메뉴는 공개 메뉴 아래에 분리합니다`);
     assert.ok(mobileNav.indexOf('href="resources.html"') < mobileNav.indexOf('href="staff/"'), `${filename} 모바일 서비스·상품은 임직원 로그인 위에 둡니다`);
   }
 
@@ -102,7 +102,7 @@ for (const filename of publicPages) {
   );
   assert.match(
     html,
-    /<a(?: class="nav-cta")? href="partnership\.html"(?: aria-current="page")?>협력·문의<\/a>/,
+    /<a(?: class="nav-cta")? href="partnership\.html#inquiry"(?: aria-current="page")?>협력·문의<\/a>/,
     `${filename} 협력·문의는 HTML 원본에 정적으로 존재해야 합니다`
   );
 
@@ -131,12 +131,12 @@ for (const selector of [/\<nav class="desktop-nav"[^>]*>[\s\S]*?<\/nav>/, /\<nav
 }
 
 const index = read('index.html');
-assert.match(index, /href="community-esg\.html">활동과 협력 이야기/);
+assert.match(index, /class="business-card-link" href="community-esg\.html"[^>]*>[\s\S]*?활동과 협력 이야기/);
 assert.doesNotMatch(index, /href="activities\.html">태장의 활동 보기/);
 assert.match(index, /data-recent-activities[\s\S]*id="partnership-title"/);
 assert.match(index, /태장과 협력할 수 있는 분야[\s\S]*?협력 방식 자세히 보기/);
 assert.match(index, /<h2 class="title" id="contact-title">태장에 문의하기<\/h2>/);
-assert.match(index, /name="taejang-inquiry"/);
+assert.match(index, /href="\/partnership#inquiry"/);
 assert.match(index, /지역사회공헌·ESG 협력/);
 
 for (const href of [

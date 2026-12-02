@@ -1,0 +1,19 @@
+{
+  "enabled": true,
+  "active": "a",
+  "variants": {
+    "a": {
+      "label": "협력 상담",
+      "title": "공동출자·고용 연계 상담 안내",
+      "links": [{ "href": "/partnership#inquiry", "label": "상담 문의하기" }]
+    },
+    "b": {
+      "label": "상품·서비스",
+      "title": "태장 민화와 테라리움 제작 활동",
+      "links": [
+        { "href": "/minhwa-gallery", "label": "민화 보기" },
+        { "href": "/terrarium", "label": "테라리움 보기" }
+      ]
+    }
+  }
+}

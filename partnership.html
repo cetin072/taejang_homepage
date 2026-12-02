@@ -7,15 +7,12 @@
 <meta name="robots" content="index, follow">
 <link rel="icon" type="image/png" href="images/favicon.png">
 <link rel="apple-touch-icon" href="images/favicon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Nanum+Gothic:wght@400;700;800&family=Nanum+Myeongjo:wght@400;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/styles.css">
 <link rel="stylesheet" href="assets/css/home-partners-contact.css">
 <link rel="stylesheet" href="assets/css/partnership-compact.css">
+<link rel="stylesheet" href="assets/css/partnership-inquiry.css">
 <link rel="stylesheet" href="assets/css/visual-hierarchy.css">
 <link rel="stylesheet" href="assets/css/engagement-polish.css">
-<link rel="stylesheet" href="assets/css/partnership-dialog.css">
 <meta name="description" content="태장의 공동출자 참여 구조, 실제 활동 기록과 기업의 검토 사항을 살펴보고 참여·사업 협력을 문의하세요.">
 <title>공동출자 참여·기업 업무 협력 문의 | 태장</title>
 <link rel="canonical" href="https://taejang.co.kr/partnership.html">
@@ -36,16 +33,18 @@
 <meta name="twitter:image" content="https://taejang.co.kr/images/og-taejang.png">
 <meta name="twitter:image:alt" content="농업회사법인 태장 주식회사 로고">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"홈","item":"https://taejang.co.kr/"},{"@type":"ListItem","position":2,"name":"협력·문의","item":"https://taejang.co.kr/partnership.html"}]}</script>
+  <link rel="preload" href="/assets/fonts/taejang-serif-headline.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/css/public-interactions.css">
 </head>
 <body class="partnership-page">
 <a class="skip-link" href="#main-content">본문 바로가기</a>
 <header class="site-header">
   <div class="container header-inner">
     <a class="brand" href="index.html" aria-label="태장 홈페이지"><img src="images/logo.webp" alt="농업회사법인 태장 주식회사"><span class="brand-mark">泰張</span></a>
-    <nav class="desktop-nav" aria-label="주요 메뉴"><a href="about.html">태장 소개</a><a href="business.html">하는 일</a><a href="workplace.html">우리의 일터</a><a href="archive.html">소식·기록</a><a class="nav-cta" href="partnership.html" aria-current="page">협력·문의</a><a class="resources-nav" href="resources.html">서비스·상품</a><a class="staff-nav" href="staff/">임직원 로그인</a></nav>
+    <nav class="desktop-nav" aria-label="주요 메뉴"><a href="about.html">태장 소개</a><a href="business.html">하는 일</a><a href="workplace.html">우리의 일터</a><a href="archive.html">소식·기록</a><a class="nav-cta" href="partnership.html#inquiry" aria-current="page">협력·문의</a><a class="resources-nav" href="resources.html">서비스·상품</a><a class="staff-nav" href="staff/">임직원 로그인</a></nav>
     <button class="menu-btn" type="button" data-menu-button aria-expanded="false" aria-controls="mobile-nav" aria-label="메뉴 열기">☰</button>
   </div>
-  <nav class="mobile-nav" id="mobile-nav" data-mobile-nav aria-label="모바일 메뉴"><a href="about.html">태장 소개</a><a href="business.html">하는 일</a><a href="workplace.html">우리의 일터</a><a href="archive.html">소식·기록</a><a href="partnership.html" aria-current="page">협력·문의</a><a class="resources-nav" href="resources.html">서비스·상품</a><a class="staff-nav" href="staff/">임직원 로그인</a></nav>
+  <nav class="mobile-nav" id="mobile-nav" data-mobile-nav aria-label="모바일 메뉴"><a href="about.html">태장 소개</a><a href="business.html">하는 일</a><a href="workplace.html">우리의 일터</a><a href="archive.html">소식·기록</a><a href="partnership.html#inquiry" aria-current="page">협력·문의</a><a class="resources-nav" href="resources.html">서비스·상품</a><a class="staff-nav" href="staff/">임직원 로그인</a></nav>
 </header>
 
 <main id="main-content">
@@ -55,8 +54,8 @@
         <h1 class="title" id="partnership-title">태장과 함께하는 두 가지 방법</h1>
         <p class="lead">기업·기관은 환경정화 용역, 물품 포장·검수, 상품 제작을 의뢰할 수 있습니다. 공동출자를 희망하는 기업과는 장애인 일자리를 함께 운영할 방안을 논의합니다.</p>
         <div class="page-hero-actions btns">
-          <a class="btn" href="#contact" data-inquiry-type="기업 업무·건별 프로젝트">상품·용역을 의뢰하고 싶어요</a>
-          <a class="btn line" href="#contact" data-inquiry-type="모회사·고용 연계">공동출자를 상담하고 싶어요</a>
+          <a class="btn" href="#inquiry" data-inquiry-type="기업 업무·건별 프로젝트">상품·용역을 의뢰하고 싶어요</a>
+          <a class="btn line" href="#inquiry" data-inquiry-type="모회사·고용 연계">공동출자를 상담하고 싶어요</a>
         </div>
         <a class="text-link partnership-structure-link page-link" href="#partnership-structure">협력 방식 비교하기 <span class="page-link-arrow" aria-hidden="true">↓</span></a>
         <a class="text-link page-link" href="/standard-workplace">자회사형 장애인 표준사업장 제도 알아보기 →</a>
@@ -157,42 +156,90 @@
   </section>
 
   <section class="section beige partnership-contact" id="contact" aria-labelledby="partnership-contact-title">
-    <div class="container contact-layout">
-      <div class="contact-direct">
+    <div class="container" id="inquiry">
+      <header class="inquiry-heading">
         <h2 class="title" id="partnership-contact-title">태장에 협력 문의하기</h2>
         <p class="lead">검토 중인 협력 방식, 필요한 업무나 상품, 희망 시기를 알려주세요.</p>
-        <div class="contact-actions">
-
-          <a class="contact-action" href="mailto:taejang2025@naver.com?subject=%ED%83%9C%EC%9E%A5%20%ED%99%88%ED%8E%98%EC%9D%B4%EC%A7%80%20%EB%AC%B8%EC%9D%98"><span class="contact-action-label">이메일 문의</span><strong>taejang2025@naver.com</strong></a>
-          <a class="contact-action contact-action--location" href="location.html"><span class="contact-action-label">오시는 길</span><strong>경남 창원시 의창구 평산로 33</strong><span>신화 더 플렉스시티 422·423호</span><span class="contact-action-link">오시는 길 보기 →</span></a>
-        </div>
-        <aside class="inquiry-scope" aria-labelledby="inquiry-scope-title"><h3 id="inquiry-scope-title">이런 내용을 문의할 수 있습니다</h3><ul><li>공동출자·참여기업 상담</li><li>사업·농장 협력</li><li>기업 업무 협력</li><li>지역사회공헌·ESG</li><li>민화·문화 활동</li><li>방문·기타 문의</li></ul><p>문의 내용을 확인한 뒤 필요한 방식으로 연락드립니다.</p></aside>
-      </div>
-      <div class="partnership-inquiry-cta" hidden>
-        <button class="btn partnership-inquiry-trigger" type="button" aria-haspopup="dialog" aria-controls="partnership-inquiry-dialog">문의하기</button>
-        <img src="assets/images/home/contact-illustration.webp" alt="" loading="lazy" decoding="async">
-      </div>
-      <div class="contact-form-card">
-        <h3 id="partnership-dialog-title">홈페이지에서 바로 문의하기</h3>
-        <p class="contact-form-intro">담당자가 문의 내용을 확인한 뒤 입력하신 이메일로 회신합니다.</p>
-        <p class="form-required-guide" id="partnership-required-guide"><span aria-hidden="true">*</span> 표시는 필수 입력 항목입니다.</p>
-        <form class="inquiry-form" name="taejang-inquiry" method="POST" action="/thanks.html" data-netlify="true" netlify-honeypot="bot-field" accept-charset="UTF-8">
+        <p class="form-help" id="partnership-required-guide"><span aria-hidden="true">*</span> 표시는 필수 입력 항목입니다.</p>
+      </header>
+      <div class="inquiry-layout" data-partnership-inquiry>
+        <aside class="inquiry-sidebar" aria-label="문의 작성 요약">
+          <details class="inquiry-summary">
+            <summary>작성 항목 확인 <span data-inquiry-progress></span></summary>
+            <div class="inquiry-summary-body">
+              <div class="inquiry-selected">
+                <h3 data-topic-title>문의 유형을 선택해 주세요</h3>
+                <p data-topic-description hidden></p>
+                <a class="text-link" data-topic-link hidden>자세히 보기 <span aria-hidden="true">→</span></a>
+              </div>
+              <ol class="inquiry-checklist">
+                <li><span>01 문의 유형</span><strong data-step-status>입력 필요</strong></li>
+                <li><span>02 담당자 정보</span><strong data-step-status>입력 필요</strong></li>
+                <li><span>03 문의 내용·동의</span><strong data-step-status>입력 필요</strong></li>
+              </ol>
+            </div>
+            <div id="inquiry-directions">
+              <div class="contact-actions">
+                <a class="contact-action" href="mailto:taejang2025@naver.com?subject=%ED%83%9C%EC%9E%A5%20%ED%99%88%ED%8E%98%EC%9D%B4%EC%A7%80%20%EB%AC%B8%EC%9D%98"><span class="contact-action-label">이메일 문의</span><strong>taejang2025@naver.com</strong></a>
+                <a class="contact-action contact-action--location" href="location.html"><span class="contact-action-label">오시는 길</span><strong>경남 창원시 의창구 평산로 33</strong><span>신화 더 플렉스시티 422·423호</span><span class="contact-action-link">오시는 길 보기 →</span></a>
+              </div>
+            </div>
+          </details>
+        </aside>
+        <form class="inquiry-form contact-form-card" name="taejang-inquiry" method="POST" action="/thanks.html" data-netlify="true" netlify-honeypot="bot-field" accept-charset="UTF-8">
           <input type="hidden" name="form-name" value="taejang-inquiry">
           <input type="hidden" name="subject" data-remove-prefix value="태장 홈페이지 문의 (%{submissionId})">
-          <p class="form-honeypot"><label>사람은 입력하지 마세요 <input name="bot-field" type="text" tabindex="-1" autocomplete="off"></label></p>
-          <div class="form-grid">
-            <label class="form-field form-field--full"><span>문의 유형 <b class="form-required" aria-hidden="true">*</b></span><select name="inquiry-type" required aria-describedby="partnership-required-guide"><option value="">선택해 주세요</option><option value="모회사·고용 연계">공동출자·참여기업 상담</option><option value="기업 업무·건별 프로젝트">상품·용역 협력 문의</option><option>지역사회공헌·ESG 협력</option><option>지역·문화 활동</option><option>제품·행사 문의</option><option>채용·근무 문의</option><option>일반 문의</option></select></label>
-            <label class="form-field"><span>이름 <b class="form-required" aria-hidden="true">*</b></span><input type="text" name="name" maxlength="50" autocomplete="name" required aria-describedby="partnership-required-guide"></label>
-            <label class="form-field"><span>회사·기관명</span><input type="text" name="organization" maxlength="100" autocomplete="organization"></label>
-            <label class="form-field"><span>이메일 <b class="form-required" aria-hidden="true">*</b></span><input type="email" name="email" maxlength="120" autocomplete="email" required aria-describedby="partnership-required-guide"></label>
-
-            <label class="form-field form-field--full"><span>문의 내용 <b class="form-required" aria-hidden="true">*</b></span><textarea name="message" maxlength="2000" required aria-describedby="partnership-required-guide" placeholder="검토 중인 업무나 활동, 희망 시기, 문의 내용을 적어 주세요."></textarea></label>
-          </div>
-          <label class="form-consent"><input type="checkbox" name="privacy-consent" value="동의함" required aria-describedby="partnership-required-guide"><span><a href="privacy.html" target="_blank" rel="noopener noreferrer">개인정보처리방침</a>을 확인했으며, 문의 접수와 회신을 위한 개인정보 수집·이용에 동의합니다. <b class="form-required" aria-hidden="true">*</b></span></label>
-          <p class="form-help" id="partnership-inquiry-type-guide" hidden>채용 여부와 시기는 문의 시점에 따라 달라질 수 있습니다.</p>
-          <p class="form-help">주민등록번호, 장애·건강정보 등 민감한 개인정보는 입력하지 마세요.</p>
-          <div class="form-actions"><p class="form-help">문의 처리 완료 후 6개월 동안 보관한 뒤 삭제합니다.</p><button class="btn" type="submit">문의 보내기</button></div>
+          <p class="form-honeypot" hidden><label>사람은 입력하지 마세요 <input name="bot-field" type="text" tabindex="-1" autocomplete="off"></label></p>
+          <fieldset class="inquiry-step">
+            <legend><span class="inquiry-number">01</span> 문의 유형 <span class="form-required" aria-hidden="true">*</span></legend>
+            <div class="inquiry-options">
+              <label class="inquiry-option">
+                <input type="radio" name="inquiry-type" value="모회사·고용 연계" data-detail="#partnership-structure" data-example="검토 중인 출자 규모, 상시근로자 수, 희망 시기" required aria-describedby="inquiry-type-error">
+                <span class="inquiry-option-copy"><strong>공동출자</strong><small>공동출자 참여와 장애인 고용 연계를 상담합니다.</small></span>
+                <span class="inquiry-check" aria-hidden="true">✓</span>
+              </label>
+              <label class="inquiry-option">
+                <input type="radio" name="inquiry-type" value="기업 업무·건별 프로젝트" data-detail="#environment-service" data-example="필요한 상품이나 용역, 수량, 희망 납기" required aria-describedby="inquiry-type-error">
+                <span class="inquiry-option-copy"><strong>상품·용역</strong><small>상품 구매와 포장·검수 등 업무를 의뢰합니다.</small></span>
+                <span class="inquiry-check" aria-hidden="true">✓</span>
+              </label>
+              <label class="inquiry-option">
+                <input type="radio" name="inquiry-type" value="지역사회공헌·ESG 협력" data-detail="#partnership-faq-title" data-example="구상 중인 사업, 농장 활용 목적, 희망 일정" required aria-describedby="inquiry-type-error">
+                <span class="inquiry-option-copy"><strong>사업·농장</strong><small>농장과 지역사회 사업의 협력 방식을 논의합니다.</small></span>
+                <span class="inquiry-check" aria-hidden="true">✓</span>
+              </label>
+              <label class="inquiry-option">
+                <input type="radio" name="inquiry-type" value="일반 문의" data-detail="#inquiry-directions" data-example="방문 목적과 희망 날짜, 그 밖에 궁금한 사항" required aria-describedby="inquiry-type-error">
+                <span class="inquiry-option-copy"><strong>방문·기타</strong><small>사업장 방문과 그 밖의 문의를 남깁니다.</small></span>
+                <span class="inquiry-check" aria-hidden="true">✓</span>
+              </label>
+            </div>
+            <p class="inquiry-error" id="inquiry-type-error" hidden></p>
+          </fieldset>
+          <fieldset class="inquiry-step">
+            <legend><span class="inquiry-number">02</span> 담당자 정보</legend>
+            <div class="form-grid">
+              <label class="form-field"><span id="inquiry-name-label">이름 <b class="form-required" aria-hidden="true">*</b></span><input type="text" name="name" maxlength="50" autocomplete="name" required aria-labelledby="inquiry-name-label" aria-describedby="inquiry-name-error"><small class="inquiry-error" id="inquiry-name-error" hidden></small></label>
+              <label class="form-field"><span>회사·기관명 <small class="inquiry-optional">(선택)</small></span><input type="text" name="organization" maxlength="100" autocomplete="organization"></label>
+              <label class="form-field"><span id="inquiry-email-label">이메일 <b class="form-required" aria-hidden="true">*</b></span><input type="email" name="email" maxlength="120" autocomplete="email" placeholder="name@company.co.kr" required aria-labelledby="inquiry-email-label" aria-describedby="inquiry-email-error"><small class="inquiry-error" id="inquiry-email-error" hidden></small></label>
+              <label class="form-field"><span>연락처 <small class="inquiry-optional">(선택)</small></span><input type="tel" name="phone" maxlength="30" autocomplete="tel"></label>
+            </div>
+          </fieldset>
+          <fieldset class="inquiry-step">
+            <legend><span class="inquiry-number">03</span> 문의 내용</legend>
+            <label class="form-field"><span id="inquiry-message-label">문의 내용 <b class="form-required" aria-hidden="true">*</b></span><textarea name="message" maxlength="2000" required aria-labelledby="inquiry-message-label" aria-describedby="inquiry-message-error inquiry-sensitive"></textarea><small class="inquiry-error" id="inquiry-message-error" hidden></small></label>
+            <label class="form-consent"><input type="checkbox" name="privacy-consent" value="동의함" required aria-describedby="inquiry-consent-error"><span><a href="privacy.html" target="_blank" rel="noopener noreferrer">개인정보처리방침</a>을 확인했으며, 문의 접수와 회신을 위한 개인정보 수집·이용에 동의합니다. <b class="form-required" aria-hidden="true">*</b></span></label>
+            <p class="inquiry-error" id="inquiry-consent-error" hidden></p>
+            <p class="form-help" id="inquiry-sensitive">주민등록번호, 장애·건강정보 등 민감한 개인정보는 입력하지 마세요.</p>
+          </fieldset>
+          <div class="form-actions"><p class="form-help">문의 처리 완료 후 6개월 동안 보관한 뒤 삭제합니다.</p><button class="btn" type="submit" data-inquiry-submit>문의 보내기</button></div>
+          <p class="inquiry-submit-status" role="status" hidden></p>
         </form>
+        <section class="contact-form-card inquiry-receipt" aria-labelledby="inquiry-receipt-title" hidden>
+          <h3 id="inquiry-receipt-title" tabindex="-1">문의가 접수됐어요.</h3>
+          <p>담당자가 확인 후 입력하신 이메일로 회신합니다.</p>
+          <dl data-inquiry-receipt></dl>
+        </section>
       </div>
     </div>
   </section>
@@ -203,6 +250,5 @@
 </footer>
 <script src="assets/js/site.js"></script>
 <script src="assets/js/partnership.js"></script>
-<script src="assets/js/partnership-inquiry-dialog.js"></script>
 </body>
 </html>

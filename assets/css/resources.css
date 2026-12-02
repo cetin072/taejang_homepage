@@ -141,12 +141,11 @@
   margin-bottom: 8px;
 }
 
-.resources-page .resource-card--link:hover,
 .resources-page .resource-card--link:focus-visible {
   border-color: var(--green);
 }
 
-.resource-card--link:is(:hover, :focus-visible, :active) .resource-action {
+.resource-card--link:is(:focus-visible, :active) .resource-action {
   border-color: var(--green);
   background: var(--green-soft);
 }
