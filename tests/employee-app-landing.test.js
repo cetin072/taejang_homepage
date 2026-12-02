@@ -21,7 +21,7 @@ test('landing is static, reachable, and retains shared public navigation', () =>
   assert.match(read('resources.html'), /href="employee-app\.html"/, "resource hub retains the app entry");
   assert.equal((home.match(/class="resources-nav"/g) || []).length, 2);
   assert.match(build, /'employee-app\.html'/);
-  assert.match(sitemap, /<loc>https:\/\/taejang\.co\.kr\/employee-app\.html<\/loc>/);
+  assert.match(sitemap, /<loc>https:\/\/taejang\.co\.kr\/employee-app<\/loc>/);
   assert.match(testManifest, /'tests\/employee-app-landing\.test\.js'/);
   for (const target of ['about.html', 'business.html', 'workplace.html', 'archive.html', 'partnership.html']) {
     assert.ok(page.includes('href="' + target + '"'), 'public navigation is missing ' + target);

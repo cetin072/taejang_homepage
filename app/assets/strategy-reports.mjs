@@ -155,7 +155,7 @@ export async function mountStrategyReports(target) {
   }
   const header = node('header', null, 'dashboard-intro');
   header.append(node('p', '태장 전략기획실', 'eyebrow'), node('h2', '내 전략보고'),
-    node('p', '오전 8시 · 오후 6시 보고를 확인하고, 결정이나 추가 상황을 남겨 주세요.'));
+    node('p', '오전 8시 · 오후 1시 · 오후 6시 보고를 확인하고, 결정이나 추가 상황을 남겨 주세요.'));
   const status = node('p', '', 'strategy-status'); status.setAttribute('role', 'status');
   const toolbar = node('div', null, 'strategy-toolbar');
   const monthInput = node('input'); monthInput.type = 'month'; monthInput.setAttribute('aria-label', '보고 기준월');
@@ -231,7 +231,7 @@ export async function mountStrategyReports(target) {
       option.value = report.id;
       return option;
     }));
-    if (!data.reports.length) history.append(node('option', '저장된 보고 없음'));
+    if (!data.reports.length) history.append(node('option', data.fetchedAt ? '저장된 보고 없음' : '조회 전'));
     else history.value = selected;
   }
   function drawDetail() {
@@ -306,6 +306,7 @@ export async function mountStrategyReports(target) {
   async function load(search = activeSearch) {
     if (!alive() || loading || sending) return;
     const request = ++pending; loading = true; syncBusy();
+    detail.querySelector('.strategy-load-error')?.remove();
     status.textContent = '보고를 불러오고 있습니다.';
     try {
       const result = await api('GET', undefined, search);
@@ -329,6 +330,7 @@ export async function mountStrategyReports(target) {
       status.textContent = `최신 조회에 실패했습니다.${data.fetchedAt ? ` 마지막 성공 조회 ${dateTime(data.fetchedAt)} · 표시된 기록은 이전 조회 내용입니다.` : ' 저장된 보고가 있는지 확인하지 못했습니다.'}`;
       const failure = message(errorText(error), true);
       failure.append(button('다시 불러오기', () => load(search)));
+      failure.classList.add('strategy-load-error');
       detail.prepend(failure);
     } finally {
       loading = false; syncBusy();

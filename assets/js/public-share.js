@@ -5,8 +5,8 @@
   'use strict';
 
   const ORIGIN = 'https://taejang.co.kr';
-  const staticArticle = /^\/(?:activities|workplace)\/[a-z0-9-]+\.html$/;
-  const promotion = /^\/promotion\.html$/;
+  const staticArticle = /^\/(?:activities|workplace)\/[a-z0-9-]+$/;
+  const promotion = /^\/promotion$/;
   const publishedId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
   function approvedShareUrl(value) {
@@ -14,6 +14,7 @@
     try {
       const url = new URL(value);
       if (url.origin !== ORIGIN || url.hash || url.username || url.password) return '';
+      url.pathname = url.pathname.replace(/\.html$/, '');
       if (staticArticle.test(url.pathname) && !url.search) return url.href;
       if (promotion.test(url.pathname) &&
           publishedId.test(url.searchParams.get('id') || '') &&

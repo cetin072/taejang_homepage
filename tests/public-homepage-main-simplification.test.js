@@ -129,9 +129,9 @@ for (const [filename, name] of Object.entries(breadcrumbNames)) {
 }
 assert.doesNotMatch(site, /breadcrumbNames|data-breadcrumb-jsonld/, 'Breadcrumb JSON-LD를 런타임으로 주입하지 않습니다');
 
-assert.equal(robots.replace(/\r\n?/g, '\n').trim(), 'User-agent: *\nAllow: /\nSitemap: https://taejang.co.kr/sitemap.xml\nSitemap: https://taejang.co.kr/sitemap-promotions.xml', 'robots.txt는 정적 및 실시간 승인글 sitemap을 안내합니다');
+for (const name of ['sitemap.xml','sitemap-promotions.xml']) assert.ok(robots.includes('Sitemap: https://taejang.co.kr/'+name));
 assert.doesNotMatch(sitemap, /taejang-homepage\.netlify\.app/, '공개 sitemap에 Netlify 기본 주소를 남기지 않습니다');
-for (const url of Object.values(canonicalUrls)) assert.match(sitemap, new RegExp(`<loc>${escapeRegExp(url)}</loc>`), `sitemap은 ${url}을 포함합니다`);
+for (const url of Object.values(canonicalUrls)) assert.match(sitemap, new RegExp(`<loc>${escapeRegExp(url.replace(/\.html$/, ''))}</loc>`), `sitemap은 ${url}을 포함합니다`);
 
 assert.match(photoSlots, /const PHOTO_REVIEW_MODE = false;/, '공개 모드에서는 PHOTO 검수 번호를 표시하지 않습니다');
 assert.match(pages['greeting.html'], /<img src="images\/homepage\/photo-08\.webp" alt="농업회사법인 태장 주식회사 대표이사 이영희"/, '대표 인사말에는 승인된 대표 사진을 사용합니다');
@@ -155,7 +155,9 @@ assert.equal((index.match(/<section\b/g) || []).length, 8, '메인에 승인된 
 assert.doesNotMatch(index, /태장 공식 채널|channel-strip|channel-links/, '메인 본문에는 공식 채널 별도 블록을 두지 않습니다');
 for (const id of ['about', 'business', 'contact']) assert.match(index, new RegExp(`<section[^>]*id="${id}"`));
 assert.match(index, /<h1 id="hero-title">태장, 장애인과 함께<br>만드는 일터<\/h1>/);
-assert.match(index, /민화·테라리움 제작과 포장 등 기업 업무를 통해 장애인 일자리를 만듭니다\./);
+const heroIntro = index.match(/<h1 id="hero-title">[^\n]+<\/h1>\s*<p>([^<]+)<\/p>/)?.[1] || '';
+assert.ok(heroIntro.startsWith('태장은 자회사형 장애인 표준사업장입니다.'), '사업장 정체성을 첫 화면 본문에서 읽을 수 있습니다');
+for (const term of ['지역사회공헌', '환경정화 용역', '포장·검수', '민화·테라리움', '일할 자리']) assert.ok(heroIntro.includes(term), term);
 assert.match(index, /class="hero-facts"[^>]*><div><strong>자회사형 장애인 표준사업장<\/strong><span>인증 제2026-049호/);
 assert.match(index, /근로자의 강점에 맞춰 업무를 나누고/);
 assert.match(index, /class="about-principle-strip"[\s\S]*사람에게 맞는 직무[\s\S]*오래 이어지는 일[\s\S]*기업·지역사회와 협력/);
@@ -170,7 +172,7 @@ assert.doesNotMatch(business, /태장의 사업과 활동/);
 assert.match(business, /<h2>기업·기관용 문화 굿즈<\/h2>/);
 assert.doesNotMatch(business, /맡길 수 있는 일과 협력|WHAT WE DO|CURRENT OPERATIONS|PARTNERSHIP FLOW|AGRICULTURAL ROOTS/);
 assert.match(workplace, /작업을 작은 단계로 나누고/);
-assert.match(workplace, /태장의 일터를 만나보세요/);
+assert.match(workplace, /태장 근로자들이 맡은 일/);
 assert.match(business, /assets\/css\/visual-hierarchy\.css/);
 assert.match(location, /class="location-office-info"[\s\S]*본점 · 팔용동[\s\S]*경남 창원시 의창구 평산로 33[\s\S]*신화 더 플렉스시티 422·423호[\s\S]*네이버지도에서 위치 보기[\s\S]*taejang2025@naver\.com/);
 assert.doesNotMatch(location, /location-pin-icon/);
@@ -204,7 +206,7 @@ assert.match(index, /<h2 class="title" id="recent-activities-title">활동 기�
 assert.match(index, /id="recent-activities-title">활동 기록/);
 assert.ok(index.indexOf('data-recent-activities') < index.indexOf('id="partnership-title"'), '활동 기록을 협력 안내보다 먼저 보여줍니다');
 assert.match(index, /지역사회공헌·ESG 협력/);
-assert.match(index, /기업·기관과 지역 환경정비 활동을 합니다\./);
+assert.match(index, /팔용근린공원에서 첫 환경정화 활동[\s\S]*?공원과 산책로를 정비하는 일은 기업·기관이 태장에 맡기는 정기 용역/);
 assert.match(index, /href="community-esg\.html">활동과 협력 이야기/);
 assert.match(index, /data-home-preview="hub"[^>]*data-home-preview-count="3"/);
 assert.match(index, /소식·기록 전체 보기[\s\S]*?data-home-preview="hub"/, '활동 기록의 전체 보기 링크를 유지합니다');
@@ -367,7 +369,7 @@ assert.match(notFound, /href="index\.html#contact"/);
 for (const excluded of ['thanks.html', '404.html', 'staff/']) {
   assert.doesNotMatch(sitemap, new RegExp(escapeRegExp(excluded)));
 }
-for (const filename of Object.keys(pages).slice(1)) assert.match(sitemap, new RegExp(escapeRegExp(filename)));
+for (const filename of Object.keys(pages).slice(1)) assert.match(sitemap, new RegExp(escapeRegExp(filename.slice(0,-5))));
 assert.match(robots, /^User-agent: \*$/m);
 assert.match(robots, /^Allow: \/$/m);
 assert.match(robots, /^Sitemap: https:\/\/taejang\.co\.kr\/sitemap\.xml$/m);
@@ -378,7 +380,7 @@ for (const [filename, html] of Object.entries(pages).concat([['privacy.html', pr
     if (/^(?:https?:|mailto:|tel:|#)/.test(href)) continue;
     const localPath = href.split(/[?#]/)[0];
     if (!localPath) continue;
-    const resolved = localPath.endsWith('/') ? `${localPath}index.html` : localPath;
+    const resolved = localPath.endsWith('/') ? `${localPath}index.html` : path.extname(localPath) ? localPath : localPath + '.html';
     // Article files are generated in dist from approved content at publish time.
     const generated = resolved.match(/^(activities|workplace)\/([a-z0-9-]+)\.html$/);
     if (generated) {

@@ -1,4 +1,5 @@
 import './build-promotion-editor.mjs';
+import { publishSearch } from './public-search.mjs';
 import { cp, mkdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { generatePublicArticles, buildPublicSitemap } from './generate-public-articles.mjs';
@@ -15,6 +16,9 @@ if (outputRoot === repoRoot) {
 
 const PUBLIC_ROOT_FILES = Object.freeze([
   '404.html',
+  'standard-workplace.html',
+  'favicon.ico',
+  'llms.txt',
   'about.html',
   'activities.html',
   'archive.html',
@@ -39,7 +43,6 @@ const PUBLIC_ROOT_FILES = Object.freeze([
   'resources.html',
   'new-zealand-salt.html',
   'robots.txt',
-  'sitemap.xml',
   'sw.js',
   'terms.html',
   'thanks.html',
@@ -103,11 +106,13 @@ for (const file of PUBLIC_ROOT_FILES) await copyRequiredFile(file);
 for (const directory of PUBLIC_DIRECTORIES) await copyRequiredDirectory(directory);
 for (const file of REQUIRED_BINARY_FILES) await copyRequiredFile(file);
 
-await buildPublicSitemap({ repoRoot, outputRoot, publicFiles: PUBLIC_ROOT_FILES });
 const generated = await generatePublicArticles({ repoRoot, outputRoot });
 const navigationPages = await inlinePublicNavigation(outputRoot);
 await localizeOfficialThumbnails({ outputRoot });
 const archive = await generateArchiveSnapshot({ outputRoot });
+const files = [...PUBLIC_ROOT_FILES.filter(file => file.endsWith('.html')), ...generated.urls];
+const modified = await publishSearch({ repoRoot, outputRoot, files });
+await buildPublicSitemap({ repoRoot, outputRoot, publicFiles:PUBLIC_ROOT_FILES, articleFiles:generated.urls, modified });
 console.log(`Generated archive snapshot with ${archive.length} approved records`);
 console.log(`Inlined public navigation in ${navigationPages} public pages`);
 console.log(`Generated ${generated.pages} search-ready public article pages`);

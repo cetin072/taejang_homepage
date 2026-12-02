@@ -127,13 +127,13 @@ window.TaejangNoticeMedia={...realMedia,resolve:async items=>Promise.all(items.m
  const unbounded=[...el('notice-admin-list').children].find(card=>card.querySelector('h3')?.textContent==='종료일 없는 검수 공지');
  check(!!unbounded,'unbounded notice appears in list');unbounded.querySelector('button').click();await wait();
  check(el('notice-publish-end-date').value===''&&el('notice-publish-end-time').value==='','legacy no-expiry edits stay blank');
- await start();await photo(2);el('notice-media-editor').querySelectorAll('button')[1].click();await wait();check(el('notice-preview').querySelector('img').alt==='사진1','reordered preview');el('notice-media-editor').querySelectorAll('button')[3].click();await wait();failUploadAt=uploadCount+2;const adds=calls.filter(c=>c.name==='add_notice_media').length;await press('notice-publish');
+ await start();await photo(2);el('notice-media-editor').querySelector('.notice-media-edit-actions button:nth-child(2)').click();await wait();check(el('notice-preview').querySelector('img').alt==='사진1','reordered preview');el('notice-media-editor').querySelectorAll('.notice-media-edit-actions')[1].querySelector('button').click();await wait();failUploadAt=uploadCount+2;const adds=calls.filter(c=>c.name==='add_notice_media').length;await press('notice-publish');
  const failedId=el('notice-id').value;check(rows.at(-1).status==='draft'&&failedId&&msg().includes('직원에게 공개·상신하지 않았습니다'),'photo failure cannot prematurely publish');
  check(el('notice-title-input').value==='직원 공지'&&rows.at(-1).media.length===1,'input and first registration kept');
  failUploadAt=0;const rowCount=rows.length;await press('notice-publish');check(el('notice-id').value===failedId&&rows.length===rowCount&&rows.at(-1).media.length===2,'retry no duplicate notice/media');
  check(calls.filter(c=>c.name==='add_notice_media').length===adds+2,'completed photo not reuploaded');
  check([...el('notice-preview').querySelectorAll('img')].map(i=>i.alt).join(',')==='사진0,사진1','preview media order');
- await photo(1);failUploadAt=uploadCount+1;await press('notice-save-existing');check(rows.at(-1).status==='published'&&msg().includes('이미 직원에게 반영됐을 수'),'existing public partial failure honest');failUploadAt=0;await press('notice-save-existing');const archivedBefore=calls.filter(c=>c.name==='archive_notice_media').length;el('notice-media-editor').querySelectorAll('button')[2].click();await wait();await photo(1);failUploadAt=uploadCount+1;await press('notice-save-existing');failUploadAt=0;await press('notice-save-existing');check(calls.filter(c=>c.name==='archive_notice_media').length===archivedBefore+1,'completed removal not repeated after retry');
+ await photo(1);failUploadAt=uploadCount+1;await press('notice-save-existing');check(rows.at(-1).status==='published'&&msg().includes('이미 직원에게 반영됐을 수'),'existing public partial failure honest');failUploadAt=0;await press('notice-save-existing');const archivedBefore=calls.filter(c=>c.name==='archive_notice_media').length;el('notice-media-editor').querySelector('.notice-media-edit-actions button:last-child').click();await wait();await photo(1);failUploadAt=uploadCount+1;await press('notice-save-existing');failUploadAt=0;await press('notice-save-existing');check(calls.filter(c=>c.name==='archive_notice_media').length===archivedBefore+1,'completed removal not repeated after retry');
  // Registered object with a lost response must never be deleted/re-registered
  // merely because the capped/filtered management list omits its notice.
  for (const missing of ['200','inactive','conflict']) {
@@ -207,7 +207,7 @@ window.TaejangNoticeMedia={...realMedia,resolve:async items=>Promise.all(items.m
  document.dispatchEvent(new CustomEvent('taejang-app-ready',{detail:{route:'general_worker'}}));
  document.dispatchEvent(new CustomEvent('taejang-open-notice',{detail:{id:leadFailedId,fromToday:false}}));await wait();
  check(el('notice-detail-title').textContent==='직원 공지'&&el('notice-detail-content').textContent.includes('첫 문단'),'employee renderer receives routine notice');
- check(el('notice-detail-content').querySelector('.notice-body').compareDocumentPosition(el('notice-detail-content').querySelector('.notice-photo-gallery'))&Node.DOCUMENT_POSITION_FOLLOWING,'employee body before photos preserved');
+ check(el('notice-detail-content').querySelector('.notice-photo-gallery').compareDocumentPosition(el('notice-detail-content').querySelector('.notice-body'))&Node.DOCUMENT_POSITION_FOLLOWING,'employee attachments appear before body');
  check(el('notice-detail-content').querySelectorAll('.notice-photo-gallery img').length===2&&!el('notice-ack-slot').textContent,'routine photo order and acknowledgement-free employee view');
  check(document.body.scrollWidth<=innerWidth+2,'employee notice fits viewport');
  const canvas=document.createElement('canvas');canvas.width=2400;canvas.height=1800;const ctx=canvas.getContext('2d');ctx.fillStyle='#008800';ctx.fillRect(0,0,2400,1800);

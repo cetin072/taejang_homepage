@@ -347,11 +347,7 @@
       const card = document.createElement('article');
       card.className = 'notice-media-edit-card';
       if (item.signed_url) {
-        const image = document.createElement('img');
-        image.src = item.signed_url;
-        image.alt = item.alt_text || '공지 사진';
-        image.loading = 'lazy';
-        card.append(image);
+        card.append(mediaApi().renderPhoto(item, true));
       } else {
         card.append(ui.text('p', '사진 미리보기를 불러오지 못했습니다.', 'help'));
       }

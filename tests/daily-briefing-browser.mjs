@@ -72,7 +72,10 @@ try {
           if(name==='record_daily_briefing_delivery'){deliveries.push(args);return null;}
           if(name==='list_daily_briefings')return stored.map(b=>({...b,author:'자동 생성',editor:'운영팀장',delivery_actions:deliveries.map(x=>x.p_action)}));
           if(name==='get_daily_briefing_version')return {...stored.find(b=>b.version===args.p_version),deliveries:[]};
-          if(name==='get_daily_briefing_settings')return structuredClone(schedule);
+          if(name==='get_daily_briefing_settings'){
+            if(mock.holdSettings) await new Promise(resolve=>{ mock.releaseSettings=resolve; });
+            return structuredClone(schedule);
+          }
           if(name==='save_daily_briefing_settings'){
             schedule.rules=args.p_rules;
             schedule.generate_at=args.p_generate+':00';
@@ -152,6 +155,14 @@ try {
     await copy.click();
     await page.getByText('복사했습니다. 카카오톡 업무방에 붙여넣으세요.').waitFor();
     assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),copied,'history copy uses the same message');
+    await page.evaluate(()=>{ mock.holdSettings=true; });
+    await element('반복 설정').click();
+    await page.waitForFunction(()=>typeof mock.releaseSettings === 'function');
+    await element('브리핑 이력').click();
+    await element('내용 보기').waitFor();
+    await page.evaluate(()=>{ mock.holdSettings=false; mock.releaseSettings(); });
+    assert.equal(await element('브리핑 이력').getAttribute('aria-current'),'page');
+    assert.equal(await page.getByRole('heading',{name:'예약 시간'}).count(),0);
     await element('반복 설정').click();
     const generation=page.getByLabel('생성 시각',{exact:true});
     assert.equal(await generation.inputValue(),'07:30');

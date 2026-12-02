@@ -114,8 +114,8 @@ export async function mountDailyBriefing(target) {
   header.append(node('h2','일일 브리핑'));
   const tabs = node('nav',null,'quick-links briefing-tabs');
   tabs.setAttribute('aria-label','일일 브리핑');
-  const content = node('div');
-  page.append(header,tabs,content);
+  const panel = node('div');
+  page.append(header,tabs,panel);
   target.replaceChildren(page);
   let day = nowDate();
   let tab = 'today';
@@ -141,17 +141,18 @@ export async function mountDailyBriefing(target) {
   }
   async function show(render) {
     if (busy) return;
-    busy = true;
     dirty = false;
     for (const control of tabs.children) {
       if (control.dataset.tab === tab) control.setAttribute('aria-current','page');
       else control.removeAttribute('aria-current');
     }
-    content.replaceChildren(banner('불러오는 중…'));
-    try { await render(); }
+    const content = node('div');
+    panel.replaceChildren(content);
+    content.append(banner('불러오는 중…'));
+    try { await render(content); }
     catch (error) {
       content.replaceChildren(banner(errorText(error),true),button('다시 불러오기', () => show(render)));
-    } finally { busy = false; }
+    }
   }
   function createStatus() {
     const el = node('div',null,'briefing-feedback');
@@ -173,10 +174,10 @@ export async function mountDailyBriefing(target) {
     finally { busy = false; }
   }
 
-  async function renderToday() {
-    drawToday(await app.rpc('get_daily_briefing', {p_day:day}));
+  async function renderToday(content) {
+    drawToday(content,await app.rpc('get_daily_briefing', {p_day:day}));
   }
-  function drawToday(data, feedback) {
+  function drawToday(content, data, feedback) {
     const brief = data.briefing;
     const status = createStatus();
     if (feedback) status.append(banner(feedback));
@@ -291,7 +292,7 @@ export async function mountDailyBriefing(target) {
         try {
           const data = await app.rpc('write_daily_briefing',payload);
           dirty = false;
-          drawToday(data,({save:'초안을 저장했습니다.',refresh:'최신 자료를 반영했습니다. 수동 편집은 유지했습니다.',
+          drawToday(content,data,({save:'초안을 저장했습니다.',refresh:'최신 자료를 반영했습니다. 수동 편집은 유지했습니다.',
             confirm:'브리핑을 확정했습니다.',revise:'새 수정본을 열었습니다.'})[action]);
         } finally {
           controls.forEach(control => { control.disabled = false; });
@@ -343,7 +344,7 @@ export async function mountDailyBriefing(target) {
     } finally { busy = false; }
   }
 
-  async function renderHistory() {
+  async function renderHistory(content) {
     const status = createStatus();
     const list = node('div',null,'briefing-history');
     const detail = node('section',null,'briefing-preview');
@@ -391,7 +392,7 @@ export async function mountDailyBriefing(target) {
     }
   }
 
-  async function renderSettings() {
+  async function renderSettings(content) {
     const settings = await app.rpc('get_daily_briefing_settings');
     const admin = app.getRoute() === 'operations_manager';
     const status = createStatus();

@@ -127,6 +127,7 @@
     if (!url) return;
     const dialog = document.createElement('dialog');
     dialog.className = 'notice-photo-dialog';
+    dialog.setAttribute('aria-label', '공지 사진 크게 보기');
     const close = document.createElement('button');
     close.type = 'button';
     close.className = 'button button-quiet';
@@ -141,22 +142,32 @@
     dialog.showModal();
   }
 
+  function photoButton(image, compact = false) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = compact ? 'notice-photo-thumb is-compact' : 'notice-photo-thumb';
+    button.setAttribute('aria-label', `${image.alt || '공지 사진'} 크게 보기`);
+    button.addEventListener('click', () => openLightbox(image.currentSrc || image.src, image.alt));
+    image.before(button);
+    button.append(image);
+    return button;
+  }
+
+  function renderPhoto(item, compact = false) {
+    const image = document.createElement('img');
+    image.alt = item.alt_text || '공지 사진';
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.src = item.signed_url;
+    return photoButton(image, compact);
+  }
+
   async function renderGallery(container, items, { compact = false } = {}) {
     if (!container) return;
     container.replaceChildren();
     const resolved = await resolve(items);
     resolved.filter(item => item.signed_url).forEach(item => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = compact ? 'notice-photo-thumb is-compact' : 'notice-photo-thumb';
-      button.setAttribute('aria-label', `${item.alt_text || '공지 사진'} 크게 보기`);
-      const image = document.createElement('img');
-      image.src = item.signed_url;
-      image.alt = item.alt_text || '공지 사진';
-      image.loading = 'lazy';
-      button.append(image);
-      button.addEventListener('click', () => openLightbox(item.signed_url, item.alt_text));
-      container.append(button);
+      container.append(renderPhoto(item, compact));
     });
     container.hidden = container.childElementCount === 0;
   }
@@ -198,24 +209,14 @@
     if (html) body.innerHTML = html;
     else body.textContent = value;
     linkify(body);
-    body.addEventListener('click', event => {
-      if (event.target.tagName === 'IMG') openLightbox(event.target.src, event.target.alt);
-    });
-    container.append(body);
+    body.querySelectorAll('img').forEach(image => photoButton(image));
     const gallery = document.createElement('div');
     gallery.className = 'notice-photo-gallery';
     for (const item of media.filter(item => item.signed_url && !placed.has(item))) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'notice-photo-thumb';
-      const image = new Image();
-      image.src = item.signed_url;
-      image.alt = item.alt_text || '공지 사진';
-      button.append(image);
-      button.onclick = () => openLightbox(item.signed_url, image.alt);
-      gallery.append(button);
+      gallery.append(renderPhoto(item));
     }
     if (gallery.childElementCount) container.append(gallery);
+    container.append(body);
   }
 
   window.TaejangNoticeMedia = {
@@ -247,6 +248,7 @@
     signedUrl,
     resolve,
     renderGallery,
+    renderPhoto,
     openLightbox,
   };
 })();

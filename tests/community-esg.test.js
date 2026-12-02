@@ -41,7 +41,7 @@ assert.match(publicStyles, /\.card:hover \.card-media img\[src\$="environment-cl
 assert.equal(runtime.window.TAEJANG_CONTENT.hub.length, 0, '내부 활동 허브 객체를 수동으로 중복하지 않습니다');
 assert.match(hubScript, /internalActivityItems/);
 assert.match(hubScript, /activity\.hub/);
-assert.ok(hubScript.includes('activities/${encodeURIComponent(activity.id)}.html'));
+assert.ok(hubScript.includes('activities/${encodeURIComponent(activity.id)}'));
 
 assert.match(communityPage, /COMMUNITY &amp; ESG/);
 assert.match(communityPage, /지역에서 필요한 일을,<br>꾸준히 이어갑니다/);
@@ -67,10 +67,10 @@ for (const [word,date] of [['fourth','2026.10.14'],['fifth','2026.10.23']]) {
   assert.ok(fs.existsSync(path.join(root,item.thumbnail)));
 }
 assert.match(read('scripts/build-netlify-publish.mjs'), /'community-esg-records\.html'/);
-assert.match(read('sitemap.xml'), /community-esg-records\.html/);
+assert.match(read('sitemap.xml'), /community-esg-records/);
 
 assert.match(communityScript, /activity\.series === 'community-esg'/);
-assert.ok(communityScript.includes('activities/${encodeURIComponent(activity.id)}.html'));
+assert.ok(communityScript.includes('activities/${encodeURIComponent(activity.id)}'));
 assert.match(communityScript, /const staticFallbackCount = list\.querySelectorAll\('\[data-static-fallback-card\]'\)\.length/);
 assert.match(communityScript, /if \(!records\.length\) \{[\s\S]*?staticFallbackCount[\s\S]*?return;/, '동적 데이터가 없으면 정적 fallback을 지우지 않습니다');
 assert.match(communityScript, /list\.replaceChildren\(\.\.\.visibleRecords\.map/, '동적 데이터가 있으면 정적 fallback을 최신 데이터로 교체합니다');
@@ -83,7 +83,7 @@ assert.match(read('assets/css/community-esg.css'), /\.community-esg-record-place
 assert.match(index, /href="community-esg\.html">활동과 협력 이야기/);
 assert.match(business, /href="community-esg\.html">환경정비 활동 보기/);
 assert.match(partnership, /href="community-esg\.html">지역사회공헌 활동 자세히 보기/);
-assert.match(read('sitemap.xml'), /community-esg\.html/);
+assert.match(read('sitemap.xml'), /community-esg/);
 
 console.log('community ESG tests: all cases passed');
 

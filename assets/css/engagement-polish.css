@@ -143,7 +143,6 @@
   overflow-wrap: anywhere;
 }
 
-.hero-article-link figcaption > span,
 .hero-video-caption > span {
   display: flex;
   flex-wrap: wrap;
@@ -153,11 +152,6 @@
   color: #d2e5d9;
   font-size: 13px;
   line-height: 1.5;
-}
-
-.hero-article-read {
-  text-decoration: underline;
-  text-underline-offset: 4px;
 }
 
 .hero-article-link:hover strong {

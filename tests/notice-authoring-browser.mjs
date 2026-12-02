@@ -24,6 +24,46 @@ await writeFile(target, html);
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({ headless: true, args: ['--allow-file-access-from-files'],
   ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }) });
+
+async function verifyPortraitPhoto(page) {
+  const dataUrl = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 360;
+    canvas.height = 1080;
+    const paint = canvas.getContext('2d');
+    paint.fillStyle = '#146342';
+    paint.fillRect(0, 0, 360, 1080);
+    paint.fillStyle = '#dfc859';
+    paint.fillRect(0, 960, 360, 120);
+    return canvas.toDataURL('image/png');
+  });
+  await page.locator('#notice-photo-input').setInputFiles({ name: '세로 포스터.png', mimeType: 'image/png',
+    buffer: Buffer.from(dataUrl.split(',')[1], 'base64') });
+  const preview = page.locator('#notice-preview');
+  const button = preview.getByRole('button', { name: '세로 포스터 크게 보기' });
+  const thumbnail = button.locator('img');
+  await thumbnail.scrollIntoViewIfNeeded();
+  await thumbnail.evaluate(image => image.decode());
+  assert.deepEqual(await preview.locator('h3 ~ div').evaluateAll(elements =>
+    elements.map(element => element.className)), ['notice-photo-gallery', 'notice-body']);
+  const dimensions = image => {
+    const { width, height, bottom, right } = image.getBoundingClientRect();
+    return { width, height, bottom, right, url: image.currentSrc };
+  };
+  const before = await thumbnail.evaluate(dimensions);
+  assert.ok(Math.abs(before.height - before.width * 3) < 2, 'portrait preview keeps its full proportions');
+  await button.press('Enter');
+  const dialog = page.getByRole('dialog', { name: '공지 사진 크게 보기' });
+  const expanded = dialog.locator('img');
+  await expanded.evaluate(image => image.decode());
+  const after = await expanded.evaluate(dimensions);
+  assert.equal(after.url, before.url);
+  assert.ok(Math.abs(after.height - after.width * 3) < 2, 'expanded portrait keeps its full proportions');
+  assert.ok(after.bottom <= page.viewportSize().height && after.right <= page.viewportSize().width);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
+}
+
 try {
   for (const width of [320, 390, 1280]) {
     const context = await browser.newContext({ viewport: { width, height: 900 } });
@@ -47,6 +87,8 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.clientWidth), width);
     assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth + 2), 'capture fits exact viewport');
     await page.screenshot({ path: path.join(output, `notice-${width}.png`), fullPage: true });
+    await verifyPortraitPhoto(page);
+    console.log(`NOTICE_PORTRAIT_PHOTO_PASS:${width}`);
     await context.close();
   }
   const page = await browser.newPage();
@@ -86,6 +128,7 @@ try {
     const img = detail.querySelector('img');
     const old = TaejangNoticeMedia.detailBody({body_easy:'기존 안내 https://example.org/old.'});
     return {href:link?.href,ordered:!!(img?.compareDocumentPosition(link)&Node.DOCUMENT_POSITION_FOLLOWING),
+      inlineButton:img?.closest('button')?.getAttribute('aria-label'),
       photos:detail.querySelectorAll('img').length, old:old.querySelector('a')?.href,
       serialized:item.body_document,plain:item.body_easy};
   });
@@ -93,6 +136,7 @@ try {
   assert.equal(result.old,'https://example.org/old');
   assert.equal(result.photos,1);
   assert.ok(result.ordered);
+  assert.match(result.inlineButton, /크게 보기/);
   assert.ok(!result.serialized.includes('blob:') && !result.serialized.includes('token='));
   assert.match(result.plain,/교육 안내/);
   console.log('NOTICE_VISUAL_AUTHORING_PASS');

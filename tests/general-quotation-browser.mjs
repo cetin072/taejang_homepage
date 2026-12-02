@@ -134,6 +134,20 @@ try{
     }
     await dialog.getByRole('button',{name:'닫기',exact:true}).click();
     await expect(page.getByLabel('거래처',{exact:true})).toHaveValue('가상/거래처');
+    for(const [value,expected] of [['separate','부가세 포함'],['none','부가세 미적용']]){
+      await page.getByLabel('부가세 기준',{exact:true}).selectOption(value);
+      await page.getByRole('button',{name:'견적서 미리보기',exact:true}).click();
+      await expect(document.locator('.quote-tax-mode')).toHaveText(expected);
+      const pendingTaxFile=page.waitForEvent('download');
+      await dialog.getByRole('button',{name:'엑셀 다운로드',exact:true}).click();
+      const taxFile=await pendingTaxFile;
+      const taxBook=await JSZip.loadAsync(await readFile(await taxFile.path()));
+      const taxSheet=await taxBook.file('xl/worksheets/sheet1.xml').async('string');
+      assert.ok(taxSheet.includes(expected));
+      assert.ok(!taxSheet.includes('부가세 별도'));
+      await dialog.getByRole('button',{name:'닫기',exact:true}).click();
+    }
+    await page.getByLabel('부가세 기준',{exact:true}).selectOption('included');
     await page.getByRole('button',{name:'품목 행 삭제'}).last().click();
     await expect(page.getByLabel('품명',{exact:true})).toHaveCount(1);
     if(width===1440){

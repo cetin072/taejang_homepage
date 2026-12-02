@@ -1,4 +1,4 @@
-import {escapeDocumentText, quotationSections, TAX_MODES} from './general-quotation-document.mjs';
+import {escapeDocumentText, quotationSections, totalTaxLabel} from './general-quotation-document.mjs';
 
 const NS='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const REL='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -69,7 +69,7 @@ function quotationRows(quote) {
     {cells:[notes[1]??cell('', 'text',5),...summary('공급가액',quote.supply,quote.taxMode==='included'?'ROUND('+net+'/1.1,0)':net)]},
     {cells:[notes[2]??cell('', 'text',5),...summary('부가세',quote.vat,quote.taxMode==='included'?net+'-H'+supply:quote.taxMode==='separate'?'ROUND(H'+supply+'/10,0)':'0')]},
     {cells:[notes[3]??cell('', 'text',5),cell('합계금액','grandLabel'),cell(quote.total,'grand',2,'SUM(H'+supply+':H'+vat+')')],minimum:27},
-    {cells:[cell('', 'text',5),cell(TAX_MODES[quote.taxMode],'tax',3)]}
+    {cells:[cell('', 'text',5),cell(totalTaxLabel(quote.taxMode),'tax',3)]}
   );
   return {rows,header};
 }

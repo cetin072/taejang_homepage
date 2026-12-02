@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { buildPublicSitemap } from '../scripts/generate-public-articles.mjs';
 
-const page = (name, robots = 'index, follow') => `<!doctype html><html><head><meta name="robots" content="${robots}"><meta name="description" content="태장의 공개 안내"><title>태장 안내 ${name}</title><link rel="canonical" href="https://taejang.co.kr/${name === 'index.html' ? '' : name}"></head></html>`;
+const page = (name, robots = 'index, follow') => `<!doctype html><html><head><meta name="robots" content="${robots}"><meta name="description" content="태장의 공개 안내"><title>태장 안내 ${name}</title><link rel="canonical" href="https://taejang.co.kr/${name === 'index.html' ? '' : name.slice(0,-5)}"></head></html>`;
 async function fixture() {
   const root = await mkdtemp(path.join(os.tmpdir(), 'taejang-seo-'));
   const out = path.join(root, 'dist'); await mkdir(out);
@@ -20,7 +20,7 @@ test('published page automatically enters sitemap while non-content screens rema
   try {
     await buildPublicSitemap({ repoRoot: root, outputRoot: out, publicFiles: files });
     const xml = await readFile(path.join(out, 'sitemap.xml'), 'utf8');
-    assert.match(xml, /<loc>https:\/\/taejang\.co\.kr\/new-page\.html<\/loc>/);
+    assert.match(xml, /<loc>https:\/\/taejang\.co\.kr\/new-page<\/loc>/);
     assert.doesNotMatch(xml, /404\.html|thanks\.html|promotion\.html/);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
@@ -62,7 +62,7 @@ test('product landings identify themselves consistently and are linked from the 
     const main = body.match(/<main\b[\s\S]*?<\/main>/)?.[0];
     assert.match(main, visibleFact, filename);
     assert.ok(catalog.includes('href="' + filename + '"'), filename);
-    assert.ok(sitemap.includes('<loc>' + canonical + '</loc>'), filename);
+    assert.ok(sitemap.includes('<loc>' + canonical.replace(/\.html$/, '') + '</loc>'), filename);
   }
 });
 

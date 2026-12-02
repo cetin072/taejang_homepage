@@ -14,7 +14,7 @@ const rows = [
   { content_id: '11111111-1111-4111-8111-111111111111', title: '직원 블로그 소식', external_url: source, link_source_type: 'taejang_blog', content_type: 'external_content' },
   { content_id: '22222222-2222-4222-8222-222222222222', title: '홈페이지 자체 소식', content_type: 'homepage_article' },
   { content_id: '33333333-3333-4333-8333-333333333333', title: '이전 승인형 블로그 소식', external_url: source + '0', link_source_type: 'taejang_blog', content_type: 'homepage_article' }
-].map(row => ({ ...row, summary: '공개 카드 이동 검수', public_media: [], published_date: '2099-01-01' }));
+].map(row => ({ ...row, summary: '**공개 카드** 이동 검수', public_media: [], published_date: '2099-01-01' }));
 const previous = { fetch: globalThis.fetch, Netlify: globalThis.Netlify };
 let script;
 let json;
@@ -71,6 +71,7 @@ try {
     const card = page.locator('[data-hub-list] article').filter({ hasText: '직원 블로그 소식' });
     const link = card.locator('a.card-link');
     await link.waitFor();
+    assert.equal(await link.locator('.card-body p').innerText(),'공개 카드 이동 검수');
     assert.equal(await page.locator('[data-archive-apply-updates]').isVisible(), false, 'fresh visit applies the live feed automatically');
     await link.locator('img').scrollIntoViewIfNeeded();
     await link.locator('img').evaluate(image => image.decode());
@@ -78,13 +79,11 @@ try {
     assert.equal(await page.locator('[data-hub-list] article').filter({ hasText: '이전 승인형 블로그 소식' }).locator('a.card-link').getAttribute('href'), source + '0');
     assert.equal(await link.getAttribute('target'), '_blank');
     assert.match(await link.getAttribute('rel'), /noopener noreferrer/);
-    assert.match(await link.getAttribute('aria-label'), /새 탭에서 열림/);
-    assert.match(await card.innerText(), /네이버 블로그/);
-    // Compact mobile cards hide the existing CTA, while retaining the source
-    // badge and the accessible label on the same full-card link.
-    assert.match(await card.locator('.text-link').textContent(), /네이버 블로그에서 보기/);
+    assert.equal(await link.getAttribute('aria-label'), '네이버 블로그에서 보기: 직원 블로그 소식 (새 탭에서 열림)');
+    assert.equal(await link.locator('.source-badge').innerText(), '네이버 블로그');
+    assert.doesNotMatch(await link.innerText(), /네이버 블로그에서 보기/, 'the source badge and linked headline need no repeated action label');
     assert.equal(await link.locator('a').count(), 0, 'no nested links');
-    assert.equal(await page.locator('[data-hub-list] article').filter({ hasText: '홈페이지 자체 소식' }).locator('a.card-link').getAttribute('href'), 'promotion.html?id=' + rows[1].content_id);
+    assert.equal(await page.locator('[data-hub-list] article').filter({ hasText: '홈페이지 자체 소식' }).locator('a.card-link').getAttribute('href'), 'promotion?id=' + rows[1].content_id);
     for (const action of ['image', 'title', 'keyboard']) {
       const opened = page.waitForEvent('popup');
       if (action === 'keyboard') await link.press('Enter');

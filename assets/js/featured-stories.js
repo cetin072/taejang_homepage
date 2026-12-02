@@ -8,12 +8,13 @@
 
   function isPinned(item) {
     if (!item || item.status !== 'published' || item.type !== 'internal' || item.source !== 'homepage') return false;
+    const detailUrl = String(item.detailUrl || '').replace(/^\/?promotion\.html\?id=/, 'promotion?id=');
     if (Object.prototype.hasOwnProperty.call(item, 'editorialSlot')) {
       return Number.isInteger(item.editorialSlot) && item.editorialSlot >= 1 && item.editorialSlot <= 4
-        && typeof item.id === 'string' && item.id.startsWith('promotion-') && item.detailUrl === 'promotion.html?id=' + item.id.slice(10);
+        && typeof item.id === 'string' && item.id.startsWith('promotion-') && detailUrl === 'promotion?id=' + item.id.slice(10);
     }
     return editorial.some(entry => item.id === 'promotion-' + entry.id
-      && item.detailUrl === 'promotion.html?id=' + entry.id);
+      && detailUrl === 'promotion?id=' + entry.id);
   }
 
   function selectPinned(items, maxCount) {

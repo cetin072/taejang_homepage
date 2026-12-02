@@ -23,10 +23,10 @@ const server = http.createServer(async (request, response) => {
       response.setHeader('Content-Type', 'application/json');
       return response.end(JSON.stringify({ item: row }));
     }
-    const file = path.resolve(root, '.' + (url.pathname === '/' ? '/index.html' : url.pathname));
+    const file = path.resolve(root, '.' + (url.pathname === '/' ? '/index.html' : path.extname(url.pathname) ? url.pathname : url.pathname + '.html'));
     if (!file.startsWith(root + path.sep)) throw Error('path');
     let body = await readFile(file);
-    if (url.pathname === '/promotion.html' && !url.searchParams.has('client')) {
+    if (url.pathname === '/promotion' && !url.searchParams.has('client')) {
       const result = await edge(new Request('https://preview.example' + request.url), { next: async () => new Response(body) });
       assert.equal(result.status, 200);
       body = await result.text();
@@ -66,22 +66,22 @@ try {
           await page.evaluate(() => window.scrollTo(0, 0));
           await page.screenshot({ path: `seo-qa-artifacts/workplace-${width}-${javaScriptEnabled}.png`, fullPage: true });
           for (const [name, destination] of [
-            ['민화 자세히 보기', '/minhwa-gallery.html'],
-            ['테라리움 자세히 보기', '/terrarium.html'],
-            ['환경정비 활동 기록 보기', '/community-esg-records.html'],
-            ['작업환경 살펴보기', '/workplace/work-together.html'],
-            ['진전면 농장 이야기 보기', '/farm.html']
+            ['민화 자세히 보기', '/minhwa-gallery'],
+            ['테라리움 자세히 보기', '/terrarium'],
+            ['환경정비 활동 기록 보기', '/community-esg-records'],
+            ['작업환경 살펴보기', '/workplace/work-together'],
+            ['진전면 농장 이야기 보기', '/farm']
           ]) {
             await page.getByRole('link', { name, exact: true }).click();
             assert.ok(page.url().endsWith(destination));
             assert.equal(await page.locator('main h1').count(), 1);
-            await page.goto(base + '/workplace.html');
+            await page.goto(base + '/workplace');
           }
           const packingLink = page.getByRole('link', { name: '포장·검수 과정 보기', exact: true });
           await packingLink.focus();
           assert.ok(await packingLink.evaluate(element => getComputedStyle(element).outlineStyle !== 'none'));
           await packingLink.click();
-          assert.ok(page.url().endsWith('/workplace/packing-care.html'));
+          assert.ok(page.url().endsWith('/workplace/packing-care'));
           assert.ok(await page.getByRole('heading', { level: 1, name: '정확한 순서로 진행하는 포장과 검수' }).isVisible());
           assert.equal(await page.locator('.workplace-steps li').count(), 4);
           const photo = page.locator('.workplace-photo img');
@@ -93,12 +93,12 @@ try {
           }
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
           await page.getByRole('link', { name: '포장·검수 과정 보기', exact: true }).click();
-          assert.ok(page.url().endsWith('/workplace/packing-care.html#packing-process'));
+          assert.ok(page.url().endsWith('/workplace/packing-care#packing-process'));
           assert.ok(await page.locator('#packing-process').isVisible());
           await page.evaluate(() => window.scrollTo(0, 0));
           await page.screenshot({ path: `seo-qa-artifacts/packing-${width}-${javaScriptEnabled}.png`, fullPage: true });
           await page.getByRole('link', { name: '우리의 일터로 돌아가기', exact: true }).click();
-          assert.ok(page.url().endsWith('/workplace.html#workplace-jobs'));
+          assert.ok(page.url().endsWith('/workplace#workplace-jobs'));
           await page.waitForLoadState('load');
           assert.equal(await page.locator('.workplace-job').count(), 4);
           const layout = await page.locator('.workplace-job-grid').boundingBox();
@@ -110,7 +110,7 @@ try {
           const cards = page.locator('.business-card');
           assert.equal(await cards.count(), 4);
           assert.deepEqual(await cards.getByRole('link').evaluateAll(links => links.map(link => link.getAttribute('href'))), [
-            'minhwa-gallery.html#mh-gallery', 'community-esg.html', 'workplace/packing-care.html', 'terrarium.html'
+            '/minhwa-gallery#mh-gallery', '/community-esg', '/workplace/packing-care', '/terrarium'
           ]);
           for (const image of await cards.locator('img').all()) {
             await image.scrollIntoViewIfNeeded();
@@ -129,13 +129,13 @@ try {
           assert.ok(await contact.evaluate(element => getComputedStyle(element).outlineStyle !== 'none'), 'business link has a keyboard focus outline');
           await page.screenshot({ path: `seo-qa-artifacts/business-${width}-${javaScriptEnabled}.png`, fullPage: true });
           await contact.click();
-          assert.ok(page.url().endsWith('/partnership.html#contact'));
+          assert.ok(page.url().endsWith('/partnership#contact'));
           assert.ok(await page.locator('form[name="taejang-inquiry"]').isVisible());
-          await page.goto(base + '/business.html');
+          await page.goto(base + '/business');
           await page.getByRole('link', { name: '포장·검수 현장 보기' }).click();
-          assert.ok(page.url().endsWith('/workplace/packing-care.html'));
+          assert.ok(page.url().endsWith('/workplace/packing-care'));
           assert.ok(await page.getByRole('heading', { level: 1 }).isVisible());
-          await page.goto(base + '/business.html');
+          await page.goto(base + '/business');
         }
         if (file === 'partnership.html') {
           const question = page.getByRole('button', { name: '태장에 어떤 업무를 맡기거나 협력할 수 있나요?' });
@@ -154,7 +154,7 @@ try {
             assert.equal(await form.locator('[name="name"]').inputValue(), '검증용');
             await page.keyboard.press('Escape');
             assert.equal(await form.isVisible(), false);
-            await page.goto(base + '/partnership.html#contact');
+            await page.goto(base + '/partnership#contact');
             assert.equal(await form.isVisible(), true, 'contact deep link opens the dialog');
             await page.getByRole('button', { name: '문의창 닫기' }).click();
           } else {
@@ -162,10 +162,10 @@ try {
           }
         }
         if (['about.html', 'business.html', 'location.html'].includes(file)) {
-          assert.ok(await page.locator('main a[href="farm.html"]').count() > 0, file + ' links to farm');
+          assert.ok(await page.locator('main a[href="/farm"]').count() > 0, file + ' links to farm');
         }
         if (['about.html', 'partnership.html'].includes(file)) {
-          assert.ok(await page.locator('main a[href="certifications.html"]').count() > 0, file + ' links to credentials');
+          assert.ok(await page.locator('main a[href="/certifications"]').count() > 0, file + ' links to credentials');
         }
         if (file === 'certifications.html') {
           assert.equal(await page.locator('main figure img').count(), 4);
@@ -184,14 +184,14 @@ try {
           await page.waitForTimeout(200);
           await page.screenshot({ path: `seo-qa-artifacts/certifications-${width}-${javaScriptEnabled}.png`, fullPage: true });
           await page.getByRole('link', { name: '인증 당시 회사 소식 보기', exact: true }).click();
-          assert.ok(page.url().endsWith('/activities/standard-workplace-certification.html'));
+          assert.ok(page.url().endsWith('/activities/standard-workplace-certification'));
           assert.equal(await page.locator('.article-gallery img').count(), 3);
           for (const img of await page.locator('.article-body img').all()) {
             await img.scrollIntoViewIfNeeded();
             await img.evaluate(el => el.decode());
             assert.ok(await img.evaluate(el => Math.abs(el.naturalWidth / el.naturalHeight - el.getBoundingClientRect().width / el.getBoundingClientRect().height) < 0.02), 'news evidence image is uncropped');
           }
-          await page.goto(base + '/certifications.html');
+          await page.goto(base + '/certifications');
           await page.getByRole('link', { name: '장애인 표준사업장 인증서 원본 크게 보기', exact: true }).click();
           if (javaScriptEnabled) {
             assert.equal(await page.locator('.certification-viewer').isVisible(), true);
@@ -222,11 +222,11 @@ try {
           await page.waitForTimeout(400);
           assert.deepEqual(await page.locator('#farm-story').boundingBox(), current, 'farm layout stable');
           await page.getByRole('link', { name: '농장 관련 협력 문의', exact: true }).click();
-          assert.ok((await page.url()).endsWith('/partnership.html#contact'));
+          assert.ok((await page.url()).endsWith('/partnership#contact'));
           await page.waitForLoadState('load');
           assert.equal(await page.locator('form[name="taejang-inquiry"]').count(), 1);
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'farm inquiry destination overflow');
-          await page.goto(base + '/farm.html', { waitUntil: 'load' });
+          await page.goto(base + '/farm', { waitUntil: 'load' });
         }
         // Link checks above may navigate to a different page. Measure its
         // layout after its styles/images load, not at navigation commit.
@@ -240,13 +240,13 @@ try {
         assert.ok(overflow.scrollWidth <= overflow.width + 1, `${file} overflow at ${width}px JS=${javaScriptEnabled}: ${JSON.stringify(overflow)}`);
         if (file === 'about.html') await page.screenshot({ path: `seo-qa-artifacts/about-${width}-${javaScriptEnabled}.png`, fullPage: true });
       }
-      await page.goto(base + '/index.html', { waitUntil: 'load' });
+      await page.goto(base + '/', { waitUntil: 'load' });
       const partners = page.locator('.home-partners');
       const partnerNames = ['범한메카텍', '삼현', '청우비제이', '현대비앤지스틸'];
       assert.deepEqual(await partners.locator('li > span').allTextContents(), partnerNames);
       assert.doesNotMatch(await partners.textContent(), /사업·농업·지역 협력|경상남도|미담농원|류진농원|아름다운학교|미래진흥원|학사모/);
       assert.deepEqual(await partners.locator('h3').allTextContents(), ['공동출자 참여기업']);
-      assert.equal(await partners.getByRole('link', { name: '인증과 참여기업 소개 보기' }).getAttribute('href'), 'certifications.html');
+      assert.equal(await partners.getByRole('link', { name: '인증과 참여기업 소개 보기' }).getAttribute('href'), '/certifications');
       await partners.scrollIntoViewIfNeeded();
       const partnerLogos = partners.locator('.home-partner-logo img');
       assert.equal(await partnerLogos.count(), 4, 'each jointly investing company has a logo');
@@ -264,7 +264,7 @@ try {
       await page.screenshot({ path: `seo-qa-artifacts/home-contact-${width}-${javaScriptEnabled}.png`, fullPage: false });
       const trigger = page.locator('[data-home-inquiry-open]');
       assert.equal(await trigger.count(), 1);
-      assert.equal(await trigger.getAttribute('href'), 'partnership.html#contact');
+      assert.equal(await trigger.getAttribute('href'), '/partnership#contact');
       const leftBox = await contact.locator('.contact-actions').boundingBox();
       const buttonBox = await trigger.boundingBox();
       const ctaBox = await contact.locator('.home-contact-cta').boundingBox();
@@ -305,7 +305,7 @@ try {
         await trigger.click();
         await page.mouse.click(1, 1);
         await dialog.waitFor({ state: 'hidden' });
-        await page.goto(base + '/index.html#contact', { waitUntil: 'load' });
+        await page.goto(base + '/#contact', { waitUntil: 'load' });
         await dialog.waitFor({ state: 'visible' });
         await form.locator('[name="inquiry-type"]').selectOption({ label: '일반 문의' });
         await form.locator('[name="name"]').fill('합성 문의자');
@@ -320,12 +320,12 @@ try {
         await dialog.evaluate(el => { el.scrollTop = 0; document.activeElement?.blur(); });
         await page.screenshot({ path: `seo-qa-artifacts/home-inquiry-${width}.png`, fullPage: false });
         let captured;
-        await page.route(base + '/thanks.html', async route => {
+        await page.route(base + '/thanks', async route => {
           captured = { method: route.request().method(), body: route.request().postData() };
           await route.fulfill({ contentType: 'text/html', body: '<title>Synthetic inquiry accepted</title><p>합성 응답</p>' });
         });
         await form.getByRole('button', { name: '문의 보내기', exact: true }).click();
-        await page.waitForURL(base + '/thanks.html');
+        await page.waitForURL(base + '/thanks');
         assert.equal(captured.method, 'POST');
         const payload = new URLSearchParams(captured.body);
         assert.equal(payload.get('form-name'), 'taejang-inquiry');
@@ -333,13 +333,13 @@ try {
         assert.equal(payload.get('email'), 'qa@example.test');
         assert.equal(payload.get('message'), '합성 브라우저 접수 검증');
         assert.equal(payload.get('privacy-consent'), '동의함');
-        await page.unroute(base + '/thanks.html');
+        await page.unroute(base + '/thanks');
       } else {
-        assert.ok(page.url().endsWith('/partnership.html#contact'));
+        assert.ok(page.url().endsWith('/partnership#contact'));
         assert.equal(await page.locator('form[name="taejang-inquiry"]').count(), 1, 'no-JS inquiry remains reachable');
       }
       for (const client of javaScriptEnabled ? [false, true] : [false]) {
-        await page.goto(base + '/promotion.html?id=' + id + (client ? '&client=1' : ''), { waitUntil: 'load' });
+        await page.goto(base + '/promotion?id=' + id + (client ? '&client=1' : ''), { waitUntil: 'load' });
         await page.locator('h1').filter({ hasText: row.title }).waitFor();
         assert.equal(await page.locator('.article-body').textContent(), row.public_body);
         assert.equal(await page.locator('.article-header .lead').count(), 0);

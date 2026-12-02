@@ -17,7 +17,7 @@ const server = createServer(async (req, res) => {
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const browser = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }), headless: true });
 const originalId = 'e584c9eb-21bb-4777-8752-f0d36d79cd8d';
 const featureSource = await readFile(path.join(root,'assets/js/featured-stories.js'), 'utf8');
 const html = await readFile(path.join(root,'archive.html'), 'utf8');
@@ -26,7 +26,7 @@ try {
     for (const count of width === 1440 ? [1,2,3,4] : [1,4]) {
       const ids = Array.from({length:count}, (_, i) => i ? 'editorial-fixture-' + i : originalId);
       const config = ids.map((id,i) => ({id,summary: '태장에서 함께 일하는 사람들과 기업 협력, 지역사회 활동을 소개합니다.'}));
-      const items = ids.map((id,i) => ({ id: 'promotion-' + id, editorialSlot: i+1, type: 'internal', source: 'homepage', status: 'published', category:'회사소식', detailUrl:'promotion.html?id='+id,
+      const items = ids.map((id,i) => ({ id: 'promotion-' + id, editorialSlot: i+1, type: 'internal', source: 'homepage', status: 'published', category:'회사소식', detailUrl:'promotion?id='+id,
         title: '네 기업이 함께 만든 일터 태장, 지속 가능한 일자리를 만드는 사람들의 이야기 ' + (i+1), summary: '글의 순서 1 목차', publishedAt:'2026-11-11', thumbnail:'assets/images/archive/partner-company-plaques-v3.webp',thumbnailAlt:'태장 공동출자 기업 현판' }));
       // Reserve space for the approved fixture even if the build's live feed was unavailable.
       const fixtureHtml = html.replace(/<section class="featured-stories-section"[^>]*>/, tag =>
@@ -53,7 +53,7 @@ try {
       assert.ok(Math.abs(after.y-before.y)<=4,`late editorial changed reading position ${width}/${count}: ${before.y} -> ${after.y}`);
       assert.equal(await search.inputValue(),'민화');
       assert.equal(await page.locator('[data-featured-stories-list] article p').first().textContent(),config[0].summary);
-      assert.equal(await page.locator('[data-featured-stories-list] article a').first().getAttribute('href'),'promotion.html?id='+originalId);
+      assert.equal(await page.locator('[data-featured-stories-list] article a').first().getAttribute('href'),'promotion?id='+originalId);
       await page.getByRole('button',{name:'검색어 지우기',exact:true}).click();
       const share=page.locator('[data-hub-list] .public-external-share').first();
       const shareToggle=share.locator('summary');
@@ -89,13 +89,13 @@ try {
             const link=el.querySelector('.card-link'),body=el.querySelector('.card-body'),title=el.querySelector('h2');
             return {height:link.getBoundingClientRect().height,cardHeight:el.getBoundingClientRect().height,padding:getComputedStyle(body).padding,
               titleHeight:title.getBoundingClientRect().height,lineHeight:parseFloat(getComputedStyle(title).lineHeight),
-              cta:getComputedStyle(el.querySelector('.text-link')).display};
+              cta:el.querySelector('.text-link')};
           });
           assert.ok(metrics.height<=150,`compact mobile row ${width}px: ${JSON.stringify(metrics)}`);
           assert.ok(metrics.cardHeight<=metrics.height+2,'collapsed sharing adds no row height');
           assert.equal(metrics.padding,'0px');
           assert.ok(metrics.titleHeight<=metrics.lineHeight*2+1,'mobile headline stays within two lines');
-          assert.equal(metrics.cta,'none','no separate CTA takes up mobile list space');
+          assert.equal(metrics.cta,null,'no separate CTA takes up mobile list space');
         }
         if(count===1) {
           await page.locator('.archive-records-title').scrollIntoViewIfNeeded();
@@ -107,8 +107,7 @@ try {
       for (const card of await cards.all()) {
         const title=card.locator('h3');const link=card.locator('a');await link.focus();
         assert.notEqual(await link.evaluate(el=>getComputedStyle(el).outlineStyle),'none');
-        const box=await card.boundingBox();const cta=await card.locator('.text-link').boundingBox();
-        assert.ok(cta.y+cta.height<=box.y+box.height+1,'editorial CTA stays within card');
+        assert.equal(await card.locator('.text-link').count(),0,'the headline is the article link');
         assert.ok((await title.boundingBox()).height>=48,'title stays readable');
       }
       if(width<=620 && count>1) {

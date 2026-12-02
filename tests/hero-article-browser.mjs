@@ -15,7 +15,7 @@ const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 
 const server = http.createServer(async (req, res) => {
   try {
     const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
-    const file = path.resolve(root, '.' + (pathname.endsWith('/') ? pathname + 'index.html' : pathname));
+    const file = path.resolve(root, '.' + (pathname.endsWith('/') ? pathname + 'index.html' : path.extname(pathname) ? pathname : pathname + '.html'));
     if (!file.startsWith(root + path.sep)) throw new Error('Invalid path');
     res.setHeader('Content-Type', types[path.extname(file)] || 'application/octet-stream');
     res.end(await fs.readFile(file));
@@ -112,7 +112,7 @@ try {
       const captionBox = await videoCaption.boundingBox();
       const indicatorBox = await slider.locator('.hero-video-indicators').boundingBox();
       assert.ok(posterBox.height >= 100 && captionBox.y >= posterBox.y + posterBox.height - 1, 'caption does not cover thumbnail or play button');
-      const textBox = await videoCaption.locator('span').boundingBox();
+      const textBox = await videoCaption.locator(':scope > :last-child').boundingBox();
       assert.ok(textBox.y + textBox.height <= indicatorBox.y, 'caption text clears slide indicators');
       await page.screenshot({ path: path.join(output, `hero-video-${indicator}-${width}.png`), fullPage: false });
       await active.locator('[data-youtube-play]').click();

@@ -28,7 +28,7 @@
     const article = document.createElement('article');
     article.className = 'community-esg-record';
     const link = document.createElement('a');
-    link.href = `activities/${encodeURIComponent(activity.id)}.html`;
+    link.href = `activities/${encodeURIComponent(activity.id)}`;
     link.setAttribute('aria-label', `${activity.title} 자세히 보기`);
 
     const media = document.createElement('div');
@@ -73,10 +73,7 @@
     heading.textContent = activity.title;
     const summary = document.createElement('p');
     summary.textContent = activity.summary;
-    const more = document.createElement('span');
-    more.className = 'text-link';
-    more.textContent = '자세히 보기 →';
-    body.append(meta, heading, summary, more);
+    body.append(meta, heading, summary);
     link.append(media, body);
     article.append(link);
     return article;

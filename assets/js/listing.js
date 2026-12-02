@@ -16,14 +16,14 @@
   const detailTarget = detail?.querySelector('.container') || detail;
   const pageConfig = {
     workplace: {
-      page: 'workplace.html',
+      page: 'workplace',
       backLabel: '← 일터 이야기 목록으로',
       relatedTitle: '다른 일터 이야기',
       emptyTitle: '일터 이야기를 준비하고 있습니다',
       emptyText: '사진과 내용을 확인한 뒤 공개할 일터 이야기를 차례로 등록하겠습니다.'
     },
     activities: {
-      page: 'activities.html',
+      page: 'activities',
       backLabel: '← 태장의 활동 목록으로',
       relatedTitle: '다른 태장 소식',
       emptyTitle: '공개할 활동 소식을 확인하고 있습니다',
@@ -95,14 +95,13 @@
 
   function card(item) {
     return `<article class="card" data-category="${item.category}">
-      <a class="card-link" href="${type}/${encodeURIComponent(item.id)}.html" aria-label="${item.title} 자세히 보기">
+      <a class="card-link" href="${type}/${encodeURIComponent(item.id)}" aria-label="${item.title} 자세히 보기">
         ${cardMedia(item)}
         <div class="card-body">
           <span class="tag tag--subtle">${item.category}</span>
           <time class="card-date" datetime="${dateTimeValue(item.date)}">${item.date}</time>
           <h2>${item.title}</h2>
           <p>${item.summary}</p>
-          <span class="text-link">${item.linkLabel || '자세히 보기'} <span aria-hidden="true">→</span></span>
         </div>
       </a>
     </article>`;
@@ -111,7 +110,7 @@
   function emptyState(title, text, resetFilter) {
     const action = resetFilter
       ? '<button class="btn line listing-reset" type="button" data-reset-filter>전체 보기</button>'
-      : '<a class="btn line" href="index.html#contact">태장에 문의하기</a>';
+      : '<a class="btn line" href="/#contact">태장에 문의하기</a>';
     return `<div class="listing-empty listing-empty--panel" role="status">
       <strong>${title}</strong>
       <p>${text}</p>
@@ -203,11 +202,10 @@
     return `<section class="related-posts" aria-labelledby="related-posts-title">
       <h2 id="related-posts-title">${config.relatedTitle}</h2>
       <div class="related-posts-grid">
-        ${items.map((related) => `<a class="related-post" href="${type}/${encodeURIComponent(related.id)}.html">
+        ${items.map((related) => `<a class="related-post" href="${type}/${encodeURIComponent(related.id)}">
           <span class="related-post-meta"><span class="tag tag--subtle">${related.category}</span><time datetime="${dateTimeValue(related.date)}">${related.date}</time></span>
           <h3>${related.title}</h3>
           <p>${related.summary}</p>
-          <span class="text-link">글 보기 →</span>
         </a>`).join('')}
       </div>
     </section>`;

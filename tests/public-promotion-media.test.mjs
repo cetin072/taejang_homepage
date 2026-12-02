@@ -97,7 +97,7 @@ test('staff-written Naver blog cards open the source independently of article ty
       current = { ...row, external_url, link_source_type: 'taejang_blog' };
       const item = await list();
       assert.equal(item.type, 'internal', String(external_url));
-      assert.equal(item.detailUrl, 'promotion.html?id=' + id);
+      assert.equal(item.detailUrl, 'promotion?id=' + id);
     }
     current = { ...row, content_type: 'external_content', external_url: 'https://example.org/article', link_source_type: 'external' };
     assert.equal((await list()).externalUrl, current.external_url, 'existing external cards remain direct');
@@ -185,7 +185,7 @@ test('feed, SSR body and crawler metadata agree on broken/photo-free/external ca
       assert.equal(list.items[0].thumbnail,expected);
       const detail=await (await feed(new Request('https://preview.example/.netlify/functions/public-promotion-feed?id='+id))).json();
       assert.equal(detail.item.public_image.url,expected);
-      const response=await edge(new Request('https://preview.example/promotion.html?id='+id),{next:async()=>new Response(readFileSync('promotion.html','utf8'))});
+      const response=await edge(new Request('https://preview.example/promotion?id='+id),{next:async()=>new Response(readFileSync('promotion.html','utf8'))});
       assert.equal(response.status,200);
       const html=await response.text();
       assert.ok(html.includes('<meta property="og:image" content="'+expected+'">'));

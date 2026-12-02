@@ -37,9 +37,9 @@ test('published activity and workplace stories are crawlable without JS', () => 
       assert.ok(existsSync(path.join(dist, route)), 'Missing article: ' + route);
       const html = readFileSync(path.join(dist, route), 'utf8');
       assert.match(html, /<base href="\/">/, 'Nested article assets remain site-relative');
-      assert.ok(html.includes('href="' + route + '#main-content"'), 'skip link stays on its article');
-      assert.match(html, new RegExp('<link rel="canonical" href="https://taejang.co.kr/' + route + '">'));
-      assert.match(html, new RegExp('<meta property="og:url" content="https://taejang.co.kr/' + route + '">'));
+      assert.ok(html.includes('href="/' + route.slice(0,-5) + '#main-content"'), 'skip link stays on its article');
+      assert.match(html, new RegExp('<link rel="canonical" href="https://taejang.co.kr/' + route.slice(0,-5) + '">'));
+      assert.match(html, new RegExp('<meta property="og:url" content="https://taejang.co.kr/' + route.slice(0,-5) + '">'));
       assert.match(html, /<meta property="og:type" content="article">/);
       assert.match(html, /<meta name="twitter:card" content="summary_large_image">/);
       assert.match(html, /"@type":"Article"/);
@@ -48,8 +48,8 @@ test('published activity and workplace stories are crawlable without JS', () => 
         assert.match(html, /class="article packing-article"/);
         assert.equal((html.match(/<li><span aria-hidden="true">0[1-4]<\/span>/g) || []).length, 4);
         assert.match(html, /포장 작업을 표현한 일러스트/);
-        assert.match(html, /href="workplace\/packing-care.html#packing-process"/);
-        assert.match(html, /href="workplace.html#workplace-jobs"/);
+        assert.match(html, /href="\/workplace\/packing-care#packing-process"/);
+        assert.match(html, /href="\/workplace#workplace-jobs"/);
         for (const section of source.window.TAEJANG_CONTENT.workplace.find(item => item.id === 'packing-care').sections) {
           for (const paragraph of section.paragraphs) assert.ok(html.includes(paragraph), 'packing landing preserves approved content');
         }
@@ -71,33 +71,33 @@ test('published activity and workplace stories are crawlable without JS', () => 
 
     const map = readFileSync(path.join(dist, 'sitemap.xml'), 'utf8');
     for (const route of pages) {
-      assert.ok(map.includes('<loc>https://taejang.co.kr/' + route + '</loc>'));
+      assert.ok(map.includes('<loc>https://taejang.co.kr/' + route.slice(0,-5) + '</loc>'));
     }
     const publicPages = readdirSync(dist).filter(file => file.endsWith('.html')
-      && !['404.html', 'thanks.html', 'promotion.html'].includes(file));
+      && !['404.html', 'thanks.html', 'promotion.html','worklog.html','account-deletion.html','employee-app-privacy.html'].includes(file));
     for (const page of publicPages) {
-      const url = 'https://taejang.co.kr/' + (page === 'index.html' ? '' : page);
+      const url = 'https://taejang.co.kr/' + (page === 'index.html' ? '' : page.slice(0,-5));
       assert.ok(map.includes('<loc>' + url + '</loc>'), 'published page belongs in sitemap: ' + page);
     }
     assert.equal((map.match(/<url>/g) || []).length, publicPages.length + approved.length,
       'Sitemap includes one generated URL for each approved article');
     const redirects = readFileSync(path.join(dist, '_redirects'), 'utf8').trim().split(/\r?\n/);
-    assert.equal(redirects.length, approved.length, 'Only published article URLs have old-link redirects');
+    assert.equal(redirects.filter(line => line.includes(' id=')).length, approved.length*2);
     for (const { type, item } of approved) {
       const route = `${type}/${item.id}.html`;
       assert.ok(existsSync(path.join(dist, route)), 'Every published article exists as HTML: ' + route);
-      assert.ok(map.includes('<loc>https://taejang.co.kr/' + route + '</loc>'));
-      assert.ok(redirects.includes(`/${type}.html id=${item.id} /${route} 301!`),
+      assert.ok(map.includes('<loc>https://taejang.co.kr/' + route.slice(0,-5) + '</loc>'));
+      assert.ok(redirects.includes(`/${type}.html id=${item.id} /${route.slice(0,-5)} 301!`),
         'Legacy ?id= safely redirects to published canonical URL: ' + route);
     }
     assert.doesNotMatch(map, /blog\.naver\.com|youtube\.com|\/staff\//, 'No external or private URLs');
 
     const archive = readFileSync(path.join(dist, 'archive.html'), 'utf8');
     const snapshot = JSON.parse(archive.match(/id="archive-snapshot">([\s\S]*?)<\/script>/)[1]);
-    assert.ok(snapshot.some(item => item.detailUrl === 'activities/environment-cleanup-third.html'), 'older approved stories remain available to archive search and pagination');
+    assert.ok(snapshot.some(item => item.detailUrl === 'activities/environment-cleanup-third'), 'older approved stories remain available to archive search and pagination');
     assert.equal((archive.match(/data-static-fallback-card/g) || []).length, 12);
     const community = readFileSync(path.join(dist, 'community-esg.html'), 'utf8');
-    assert.match(community, /href="activities\/environment-cleanup-third\.html"/);
+    assert.match(community, /href="\/activities\/environment-cleanup-third"/);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

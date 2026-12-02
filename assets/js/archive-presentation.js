@@ -12,7 +12,7 @@
   }
   function present(item) {
     const title = text(item.title).replace(/\s*[-–—]\s*장애인 표준사업장(?:\s*태장)?\s*$/, '');
-    let summary = text(item.summary);
+    let summary = text(item.summary).replace(/\*\*([^*\n]+?)\*\*/g, '$1');
     if (/^태장 공식 블로그의 「.*」 기록입니다\.$/.test(summary)) summary = '';
     summary = summary.replace(/^안녕하세요[.!]\s*(?:함께 만드는[^.!]*태장입니다[.!]\s*)?(?:🌿\s*)?/, '');
     const rawAlt = text(item.thumbnailAlt);
