@@ -665,10 +665,6 @@
     toolbar.append(uploadButton, fileInput, uploadStatus);
     const media = mediaFromExisting(existingItem);
     const savedCover = existingItem?.hero_image_url;
-    if (leadReview && media.length < 12 && savedCover && !media.some(entry => entry.url === savedCover)
-        && globalThis.TAEJANG_PUBLIC_MEDIA?.persistent(savedCover)) {
-      media.unshift({ url: savedCover, alt: '', kind: 'selected' });
-    }
     const mediaGrid = el('div', null, 'phase-c-photo-grid');
     const state = { type, title, date, numberOrAmount, bylineKind: operationsAuthor ? bylineKind : null, scheduleDate, uploading: false, external, body, media, leadReview, coverFromMedia: false, heroImage: media.find(entry => entry.url === savedCover)?.url || media[0]?.url || null, saveButtons: [] };
     let articleEditor;
