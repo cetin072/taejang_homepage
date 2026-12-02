@@ -45,7 +45,6 @@
 .salt-feature{min-width:0;margin:clamp(32px,5vw,64px) 0 0}
 .salt-feature img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;background:#deded4}
 .salt-feature figcaption{margin-top:10px;font-size:.82rem;line-height:1.5;color:var(--salt-muted);word-break:keep-all}
-.salt-feature--aerial img{aspect-ratio:1.65;object-position:center 57%}
 .salt-chapter-split{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(26px,5vw,76px);align-items:center}
 .salt-chapter-split .salt-feature{margin:0}
 .salt-chapter-split .salt-feature img{aspect-ratio:4/3}
@@ -160,7 +159,10 @@
 
 
 /* Original manufacturer visuals are served as responsive local assets. */
-.salt-chapter-split .salt-feature--origin-cover img{aspect-ratio:942/988;object-fit:contain}
+.salt-chapter-split .salt-feature--aerial{max-width:612px;justify-self:center}
+.salt-chapter-split .salt-feature--aerial img{aspect-ratio:auto}
+.salt-feature--origin-cover{max-width:942px;margin-inline:auto}
+.salt-feature--origin-cover img{aspect-ratio:1.65;object-position:center 54%}
 .salt-facility-map{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:clamp(18px,5vw,62px);margin-top:clamp(32px,6vw,78px)}
 .salt-facility-map .salt-feature{margin:0}
 .salt-facility-map .salt-feature--map img{aspect-ratio:523/328;object-fit:contain;background:#fff}

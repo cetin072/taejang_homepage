@@ -36,9 +36,12 @@ try {
     const photos = page.locator('.salt-origin-visual img,.salt-feature img,.salt-hero-packs img');
     assert.equal(await flow.locator('.salt-chapter--harvest img[src*="grassmere-stockpile"]').count(),1);
     assert.equal(await page.locator('#salt-heritage img[src*="saltworks-1960s"]').count(),1);
-    for (const [selector, path] of [['.salt-chapter--origin','grassmere-origin-brochure'],['.salt-facility-map','dominion-production-map']]) {
-      assert.equal(await page.locator(selector+' img[src*="'+path+'"]').count(),1);
-    }
+    const sidePhoto=page.locator('#salt-origin .salt-chapter-split img');
+    const widePhoto=page.locator('#salt-origin .container > figure img');
+    assert.equal(await sidePhoto.getAttribute('src'),'images/salt/lake-grassmere-aerial.jpg');
+    assert.equal(await widePhoto.getAttribute('src'),'images/salt/grassmere-origin-brochure.webp');
+    assert.match(await page.locator('#salt-origin .container > figure figcaption').innerText(),/Dominion Salt 염전 안내 자료/);
+    assert.equal(await page.locator('.salt-facility-map img[src*="dominion-production-map"]').count(),1);
     const cert=page.getByRole('heading',{name:'FSSC 22000 식품안전경영시스템'});
     assert.ok(await cert.isVisible(),'certificate summary is visible without a separate action');
     assert.match(await page.locator('.salt-certificate').innerText(),/사업장 인증[\s\S]*FS-208_04[\s\S]*2029년 11월 12일[\s\S]*제품 자체가 아니라/);
@@ -57,6 +60,10 @@ try {
       const b = await photo.boundingBox();
       assert.ok(b.width >= Math.min(450,width * (width <= 760 ? .82 : .39)),'every editorial photo is a large scene');
     }
+    for (const photo of [sidePhoto,widePhoto]) {
+      assert.ok(await photo.evaluate(img=>img.getBoundingClientRect().width<=img.naturalWidth),'origin photo is limited to its native width');
+    }
+    assert.ok((await widePhoto.boundingBox()).width>=(await sidePhoto.boundingBox()).width,'higher-resolution origin photo gets the wider slot');
     assert.equal(await page.locator('.salt-product .salt-hero-packs img').count(),2);
     await page.locator('.salt-jump a[href="#salt-heritage"]').click();
     assert.equal(new URL(page.url()).hash,'#salt-heritage');
