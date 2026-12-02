@@ -44,7 +44,7 @@
       const value = String(url);
       if (value.includes('/.netlify/functions/staff-config')) {
         return new Response(JSON.stringify({
-          url: 'https://supabase.example.test',
+          url: window.promotionFixtureStorageUrl || 'https://supabase.example.test',
           publishableKey: 'sb_publishable_test'
         }), { status: 200, headers: { 'Content-Type': 'application/json' } });
       }

@@ -10,6 +10,11 @@
   const main = () => document.getElementById('dashboard-main');
   const isRolePreview = () => app()?.getContext?.()?.role_simulation?.active === true;
   const arr = value => Array.isArray(value) ? value : [];
+  function sentExcerpt(item) {
+    const summary = String(item.summary || '').trim();
+    if (summary && !summary.startsWith('TAEJANG_ARTICLE_V1')) return summary;
+    return (window.TAEJANG_ARTICLE_DOCUMENT?.plain(item.public_body) || '').replace(/\s+/g, ' ').trim().slice(0, 220);
+  }
   const text = (tag, value, className) => {
     const node = document.createElement(tag);
     node.textContent = value ?? '';
@@ -112,7 +117,8 @@
         const card = document.createElement('article'); card.className = 'dashboard-card phase-c-v2-card';
         card.append(text('span', lifecycleLabel[item.lifecycle] || item.lifecycle, 'status-label'), text('h3', item.title || '제목 없음'));
         if (item.submitted_at) card.append(text('p', `상신 ${new Date(item.submitted_at).toLocaleString('ko-KR')}`, 'help'));
-        if (item.summary) card.append(text('p', item.summary));
+        const excerpt = sentExcerpt(item);
+        if (excerpt) card.append(text('p', excerpt));
         grid.append(card);
       });
       section.append(grid);

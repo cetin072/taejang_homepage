@@ -288,7 +288,8 @@ const leadUpperDraft = await rpc('save_promotion_draft', lead.token, {
   p_summary: '중요 금액은 상위 검토 유지',
   p_public_body: '계약 관련 중요 금액 검토가 필요한 글',
   p_byline_kind: 'company',
-  p_public_media: [],
+  p_hero_image_url: canonicalPromotionMediaUrl,
+  p_public_media: [{ url: canonicalPromotionMediaUrl, kind: 'selected' }],
   p_people_photo: 'no',
   p_number_or_amount: 'yes',
   p_change_reason: 'CI 운영팀장 상위 검토 글',
@@ -301,6 +302,53 @@ equal(leadUpperSubmit.data?.next_stage, 'operations', 'upper-review lead submiss
 equal(sql(`select lifecycle::text from public.promotion_contents where id='${leadUpperDraft.data.content_id}'::uuid`), 'review_pending', 'upper-review article remains pending');
 equal(sql(`select count(*) from public.promotion_review_requests where revision_id='${leadUpperDraft.data.revision_id}'::uuid and stage='lead'`), '0', 'upper-review lead submission has no self-review row');
 equal(sql(`select count(*) from public.promotion_review_requests where revision_id='${leadUpperDraft.data.revision_id}'::uuid and stage='operations' and decision='pending'`), '1', 'upper-review lead submission creates the required operations review');
+
+const returnedContentId = leadUpperDraft.data.content_id;
+const originalRevisionId = leadUpperDraft.data.revision_id;
+const returnForPhotos = async () => {
+  const returned = await rpc('request_promotion_changes_via_lead', admin.token, {
+    p_content_id: returnedContentId, p_comment: 'CI 사진 추가 및 교체 요청',
+  });
+  check(returned.ok, `operations returns the article to its lead author: ${JSON.stringify(returned.data)}`);
+};
+await returnForPhotos();
+const nextPhotos = [];
+for (const filename of ['replacement.png', 'additional.png']) {
+  const imagePath = `${lead.id}/ci/${filename}`;
+  const uploaded = await binaryApi(`/storage/v1/object/promotion-media/${imagePath}`, {
+    method: 'POST', token: lead.token,
+    headers: { 'Content-Type': 'image/png', 'x-upsert': 'false' }, body: promotionPng,
+  });
+  check(uploaded.ok, `lead can upload revised photo: ${JSON.stringify(uploaded.data)}`);
+  nextPhotos.push({ url: `https://local-storage.example.test/storage/v1/object/public/promotion-media/${imagePath}`, kind: 'selected' });
+}
+const revisedPromotion = {
+  p_content_id: returnedContentId, p_expected_revision_id: originalRevisionId,
+  p_title: '사진 보충한 글',
+  p_public_body: 'TAEJANG_ARTICLE_V1\n' + JSON.stringify({type:'doc',content:[{type:'paragraph',content:[{type:'text',text:'사진을 보충한 본문'}]}]}),
+  p_summary: '사진을 보충한 본문', p_external_url: null, p_requested_publish_date: null,
+  p_public_media: nextPhotos, p_hero_image_url: nextPhotos[0].url,
+};
+const deniedPhotoEdit = await rpc('lead_replace_promotion_revision', worker.token, revisedPromotion);
+check(!deniedPhotoEdit.ok && deniedPhotoEdit.status === 403, 'ordinary worker cannot save as the lead reviewer');
+const invalidCover = await rpc('lead_replace_promotion_revision', lead.token, { ...revisedPromotion, p_hero_image_url: canonicalPromotionMediaUrl });
+equal(invalidCover.data?.message, 'PROMOTION_HERO_NOT_IN_MEDIA', 'cover must belong to the new attachment list');
+const editedPhotoResult = await rpc('lead_replace_promotion_revision', lead.token, revisedPromotion);
+check(editedPhotoResult.ok, `lead saves returned content with revised photos: ${JSON.stringify(editedPhotoResult.data)}`);
+equal(editedPhotoResult.data?.next_stage, 'operations', 'edited revision returns to operations before publication');
+const editedRevisionId = editedPhotoResult.data.revision_id;
+equal(sql(`select hero_image_url from public.promotion_content_revisions where id='${originalRevisionId}'::uuid`), canonicalPromotionMediaUrl, 'original submitted revision keeps its old photo');
+equal(sql(`select summary from public.promotion_content_revisions where id='${editedRevisionId}'::uuid`), revisedPromotion.p_summary, 'new revision stores the human-readable summary');
+equal(sql(`select public_media->1->>'url' from public.promotion_content_revisions where id='${editedRevisionId}'::uuid`), nextPhotos[1].url, 'new revision stores the additional photo');
+equal(sql(`select count(*) from public.promotion_review_requests where revision_id='${editedRevisionId}'::uuid and stage='lead' and decision='pending'`), '0', 'revised post avoids a self-review queue');
+const stalePhotoEdit = await rpc('lead_replace_promotion_revision', lead.token, revisedPromotion);
+equal(stalePhotoEdit.data?.message, 'PROMOTION_LEAD_EDIT_STALE', 'replayed edit cannot overwrite newer photos');
+await returnForPhotos();
+const clearedPhotos = await rpc('lead_replace_promotion_revision', lead.token, {
+  ...revisedPromotion, p_expected_revision_id: editedRevisionId, p_public_media: [], p_hero_image_url: null,
+});
+check(clearedPhotos.ok, 'lead can remove all attachments from a returned revision');
+equal(sql(`select jsonb_array_length(public_media) || ':' || (hero_image_url is null)::text from public.promotion_content_revisions where id='${clearedPhotos.data.revision_id}'::uuid`), '0:true', 'clearing photos clears the cover as well');
 
 const lowerRoleDraft = await rpc('save_promotion_draft', lead.token, {
   p_content_type: 'homepage_article', p_slug: 'ci-lower-role-draft', p_title: 'CI 운영팀장 초안',
