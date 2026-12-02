@@ -12,6 +12,12 @@ export type PatchNoteEntry = {
 // mobile/src/features/settings/patch-notes.ts. No runtime dependency on that app.
 export const MOBILE_PATCH_NOTES: readonly PatchNoteEntry[] = [
   {
+    id: '2026-12-02-notice-photo-display', date: '2026-12-02',
+    title: '공지 사진 전체 보기',
+    summary: '첨부 사진을 공지 제목 아래에서 먼저 볼 수 있습니다.',
+    items: ['세로 포스터가 잘리지 않으며, 사진을 누르면 화면에 맞춰 크게 볼 수 있습니다.'],
+  },
+  {
     id: '2026-12-01-attendance-location-recovery', date: '2026-12-01',
     title: '출퇴근 위치 확인 개선',
     summary: '위치를 바로 받지 못하면 출퇴근 버튼을 한 번만 눌러도 위치를 다시 확인합니다.',

@@ -27,8 +27,7 @@
     else if (item.is_new) markers.push('새 공지');
     card.append(
       ui.text('p', `${markers.join(' · ') || '공지'} · ${ui.NOTICE_KINDS[item.notice_kind] || '일반공지'}`, 'card-kicker'),
-      ui.text('h2', item.title),
-      ui.text('p', item.summary, 'card-body')
+      ui.text('h2', item.title)
     );
     if (ui.array(item.media).length) {
       const gallery = document.createElement('div');
@@ -36,6 +35,7 @@
       card.append(gallery);
       void window.TaejangNoticeMedia?.renderGallery(gallery, item.media.slice(0, 2), { compact: true });
     }
+    card.append(ui.text('p', item.summary, 'card-body'));
     card.append(ui.text('p', `게시일: ${ui.formatDate(item.publish_start_at)}`, 'help'));
     if (item.publish_end_at) card.append(ui.text('p', `표시 종료: ${ui.formatDateTime(item.publish_end_at)}`, 'help'));
     if (item.requires_acknowledgement) {
