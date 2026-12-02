@@ -140,7 +140,7 @@ function leaveAttendanceCard(day, latest = day, record = () => { throw Error('un
   {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
  vm.runInNewContext(code,{exports,Date,require:name=>{
   if(name==='react/jsx-runtime') return {jsx,jsxs:jsx};
-  if(name==='react') return {useState:value=>{const index=stateIndex++;return[index===0?day:index===3?false:value,()=>{}];},useRef:value=>({current:value}),useCallback:fn=>fn,useEffect:()=>{}};
+  if(name==='react') return {useState:value=>{const index=stateIndex++;return[index===0?day:index===3?false:index===8?null:value,()=>{}];},useRef:value=>({current:value}),useCallback:fn=>fn,useEffect:()=>{}};
   if(name==='react-native') return native;
   if(name.endsWith('platform-provider')) return {usePlatform:()=>({client:{},session:{user:{id:'fixture'}}})};
   if(name.endsWith('attendance-api')) return {

@@ -30,6 +30,12 @@ export const MOBILE_PATCH_NOTES: readonly PatchNoteEntry[] = [
     items: ['위치가 꺼져 있거나 정확한 위치 권한이 없으면 설정 방법을 안내합니다.', 'ERP 출근부에서 관리자 확인이 필요한 이유를 볼 수 있습니다.'],
   },
   {
+    id: '2026-12-01-clock-in-location-settings', date: '2026-12-01',
+    title: '출근 전 위치 설정 확인',
+    summary: '위치가 필요한 근무일에는 휴대폰 위치와 앱의 정확한 위치 권한을 켜야 출근 버튼을 누를 수 있습니다.',
+    items: ['설정을 바꾸고 앱으로 돌아오면 다시 확인합니다.', '위치를 켰는데도 확인이 안 되면 관리자에게 확인을 요청할 수 있습니다.'],
+  },
+  {
     id: '2026-11-30-attendance-notification-setup', date: '2026-11-30',
     title: '출퇴근 알림 켜기 안내',
     summary: '알림이 꺼져 있으면 출퇴근 홈에서 켜는 방법을 안내합니다.',

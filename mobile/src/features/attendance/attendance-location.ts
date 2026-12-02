@@ -13,7 +13,12 @@ export type AttendanceLocationFailureCode =
 export class AttendanceLocationError extends Error {
   code: AttendanceLocationFailureCode;
 
-  constructor(code: AttendanceLocationFailureCode, message: string, readonly settings?: 'app' | 'device') {
+  constructor(
+    code: AttendanceLocationFailureCode,
+    message: string,
+    readonly settings?: 'app' | 'device',
+    readonly canRequestPermission = false,
+  ) {
     super(message);
     this.name = 'AttendanceLocationError';
     this.code = code;
@@ -41,22 +46,35 @@ function normalizePosition(location: Location.LocationObject, startedAt: number)
   };
 }
 
+export async function getAttendanceLocationBlocker(requestPermission = false): Promise<AttendanceLocationError | null> {
+  try {
+    if (!await Location.hasServicesEnabledAsync()) {
+      return new AttendanceLocationError('POSITION_UNAVAILABLE', '휴대폰 설정에서 위치를 켜 주세요.', 'device');
+    }
+    let permission = await Location.getForegroundPermissionsAsync();
+    if (requestPermission && !permission.granted && permission.canAskAgain) {
+      permission = await Location.requestForegroundPermissionsAsync();
+    }
+    if (!permission.granted) {
+      return new AttendanceLocationError(
+        'PERMISSION_DENIED', '앱에서 위치를 사용할 수 있도록 허용해 주세요.', 'app', permission.canAskAgain,
+      );
+    }
+    if (permission.android?.accuracy === 'coarse' || permission.ios?.accuracy === 'reduced') {
+      return new AttendanceLocationError('LOCATION_UNCERTAIN', '앱의 위치 권한에서 ‘정확한 위치’를 켜 주세요.', 'app');
+    }
+    return null;
+  } catch {
+    return new AttendanceLocationError('PERMISSION_DENIED', '위치 설정을 확인하지 못했습니다. 다시 확인해 주세요.');
+  }
+}
+
 export async function getBestAttendancePosition(options: {
   onStage?: (stage: 'locating' | 'improving', accuracy?: number) => void;
+  requestPermission?: boolean;
 } = {}): Promise<AttendancePosition> {
-  let permission = await Location.getForegroundPermissionsAsync();
-  if (!permission.granted && permission.canAskAgain) permission = await Location.requestForegroundPermissionsAsync();
-  if (!permission.granted) {
-    throw new AttendanceLocationError('PERMISSION_DENIED', '앱 설정에서 위치를 ‘앱 사용 중’ 허용해주세요.', 'app');
-  }
-
-  if (!await Location.hasServicesEnabledAsync()) {
-    throw new AttendanceLocationError('POSITION_UNAVAILABLE', '휴대폰 설정에서 위치를 켠 뒤 다시 눌러주세요.', 'device');
-  }
-
-  if (permission.android?.accuracy === 'coarse' || permission.ios?.accuracy === 'reduced') {
-    throw new AttendanceLocationError('LOCATION_UNCERTAIN', '앱의 위치 권한에서 ‘정확한 위치’를 켜주세요.', 'app');
-  }
+  const blocker = await getAttendanceLocationBlocker(options.requestPermission ?? true);
+  if (blocker) throw blocker;
 
   options.onStage?.('locating');
   const startedAt = Date.now();

@@ -50,6 +50,7 @@ function locationFixture(overrides = {}) {
   });
   return {
     acquire: exports.getBestAttendancePosition,
+    blocker: exports.getAttendanceLocationBlocker,
     runTimer: ms => timers.get(ms)?.(),
     sample: (accuracy, timestamp = now) => ({ coords: { latitude: 35, longitude: 128, accuracy }, timestamp }),
   };
@@ -117,6 +118,25 @@ test('native attendance guides disabled services, denied permissions and approxi
   await assert.rejects(denied.acquire(), { code: 'PERMISSION_DENIED', settings: 'app' });
   const approximate = locationFixture({ getForegroundPermissionsAsync: async () => ({ granted: true, android: { accuracy: 'coarse' } }) });
   await assert.rejects(approximate.acquire(), { code: 'LOCATION_UNCERTAIN', settings: 'app' });
+});
+
+test('checking clock-in settings does not request permission or read coordinates', async () => {
+  let prompts = 0;
+  let granted = false;
+  const fixture = locationFixture({
+    getForegroundPermissionsAsync: async () => ({ granted, canAskAgain: true }),
+    requestForegroundPermissionsAsync: async () => {
+      prompts++;
+      granted = true;
+      return { granted };
+    },
+  });
+  assert.equal((await fixture.blocker()).canRequestPermission, true);
+  await assert.rejects(fixture.acquire({ requestPermission: false }), { code: 'PERMISSION_DENIED' });
+  assert.equal(prompts, 0);
+  assert.equal(await fixture.blocker(true), null);
+  assert.equal(await fixture.blocker(), null);
+  assert.equal(prompts, 1);
 });
 
 test('mobile attendance reuses existing server RPC contracts', async () => {
