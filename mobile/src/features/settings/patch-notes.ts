@@ -12,6 +12,12 @@ export type PatchNoteEntry = {
 // mobile/src/features/settings/patch-notes.ts. No runtime dependency on that app.
 export const MOBILE_PATCH_NOTES: readonly PatchNoteEntry[] = [
   {
+    id: '2026-12-02-play-update-on-reopen', date: '2026-12-02',
+    title: '앱을 다시 열면 업데이트 안내',
+    summary: 'Play 스토어에서 설치할 수 있는 새 버전이 있으면 앱을 열 때마다 안내합니다.',
+    items: ['나중에를 눌러 사용을 계속할 수 있고, 앱을 다시 열면 새 버전을 확인해 안내합니다.'],
+  },
+  {
     id: '2026-12-02-notice-photo-display', date: '2026-12-02',
     title: '공지 사진 전체 보기',
     summary: '첨부 사진을 공지 제목 아래에서 먼저 볼 수 있습니다.',

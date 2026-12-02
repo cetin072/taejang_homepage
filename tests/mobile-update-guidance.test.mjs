@@ -104,7 +104,7 @@ test('versionCode is authoritative and an unpublished/malformed minimum cannot f
   assert.equal(release.decideUpdate(installed, base), 'none');
 });
 
-test('startup latest has no prompt; optional later survives rerender/resume across optional target changes; forced policy remains separate', async () => {
+test('optional later hides the prompt for the current use and the next reopen checks again', async () => {
   const latest = fixture({ ...base, latestVersion: installed.version, latestVersionCode: 4 });
   await latest.flush(); assert.equal(latest.visible().length, 0); assert.equal(latest.fetches.length, 0); latest.dispose();
   const app = fixture(); await app.flush();
@@ -112,11 +112,28 @@ test('startup latest has no prompt; optional later survives rerender/resume acro
   assert.ok(app.button('나중에')); assert.ok(app.button('업데이트하기'));
   await app.press('나중에'); assert.equal(app.visible().length, 0);
   app.render(); assert.equal(app.visible().length, 0);
-  await app.resume(); assert.equal(app.visible().length, 0); assert.equal(app.fetches.length, 1);
+  await app.activeAgain(); assert.equal(app.visible().length, 0); assert.equal(app.playChecks.length, 1);
+  await app.resume(); assert.ok(app.button('나중에')); assert.equal(app.fetches.length, 1);
   await app.activeAgain(); assert.equal(app.fetches.length, 1); assert.equal(app.playChecks.length, 2);
-  await app.resume({ ...optional, latestVersionCode: 6 }); assert.equal(app.visible().length, 0);
+  const modal = app.render().find(n => n?.type === 'Modal' && n.props.visible);
+  modal.props.onRequestClose(); assert.equal(app.visible().length, 0);
+  await app.resume({ ...optional, latestVersionCode: 6 }); assert.ok(app.button('나중에'));
   await app.resume({ ...optional, latestVersionCode: 6, forceUpdate: true });
   assert.ok(app.button('업데이트하기')); assert.equal(app.button('나중에'), undefined); app.dispose();
+});
+
+test('a late Play response from an old foreground check cannot show an unavailable update', async () => {
+  let resolveOldCheck;
+  const app = fixture();
+  app.playVersion(new Promise(resolve => { resolveOldCheck = resolve; }));
+  await app.flush();
+  app.playVersion(null);
+  await app.resume();
+  resolveOldCheck(5);
+  await settle();
+  assert.equal(app.playChecks.length, 2);
+  assert.equal(app.visible().length, 0);
+  app.dispose();
 });
 
 test('startup and resume follow the actual Play account, and policy alone cannot block attendance', async () => {
@@ -178,6 +195,8 @@ test('forced update only has update, Android back cannot dismiss it, and offline
 test('Play uses the canonical production package, falls back to HTTPS, and retains a retry button on both failures', async () => {
   const dismissed = fixture(); await dismissed.flush(); await dismissed.press('업데이트하기');
   assert.deepEqual(dismissed.urls, [release.DEFAULT_PLAY_STORE_URL]);
+  await dismissed.resume(); assert.ok(dismissed.button('나중에'));
+  dismissed.playVersion(null);
   await dismissed.resume(); assert.equal(dismissed.visible().length, 0); dismissed.dispose();
   const app = fixture({ ...forced, storeUrl: 'https://wrong-app.example/' }); await app.flush();
   app.failUrls.add(release.DEFAULT_PLAY_STORE_URL);
@@ -228,9 +247,13 @@ test('a fresh app process may prompt again after later; current and higher insta
   const app = fixture(policy); await app.flush();
   assert.ok(app.visible().includes('새로운 업데이트가 있습니다'));
   assert.ok(app.visible().includes('태장 출근앱의 새 버전을 Play 스토어에서 업데이트할 수 있습니다.'));
-  await app.press('나중에'); await app.resume(); assert.equal(app.visible().length, 0); app.dispose();
+  await app.press('나중에'); assert.equal(app.visible().length, 0); app.dispose();
   const restarted = fixture(policy); await restarted.flush(); assert.ok(restarted.button('업데이트하기')); restarted.dispose();
-  for (const code of [6, 7]) assert.equal(release.decideUpdate({ version: '0.1.5', versionCode: code }, policy), 'none');
+  for (const code of [6, 7]) {
+    const current = { version: '0.1.5', versionCode: code };
+    assert.equal(release.decideUpdate(current, policy), 'none');
+    assert.equal(release.decidePlayUpdate(current, 6, policy), 'none');
+  }
   for (const code of [4, 5]) assert.equal(release.decideUpdate({ version: '0.1.3', versionCode: code }, policy), 'optional');
 });
 

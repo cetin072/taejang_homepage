@@ -37,9 +37,11 @@ export function UpdateLifecycle() {
     let mounted = true;
     let checkingPolicy = false;
     let previousState = AppState.currentState;
+    let playRequest = 0;
     const checkPlay = () => {
+      const request = ++playRequest;
       void getAvailablePlayVersion().then(code => {
-        if (mounted && previousState === 'active') setAvailableCode(code);
+        if (mounted && request === playRequest && previousState === 'active') setAvailableCode(code);
       });
     };
     if (previousState === 'active') checkPlay();
@@ -51,6 +53,8 @@ export function UpdateLifecycle() {
         return;
       }
       if (wasActive) return;
+      setOptionalDismissed(false);
+      setStoreError('');
       checkPlay();
       if (checkingPolicy) return;
       checkingPolicy = true;
@@ -80,7 +84,6 @@ export function UpdateLifecycle() {
     setStoreError('');
     try {
       await openPlayStore(Linking.openURL);
-      if (update === 'optional') setOptionalDismissed(true);
     }
     catch { setStoreError('Play 스토어를 열지 못했습니다. 인터넷 연결을 확인한 뒤 다시 눌러주세요.'); }
     finally { setStoreOpening(false); }
