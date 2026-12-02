@@ -96,6 +96,7 @@
     if (field && !field.inputs.includes(event.relatedTarget)) mark(field);
   });
   function onEdit(event) {
+    if (!sending) status.hidden = true;
     const field = fields.find(item => item.inputs.includes(event.target));
     if (field && event.target.hasAttribute('aria-invalid') && !field.check()) mark(field, '');
     syncSummary();

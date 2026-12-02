@@ -168,6 +168,8 @@ try {
     if (preview) {
       assert.match(await status.innerText(), /실제 문의는 전송되지 않았습니다/);
       assert.equal(post, null);
+      await field(page, 'message').fill('개발 검수용 수정 문의입니다.');
+      assert.equal(await status.isVisible(), false, 'editing clears the previous preview result');
     } else {
       await page.waitForFunction(() => document.querySelector('.inquiry-submit-status').textContent.includes('다시 시도'));
       assert.equal(await field(page, 'name').inputValue(), '개발 검수용');
