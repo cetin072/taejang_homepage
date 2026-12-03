@@ -1,4 +1,4 @@
-/* Homepage partners and progressive inquiry dialog. */
+/* Homepage partners and product inquiry dialogs. */
 .home-collaboration-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; list-style: none; padding: 0; margin: 0 0 28px; }
 .home-collaboration-grid li { min-width: 0; overflow: hidden; border: 1px solid #c5d8cc; border-radius: 5px; background: #fff; }
 .home-collaboration-grid a { display: block; height: 100%; color: inherit; text-decoration: none; }
@@ -39,9 +39,6 @@
 .home-inquiry-dialog .contact-form-card { padding: 24px 28px 28px; border: 0; border-radius: 0; background: var(--white); box-shadow: none; }
 .home-inquiry-dialog .contact-form-intro { margin-top: 0; }
 .home-inquiry-dialog .form-field textarea { min-height: 120px; }
-.home-inquiry-direct { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.8; }
-.home-inquiry-direct p { margin: 0 0 6px; }
-.home-inquiry-direct a { display: block; width: fit-content; color: var(--green-deep); overflow-wrap: anywhere; }
 @media (max-width: 760px) {
  .home-partner-group { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 22px 0; }
  .home-partner-grid--companies { grid-template-columns: repeat(2, minmax(0, 1fr)); }

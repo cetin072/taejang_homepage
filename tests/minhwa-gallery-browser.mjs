@@ -12,7 +12,9 @@ const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=
 const server = http.createServer(async (req, res) => {
   try {
     const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
-    const target = path.resolve(root, '.' + (pathname.endsWith('/') ? pathname + 'index.html' : pathname));
+    const resource = pathname.endsWith('/') ? pathname + 'index.html'
+      : path.extname(pathname) ? pathname : pathname + '.html';
+    const target = path.resolve(root, '.' + resource);
     if (!target.startsWith(root + path.sep)) throw new Error('Invalid path');
     res.setHeader('Content-Type', types[path.extname(target)] || 'application/octet-stream');
     res.end(await fs.readFile(target));
@@ -190,7 +192,10 @@ try {
       assert.equal(await kitTopic.inputValue(), 'DIY 키트');
     }
     await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
-    await page.getByRole('link', { name: '태장 민화 알아보기', exact: true }).click();
+    const homeCard = page.locator('#business .business-card-link').filter({
+      has: page.getByRole('heading', { name: '태장 민화', exact: true })
+    });
+    await homeCard.press('Enter');
     await page.waitForURL(url => /\/minhwa-gallery(?:\.html)?$/.test(url.pathname));
 
     await page.goto(base + '/resources.html', { waitUntil: 'load' });

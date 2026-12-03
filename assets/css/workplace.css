@@ -44,7 +44,7 @@
 .workplace-job figure { margin: 0; }
 .workplace-job img { display: block; width: 100%; height: auto; border-radius: 12px; }
 .workplace-job-body { display: flex; flex: 1; flex-direction: column; padding-top: 24px; }
-.workplace-job h3 { margin: 0 0 12px; font-size: 24px; font-family: 'Nanum Myeongjo', serif; color: var(--green-deep); }
+.workplace-job h3 { margin: 0 0 12px; font-size: 24px; font-family: var(--myeongjo); color: var(--green-deep); }
 .workplace-job p { margin: 0 0 16px; color: var(--ink-soft); font-size: 17px; line-height: 1.85; }
 .workplace-job .text-link { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; align-self: flex-start; margin-top: auto; text-underline-offset: 4px; }
 .workplace-job .text-link:hover { text-decoration: underline; }

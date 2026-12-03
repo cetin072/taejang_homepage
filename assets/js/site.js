@@ -70,7 +70,7 @@
   }
 
   function isCurrentNavigationTarget(page, targetPage, href) {
-    if (href.includes('#')) return false;
+    if (href.includes('#') && !href.endsWith('partnership#inquiry') && !href.endsWith('partnership.html#inquiry')) return false;
     if (targetPage === page) return true;
     return page === 'activities.html' && targetPage === 'archive.html';
   }

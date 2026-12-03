@@ -8,7 +8,7 @@ import { gotoPublicDocument, gotoPublicReady } from './public-page-ready.mjs';
 const order = ['about.html','business.html','workplace.html','archive.html','partnership.html','resources.html','staff/'];
 const hrefs = nav => [...nav.querySelectorAll(':scope > a')].map(a => a.getAttribute('href'));
 const canonicalHref = href => {
-  const relative = href.replace(/^\//,'');
+  const relative = href.split('#')[0].replace(/^\//,'');
   return relative==='staff/' ? relative : relative.replace(/\.html$/,'')+'.html';
 };
 
@@ -20,7 +20,7 @@ async function headerReady(page,url,diagnostics) {
   await page.waitForFunction(()=>document.documentElement.classList.contains('js-nav-ready') &&
     [...document.querySelectorAll('link[rel="stylesheet"]')].every(l=>l.sheet) &&
     [...document.querySelectorAll('.site-header img')].every(i=>i.complete&&i.naturalWidth>0));
-  await page.evaluate(async()=>{await document.fonts.load('700 16px "Nanum Gothic"','서비스·상품');await document.fonts.ready;});
+  await page.evaluate(async()=>{await document.fonts.load('700 16px "Taejang UI"','서비스·상품');await document.fonts.ready;});
   assert.ok(await page.locator('.site-header').isVisible());
   } catch(error) {
     console.error('HEADER_ASSET_DIAGNOSTICS:'+url+'\n'+diagnostics.join('\n'));

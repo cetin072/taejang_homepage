@@ -24,25 +24,23 @@ test('all root public HTML pages are free of published phone numbers and telepho
   }
 });
 
-test('homepage and partnership direct contact choices are email-only', () => {
+test('the shared public inquiry keeps email as the required reply channel', () => {
   const home = read('index.html');
-  const partner = read('partnership.html');
-  for (const [name, html] of [['index.html', home], ['partnership.html', partner]]) {
-    assert.match(html, /<a[^>]* href="mailto:taejang2025@naver\.com\?subject=/,
-      name + ': official email action stays clickable');
-    assert.doesNotMatch(html, /type="tel"|name="phone"|전화 문의/,
-      name + ': inquiry form and action cards should not collect or promote phone numbers');
-    assert.match(html, /name="email"[^>]*required/,
-      name + ': inquiry form still requires email for a reply');
-    for (const field of ['inquiry-type', 'name', 'message', 'privacy-consent']) {
-      assert.match(html, new RegExp('name="' + field + '"'),
-        name + ': existing form field is retained: ' + field);
-    }
-    assert.match(html, /href="location\.html"/, name + ': visit/directions link remains');
+  const partnership = read('partnership.html');
+  assert.match(home, /href="\/partnership#inquiry"/);
+  assert.doesNotMatch(home, /name="taejang-inquiry"|data-home-inquiry-open/);
+  for (const html of [home, partnership]) {
+    assert.match(html, /href="mailto:taejang2025@naver\.com/);
+    assert.match(html, /href="location\.html"/);
   }
-  assert.match(home, /"@type":"Organization"[\s\S]*"email":"taejang2025@naver\.com"/,
-    'structured organization details preserve email');
-  assert.doesNotMatch(home, /"telephone":/, 'phone is no longer disclosed to search engines');
+  assert.match(partnership, /name="email"[^>]*required/);
+  assert.match(partnership, /type="tel" name="phone"/);
+  assert.doesNotMatch(partnership, /name="phone"[^>]*required/);
+  for (const field of ['inquiry-type', 'name', 'message', 'privacy-consent']) {
+    assert.match(partnership, new RegExp('name="' + field + '"'));
+  }
+  assert.match(home, /"@type":"Organization"[\s\S]*"email":"taejang2025@naver\.com"/);
+  assert.doesNotMatch(home, /"telephone":/);
 });
 
 test('public privacy, account deletion, and visitor guidance remain reachable by email', () => {
@@ -60,9 +58,9 @@ test('public privacy, account deletion, and visitor guidance remain reachable by
 
   const privacy = read('privacy.html');
   assert.match(privacy, /시행일: 2026년 10월 20일/);
-  assert.match(privacy, /회사·기관명은 선택 항목입니다/);
+  assert.match(privacy, /회사·기관명과 연락처는 선택 항목입니다/);
   assert.match(privacy, /홈페이지 문의폼과 이메일을 통해 수집합니다/);
-  assert.doesNotMatch(privacy, /전화 또는 이메일|전화, 이메일|회사·기관명과 연락처는 선택 항목/);
+  assert.doesNotMatch(privacy, /전화 또는 이메일|전화, 이메일/);
 
   const appPrivacy = read('employee-app-privacy.html');
   assert.match(appPrivacy, /전화번호, 입사일/, 'description of actual employee data processing must not be erased');

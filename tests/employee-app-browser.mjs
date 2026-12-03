@@ -135,8 +135,8 @@ try {
     assert.equal(await page.locator('.employee-app-face').count(), 4);
     assert.equal(await page.locator('.is-flipping').count(), 0, name + ': static two-sided comparison');
     const fontFaces = await page.evaluate(() => [...document.fonts].filter(font => font.status === 'loaded').map(font => font.family));
-    assert.ok(fontFaces.some(font => font.includes('Nanum Gothic')), name + ': actual body font loaded');
-    assert.ok(fontFaces.some(font => font.includes('Nanum Myeongjo')), name + ': actual title font loaded');
+    assert.ok(fontFaces.some(font => font.includes('Taejang UI')), name + ': actual body font loaded');
+    assert.ok(fontFaces.some(font => font.includes('Taejang Serif')), name + ': actual title font loaded');
     const positions = () => page.locator('.employee-app-hero-layout, .employee-app-feature-grid, .employee-app-timeline').evaluateAll(els => els.map(el => { const b = el.getBoundingClientRect(); return [b.x, b.y, b.width, b.height]; }));
     const before = await positions();
     await page.waitForTimeout(300);
