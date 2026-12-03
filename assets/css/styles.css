@@ -187,28 +187,32 @@ button{cursor:pointer}
 .brand{display:flex;align-items:center;gap:12px;min-width:0}
 .brand img{height:46px;width:auto}
 .brand-mark{font:700 13px var(--myeongjo);letter-spacing:.18em;color:var(--ink-soft);border-left:1px solid var(--line);padding-left:12px}
-.desktop-nav{display:flex;align-items:center;gap:22px}
+.desktop-nav{display:flex;align-items:center;align-self:stretch;gap:22px}
 .desktop-nav a{font-size:14px}
-.desktop-nav a:hover{color:var(--green)}
-.desktop-nav a[aria-current="page"]:not(.nav-cta){color:var(--green);font-weight:800}
+.desktop-nav > a:not(.staff-nav){
+  position:relative;display:inline-flex;align-items:center;align-self:stretch;white-space:nowrap;
+}
+.desktop-nav > a:not(.staff-nav)::after{
+  content:"";position:absolute;inset-inline:0;bottom:-1px;height:2px;border-radius:2px;
+  background:var(--green);transform:scaleX(.5);opacity:0;pointer-events:none;
+  transition:transform .16s ease,opacity .16s ease;
+}
+.desktop-nav > a:not(.staff-nav):is(:focus-visible,[aria-current="page"]){color:var(--green)}
+.desktop-nav > a:not(.staff-nav):is(:focus-visible,[aria-current="page"])::after{transform:scaleX(1);opacity:1}
+.desktop-nav > a:not(.staff-nav)[aria-current="page"]{font-weight:700}
+@media (forced-colors: none){
+  .desktop-nav > a:not(.staff-nav):focus-visible:not([aria-current="page"]){outline:none}
+}
+@media (hover: hover) and (pointer: fine){
+  .desktop-nav > a:not(.staff-nav):hover{color:var(--green)}
+  .desktop-nav > a:not(.staff-nav):hover::after{transform:scaleX(1);opacity:1}
+}
+@media (prefers-reduced-motion: reduce){
+  .desktop-nav > a:not(.staff-nav)::after{transition:none}
+}
 .desktop-nav .staff-nav{display:inline-flex;align-items:center;min-height:44px;font-size:14px;color:var(--ink-soft);padding:6px 8px 6px 18px;border-left:1px solid var(--line);white-space:nowrap}
 .desktop-nav .staff-nav:hover{color:var(--green-deep)}
-.desktop-nav .nav-cta{padding:10px 18px;background:var(--green);color:#fff;border-radius:4px}
-.desktop-nav .nav-cta:visited,.desktop-nav .nav-cta[aria-current="page"]{color:#fff}
-.desktop-nav .nav-cta:hover,.desktop-nav .nav-cta:focus-visible{background:var(--green-deep);color:#fff}
-.desktop-nav .nav-cta:active{background:#143b2d;color:#fff;transform:translateY(0)}
 
-/* HTML owns menu order. Contact is the only filled action; resources is a quiet public link. */
-.desktop-nav .resources-nav{
-  display:inline-flex;align-items:center;justify-content:center;
-  min-height:44px;padding:9px 0;border:0;
-  background:transparent;color:var(--green-deep);font-size:14px;font-weight:400;white-space:nowrap;
-}
-.desktop-nav .resources-nav:hover,
-.desktop-nav .resources-nav:focus-visible,
-.desktop-nav a.resources-nav[aria-current="page"]{
-  background:transparent;color:var(--green);text-decoration:underline;text-underline-offset:5px;
-}
 @media (min-width:1001px) and (max-width:1160px){
   .header-inner{gap:12px}
   .desktop-nav{gap:13px}
@@ -217,33 +221,15 @@ button{cursor:pointer}
 .mobile-nav{display:none;border-top:1px solid var(--line);padding:18px 24px 26px;background:#fff}
 .mobile-nav.open{display:grid}
 .mobile-nav a{padding:13px 0;border-bottom:1px solid var(--line);font-weight:700;color:var(--green-deep)}
-.mobile-nav a[aria-current="page"]{color:var(--green)}
+.mobile-nav a:is(:hover,:focus-visible,[aria-current="page"]){color:var(--green);text-decoration:underline;text-underline-offset:4px}
 
 /* Resources and staff are independent, aligned mobile links. */
 @media (max-width:1000px){
-  .mobile-nav a[href*="partnership"]{
-    min-height:54px;margin:8px 0 14px;padding:12px 16px;
-    border:0;border-radius:5px;background:var(--green);color:#fff;
-  }
-  .mobile-nav a[href*="partnership"]:hover,
-  .mobile-nav a[href*="partnership"]:focus-visible,
-  .mobile-nav a[href*="partnership"][aria-current="page"]{
-    background:var(--green-deep);color:#fff;
-  }
-  .mobile-nav .staff-nav,
-  .mobile-nav .resources-nav{
+  .mobile-nav .staff-nav{
     display:flex;align-items:center;min-height:48px;
     margin:0;padding:12px 0;
     border:0;border-radius:0;
     background:transparent;color:var(--green-deep);font-size:16px;font-weight:700;
-  }
-  .mobile-nav .resources-nav:hover,
-  .mobile-nav .resources-nav:focus-visible{
-    background:transparent;color:var(--green);text-decoration:underline;text-underline-offset:4px;
-  }
-  .mobile-nav .resources-nav[aria-current="page"]{
-    background:transparent;color:var(--green-deep);
-    font-weight:800;text-decoration:underline;text-underline-offset:4px;
   }
 }
 
@@ -926,14 +912,4 @@ button{cursor:pointer}
 }
 @media (prefers-reduced-motion: reduce) {
   :root main a.page-link { transition: none; }
-}
-
-.site-header a[href="/library"][aria-current="page"] {
-  color: var(--green-deep); font-weight: 800; text-decoration: underline; text-underline-offset: 5px;
-}
-@media (max-width:1000px) {
-  .mobile-nav:has(a[href="/library"][aria-current]) a[href*="partnership"] {
-    background: transparent; color: var(--green-deep); padding: 13px 0; margin: 0;
-    border-bottom: 1px solid var(--line); border-radius: 0;
-  }
 }

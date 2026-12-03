@@ -41,7 +41,7 @@ async function assertLayout(page, name) {
   assert.deepEqual(metric.clipped, [], name + ': clipped text');
   return metric;
 }
-async function assertMenuStyle(link, background, name, color = 'rgb(27, 67, 50)') {
+async function assertMenuStyle(link, background, name, color = 'rgb(48, 51, 47)') {
   const style = await link.evaluate(el => {
     const s = getComputedStyle(el);
     return { color: s.color, background: s.backgroundColor, border: s.borderTopColor, width: s.borderTopWidth };
@@ -88,7 +88,7 @@ try {
     }));
     assert.equal(await currentLink.getAttribute('aria-current'), null,
       name + ': no false current-page marker on resource link on actual route ' + JSON.stringify(routeDebug));
-    await assertMenuStyle(currentLink, 'rgba(0, 0, 0, 0)', name + ': desktop resource link', 'rgb(27, 67, 50)');
+    await assertMenuStyle(currentLink, 'rgba(0, 0, 0, 0)', name + ': desktop resource link', 'rgb(48, 51, 47)');
     const mobileOrder = await page.locator('header .mobile-nav > a').evaluateAll(els => els.map(el => ({
       label: el.textContent.trim(), href: el.getAttribute('href')
     })));
@@ -101,11 +101,11 @@ try {
         const links = [...el.querySelectorAll('a')].map(a => a.getBoundingClientRect());
         return { overlap: links.some((box, i) => i > 0 && box.left < links[i - 1].right),
           sameRow: links.every(box => Math.abs((box.top + box.bottom) / 2 - (links[0].top + links[0].bottom) / 2) < 2),
-          contact: getComputedStyle(el.querySelector('.nav-cta')).backgroundColor };
+          contact: getComputedStyle(el.querySelector('a[href="/partnership"]')).backgroundColor };
       });
       assert.equal(header.overlap, false, name + ': desktop links do not overlap');
       assert.equal(header.sameRow, true, name + ': desktop links stay on one row');
-      assert.equal(header.contact, 'rgb(45, 106, 79)', name + ': contact CTA retains priority');
+      assert.equal(header.contact, 'rgba(0, 0, 0, 0)', name + ': contact is a plain link');
     }
     const metric = await assertLayout(page, name);
     const visual = await page.evaluate(() => {
@@ -211,7 +211,7 @@ try {
       assert.equal(alignment.app, alignment.staff, name + ': independent utility links align');
       assert.equal(alignment.padding, '0px', name + ': no app indentation');
       assert.equal(mobileStyle.color, 'rgb(27, 67, 50)', name + ': app guide readable');
-      assert.equal(mobileStyle.contact, 'rgb(45, 106, 79)', name + ': contact is the primary mobile CTA');
+      assert.equal(mobileStyle.contact, 'rgba(0, 0, 0, 0)', name + ': contact uses the standard mobile link');
       assert.equal(await mobileAppLink.isVisible(), true);
       if (name === 'mobile') {
         await page.screenshot({ path: path.join(output, 'homepage-app-menu-mobile.png') });
@@ -227,7 +227,7 @@ try {
       await desktopAppLink.focus();
       await page.waitForTimeout(250);
       await assertMenuStyle(desktopAppLink, 'rgba(0, 0, 0, 0)', name + ': focus', 'rgb(45, 106, 79)');
-      assert.equal(await desktopAppLink.evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
+      assert.equal(await desktopAppLink.evaluate(el => getComputedStyle(el, '::after').opacity), '1');
       await desktopAppLink.click();
     }
     await page.waitForURL(url => /\/resources(?:\.html)?$/.test(url.pathname));
@@ -309,7 +309,7 @@ try {
     assert.ok(isLandingRoute(cleanPage.url()), 'hosted clean URL stays on landing');
     const cleanMenu = cleanPage.locator('.desktop-nav .resources-nav');
     assert.equal(await cleanMenu.getAttribute('aria-current'), null, 'employee landing does not claim to be the resource hub');
-    await assertMenuStyle(cleanMenu, 'rgba(0, 0, 0, 0)', 'hosted clean URL', 'rgb(27, 67, 50)');
+    await assertMenuStyle(cleanMenu, 'rgba(0, 0, 0, 0)', 'hosted clean URL', 'rgb(48, 51, 47)');
     await cleanPage.screenshot({ path: path.join(output, 'employee-app-clean-url.png') });
     await cleanPage.close();
   }
