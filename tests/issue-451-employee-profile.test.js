@@ -60,6 +60,8 @@ test('linked, unlinked, inactive and unknown profile states remain separate from
   assert.equal(views.accountState(rows[1],ids).label, '앱 미연결');
   assert.equal(views.accountState(rows[2],ids).label, '계정 비활성');
   assert.equal(views.accountState(rows[3],ids).review, true);
+  assert.deepEqual(views.accountState({...rows[2],linked_profile:{account_status:'departed'}},ids),
+    { linked:true, review:false, label:'퇴사 · 접근 차단' });
 });
 test('search and combined employment, account and photo filters keep null-safe context semantics', () => {
   const ids=views.connectionReviewIds(rows), base={search:'',employment:'',account:'',photo:''};

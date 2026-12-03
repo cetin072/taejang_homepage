@@ -83,11 +83,20 @@ check((await rpc('get_my_employee_profile',worker)).ok, 'leave employee retains 
 check((await rpc('list_my_employee_contact_change_requests',worker)).ok, 'leave employee can read own request history');
 const leaveRequest = await rpc('submit_my_employee_contact_change_request',worker,{p_phone:'010-3870-0004'});
 check(leaveRequest.ok && leaveRequest.data?.ok, 'leave employee can request a contact correction');
-sql(`update public.employees set employment_status='departed',departed_on=current_date where id='${employeeId}'::uuid`);
+const offboarding = await rpc('update_employee_core',reviewer,{
+  p_employee_uuid:employeeId,p_full_name:'Goal375 직원',p_hired_on:'2026-09-25',
+  p_department_id:departmentId,p_position_id:positionId,p_employment_status:'departed',
+  p_departed_on:sql('select current_date'),p_attendance_required:true,p_reason:'Goal375 integration departure fixture',
+});
+check(offboarding.ok && offboarding.data?.ok,'operations reviewer records departure through HR');
 await forbiddenSelf('departed employee');
 const inactiveTargetReview=await rpc('review_employee_contact_change_request',reviewer,{p_request_id:leaveRequest.data.request_id,p_action:'approve'});
 equal(inactiveTargetReview.status,403,'review cannot approve an ineligible target');
 sql(`update public.employees set employment_status='active',departed_on=null where id='${employeeId}'::uuid`);
+const restored = await rpc('change_account_status',reviewer,{
+  p_target_profile_id:worker.id,p_new_status:'active',p_reason_summary:'Goal375 integration return fixture',
+});
+check(restored.ok && restored.data?.ok,'authorized reviewer restores the account after HR correction');
 sql(`update public.account_person_links set revoked_at=now(),revoked_by='${reviewer.id}'::uuid where profile_id='${worker.id}'::uuid and revoked_at is null`);
 await forbiddenSelf('revoked account-person link');
 sql(`update public.account_person_links set revoked_at=null,revoked_by=null where profile_id='${worker.id}'::uuid`);
