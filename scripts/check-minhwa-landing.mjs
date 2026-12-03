@@ -11,7 +11,7 @@ for (const m of html.matchAll(/href="#([^"]+)"/g)) assert.ok(ids.includes(m[1]),
 for (const m of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
   const ref = m[1];
   if (/^(?:https?:|mailto:|#)/.test(ref)) continue;
-  assert.ok(existsSync(path.join(root, ref)), 'Missing local reference: ' + ref);
+  assert.ok(existsSync(path.join(root, ref.split(/[?#]/, 1)[0])), 'Missing local reference: ' + ref);
 }
 for (const m of html.matchAll(/<img\b[^>]*>/g)) assert.match(m[0], /\balt="[^"]+"/, 'Images need meaningful alt text');
 for (const concept of ['minhwa-gallery-hero', 'minhwa-goods-concept']) {
@@ -58,7 +58,9 @@ assert.ok(card, 'Existing resources entry is retained');
 assert.match(card, /id="resource-minhwa-status">초급반 상시 모집<\/p>/);
 assert.match(card, /갤러리·활동 보기/);
 const home = read('index.html');
-assert.match(home, /class="text-link page-link" href="minhwa-gallery.html">태장 민화 알아보기/);
+const homeCard = home.match(/<a class="business-card-link" href="minhwa-gallery\.html">[\s\S]*?<\/a>/)?.[0];
+assert.ok(homeCard, 'The entire home card links to the gallery');
+assert.match(homeCard, /태장 민화 알아보기/);
 assert.match(html, /href="why-minhwa.html"/);
 assert.match(read('scripts/build-netlify-publish.mjs'), /'minhwa-gallery\.html'/);
 console.log('PASS minhwa landing: local references, anchors, compressed images, identity, safe concept labels and pending status');
