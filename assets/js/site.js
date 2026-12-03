@@ -73,7 +73,7 @@
   function isCurrentNavigationTarget(page, targetPage, href) {
     if (href.includes('#') && !href.endsWith('partnership#inquiry') && !href.endsWith('partnership.html#inquiry')) return false;
     if (targetPage === page) return true;
-    if (page === 'joint-investment-consultation.html') return targetPage === 'library.html';
+    if (['joint-investment-consultation.html', 'visit-request.html'].includes(page)) return targetPage === 'library.html';
     return page === 'activities.html' && targetPage === 'archive.html';
   }
 

@@ -23,6 +23,7 @@ const publicPages = [
   'resources.html',
   'library.html',
   'joint-investment-consultation.html',
+  'visit-request.html',
   'business.html',
   'location.html'
 ];
@@ -66,7 +67,7 @@ for (const filename of publicPages) {
   assertHrefOrder(mobileNav, headerHrefs, `${filename} 모바일 메뉴`);
   for (const [surface, fragment] of [['desktop', desktopNav], ['mobile', mobileNav]]) {
     assert.equal((fragment.match(/href="\/library"/g) || []).length, 1, filename + ' ' + surface);
-    assert.equal(fragment.includes('href="/library" aria-current="page"'), ['library.html', 'joint-investment-consultation.html'].includes(filename));
+    assert.equal(fragment.includes('href="/library" aria-current="page"'), ['library.html', 'joint-investment-consultation.html', 'visit-request.html'].includes(filename));
     assert.equal((fragment.match(/class="resources-nav"/g) || []).length, 1,
       `${filename} ${surface} must have exactly one visible resources menu entry`);
     assert.match(fragment, /<a class="resources-nav" href="resources\.html"(?: aria-current="page")?>서비스·상품<\/a>/,

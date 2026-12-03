@@ -96,7 +96,7 @@ export async function exercisePublicHeaders(browser, base, root, output) {
         assert.equal(metrics.border,'0px');assert.equal(metrics.indent,'0px');
         assert.equal(metrics.staff,'임직원 로그인');
         assert.equal(metrics.app,'서비스·상품');
-        assert.equal(metrics.contact,['library.html','joint-investment-consultation.html'].includes(file) ? 'rgba(0, 0, 0, 0)' : metrics.contactCurrent?'rgb(27, 67, 50)':'rgb(45, 106, 79)',file+': contact retains its existing normal/current CTA colors');
+        assert.equal(metrics.contact,['library.html','joint-investment-consultation.html','visit-request.html'].includes(file) ? 'rgba(0, 0, 0, 0)' : metrics.contactCurrent?'rgb(27, 67, 50)':'rgb(45, 106, 79)',file+': contact retains its existing normal/current CTA colors');
         await page.keyboard.press('Escape');
         assert.equal(await page.locator('[data-mobile-nav]').isVisible(),false,file+': Escape closes menu');
         assert.equal(await page.locator('[data-menu-button]').getAttribute('aria-expanded'),'false');

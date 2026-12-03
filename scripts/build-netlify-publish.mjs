@@ -46,6 +46,7 @@ const PUBLIC_ROOT_FILES = Object.freeze([
   'resources.html',
   'library.html',
   'joint-investment-consultation.html',
+  'visit-request.html',
   'new-zealand-salt.html',
   'robots.txt',
   'sw.js',

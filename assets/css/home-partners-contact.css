@@ -54,20 +54,3 @@
  .home-inquiry-dialog .contact-form-card { padding: 20px 18px; }
  .home-inquiry-dialog .form-grid { grid-template-columns: minmax(0, 1fr); }
 }
-
-.home-library {
-  margin-block: 24px 42px;
-  padding: clamp(18px, 3vw, 32px);
-  border: 1px solid var(--line);
-  background: #f7f6f1;
-}
-.home-library-head, .home-library li {
-  display: flex; align-items: center; justify-content: space-between; gap: 16px;
-}
-.home-library h2 { margin: 0; font: 700 24px/1.4 var(--myeongjo); }
-.home-library-head > a { color: var(--green-deep); font-size: 14px; }
-.home-library ul { list-style: none; padding: 0; margin: 12px 0 0; }
-.home-library li { border-top: 1px solid var(--line); }
-.home-library a { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; }
-.home-library a:hover { text-decoration: underline; }
-.home-library time { white-space: nowrap; font-size: 14px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
