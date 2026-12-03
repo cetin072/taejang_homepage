@@ -80,17 +80,6 @@
   margin: 0 0 8px;
 }
 
-.resource-media--salt {
-  padding: 12px;
-  background: #f4f4ee;
-}
-
-.resource-media--salt img {
-  width: auto;
-  max-width: calc((100% - 16px) / 2);
-  object-fit: contain;
-}
-
 .resources-page .resource-card h3 {
   margin: 0;
   font: 400 22px/1.4 var(--myeongjo);
