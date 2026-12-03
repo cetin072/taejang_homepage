@@ -11,7 +11,8 @@ for (const m of html.matchAll(/href="#([^"]+)"/g)) assert.ok(ids.includes(m[1]),
 for (const m of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
   const ref = m[1];
   if (/^(?:https?:|mailto:|#)/.test(ref)) continue;
-  assert.ok(existsSync(path.join(root, ref.split(/[?#]/, 1)[0])), 'Missing local reference: ' + ref);
+  const target = path.join(root, ref.split(/[?#]/, 1)[0]);
+  assert.ok(existsSync(target) || (!path.extname(target) && existsSync(target + '.html')), 'Missing local reference: ' + ref);
 }
 for (const m of html.matchAll(/<img\b[^>]*>/g)) assert.match(m[0], /\balt="[^"]+"/, 'Images need meaningful alt text');
 for (const concept of ['minhwa-gallery-hero', 'minhwa-goods-concept']) {
