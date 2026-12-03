@@ -28,7 +28,7 @@ const publicPages = [
   'location.html'
 ];
 
-const headerHrefs = ['about.html', 'business.html', 'workplace.html', 'archive.html', 'partnership.html#inquiry', '/library', 'resources.html', 'staff/'];
+const headerHrefs = ['about.html', 'business.html', 'workplace.html', 'archive.html', '/partnership', '/library', 'resources.html', 'staff/'];
 const footerHrefs = ['about.html', 'business.html', 'workplace.html', 'archive.html', 'partnership.html', 'resources.html', 'library.html', 'location.html'];
 const compactFooterPages = new Set(['resources.html', 'minhwa-gallery.html']);
 
@@ -81,7 +81,7 @@ for (const filename of publicPages) {
     assert.match(desktopNav, /<a class="staff-nav" href="staff\/">임직원 로그인<\/a>/, `${filename} 데스크톱 임직원 메뉴는 첫 페인트부터 정적으로 있어야 합니다`);
     assert.match(mobileNav, /<a class="staff-nav" href="staff\/">임직원 로그인<\/a>/, `${filename} 모바일 임직원 로그인 메뉴는 첫 페인트부터 정적으로 있어야 합니다`);
     assert.ok(desktopNav.indexOf('href="resources.html"') < desktopNav.indexOf('href="staff/"'), `${filename} 데스크톱 서비스·상품은 임직원 앞에 둡니다`);
-    assert.ok(mobileNav.indexOf('href="staff/"') > mobileNav.indexOf('href="partnership.html#inquiry"'), `${filename} 모바일 직원용 메뉴는 공개 메뉴 아래에 분리합니다`);
+    assert.ok(mobileNav.indexOf('href="staff/"') > mobileNav.indexOf('href="/partnership"'), `${filename} 모바일 직원용 메뉴는 공개 메뉴 아래에 분리합니다`);
     assert.ok(mobileNav.indexOf('href="resources.html"') < mobileNav.indexOf('href="staff/"'), `${filename} 모바일 서비스·상품은 임직원 로그인 위에 둡니다`);
   }
 
@@ -107,7 +107,7 @@ for (const filename of publicPages) {
   );
   assert.match(
     html,
-    /<a(?: class="nav-cta")? href="partnership\.html#inquiry"(?: aria-current="page")?>협력·문의<\/a>/,
+    /<a href="\/partnership"(?: aria-current="page")?>협력·문의<\/a>/,
     `${filename} 협력·문의는 HTML 원본에 정적으로 존재해야 합니다`
   );
 
@@ -168,11 +168,8 @@ assert.match(activities, /href="archive\.html" aria-current="page">소식·기�
 assert.match(activities, /소식·기록 전체 보기/);
 
 const styles = read('assets/css/styles.css');
-assert.match(styles, /\.desktop-nav \.resources-nav\{[^}]*border:0;[^}]*background:transparent;color:var\(--green-deep\)/,
-  'desktop resources navigation is a plain link, not a beige button');
-assert.match(styles, /\.mobile-nav a\[href\*="partnership"\][\s\S]*?background:var\(--green\);color:#fff/, 'contact retains primary mobile CTA on clean URLs');
-assert.match(styles, /\.mobile-nav \.resources-nav\{[\s\S]*?background:transparent/, 'resources has no filled mobile button');
-assert.match(styles, /\.mobile-nav \.resources-nav\[aria-current="page"\]\{[\s\S]*?background:transparent/, 'current resources menu stays understated');
+assert.doesNotMatch(styles, /\.(?:desktop|mobile)-nav \.resources-nav/, 'service links share the regular public link styles');
+assert.match(styles, /\.desktop-nav > a:not\(\.staff-nav\)::after/, 'public links share the desktop indicator');
 const mobileLayout = read('assets/css/mobile-layout-fixes.css');
 assert.match(
   styles,

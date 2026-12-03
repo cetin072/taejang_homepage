@@ -238,13 +238,14 @@ function runSiteRuntime(pathname = '/index.html', cleanResourcesHref = false, pi
     ['business.html', '하는 일'],
     ['workplace.html', '우리의 일터'],
     ['archive.html', '소식·기록'],
-    ['partnership.html', '협력·문의'],
+    ['/partnership', '협력·문의'],
+    ['/library', '자료실'],
     ['resources.html', '서비스·상품'],
     ['staff/', '임직원']
   ];
-  navItems.forEach(([href, label], index) => {
+  navItems.forEach(([href, label]) => {
     const target = cleanResourcesHref && href === 'resources.html' ? '/resources' : href;
-    const classes = href === 'staff/' ? ['staff-nav'] : index === 4 ? ['nav-cta'] : [];
+    const classes = href === 'staff/' ? ['staff-nav'] : [];
     desktop.appendChild(anchor(target, label, classes));
     mobile.appendChild(anchor(target, href === 'resources.html' ? '서비스·상품' : label, classes));
   });

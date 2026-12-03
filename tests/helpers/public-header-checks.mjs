@@ -82,6 +82,7 @@ export async function exercisePublicHeaders(browser, base, root, output) {
       assert.deepEqual(await page.evaluate(()=>window.__menuBeforeSite),
         {ready:true,visible:false},file+': menu is closed before later site.js enhancement, without a first-paint flash');
       assert.deepEqual(first.map(links=>links.map(canonicalHref)),[order,order],file+': first authored order on both surfaces, including Netlify pretty URLs');
+      assert.ok(first.every(links => links.includes('/partnership')), file + ': authored contact links open the page top');
       for (const selector of ['.desktop-nav','[data-mobile-nav]']) assert.deepEqual((await page.locator(selector).evaluate(hrefs)).map(canonicalHref),order,file+': runtime order');
       await page.waitForTimeout(120);
       assert.deepEqual(await page.evaluate(()=>window.__headerMutations),[],file+': no runtime header insertion/removal/reorder');
@@ -93,15 +94,15 @@ export async function exercisePublicHeaders(browser, base, root, output) {
           app:nav.querySelector('.resources-nav').innerText,
           border:getComputedStyle(nav.querySelector('.resources-nav')).borderLeftWidth,
           indent:getComputedStyle(nav.querySelector('.resources-nav')).paddingLeft,
-          contact:getComputedStyle(nav.querySelector('a[href*="partnership"]')).backgroundColor,
-          contactCurrent:nav.querySelector('a[href*="partnership"]').getAttribute('aria-current')==='page'
+          contact:getComputedStyle(nav.querySelector('a[href="/partnership"]')).backgroundColor
         }));
         assert.ok(metrics.links.every(l=>l.h>=44),file+': mobile touch areas');
         assert.equal(metrics.links.at(-1).left,metrics.links.at(-2).left);
         assert.equal(metrics.border,'0px');assert.equal(metrics.indent,'0px');
+        assert.equal(await page.locator('[data-mobile-nav] a[href="/partnership"]').count(),1);
         assert.equal(metrics.staff,'임직원 로그인');
         assert.equal(metrics.app,'서비스·상품');
-        assert.equal(metrics.contact,['library.html','joint-investment-consultation.html','visit-request.html'].includes(file) ? 'rgba(0, 0, 0, 0)' : metrics.contactCurrent?'rgb(27, 67, 50)':'rgb(45, 106, 79)',file+': contact retains its existing normal/current CTA colors');
+        assert.equal(metrics.contact,'rgba(0, 0, 0, 0)',file+': contact is a normal navigation link');
         await page.keyboard.press('Escape');
         assert.equal(await page.locator('[data-mobile-nav]').isVisible(),false,file+': Escape closes menu');
         assert.equal(await page.locator('[data-menu-button]').getAttribute('aria-expanded'),'false');
