@@ -34,11 +34,11 @@
   }
   function draft(rates=DEFAULTS) {
     return { customerId:'', issuer:rates.issuer, issueDate:new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul'}).format(new Date()),
-      validity:'30일', pickup:'', dropoff:'', photoMonth:1,
+      validity:'30일', pickup:'창원', dropoff:'인천', photoMonth:1,
       lines:ROWS.map(([key,stage,label,kind])=>({key,stage,label,kind,quantity:kind==='free'?0:1,
         unitPrice:kind==='free'?0:key==='innerBox'?rates.boxes.basic:key==='outerBox'?rates.boxes.u5:key==='ship'?rates.shipping[0]:rates[key],
         option:key==='innerBox'?'basic':key==='outerBox'?'u5':''})),
-      storage:{shelves:1,startMonth:1,months:1,rate:rates.shelf},discount:0,vatMode:'exclusive',feeEnabled:false,feeRate:20 };
+      storage:{shelves:1,startMonth:1,months:1,rate:rates.shelf},discount:0,vatMode:'inclusive',feeEnabled:false,feeRate:20 };
   }
   function calculate(input) {
     if(!input || !Array.isArray(input.lines) || input.lines.length<ROWS.length || input.lines.length>52+INNER_BOX_GROUPS.length+ITEM_CHECKS.length) throw Error('작업 항목을 확인하세요.');
