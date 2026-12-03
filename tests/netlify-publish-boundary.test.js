@@ -36,6 +36,7 @@ test('Netlify publish build keeps public homepage and internal app entry points'
       'about.html',
       'library.html',
       'joint-investment-consultation.html',
+      'visit-request.html',
       'business.html',
       'terrarium.html',
       'promotion.html',
@@ -59,6 +60,26 @@ test('Netlify publish build keeps public homepage and internal app entry points'
       'staff/reset-password.html',
       'staff/manifest.webmanifest'
     ]) assertPresent(outputRoot, relativePath);
+    const library = readFileSync(path.join(outputRoot, 'library.html'), 'utf8');
+    const home = readFileSync(path.join(outputRoot, 'index.html'), 'utf8');
+    assert.doesNotMatch(home, /class="[^"]*home-library|<!-- library-latest -->/);
+    assert.match(home, /id="notice-a"[\s\S]*?href="\/library">신청서 내려받기 →/);
+    assert.match(home, /class="contact-action" href="\/library"><span[^>]*>자료실<\/span><strong>신청서 내려받기<\/strong>/);
+    for (const [detail, files] of [
+      ['joint-investment-consultation', ['hwp', 'docx', 'pdf'].map(ext => `joint-investment-consultation.${ext}`)],
+      ['visit-request', ['taejang-visit-request.docx']],
+    ]) {
+      assert.ok(library.includes(`href="/${detail}"`));
+      const page = readFileSync(path.join(outputRoot, `${detail}.html`), 'utf8');
+      assert.ok(page.includes('<time datetime="2026-12-03">2026.12.03</time>'));
+      assert.ok(page.includes('href="/library">목록</a>'));
+      assert.deepEqual([...page.matchAll(/href="\/assets\/downloads\/([^"]+)" download=/g)].map(match => match[1]), files);
+      for (const file of files) {
+        const relative = path.join('assets', 'downloads', file);
+        assert.ok(library.includes(`href="/assets/downloads/${file}" download=`));
+        assert.deepEqual(readFileSync(path.join(outputRoot, relative)), readFileSync(path.join(repoRoot, relative)));
+      }
+    }
     // Include generated public article HTML: removing a number only from the homepage
     // must not accidentally leave it in the SEO/static publish output.
     const phonePattern = /tel:|["']telephone["']\s*:|(?<!\d)0(?:1[016789]|2|[3-6]\d|70)[\s.-]?\d{3,4}[\s.-]?\d{4}(?!\d)/i;

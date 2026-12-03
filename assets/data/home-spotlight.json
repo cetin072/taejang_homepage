@@ -5,7 +5,10 @@
     "a": {
       "label": "협력 상담",
       "title": "공동출자·고용 연계 상담 안내",
-      "links": [{ "href": "/partnership#inquiry", "label": "상담 문의하기" }]
+      "links": [
+        { "href": "/partnership#inquiry", "label": "상담 문의하기" },
+        { "href": "/library", "label": "신청서 내려받기 →" }
+      ]
     },
     "b": {
       "label": "상품·서비스",

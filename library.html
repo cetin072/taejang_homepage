@@ -19,38 +19,25 @@
 <header class="site-header">
   <div class="container header-inner">
     <a class="brand" href="index.html" aria-label="태장 홈페이지"><img src="images/logo.webp" alt="농업회사법인 태장 주식회사"><span class="brand-mark">泰張</span></a>
-    <nav class="desktop-nav" aria-label="주요 메뉴"><a href="about.html">태장 소개</a><a href="business.html">하는 일</a><a href="workplace.html">우리의 일터</a><a href="archive.html">소식·기록</a><a class="nav-cta" href="partnership.html#inquiry">협력·문의</a><a class="resources-nav" href="resources.html">서비스·상품</a><a class="staff-nav" href="staff/">임직원 로그인</a></nav>
+    <nav class="desktop-nav" aria-label="주요 메뉴"><a href="about.html">태장 소개</a><a href="business.html">하는 일</a><a href="workplace.html">우리의 일터</a><a href="archive.html">소식·기록</a><a href="partnership.html#inquiry">협력·문의</a><a href="/library" aria-current="page">자료실</a><a class="resources-nav" href="resources.html">서비스·상품</a><a class="staff-nav" href="staff/">임직원 로그인</a></nav>
     <button class="menu-btn" type="button" data-menu-button aria-expanded="false" aria-controls="mobile-nav" aria-label="메뉴 열기">☰</button>
   </div>
-  <nav class="mobile-nav" id="mobile-nav" data-mobile-nav aria-label="모바일 메뉴"><a href="about.html">태장 소개</a><a href="business.html">하는 일</a><a href="workplace.html">우리의 일터</a><a href="archive.html">소식·기록</a><a href="partnership.html#inquiry">협력·문의</a><a class="resources-nav" href="resources.html">서비스·상품</a><a class="staff-nav" href="staff/">임직원 로그인</a></nav>
+  <nav class="mobile-nav" id="mobile-nav" data-mobile-nav aria-label="모바일 메뉴"><a href="about.html">태장 소개</a><a href="business.html">하는 일</a><a href="workplace.html">우리의 일터</a><a href="archive.html">소식·기록</a><a href="partnership.html#inquiry">협력·문의</a><a href="/library" aria-current="page">자료실</a><a class="resources-nav" href="resources.html">서비스·상품</a><a class="staff-nav" href="staff/">임직원 로그인</a></nav>
 </header>
 
 <main id="main-content" class="resources-page library-page">
   <div class="container">
+    <nav class="library-crumb" aria-label="현재 위치"><a href="/">홈</a><span aria-hidden="true">›</span><span aria-current="page">자료실</span></nav>
     <header class="resources-intro">
       <h1>자료실</h1>
       <p>태장이 공개하는 자료와 신청 양식을 내려받을 수 있습니다.</p>
     </header>
-
-    <a class="library-feature" href="/joint-investment-consultation" aria-labelledby="consultation-title">
-      <div class="library-feature-copy">
-        <h2 id="consultation-title">공동출자 참여<br>상담 신청서</h2>
-        <p>태장과의 공동출자를 검토하는 기업을 위한 양식입니다.</p>
-        <span class="library-formats">워드 · 한글 · PDF</span>
-        <span class="library-open">신청서 보기 <span aria-hidden="true">→</span></span>
-      </div>
-      <div class="library-cover" aria-hidden="true">
-        <div class="library-cover-paper"><strong>상담 신청서</strong><img src="/assets/downloads/joint-investment-form.webp" width="1164" height="879" alt=""></div>
-      </div>
-    </a>
-
-    <section class="resource-card library-secondary" aria-labelledby="visit-request-title">
-      <h2 id="visit-request-title" class="resources-heading">방문상담 요청서</h2>
-      <p>방문 장소와 희망 일정, 상담 내용을 작성해 이메일로 보내주세요.</p>
-      <a class="btn" href="/assets/downloads/taejang-visit-request.docx" download="태장_방문상담_요청서.docx">워드 양식 다운로드 (.docx)</a>
-      <p class="resources-contact">보내실 곳 <a href="mailto:taejang2025@naver.com?subject=태장%20방문상담%20요청">taejang2025@naver.com</a></p>
-      <a class="text-link page-link" href="/partnership?inquiry=visit#inquiry">온라인으로 방문상담 신청 <span aria-hidden="true">→</span></a>
-    </section>
+    <p class="library-count"><!-- library-count --></p>
+    <table class="library-table" aria-label="공개 자료 목록">
+      <thead><tr><th scope="col">분류</th><th scope="col">제목·설명</th><th scope="col">내려받기</th><th scope="col">등록일</th></tr></thead>
+      <tbody><!-- library-rows --></tbody>
+    </table>
+    <p class="library-submit">작성하신 서식은 <a href="mailto:taejang2025@naver.com">taejang2025@naver.com</a> 으로 보내주세요.</p>
   </div>
 </main>
 <footer class="footer">

@@ -250,7 +250,9 @@ try {
       await page.screenshot({ path: `seo-qa-artifacts/home-partners-${width}-${javaScriptEnabled}.png`, fullPage: false });
 
       const contact = page.locator('#contact');
-      assert.equal(await contact.locator('.contact-direct .contact-action').count(), 2, 'original email and directions cards remain');
+      const cards = contact.locator('.contact-direct .contact-action');
+      assert.deepEqual(await cards.locator('.contact-action-label').allTextContents(), ['이메일 문의', '오시는 길', '자료실']);
+      assert.equal(await cards.last().getAttribute('href'), '/library');
       assert.equal(await contact.locator('form').count(), 0, 'the home call to action links to the form');
       await contact.scrollIntoViewIfNeeded();
       await page.screenshot({ path: `seo-qa-artifacts/home-contact-${width}-${javaScriptEnabled}.png`, fullPage: false });

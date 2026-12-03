@@ -26,6 +26,7 @@
     ['workplace.html', '우리의 일터'],
     ['archive.html', '소식·기록'],
     ['partnership.html', '협력·문의'],
+    ['library.html', '자료실'],
     ['resources.html', '서비스·상품']
   ];
   const STATIC_FOOTER_CONTRACT = [
@@ -72,6 +73,7 @@
   function isCurrentNavigationTarget(page, targetPage, href) {
     if (href.includes('#') && !href.endsWith('partnership#inquiry') && !href.endsWith('partnership.html#inquiry')) return false;
     if (targetPage === page) return true;
+    if (['joint-investment-consultation.html', 'visit-request.html'].includes(page)) return targetPage === 'library.html';
     return page === 'activities.html' && targetPage === 'archive.html';
   }
 

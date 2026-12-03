@@ -5,6 +5,7 @@ import path from 'node:path';
 import { generatePublicArticles, buildPublicSitemap } from './generate-public-articles.mjs';
 import { localizeOfficialThumbnails } from './localize-official-thumbnails.mjs';
 import { generateArchiveSnapshot } from './generate-archive-snapshot.mjs';
+import { renderPublicLibrary } from './render-public-library.mjs';
 import { inlinePublicNavigation } from './inline-public-navigation.mjs';
 
 const repoRoot = process.cwd();
@@ -45,6 +46,7 @@ const PUBLIC_ROOT_FILES = Object.freeze([
   'resources.html',
   'library.html',
   'joint-investment-consultation.html',
+  'visit-request.html',
   'new-zealand-salt.html',
   'robots.txt',
   'sw.js',
@@ -114,6 +116,7 @@ for (const file of PUBLIC_ROOT_FILES) await copyRequiredFile(file);
 for (const directory of PUBLIC_DIRECTORIES) await copyRequiredDirectory(directory);
 for (const file of REQUIRED_BINARY_FILES) await copyRequiredFile(file);
 
+await renderPublicLibrary(outputRoot);
 const generated = await generatePublicArticles({ repoRoot, outputRoot });
 const navigationPages = await inlinePublicNavigation(outputRoot);
 await preparePublicInquiry(outputRoot, ['deploy-preview', 'branch-deploy'].includes(process.env.CONTEXT));
