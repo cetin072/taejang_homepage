@@ -71,7 +71,8 @@ export async function exercisePublicHeaders(browser, base, root, output) {
     for (const file of [...pages,...(width===1440?generated:[])]) {
       // This new gate measures shared headers, not the unrelated live archive
       // feed. Keep the existing whole-landing readiness gate unchanged below.
-      await headerReady(page,base+'/'+file,diagnostics);
+      const route=file==='index.html' ? '/' : '/'+file.replace(/\.html$/, '');
+      await headerReady(page,base+route,diagnostics);
       const first = await page.evaluate(()=>window.__headerBefore);
       assert.deepEqual(await page.evaluate(()=>window.__menuBeforeSite),
         {ready:true,visible:false},file+': menu is closed before later site.js enhancement, without a first-paint flash');
@@ -107,22 +108,29 @@ export async function exercisePublicHeaders(browser, base, root, output) {
       }
       results.push({file,width,firstPaintOrder:true,noRuntimeReorder:true});
     }
-    // Click every actual menu entry, including staff/, rather than merely reading hrefs.
-    for(const target of order) {
-      await gotoPublicReady(page,base+'/index.html',output);
+    // First-paint sampling is complete. Follow the real menu across pages and
+    // verify each actual navigation response without reloading the homepage.
+    await page.unroute('**/assets/js/site.js');
+    await gotoPublicReady(page,base+'/',output);
+    for (const target of order) {
       if(width===390)await page.locator('[data-menu-button]').click();
       const selector=width===390?'[data-mobile-nav]':'.desktop-nav';
-      await page.locator(selector+' > a').nth(order.indexOf(target)).click();
-      await page.waitForURL(url=>url.pathname===('/'+target)||url.pathname===('/'+target.replace(/\.html$/,''))||target==='staff/'&&/\/staff\/?$/.test(url.pathname));
-      assert.equal((await page.request.get(page.url(),{maxRetries:1})).status(),200,target+': destination HTTP200');
+      const [response]=await Promise.all([
+        page.waitForNavigation({waitUntil:'domcontentloaded'}),
+        page.locator(selector+' > a').nth(order.indexOf(target)).click()
+      ]);
+      const pathname=new URL(page.url()).pathname;
+      assert.ok(pathname==='/'+target || pathname==='/'+target.replace(/\.html$/,'') ||
+        (target==='staff/' && /^\/staff\/?$/.test(pathname)), target+': correct destination');
+      assert.equal(response?.status(),200,target+': destination HTTP200');
     }
     // Actual menu under enlarged text, including utility subtitles and scroll reachability.
-    await gotoPublicReady(page,base+'/index.html',output);
+    await gotoPublicReady(page,base+'/',output);
     if(width===390){
       await page.locator('[data-menu-button]').click();
       await page.locator('.site-header .brand').click();
       await page.waitForURL(url=>/^\/(?:index(?:\.html)?)?$/.test(url.pathname));
-      await page.waitForFunction(()=>window.__menuBeforeSite?.ready);
+      await page.waitForFunction(()=>document.documentElement.classList.contains('js-nav-ready'));
       assert.equal(await page.locator('[data-mobile-nav]').isVisible(),false,'logo navigates home without opening the menu');
       await page.locator('[data-menu-button]').click();
       await page.setViewportSize({width:1440,height:1000});
@@ -159,16 +167,41 @@ export async function exercisePublicHeaders(browser, base, root, output) {
     assert.equal(await page.locator('h1').innerText(),'서비스·상품');
     assert.equal(await page.locator('.resource-card').count(),5);
     const minhwaCard = page.locator('.resource-card--link[aria-labelledby~="resource-minhwa-title"]');
-    assert.equal(await minhwaCard.count(),1,'the fifth card introduces the Minhwa hub');
+    assert.equal(await minhwaCard.count(),1,'the catalog introduces the Minhwa hub');
     assert.equal(await minhwaCard.locator('.resource-status').innerText(),'초급반 상시 모집');
     assert.equal(await minhwaCard.locator('h3').innerText(),'태장 민화');
     assert.equal(canonicalHref(await minhwaCard.getAttribute('href')),'minhwa-gallery.html');
-    assert.equal(await page.locator('#resource-company-title').count(),0,'brochure card waits until its approved public release');
+    assert.equal(await page.getByText('회사소개서', { exact: false }).count(), 0, 'only approved materials are listed');
     assert.equal(await page.locator('.resource-card--pending').count(),0);
     assert.equal(await page.locator('#resource-salt-title').innerText(),'뉴질랜드 천일염');
     assert.equal(await page.getByText('태장 업무수첩', {exact:true}).count(),1);
     assert.equal(await page.locator('.resource-card--pending a, .resource-card--pending button, .resource-card--pending [tabindex]').count(),0,'unpublished cards are not interactive');
-    assert.equal(await page.locator('a[href="#"], a[download]').count(),0,'no fake downloads');
+    assert.equal(await page.locator('a[href="#"]').count(), 0);
+    assert.equal(await page.locator('main a[download]').count(), 0);
+    await page.locator('footer').getByRole('link', {name:'자료실', exact:true}).click();
+    assert.equal(await page.locator('h1').innerText(), '자료실');
+    assert.equal(await page.getByText('회사소개서', {exact:false}).count(), 0);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.deepEqual(await page.locator('a[download]').evaluateAll(links => links.map(a => a.download)),
+      ['태장_방문상담_요청서.docx']);
+    for (const link of await page.locator('a[download]').all()) {
+      const downloaded = page.waitForEvent('download');
+      await link.click();
+      const file = await downloaded;
+      assert.equal(file.suggestedFilename(), await link.getAttribute('download'));
+      const contents = await fs.readFile(await file.path());
+      const source = await fs.readFile(path.join(root, new URL(await link.getAttribute('href'), page.url()).pathname));
+      assert.ok(contents.equals(source), 'downloaded document matches the build');
+    }
+    await page.getByRole('link', {name:'온라인으로 방문상담 신청'}).click();
+    const visitType = page.locator('input[name="inquiry-type"][value="일반 문의"]');
+    await visitType.waitFor({state: 'attached'});
+    if (javaScriptEnabled) await page.waitForFunction(() => document.querySelector('input[name="inquiry-type"][value="일반 문의"]').checked);
+    else await page.locator('label.inquiry-option').filter({ has: visitType }).click();
+    assert.equal(await visitType.isChecked(), true);
+    await page.locator('#inquiry').getByRole('link', {name:/자료실/}).click();
+    assert.equal(await page.locator('h1').innerText(), '자료실');
+    await page.goto(base+'/resources.html');
     assert.equal(await page.locator('.desktop-nav .resources-nav').getAttribute('aria-current'),'page');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'resource cards fit viewport');
     assert.equal(await page.locator('.resources-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),width >= 1040 ? 3 : width >= 700 ? 2 : 1);

@@ -545,6 +545,7 @@ button{cursor:pointer}
   /* Progressive enhancement: without JS the static mobile navigation remains
      visible. The head navigation controller adds .js-nav-ready after binding. */
   .mobile-nav{display:grid}
+  html:not(.js-nav-ready) .site-header{position:static}
   html:not(.js-nav-ready) .mobile-nav{display:grid}
   .menu-btn{display:none}
   .js-nav-ready .menu-btn{display:block}

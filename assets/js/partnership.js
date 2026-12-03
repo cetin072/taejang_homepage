@@ -143,6 +143,11 @@
       syncSummary();
     });
   }
+  if (!selected() && new URLSearchParams(location.search).get('inquiry') === 'visit') {
+    const visit = radios.find(radio => radio.value === '일반 문의');
+    if (visit) visit.checked = true;
+  }
+
   const desktop = matchMedia('(min-width: 1024px)');
   function fitSummary() { summary.open = desktop.matches; }
   desktop.addEventListener('change', fitSummary);

@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 
 // Only reviewed public presentation files may avoid platform integration.
 // Unknown files, shared JS, build/dependency/CI changes always require full QA.
-const publicPages = new Set(`404 about account-deletion activities archive business certifications community-esg-records community-esg employee-app-privacy employee-app farm greeting history index location minhwa-gallery new-zealand-salt partnership privacy promotion resources terms terrarium thanks why-minhwa worklog workplace`.split(' ').map(name => `${name}.html`));
+const publicPages = new Set(`404 about account-deletion activities archive business certifications community-esg-records community-esg employee-app-privacy employee-app farm greeting history index joint-investment-consultation library location minhwa-gallery new-zealand-salt partnership privacy promotion resources terms terrarium thanks why-minhwa worklog workplace`.split(' ').map(name => `${name}.html`));
 const publicStyles = new Set(`certifications community-esg content-hub-polish employee-app engagement-polish farm featured-article featured-stories home-partners-contact listing-polish location minhwa-gallery mobile-layout-fixes new-zealand-salt partnership-compact partnership-dialog photo-mode product-inquiry public-share resources site-polish story-pages styles terrarium visual-hierarchy worklog workplace`.split(' ').map(name => `assets/css/${name}.css`));
 const saltShortcut = 'assets/js/salt-inquiry-shortcut.js';
 const publicTests = new Set([
@@ -118,6 +118,8 @@ export const classifyChanges = files => validationPlan(files).scope;
 // A small, explicit map for isolated pages. Shared/unmapped files retain all
 // public checks. Keep dependency decisions here, not in workflow expressions.
 const pageChecks = {
+  'library.html': ['navigation', 'seo'],
+  'joint-investment-consultation.html': ['navigation', 'seo'],
   'index.html': ['hero', 'navigation', 'seo'],
   'certifications.html': ['certifications', 'navigation', 'seo'],
   'assets/css/certifications.css': ['certifications'],

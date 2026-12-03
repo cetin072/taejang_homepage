@@ -34,6 +34,8 @@ test('Netlify publish build keeps public homepage and internal app entry points'
       'index.html',
       '404.html',
       'about.html',
+      'library.html',
+      'joint-investment-consultation.html',
       'business.html',
       'terrarium.html',
       'promotion.html',
@@ -46,6 +48,10 @@ test('Netlify publish build keeps public homepage and internal app entry points'
       'sw.js',
       'assets/css/styles.css',
       'assets/js/site.js',
+      'assets/downloads/joint-investment-consultation.docx',
+      'assets/downloads/joint-investment-consultation.hwp',
+      'assets/downloads/joint-investment-consultation.pdf',
+      'assets/downloads/taejang-visit-request.docx',
       'images/logo.png',
       'app/index.html',
       'app/assets/app.js',
@@ -95,6 +101,7 @@ test('Netlify publish build excludes repository internals and legacy development
       'netlify',
       'admin',
       'promotion-preview',
+      'assets/downloads/taejang-company-profile.pdf',
       'images/homepage/README.md'
     ]) assertAbsent(outputRoot, relativePath);
   } finally {
