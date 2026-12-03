@@ -14,7 +14,7 @@ from (values ('98010000-0000-4000-8000-000000000001'::uuid,'operations_manager')
  ('98010000-0000-4000-8000-000000000003'::uuid,'general_worker')) actors(id,code)
 join public.roles r using (code);
 
-insert into public.people(id,full_name) values ('98010000-0000-4000-8000-000000000004','비공개 브리핑 근무자');
+insert into public.people(id,full_name) values ('98010000-0000-4000-8000-000000000004','가상 오전반 등록');
 insert into public.employees(id,person_id,employee_id,position_id,hired_on,attendance_required)
 select '98010000-0000-4000-8000-000000000005','98010000-0000-4000-8000-000000000004','TJ-980105',id,'2026-01-01',true
 from public.positions where code='general_worker';
@@ -25,27 +25,47 @@ from public.attendance_locations where code='taejang_main';
 insert into public.people(id,full_name) values
  ('98010000-0000-4000-8000-000000000008','가상 오전반 미등록'),
  ('98010000-0000-4000-8000-000000000009','가상 오후반 등록'),
- ('98010000-0000-4000-8000-000000000010','가상 오후반 미등록');
+ ('98010000-0000-4000-8000-000000000010','가상 오후반 미등록'),
+ ('98010000-0000-4000-8000-000000000014','가상 비근태 대상'),
+ ('98010000-0000-4000-8000-000000000015','가상 대표이사'),
+ ('98010000-0000-4000-8000-000000000016','가상 전무이사');
 insert into public.employees(id,person_id,employee_id,position_id,hired_on,attendance_required)
-select fixture.id,fixture.person_id,fixture.employee_id,position.id,'2026-01-01',true
+select fixture.id,fixture.person_id,fixture.employee_id,position.id,'2026-01-01',fixture.attendance_required
 from (values
- ('98010000-0000-4000-8000-000000000011'::uuid,'98010000-0000-4000-8000-000000000008'::uuid,'TJ-980111'),
- ('98010000-0000-4000-8000-000000000012'::uuid,'98010000-0000-4000-8000-000000000009'::uuid,'TJ-980112'),
- ('98010000-0000-4000-8000-000000000013'::uuid,'98010000-0000-4000-8000-000000000010'::uuid,'TJ-980113')
-) fixture(id,person_id,employee_id)
-cross join public.positions position where position.code='general_worker';
+ ('98010000-0000-4000-8000-000000000011'::uuid,'98010000-0000-4000-8000-000000000008'::uuid,'TJ-980111','general_worker',true),
+ ('98010000-0000-4000-8000-000000000012'::uuid,'98010000-0000-4000-8000-000000000009'::uuid,'TJ-980112','general_worker',true),
+ ('98010000-0000-4000-8000-000000000013'::uuid,'98010000-0000-4000-8000-000000000010'::uuid,'TJ-980113','general_worker',true),
+ ('98010000-0000-4000-8000-000000000017'::uuid,'98010000-0000-4000-8000-000000000014'::uuid,'TJ-980117','general_worker',false),
+ ('98010000-0000-4000-8000-000000000018'::uuid,'98010000-0000-4000-8000-000000000015'::uuid,'TJ-980118','ceo',true),
+ ('98010000-0000-4000-8000-000000000019'::uuid,'98010000-0000-4000-8000-000000000016'::uuid,'TJ-980119','executive_director',true)
+) fixture(id,person_id,employee_id,position_code,attendance_required)
+join public.positions position on position.code=fixture.position_code;
 insert into public.employee_work_terms(employee_uuid,effective_from,weekdays,starts_at,ends_at,location_id,reason,created_by)
 select fixture.id,'2026-01-01',array[1,2,3,4,5],fixture.starts,fixture.ends,location.id,
  '테스트 근무조건','98010000-0000-4000-8000-000000000001'
 from (values
  ('98010000-0000-4000-8000-000000000011'::uuid,time '09:00',time '13:00'),
  ('98010000-0000-4000-8000-000000000012'::uuid,time '13:00',time '17:00'),
- ('98010000-0000-4000-8000-000000000013'::uuid,time '13:00',time '17:00')
+ ('98010000-0000-4000-8000-000000000013'::uuid,time '13:00',time '17:00'),
+ ('98010000-0000-4000-8000-000000000017'::uuid,time '09:00',time '13:00'),
+ ('98010000-0000-4000-8000-000000000018'::uuid,time '09:00',time '13:00'),
+ ('98010000-0000-4000-8000-000000000019'::uuid,time '13:00',time '17:00')
 ) fixture(id,starts,ends)
 cross join public.attendance_locations location where location.code='taejang_main';
 insert into private.employee_disability_info(employee_uuid,degree,disability_type) values
  ('98010000-0000-4000-8000-000000000005','severe','지체'),
  ('98010000-0000-4000-8000-000000000012','mild','청각');
+
+insert into public.employee_leave_requests(id,employee_uuid,work_date,portion,units,term_id,leave_minutes,status,submitted_by,decided_by,decided_at)
+select fixture.request_id,terms.employee_uuid,'2099-11-23',fixture.portion,fixture.units,terms.id,fixture.minutes,
+ fixture.status,'98010000-0000-4000-8000-000000000003',
+ case when fixture.status='approved' then '98010000-0000-4000-8000-000000000002'::uuid end,
+ case when fixture.status='approved' then now() end
+from (values
+ ('98010000-0000-4000-8000-000000000020'::uuid,'98010000-0000-4000-8000-000000000013'::uuid,'pending','full',1,240),
+ ('98010000-0000-4000-8000-000000000021'::uuid,'98010000-0000-4000-8000-000000000019'::uuid,'approved','first_half',0.5,120)
+) fixture(request_id,employee_uuid,status,portion,units,minutes)
+join public.employee_work_terms terms on terms.employee_uuid=fixture.employee_uuid;
 
 insert into public.schedule_items(schedule_type,title,starts_at,easy_text,target_scope,target_profile_id,status,change_reason,created_by,updated_by)
 select 'work',events.title,events.starts,'테스트 일정',events.scope::public.today_target_scope,events.target,
@@ -62,6 +82,7 @@ values ('safety','urgent','안전 확인','비공개 본문은 전달하지 않�
 
 select ok(not has_function_privilege('anon','public.get_daily_briefing(date)','EXECUTE'),'anon cannot read briefing');
 select ok(not has_table_privilege('authenticated','public.daily_briefings','SELECT'),'briefing is RPC-only');
+select ok(not has_function_privilege('authenticated','private.daily_briefing_source(date)','EXECUTE'),'the source reader is private');
 select ok(not has_function_privilege('authenticated','private.run_daily_briefing(timestamptz)','EXECUTE'),'Cron is not a browser entry');
 select ok(exists(select 1 from cron.job where jobname='taejang-daily-briefing' and active),'Cron calls the canonical generator');
 select set_config('request.jwt.claim.sub','98010000-0000-4000-8000-000000000003',true);
@@ -92,7 +113,7 @@ select is((public.get_daily_briefing('2099-11-23') #> '{briefing,source,sections
 select is((public.get_daily_briefing('2099-11-23') #> '{briefing,source,sections,rules}'),'["오전반 — 사원증"]'::jsonb,'weekday and target applied');
 select is((public.get_daily_briefing('2099-11-23') #> '{briefing,source,sections,staff}'),
  '["오전반 — 장애인 1명 · 비장애인(미등록) 1명 · 연차 없음","오후반 — 장애인 1명 · 비장애인(미등록) 1명 · 연차 없음"]'::jsonb,
- 'briefing discloses only aggregate registered and unregistered working headcounts');
+ 'working headcounts exclude executives and non-attendance subjects, and leave excludes executives and pending requests');
 select throws_ok($$select public.save_daily_briefing_settings(3,true,'07:31','08:30','08:40','[]')$$,
  '42501','BRIEFING_SCHEDULE_FORBIDDEN','lead cannot change the server schedule');
 
@@ -107,7 +128,8 @@ create function pg_temp.briefing_write(p_action text, p_edits jsonb default '{}'
 $$;
 select throws_ok($$select pg_temp.briefing_write('confirm')$$,'P0001','BRIEFING_SOURCE_CHANGED','changed sources require refresh');
 select is(pg_temp.briefing_write('refresh','{"work":"수동 편집"}') #>> '{briefing,source,sections,staff,0}',
- '오전반 — 장애인 0명 · 비장애인(미등록) 1명 · 연차 1명','approved leave removes a registered employee from working headcounts');
+ '오전반 — 장애인 0명 · 비장애인(미등록) 1명 · 연차 1명 (가상 오전반 등록)',
+ 'approved full-day leave shows the name and removes the employee from working headcounts');
 update public.employee_leave_requests set status='cancelled' where id='98010000-0000-4000-8000-000000000006';
 select is(pg_temp.briefing_write('refresh','{"work":"수동 편집"}') #>> '{briefing,source,sections,staff,0}',
  '오전반 — 장애인 1명 · 비장애인(미등록) 1명 · 연차 없음','cancelled leave restores the registered employee to working headcounts');
