@@ -45,6 +45,19 @@ try {
     const setFail = value=>page.evaluate(value=>{window.fail=value;},value);
     const file = ()=>page.locator('.employee-photo-actions input[type=file]').first().setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:image});
     await load(); await count(49); await fits();
+    const employeeContextCalls = await page.evaluate(() => calls.filter(call => call.name === 'get_employee_management_context').length);
+    await page.getByRole('button', {name:'조직도 보기',exact:true}).click();
+    const chart = page.locator('.employee-management .dashboard-section');
+    await chart.getByRole('heading',{name:'조직도 · ERP 등록 기준',exact:true}).waitFor();
+    await chart.getByRole('heading',{name:'포장팀',exact:true}).waitFor();
+    await chart.getByRole('heading',{name:'부서 미지정·확인 필요',exact:true}).waitFor();
+    assert.equal(await chart.locator('li').count(),49,device+' current roster only');
+    assert.doesNotMatch(await chart.innerText(),/가상직원 49|synthetic@example\.test|TJ-000001/,device+' no departed or private metadata');
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset.employeeOrganizationHeading), '1');
+    await fits();
+    await page.getByRole('button',{name:'← 직원 목록',exact:true}).click(); await count(49);
+    assert.equal(await page.evaluate(() => calls.filter(call => call.name === 'get_employee_management_context').length),employeeContextCalls);
+
     await page.locator('[data-employee-id="fixture-2"]').evaluate(node=>window.originalEmployeeTrigger=node);
     await open(2);
     const record=page.locator('dialog.erp-employee-review[open]');await record.waitFor();
