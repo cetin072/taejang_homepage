@@ -546,12 +546,19 @@
     handle.addEventListener('keydown',event=>{
       const previous=event.key==='ArrowUp' || event.key==='ArrowLeft';
       const next=event.key==='ArrowDown' || event.key==='ArrowRight';
-      if(!previous && !next) return;
+      if(!state.editingSidebar || (!previous && !next)) return;
       event.preventDefault();
-      const order=type==='section' ? sidebarPreference().sectionOrder : sidebarPreference().menuOrder.filter(item=>registry()?.byKey?.(item)?.section===registry()?.byKey?.(key)?.section);
+      const section=type==='section';
+      const preference=sidebarPreference();
+      const sectionKey=handle.dataset.navSection;
+      const order=(section ? preference.sectionOrder : preference.menuOrder).filter(candidate=>{
+        const node=section ? sidebarSectionNode(candidate) : sidebarMenuNode(candidate);
+        return node && !node.hidden && (section || node.dataset.navSection===sectionKey);
+      });
       const index=order.indexOf(key);
+      if(index<0) return;
       const target=order[index+(previous?-1:1)];
-      if(target) move(key,target,previous ? true : false);
+      if(target) move(key,target,previous);
     });
     handle.addEventListener('pointerdown',event=>{
       if(event.pointerType==='mouse') return;

@@ -94,7 +94,12 @@ export async function gotoPublicReady(page, url, output, timeout = 30000) {
     assert.deepEqual(await boxes(), before, 'page layout has settled');
     // The local static bundle deliberately has no Functions server. Public feed
     // failures use the existing static fallback; CSS/JS/fonts/images may not fail.
+    // Chromium can cancel an optional font request and fetch the same face again
+    // during layout. Accept that cancellation only when this document loaded it.
+    const completedFonts = new Set(tracker.events.filter(item => item.main && item.type === 'font' &&
+      !item.failure && item.status >= 200 && item.status < 300).map(item => item.url));
     const failed = tracker.events.filter(item => relevant(item) && (item.failure || item.status >= 400) &&
+      !(item.type === 'font' && item.failure === 'net::ERR_ABORTED' && completedFonts.has(item.url)) &&
       !new URL(item.url).pathname.startsWith('/.netlify/functions/'));
     assert.deepEqual(failed, [], 'critical visual resource requests must succeed');
     return response;

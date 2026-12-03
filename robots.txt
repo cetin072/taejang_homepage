@@ -19,3 +19,5 @@ Disallow: /staff/
 
 Sitemap: https://taejang.co.kr/sitemap.xml
 Sitemap: https://taejang.co.kr/sitemap-promotions.xml
+
+#DaumWebMasterTool:baedc98bb66e4bae1e381500bcc82323eb85dcb74fa626816a653363f51de9f6:oW+yrwCS+9DULdsqgYwCxw==

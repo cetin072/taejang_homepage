@@ -15,7 +15,7 @@ const html=`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="vie
 <script type="module">
 import '/app/assets/logistics-core.js';
 const C=window.TaejangLogisticsCore;
-window.fixture=C.draft();Object.assign(fixture,{customerId:'synthetic-customer',customerName:'검수용 고객',issueDate:'2026-11-15',pickup:'태장 물류센터',dropoff:'인천 입고센터'});
+window.fixture=C.draft();Object.assign(fixture,{customerId:'synthetic-customer',customerName:'검수용 고객',issueDate:'2026-11-15',pickup:'태장 물류센터',dropoff:'인천 입고센터',vatMode:'exclusive'});
 window.charged=false;window.balance=500000;window.readFailure=false;window.printCalls=0;window.print=()=>{printCalls++;window.printTitle=document.title;};window.readCalls=0;window.mutations=0;window.role='operations_manager';
 window.TaejangApp={getAccessContext:()=>({id:'synthetic-actor',account_status:'active'}),getActualRoles:()=>[role],getEffectiveRoles:()=>[role],rpc:async(name)=>{
  if(name!=='get_logistics_workspace'){mutations++;throw Error('Printing must never write');}
@@ -68,7 +68,21 @@ try{
    if(!['/app/assets/logistics.js','/app/assets/logistics-core.js','/app/assets/erp-pdf.mjs','/app/assets/logistics.css','/staff/assets/staff.css','/app/assets/dashboard-shell.css','/app/assets/admin-authoring.css','/app/assets/dashboard-accent-theme.css'].includes(u.pathname))return route.abort();
    return route.fulfill({contentType:u.pathname.endsWith('.css')?'text/css':'text/javascript',body:await readFile(new URL('..'+u.pathname,import.meta.url),'utf8')});
   });
-  await p.goto('https://fixture.test/');await openQuote(p);
+  await p.goto('https://fixture.test/');
+  const vatMode=p.getByRole('combobox',{name:'금액 기준'});
+  await vatMode.waitFor();
+  assert.equal(await vatMode.inputValue(),'inclusive');
+  assert.equal(await p.getByRole('textbox',{name:'입고지',exact:true}).inputValue(),'창원');
+  assert.equal(await p.getByRole('textbox',{name:'발송지',exact:true}).inputValue(),'인천');
+  assert.equal(await p.locator('[data-amount="total"]').textContent(),'6,240원');
+  await vatMode.selectOption('exclusive');
+  assert.equal(await p.locator('[data-amount="total"]').textContent(),'6,864원');
+  await vatMode.selectOption('inclusive');
+  await p.getByRole('textbox',{name:'입고지',exact:true}).fill('김해');
+  await p.getByRole('textbox',{name:'발송지',exact:true}).fill('서울');
+  p.once('dialog',dialog=>dialog.accept());
+  await openQuote(p);
+  assert.equal(await vatMode.inputValue(),'exclusive','saved quotes keep their VAT mode');
   const metrics=await p.locator('[data-quote-sheet] label').first().evaluate(el=>({font:getComputedStyle(el).fontSize,margin:getComputedStyle(el).marginTop}));
   assert.equal(metrics.margin,'0px','screen labels must not inherit the staff 16px margins');
   assert.ok(parseFloat(metrics.font)>=14,'screen labels use ERP reading scale');
