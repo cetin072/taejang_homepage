@@ -71,7 +71,7 @@ try{
  const depositId=randomUUID(),deposit={customerId:customer.id,amount:50000,memo:'Synthetic received payment'};
  mutate('wallet.deposit',deposit,depositId);mutate('wallet.deposit',deposit,depositId);ok(Number(getBalance())===50000,'deposit retry exactly once');
  rejects(()=>mutate('wallet.deposit',{...deposit,amount:40000},depositId),/LOGISTICS_REQUEST_REUSE/,'idempotency key cannot be reused for different input');
- const q=C.draft();q.customerId=customer.id;const confirmed=mutate('quote.confirm',{quote:q}).quote;ok(confirmed.total===6864,'server recalculates v8 quote');ok(Number(getBalance())===50000,'confirmation does not charge');
+ const q={...C.draft(),vatMode:'exclusive'};q.customerId=customer.id;const confirmed=mutate('quote.confirm',{quote:q}).quote;ok(confirmed.total===6864,'server recalculates v8 quote');ok(Number(getBalance())===50000,'confirmation does not charge');
  const mixed=C.copy(q),inner=mixed.lines[3];
  Object.assign(inner,{quantity:2,option:'u1',unitPrice:560});
  mixed.lines.splice(4,0,{...inner,key:'innerBox-2',quantity:2,option:'u3',unitPrice:880},{...inner,key:'innerBox-3',quantity:1,option:'u5',unitPrice:1840});
