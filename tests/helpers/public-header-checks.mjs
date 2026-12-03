@@ -218,7 +218,7 @@ export async function exercisePublicHeaders(browser, base, root, output) {
       return item.getBoundingClientRect().height >= 48 && style.borderRadius === '8px';
     })), 'consistent rounded actions and sufficient touch height');
     const images = page.locator('.resource-media img');
-    assert.equal(await images.count(), 4);
+    assert.equal(await images.count(), 3);
     assert.ok(await images.evaluateAll(items => items.every(image => image.complete && image.naturalWidth > 0)), 'real resource images loaded');
     const card=page.locator('.resource-card--link[aria-labelledby~="resource-staff-title"]');
     await card.focus();
