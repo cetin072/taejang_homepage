@@ -44,6 +44,7 @@ const PUBLIC_ROOT_FILES = Object.freeze([
   'promotion.html',
   'resources.html',
   'library.html',
+  'joint-investment-consultation.html',
   'new-zealand-salt.html',
   'robots.txt',
   'sw.js',
@@ -56,6 +57,9 @@ const PUBLIC_ROOT_FILES = Object.freeze([
 const PUBLIC_DIRECTORIES = Object.freeze(['assets', 'images', 'app', 'staff']);
 const REQUIRED_BINARY_FILES = Object.freeze([
   'app/assets/monthly-client-document-package.zip',
+  'assets/downloads/joint-investment-consultation.docx',
+  'assets/downloads/joint-investment-consultation.hwp',
+  'assets/downloads/joint-investment-consultation.pdf',
   'assets/downloads/taejang-visit-request.docx'
 ]);
 const ALLOWED_STATIC_EXTENSIONS = new Set([

@@ -8,8 +8,8 @@ import { validationPlan, classifyChanges, changedFiles, selectBrowserChecks } fr
 
 test('public presentation changes avoid unrelated platform integration', () => {
   assert.equal(classifyChanges(['resources.html', 'assets/css/resources.css', 'docs/planning/PUBLIC_RESOURCES_V1.md', 'tests/terrarium-hub.test.js', 'tests/helpers/public-header-checks.mjs']), 'public');
-  assert.equal(classifyChanges(['library.html', 'resources.html']), 'public');
-  assert.deepEqual(selectBrowserChecks(['library.html']), ['navigation', 'seo']);
+  assert.equal(classifyChanges(['library.html', 'resources.html', 'joint-investment-consultation.html']), 'public');
+  assert.deepEqual(selectBrowserChecks(['library.html', 'joint-investment-consultation.html']), ['navigation', 'seo']);
   const saltLanding = ['new-zealand-salt.html', 'assets/js/salt-inquiry-shortcut.js', 'tests/salt-origin-browser.mjs'];
   assert.equal(classifyChanges(saltLanding), 'public');
   assert.deepEqual(selectBrowserChecks(saltLanding), ['salt', 'navigation', 'seo']);

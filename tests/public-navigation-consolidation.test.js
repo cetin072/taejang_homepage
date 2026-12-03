@@ -22,6 +22,7 @@ const publicPages = [
   'partnership.html',
   'resources.html',
   'library.html',
+  'joint-investment-consultation.html',
   'business.html',
   'location.html'
 ];
