@@ -68,7 +68,12 @@ export async function exercisePublicHeaders(browser, base, root, output) {
       });
       await route.continue();
     });
+    // Playwright routing disables HTTP caching. Space hosted page visits so the
+    // same Preview does not receive dozens of uncached page loads in a burst.
+    const pacePreview = () => base.startsWith('https://')
+      ? new Promise(resolve => setTimeout(resolve, 2500)) : Promise.resolve();
     for (const file of [...pages,...generated]) {
+      await pacePreview();
       // This new gate measures shared headers, not the unrelated live archive
       // feed. Keep the existing whole-landing readiness gate unchanged below.
       const route=file==='index.html' ? '/' : '/'+file.replace(/\.html$/, '');
@@ -113,6 +118,7 @@ export async function exercisePublicHeaders(browser, base, root, output) {
     await page.unroute('**/assets/js/site.js');
     await gotoPublicReady(page,base+'/',output);
     for (const target of order) {
+      await pacePreview();
       if(width===390)await page.locator('[data-menu-button]').click();
       const selector=width===390?'[data-mobile-nav]':'.desktop-nav';
       const [response]=await Promise.all([
