@@ -77,6 +77,8 @@ try {
     // No non-read request from this context is ever sent to the network.
     await context.route('**/*', async route => {
       const request = route.request();
+      // Exclude the Netlify Preview toolbar before it can start its analytics iframe.
+      if (process.env.PREVIEW_URL && request.method() === 'GET' && request.url() === base + '/.netlify/scripts/cdp') return route.abort();
       if (['GET', 'HEAD', 'OPTIONS'].includes(request.method())) return route.fallback();
       if (request.method() === 'POST' && !process.env.PREVIEW_URL && request.url() === base + '/') {
         post = request.postData();
