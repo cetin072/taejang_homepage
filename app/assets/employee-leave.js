@@ -289,16 +289,39 @@
       }catch(e){if(host.isConnected&&version===generation)host.replaceChildren(el('p',errorText(e)),button('다시 불러오기',load));}
     };await load();
   }
-  function workSummary(employee){
-    const box=el('div','근무시간 확인 중…','employee-work-summary');let generation=0;
-    const load=async()=>{const version=++generation;if(!box.isConnected)return;try{
-      const ctx=await rpc('get_employee_leave_admin_context',{p_employee_uuid:employee.id});if(!box.isConnected||version!==generation)return;
-      const person=ctx.employees.find(e=>e.id===employee.id),terms=[...(person?.terms||[])].sort((a,b)=>a.effective_from.localeCompare(b.effective_from));
-      const current=terms.filter(t=>t.effective_from<=ctx.server_today).at(-1),next=terms.find(t=>t.effective_from>ctx.server_today);
-      box.replaceChildren(el('p',current?`현재 근무시간 · ${current.starts_at.slice(0,5)} ~ ${current.ends_at.slice(0,5)} (${current.effective_from}부터)`:'현재 근무시간 · 미등록'));
-      if(next)box.append(el('p',`변경 예정 · ${next.starts_at.slice(0,5)} ~ ${next.ends_at.slice(0,5)} (${next.effective_from}부터)`));
-    }catch(_error){if(box.isConnected&&version===generation)box.textContent='근무시간을 불러오지 못했습니다.';}};
-    queueMicrotask(()=>{if(!box.isConnected)return;box.closest('[data-employee-profile]')?.addEventListener('employee-work-terms-saved',load);void load();});return box;
+  function workSummary(employee) {
+    const row = el('div', null, 'employee-work-summary');
+    const value = el('dd', '확인 중…');
+    value.setAttribute('aria-live', 'polite');
+    row.append(el('dt', '근무시간'), value);
+    let generation = 0;
+    const load = async () => {
+      if (!row.isConnected) return;
+      const version = ++generation;
+      try {
+        const ctx = await rpc('get_employee_leave_admin_context', {p_employee_uuid:employee.id});
+        if (!row.isConnected || version !== generation) return;
+        const person = ctx.employees.find(e => e.id === employee.id);
+        const terms = [...(person?.terms || [])].sort((a, b) => a.effective_from.localeCompare(b.effective_from));
+        const current = terms.filter(term => term.effective_from <= ctx.server_today).at(-1);
+        const next = terms.find(term => term.effective_from > ctx.server_today);
+        const label = term => `${term.starts_at.slice(0,5)} ~ ${term.ends_at.slice(0,5)} (${term.effective_from}부터)`;
+        value.textContent = current ? label(current) : '미등록';
+        if (next) {
+          const upcoming = el('div');
+          upcoming.append(el('small', `변경 예정 · ${label(next)}`));
+          value.append(upcoming);
+        }
+      } catch (_error) {
+        if (row.isConnected && version === generation) value.textContent = '불러오기 실패';
+      }
+    };
+    queueMicrotask(() => {
+      if (!row.isConnected) return;
+      row.closest('[data-employee-profile]')?.addEventListener('employee-work-terms-saved', load);
+      void load();
+    });
+    return row;
   }
   function employeePanel(employee){
     const details=el('details',null,'employee-profile-section employee-profile-fold employee-section-work');
