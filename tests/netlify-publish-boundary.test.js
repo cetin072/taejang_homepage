@@ -34,6 +34,7 @@ test('Netlify publish build keeps public homepage and internal app entry points'
       'index.html',
       '404.html',
       'about.html',
+      'library.html',
       'business.html',
       'terrarium.html',
       'promotion.html',

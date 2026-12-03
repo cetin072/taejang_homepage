@@ -180,7 +180,7 @@ try {
     assert.equal(await mobileAppLink.count(), 1, name + ': mobile header includes resource hub');
     assert.equal(await footerResourceLink(page).count(), 1, name + ': footer resources entry remains');
     const footerRows = await page.locator('.footer-shortcuts a').evaluateAll(links => new Set(links.map(link => Math.round(link.getBoundingClientRect().top))).size);
-    assert.equal(footerRows, 3, name + ': seven shortcuts occupy three rows');
+    assert.equal(footerRows, 3, name + ': footer shortcuts occupy three rows');
     await page.locator('footer').screenshot({ path: path.join(output, 'footer-' + name + '.png') });
     if (name === 'pc') {
       await footerResourceLink(page).click();

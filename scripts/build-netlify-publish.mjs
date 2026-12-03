@@ -43,6 +43,7 @@ const PUBLIC_ROOT_FILES = Object.freeze([
   'account-deletion.html',
   'promotion.html',
   'resources.html',
+  'library.html',
   'new-zealand-salt.html',
   'robots.txt',
   'sw.js',

@@ -157,7 +157,7 @@ export async function exercisePublicHeaders(browser, base, root, output) {
     await page.goto(base+'/resources.html');
     await page.waitForFunction(()=>[...document.querySelectorAll('link[rel="stylesheet"]')].every(link=>link.sheet));
     assert.equal(await page.locator('h1').innerText(),'서비스·상품');
-    assert.equal(await page.locator('.resource-card').count(),7);
+    assert.equal(await page.locator('.resource-card').count(),5);
     const minhwaCard = page.locator('.resource-card--link[aria-labelledby~="resource-minhwa-title"]');
     assert.equal(await minhwaCard.count(),1,'the catalog introduces the Minhwa hub');
     assert.equal(await minhwaCard.locator('.resource-status').innerText(),'초급반 상시 모집');
@@ -169,6 +169,11 @@ export async function exercisePublicHeaders(browser, base, root, output) {
     assert.equal(await page.getByText('태장 업무수첩', {exact:true}).count(),1);
     assert.equal(await page.locator('.resource-card--pending a, .resource-card--pending button, .resource-card--pending [tabindex]').count(),0,'unpublished cards are not interactive');
     assert.equal(await page.locator('a[href="#"]').count(), 0);
+    assert.equal(await page.locator('main a[download]').count(), 0);
+    await page.locator('footer').getByRole('link', {name:'자료실', exact:true}).click();
+    assert.equal(await page.locator('h1').innerText(), '자료실');
+    assert.equal(await page.getByText('회사소개서', {exact:false}).count(), 0);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     assert.deepEqual(await page.locator('a[download]').evaluateAll(links => links.map(a => a.download)),
       ['태장_방문상담_요청서.docx']);
     for (const link of await page.locator('a[download]').all()) {
@@ -180,18 +185,20 @@ export async function exercisePublicHeaders(browser, base, root, output) {
       const source = await fs.readFile(path.join(root, new URL(await link.getAttribute('href'), page.url()).pathname));
       assert.ok(contents.equals(source), 'downloaded document matches the build');
     }
-    await page.locator('a[aria-labelledby~="resource-visit-online-title"]').click();
+    await page.getByRole('link', {name:'온라인으로 방문상담 신청'}).click();
     const visitType = page.locator('input[name="inquiry-type"][value="일반 문의"]');
     await visitType.waitFor({state: 'attached'});
     if (javaScriptEnabled) await page.waitForFunction(() => document.querySelector('input[name="inquiry-type"][value="일반 문의"]').checked);
     else await page.locator('label.inquiry-option').filter({ has: visitType }).click();
     assert.equal(await visitType.isChecked(), true);
-    await page.goBack();
+    await page.locator('#inquiry').getByRole('link', {name:/자료실/}).click();
+    assert.equal(await page.locator('h1').innerText(), '자료실');
+    await page.goto(base+'/resources.html');
     assert.equal(await page.locator('.desktop-nav .resources-nav').getAttribute('aria-current'),'page');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'resource cards fit viewport');
     assert.equal(await page.locator('.resources-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),width >= 1040 ? 3 : width >= 700 ? 2 : 1);
     const actions = page.locator('.resource-action');
-    assert.equal(await actions.count(), 7);
+    assert.equal(await actions.count(), 5);
     assert.ok(await actions.evaluateAll(items => items.every(item => {
       const style = getComputedStyle(item);
       return item.getBoundingClientRect().height >= 48 && style.borderRadius === '8px';
@@ -248,7 +255,7 @@ export async function exercisePublicHeaders(browser, base, root, output) {
     await page.goBack();
     await page.goBack();
     await page.waitForURL(url=>/\/resources(?:\.html)?$/.test(url.pathname));
-    assert.equal(await page.locator('.resource-card').count(),7,'Back preserves hub cards');
+    assert.equal(await page.locator('.resource-card').count(),5,'Back preserves hub cards');
     await context.close();
   }
   // Network failure boundaries: later enhancements cannot disable the menu;
