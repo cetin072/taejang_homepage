@@ -73,6 +73,7 @@ jobs:
           ERP_TEST_PRODUCT_AUTOMATION=1 node tests/erp-sales-amount-adjustments.mjs
           node tests/erp-product-automation-isolated.mjs
           CHROME_PATH=$(command -v google-chrome) node tests/erp-product-automation-browser.mjs
+          CHROME_PATH=$(command -v google-chrome) node tests/erp-customer-management-browser.mjs
           CHROME_PATH=$(command -v google-chrome) node tests/erp-sales-browser.mjs
           CHROME_PATH=$(command -v google-chrome) node tests/erp-sales-usability.mjs
           CHROME_PATH=$(command -v google-chrome) node tests/erp-sales-workflow-browser.mjs
@@ -85,6 +86,7 @@ jobs:
           name: erp-sales-1440-390
           path: |
             admin-ui-qa-artifacts/erp-sales/
+            admin-ui-qa-artifacts/erp-customer-management/
             admin-ui-qa-artifacts/erp-workflow/
             admin-ui-qa-artifacts/general-quotation/
           if-no-files-found: ignore

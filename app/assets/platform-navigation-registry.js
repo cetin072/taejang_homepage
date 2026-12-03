@@ -17,6 +17,8 @@
     { key:'dashboard', label:'대시보드', section:null, locked:true },
     { key:'strategy.reports', label:'내 전략보고', section:'전략·경영관리', capabilities:[], visibleRoles:['operations_manager'] },
 
+    { key:'erp_sales.customers', label:'고객관리', section:'고객·영업관리', capabilities:['erp_sales.read'], visibleRoles:['operations_manager'] },
+
     { key:'erp_sales.manage', label:'매출·정산', section:'매출·정산관리', capabilities:['erp_sales.read'], visibleRoles:['operations_manager'] },
     { key:'erp_sales.quotation', label:'공용 견적서', section:'매출·정산관리', capabilities:['erp_sales.read'], visibleRoles:['operations_manager'] },
 

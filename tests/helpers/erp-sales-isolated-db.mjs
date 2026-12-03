@@ -8,7 +8,7 @@ export function docker(args, options={}) {
  const wsl=process.env.ERP_DOCKER_WSL==='1';
  return execFileSync(wsl?'wsl.exe':'docker',wsl?['-e','docker','-H','unix:///var/run/erp-v1-docker.sock',...args]:args,{encoding:'utf8',stdio:['pipe','pipe','pipe'],...options}).trim();
 }
-export async function createERPDatabase({amountAdjustments=true,productAutomation=process.env.ERP_TEST_PRODUCT_AUTOMATION==='1'}={}) {
+export async function createERPDatabase({amountAdjustments=true,productAutomation=process.env.ERP_TEST_PRODUCT_AUTOMATION==='1',customerManagement=false}={}) {
  const name=`taejang-erp-sales-test-${process.pid}`;
  docker(['run','--detach','--rm','--network','none','--name',name,'-e','POSTGRES_HOST_AUTH_METHOD=trust','postgres:17-alpine']);
  const raw=statement=>docker(['exec','-i',name,'psql','-XqAt','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1'],{input:statement});
@@ -45,10 +45,18 @@ export async function createERPDatabase({amountAdjustments=true,productAutomatio
    raw(readFileSync('supabase/migrations/20261123150001_erp_preserve_existing_document_link.sql','utf8'));
   }
   raw(readFileSync('supabase/migrations/20261124024026_erp_service_workspace.sql','utf8'));
+  if(customerManagement)raw(readFileSync('supabase/migrations/20261130144211_erp_customer_management_v1.sql','utf8'));
   const sql=(statement,{actor=OPS,role='authenticated'}={})=>raw(`set role ${role};select set_config('request.jwt.claim.sub','${actor||''}',false);${statement}`).split(/\r?\n/).filter(s=>s!==actor).join('\n');
   const rpc=(fn,params={},{actor=OPS}={})=>{
    if(!/^erp_sales_[a-z0-9_]+$/.test(fn))throw new Error('fixture RPC outside ERP');
-   const args=Object.entries(params).map(([k,v])=>{if(!/^p_[a-z_]+$/.test(k))throw new Error('invalid param');return k+' => '+(v===null?'null':typeof v==='object'?"'"+JSON.stringify(v).replaceAll("'","''")+"'::jsonb":typeof v==='number'?String(v):"'"+String(v).replaceAll("'","''")+"'")}).join(',');
+   const quoted = value => "'" + String(value).replaceAll("'", "''") + "'";
+   const args = Object.entries(params).map(([key, value]) => {
+    if (!/^p_[a-z_]+$/.test(key)) throw new Error('invalid param');
+    if (value === null) return key + ' => null';
+    if (key === 'p_tags' && Array.isArray(value)) return key + ' => array[' + value.map(quoted).join(',') + ']::text[]';
+    if (typeof value === 'object') return key + ' => ' + quoted(JSON.stringify(value)) + '::jsonb';
+    return key + ' => ' + (typeof value === 'number' ? String(value) : quoted(value));
+   }).join(',');
    return JSON.parse(sql(`select coalesce(to_jsonb(public.${fn}(${args})), 'null'::jsonb);`,{actor}));
   };
   return {name,raw,sql,rpc,stop:()=>docker(['stop',name])};
