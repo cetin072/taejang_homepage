@@ -458,7 +458,7 @@ function runCommunityFallbackRuntime() {
 
 function assertInquiryFormContract() {
   const partnership = read('partnership.html');
-  assert.match(partnership, /<form class="inquiry-form" name="taejang-inquiry" method="POST" action="\/thanks\.html" data-netlify="true"/);
+  assert.match(partnership, /<form class="inquiry-form contact-form-card" name="taejang-inquiry" method="POST" action="\/thanks\.html" data-netlify="true"/);
   for (const name of ['inquiry-type', 'name', 'email', 'message', 'privacy-consent']) {
     assert.match(partnership, new RegExp(`name="${name}"[^>]*required|required[^>]*name="${name}"`), `문의폼 ${name} 필드는 브라우저 기본 필수 검증을 유지합니다`);
   }

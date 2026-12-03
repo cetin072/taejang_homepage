@@ -40,12 +40,22 @@ try {
   await copy.click();await page.getByRole('status').filter({hasText:'복사하지 못했습니다.'}).waitFor();assert.ok(await copy.isEnabled());
   await page.evaluate(()=>navigator.clipboard.writeText=async value=>{window.copiedAddress=value;});
   await copy.click();await page.getByRole('status').filter({hasText:'주소를 복사했습니다.'}).waitFor();
-  assert.equal(await copy.evaluate(e=>getComputedStyle(e).color),'rgb(45, 106, 79)','copy text stays readable on hover');
+  const hoverContrast = await copy.evaluate(el => {
+    const luminance = rgb => {
+      const channels = rgb.match(/\d+/g).slice(0, 3).map(n => Number(n) / 255)
+        .map(n => n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4);
+      return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+    };
+    const { color, backgroundColor } = getComputedStyle(el);
+    const levels = [luminance(color), luminance(backgroundColor)].sort((a, b) => b - a);
+    return (levels[0] + 0.05) / (levels[1] + 0.05);
+  });
+  assert.ok(hoverContrast >= 4.5, 'copy text stays readable on hover');
   for(const img of await page.locator('main img').all()){await img.scrollIntoViewIfNeeded();await img.evaluate(e=>e.decode());assert.ok(await img.evaluate(e=>Math.abs(e.clientWidth/e.clientHeight-e.naturalWidth/e.naturalHeight)<.03));}
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no horizontal overflow');
   assert.ok(await page.locator('.location-farm-scale').innerText().then(s=>s.includes('1만 평')));
   assert.equal(await page.getByRole('link',{name:'농장 소개 보기',exact:true}).getAttribute('href'),'/farm');
-  assert.equal(await page.getByRole('link',{name:'농장 관련 문의',exact:true}).getAttribute('href'),'/partnership#contact');
+  assert.equal(await page.getByRole('link',{name:'농장 관련 문의',exact:true}).getAttribute('href'),'/partnership#inquiry');
   await page.evaluate(()=>{document.querySelector('[data-copy-status]').textContent='';scrollTo(0,0);});
   await page.screenshot({path:path.join(output,`location-${width}.png`),fullPage:true});
   assert.deepEqual(errors,[]);await context.close();console.log(`PASS ${width}px: address, map, copy success/failure/retry, imagery, links and layout`);

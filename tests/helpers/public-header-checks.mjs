@@ -8,7 +8,7 @@ import { gotoPublicDocument, gotoPublicReady } from './public-page-ready.mjs';
 const order = ['about.html','business.html','workplace.html','archive.html','partnership.html','resources.html','staff/'];
 const hrefs = nav => [...nav.querySelectorAll(':scope > a')].map(a => a.getAttribute('href'));
 const canonicalHref = href => {
-  const relative = href.replace(/^\//,'');
+  const relative = href.split('#')[0].replace(/^\//,'');
   return relative==='staff/' ? relative : relative.replace(/\.html$/,'')+'.html';
 };
 
@@ -20,7 +20,7 @@ async function headerReady(page,url,diagnostics) {
   await page.waitForFunction(()=>document.documentElement.classList.contains('js-nav-ready') &&
     [...document.querySelectorAll('link[rel="stylesheet"]')].every(l=>l.sheet) &&
     [...document.querySelectorAll('.site-header img')].every(i=>i.complete&&i.naturalWidth>0));
-  await page.evaluate(async()=>{await document.fonts.load('700 16px "Nanum Gothic"','서비스·상품');await document.fonts.ready;});
+  await page.evaluate(async()=>{await document.fonts.load('700 16px "Taejang UI"','서비스·상품');await document.fonts.ready;});
   assert.ok(await page.locator('.site-header').isVisible());
   } catch(error) {
     console.error('HEADER_ASSET_DIAGNOSTICS:'+url+'\n'+diagnostics.join('\n'));
@@ -181,10 +181,11 @@ export async function exercisePublicHeaders(browser, base, root, output) {
       assert.ok(contents.equals(source), 'downloaded document matches the build');
     }
     await page.locator('a[aria-labelledby~="resource-visit-online-title"]').click();
-    const visitType = page.locator('[name="inquiry-type"]');
-    await visitType.waitFor({state: 'visible'});
-    if (javaScriptEnabled) assert.equal(await visitType.inputValue(), '방문상담');
-    else await visitType.selectOption('방문상담');
+    const visitType = page.locator('input[name="inquiry-type"][value="일반 문의"]');
+    await visitType.waitFor({state: 'attached'});
+    if (javaScriptEnabled) await page.waitForFunction(() => document.querySelector('input[name="inquiry-type"][value="일반 문의"]').checked);
+    else await page.locator('label.inquiry-option').filter({ has: visitType }).click();
+    assert.equal(await visitType.isChecked(), true);
     await page.goBack();
     assert.equal(await page.locator('.desktop-nav .resources-nav').getAttribute('aria-current'),'page');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'resource cards fit viewport');

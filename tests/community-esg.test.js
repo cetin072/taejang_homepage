@@ -37,7 +37,7 @@ assert.equal(thirdRecord.thumbnail, 'assets/images/archive/environment-cleanup-t
 assert.equal(thirdRecord.thumbnailDetail, 'natural', '상세 사진은 원본 비율로 전체 인물과 현수막을 표시합니다');
 const publicStyles = read('assets/css/styles.css');
 assert.match(publicStyles, /\.card-media img\[src\$="environment-cleanup-third\.webp"\],\s*\.community-esg-record-media img\[src\$="environment-cleanup-third\.webp"\]\{object-fit:contain\}/, '동적 목록과 JS 비활성 폴백에서 단체사진 양끝을 보존합니다');
-assert.match(publicStyles, /\.card:hover \.card-media img\[src\$="environment-cleanup-third\.webp"\]\{transform:none\}/, '카드 hover 확대도 가장자리 참여자를 자르지 않습니다');
+assert.doesNotMatch(publicStyles, /\.card:hover \.card-media img[^\n]*transform:scale/, '카드 hover 확대도 가장자리 참여자를 자르지 않습니다');
 assert.equal(runtime.window.TAEJANG_CONTENT.hub.length, 0, '내부 활동 허브 객체를 수동으로 중복하지 않습니다');
 assert.match(hubScript, /internalActivityItems/);
 assert.match(hubScript, /activity\.hub/);
@@ -46,7 +46,7 @@ assert.ok(hubScript.includes('activities/${encodeURIComponent(activity.id)}'));
 assert.match(communityPage, /COMMUNITY &amp; ESG/);
 assert.match(communityPage, /지역에서 필요한 일을,<br>꾸준히 이어갑니다/);
 assert.match(communityPage, /지역사회공헌 활동 기록/);
-assert.match(communityPage, /partnership\.html#contact/);
+assert.match(communityPage, /\/partnership#inquiry/);
 assert.match(communityPage, /canonical" href="https:\/\/taejang\.co\.kr\/community-esg\.html/);
 assert.match(communityPage, /data-static-fallback="community-esg"/, '지역사회공헌 기록은 JS 없이도 정적 fallback을 제공합니다');
 assert.equal((communityPage.match(/data-static-fallback-card/g) || []).length, 3, '환경정비 기록 3건을 정적 fallback으로 유지합니다');
@@ -80,8 +80,8 @@ assert.match(communityScript, /if \(imageSource\)/);
 assert.match(communityScript, /community-esg-record-placeholder/);
 assert.doesNotMatch(communityScript, /image\.src = activity\.thumbnail \|\| activity\.hero \|\| activity\.thumb \|\| ''/);
 assert.match(read('assets/css/community-esg.css'), /\.community-esg-record-placeholder/);
-assert.match(index, /href="community-esg\.html">활동과 협력 이야기/);
-assert.match(business, /href="community-esg\.html">환경정비 활동 보기/);
+assert.match(index, /class="business-card-link" href="community-esg\.html"[^>]*>[\s\S]*?활동과 협력 이야기/);
+assert.match(business, /class="business-card-link" href="community-esg\.html"[^>]*>[\s\S]*?환경정비 활동 보기/);
 assert.match(partnership, /href="community-esg\.html">지역사회공헌 활동 자세히 보기/);
 assert.match(read('sitemap.xml'), /community-esg/);
 

@@ -9,7 +9,7 @@
   --mh-line: #dedfce;
   color: var(--mh-ink);
   background: #fffdf8;
-  font-family: var(--gothic, 'Nanum Gothic', sans-serif);
+  font-family: var(--gothic);
 }
 
 .minhwa-gallery figure, .minhwa-gallery h1, .minhwa-gallery h2,
@@ -95,7 +95,7 @@
   padding: clamp(32px, 5vw, 72px) 24px clamp(32px, 5vw, 72px) max(24px, calc((100vw - 1200px) / 2));
 }
 .mh-hero h1 {
-  font: 800 clamp(38px, 5.2vw, 74px)/1.2 var(--myeongjo, 'Nanum Myeongjo', serif);
+  font: 800 clamp(38px, 5.2vw, 74px)/1.2 var(--myeongjo);
   letter-spacing: -.065em;
   color: #fffaf0;
 }

@@ -60,6 +60,49 @@ try {
     console.log(`PASS ${width}px: ${pages.length} pages, compact targets, contrast, no clipping, focus and JS-off navigation`);
     await context.close();
   }
+  // Late font responses must not repaint the text a visitor is already reading.
+  for (const width of [390, 1280]) {
+    const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
+    try {
+      for (const file of ['index.html', 'partnership.html']) {
+        const page = await context.newPage();
+        let releaseFonts;
+        const holdFonts = new Promise(resolve => { releaseFonts = resolve; });
+        try {
+          await page.route('**/*', async route => {
+            const url = route.request().url();
+            if (!url.startsWith(base)) return route.abort();
+            if (url.endsWith('.woff2')) await holdFonts;
+            return route.continue();
+          });
+          await page.goto(`${base}/${file}`, { waitUntil: 'domcontentloaded' });
+          if (width === 390) await page.locator('[data-menu-button]').click();
+          const selectors = [width === 390 ? '.mobile-nav a' : '.desktop-nav a', 'main h1', '.footer h3', '.footer-shortcuts a'];
+          const client = await context.newCDPSession(page);
+          await client.send('DOM.enable');
+          await client.send('CSS.enable');
+          const { root: { nodeId: documentId } } = await client.send('DOM.getDocument');
+          const textFonts = async () => Promise.all(selectors.map(async selector => {
+            const { nodeId } = await client.send('DOM.querySelector', { nodeId: documentId, selector });
+            const { fonts } = await client.send('CSS.getPlatformFontsForNode', { nodeId });
+            return fonts;
+          }));
+          await page.waitForTimeout(250);
+          const firstPaint = await textFonts();
+          assert.ok(firstPaint.every(fonts => fonts.length && fonts.every(font => !font.isCustomFont)));
+          const lateFont = page.waitForResponse(response => response.url().endsWith('.woff2') && response.ok());
+          releaseFonts();
+          await lateFont;
+          await page.evaluate(() => document.fonts.ready);
+          assert.deepEqual(await textFonts(), firstPaint, `${file} ${width}px: text keeps its first-paint fonts`);
+        } finally {
+          releaseFonts();
+          await page.close();
+        }
+      }
+    } finally { await context.close(); }
+  }
+  console.log('PASS delayed fonts: heading, desktop/mobile menu and footer keep their first-paint typography');
   // Capture the normal JS-enabled page, including lazy photos and the collapsed mobile menu.
   for (const width of [390, 1440]) {
     const context = await browser.newContext({ reducedMotion: 'reduce', viewport: { width, height: 900 } });

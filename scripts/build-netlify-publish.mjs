@@ -8,6 +8,8 @@ import { generateArchiveSnapshot } from './generate-archive-snapshot.mjs';
 import { inlinePublicNavigation } from './inline-public-navigation.mjs';
 
 const repoRoot = process.cwd();
+import { preparePublicInquiry } from './prepare-public-inquiry.mjs';
+
 const outputRoot = path.resolve(process.env.TAEJANG_PUBLISH_DIR || path.join(repoRoot, 'dist'));
 
 if (outputRoot === repoRoot) {
@@ -109,6 +111,7 @@ for (const file of REQUIRED_BINARY_FILES) await copyRequiredFile(file);
 
 const generated = await generatePublicArticles({ repoRoot, outputRoot });
 const navigationPages = await inlinePublicNavigation(outputRoot);
+await preparePublicInquiry(outputRoot, ['deploy-preview', 'branch-deploy'].includes(process.env.CONTEXT));
 await localizeOfficialThumbnails({ outputRoot });
 const archive = await generateArchiveSnapshot({ outputRoot });
 const files = [...PUBLIC_ROOT_FILES.filter(file => file.endsWith('.html')), ...generated.urls];
