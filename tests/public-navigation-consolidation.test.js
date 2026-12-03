@@ -27,7 +27,7 @@ const publicPages = [
   'location.html'
 ];
 
-const headerHrefs = ['about.html', 'business.html', 'workplace.html', 'archive.html', 'partnership.html#inquiry', 'resources.html', 'staff/'];
+const headerHrefs = ['about.html', 'business.html', 'workplace.html', 'archive.html', 'partnership.html#inquiry', '/library', 'resources.html', 'staff/'];
 const footerHrefs = ['about.html', 'business.html', 'workplace.html', 'archive.html', 'partnership.html', 'resources.html', 'library.html', 'location.html'];
 const compactFooterPages = new Set(['resources.html', 'minhwa-gallery.html']);
 
@@ -65,7 +65,8 @@ for (const filename of publicPages) {
   assertHrefOrder(desktopNav, headerHrefs, `${filename} 데스크톱 메뉴`);
   assertHrefOrder(mobileNav, headerHrefs, `${filename} 모바일 메뉴`);
   for (const [surface, fragment] of [['desktop', desktopNav], ['mobile', mobileNav]]) {
-    assert.doesNotMatch(fragment, /href="(?:\/library|library\.html)"/, '자료실은 상단 메뉴에 중복 노출하지 않습니다');
+    assert.equal((fragment.match(/href="\/library"/g) || []).length, 1, filename + ' ' + surface);
+    assert.equal(fragment.includes('href="/library" aria-current="page"'), ['library.html', 'joint-investment-consultation.html'].includes(filename));
     assert.equal((fragment.match(/class="resources-nav"/g) || []).length, 1,
       `${filename} ${surface} must have exactly one visible resources menu entry`);
     assert.match(fragment, /<a class="resources-nav" href="resources\.html"(?: aria-current="page")?>서비스·상품<\/a>/,

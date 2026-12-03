@@ -927,3 +927,13 @@ button{cursor:pointer}
 @media (prefers-reduced-motion: reduce) {
   :root main a.page-link { transition: none; }
 }
+
+.site-header a[href="/library"][aria-current="page"] {
+  color: var(--green-deep); font-weight: 800; text-decoration: underline; text-underline-offset: 5px;
+}
+@media (max-width:1000px) {
+  .mobile-nav:has(a[href="/library"][aria-current]) a[href*="partnership"] {
+    background: transparent; color: var(--green-deep); padding: 13px 0; margin: 0;
+    border-bottom: 1px solid var(--line); border-radius: 0;
+  }
+}

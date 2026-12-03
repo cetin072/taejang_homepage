@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { gotoPublicDocument, gotoPublicReady } from './public-page-ready.mjs';
 
-const order = ['about.html','business.html','workplace.html','archive.html','partnership.html','resources.html','staff/'];
+const order = ['about.html','business.html','workplace.html','archive.html','partnership.html','library.html','resources.html','staff/'];
 const hrefs = nav => [...nav.querySelectorAll(':scope > a')].map(a => a.getAttribute('href'));
 const canonicalHref = href => {
   const relative = href.split('#')[0].replace(/^\//,'');
@@ -16,7 +16,7 @@ async function headerReady(page,url,diagnostics) {
   diagnostics.length=0;
   try {
   const response=await gotoPublicDocument(page,url);
-  assert.equal(response.status(),200,'header document');
+  assert.equal(response.status(),new URL(url).pathname === '/404' ? 404 : 200,'header document');
   await page.waitForFunction(()=>document.documentElement.classList.contains('js-nav-ready') &&
     [...document.querySelectorAll('link[rel="stylesheet"]')].every(l=>l.sheet) &&
     [...document.querySelectorAll('.site-header img')].every(i=>i.complete&&i.naturalWidth>0));
@@ -68,7 +68,7 @@ export async function exercisePublicHeaders(browser, base, root, output) {
       });
       await route.continue();
     });
-    for (const file of [...pages,...(width===1440?generated:[])]) {
+    for (const file of [...pages,...generated]) {
       // This new gate measures shared headers, not the unrelated live archive
       // feed. Keep the existing whole-landing readiness gate unchanged below.
       const route=file==='index.html' ? '/' : '/'+file.replace(/\.html$/, '');
@@ -96,7 +96,7 @@ export async function exercisePublicHeaders(browser, base, root, output) {
         assert.equal(metrics.border,'0px');assert.equal(metrics.indent,'0px');
         assert.equal(metrics.staff,'임직원 로그인');
         assert.equal(metrics.app,'서비스·상품');
-        assert.equal(metrics.contact,metrics.contactCurrent?'rgb(27, 67, 50)':'rgb(45, 106, 79)',file+': contact retains its existing normal/current CTA colors');
+        assert.equal(metrics.contact,['library.html','joint-investment-consultation.html'].includes(file) ? 'rgba(0, 0, 0, 0)' : metrics.contactCurrent?'rgb(27, 67, 50)':'rgb(45, 106, 79)',file+': contact retains its existing normal/current CTA colors');
         await page.keyboard.press('Escape');
         assert.equal(await page.locator('[data-mobile-nav]').isVisible(),false,file+': Escape closes menu');
         assert.equal(await page.locator('[data-menu-button]').getAttribute('aria-expanded'),'false');
@@ -183,7 +183,7 @@ export async function exercisePublicHeaders(browser, base, root, output) {
     assert.equal(await page.getByText('회사소개서', {exact:false}).count(), 0);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     assert.deepEqual(await page.locator('a[download]').evaluateAll(links => links.map(a => a.download)),
-      ['태장_방문상담_요청서.docx']);
+      ['태장_공동출자_참여_상담_신청서.hwp', '태장_공동출자_참여_상담_신청서.docx', '태장_공동출자_참여_상담_신청서.pdf', '태장_방문상담_요청서.docx']);
     for (const link of await page.locator('a[download]').all()) {
       const downloaded = page.waitForEvent('download');
       await link.click();
@@ -193,7 +193,7 @@ export async function exercisePublicHeaders(browser, base, root, output) {
       const source = await fs.readFile(path.join(root, new URL(await link.getAttribute('href'), page.url()).pathname));
       assert.ok(contents.equals(source), 'downloaded document matches the build');
     }
-    await page.getByRole('link', {name:'온라인으로 방문상담 신청'}).click();
+    await page.getByRole('link', {name:'온라인으로 신청'}).click();
     const visitType = page.locator('input[name="inquiry-type"][value="일반 문의"]');
     await visitType.waitFor({state: 'attached'});
     if (javaScriptEnabled) await page.waitForFunction(() => document.querySelector('input[name="inquiry-type"][value="일반 문의"]').checked);

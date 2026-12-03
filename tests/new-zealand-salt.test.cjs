@@ -31,7 +31,9 @@ assert.match(html,/제품 표시사항/);
 assert.doesNotMatch(html,/₩|\$\d|장바구니|중금속|HACCP|도미니언|코셔|Kosher|우선구매|수입원|준비 중|무첨가|Additive Free|청정|불검출|풍부|안전한 소금|Natural Sea Salt|98\.2|1,400 mg|3,000 mg/);
 assert.doesNotMatch(html,/dominion-certificate|\.pdf/i);
 for (const m of html.matchAll(/(?:href|src)="([^"#?]+)(?:[?#][^"]*)?"/g)) {
- if (!/^(https?:|mailto:|tel:)/.test(m[1])) assert.ok(fs.existsSync(m[1].replace(/^\//, '')),m[1]);
+ if (/^(https?:|mailto:|tel:)/.test(m[1])) continue;
+ const target = m[1].replace(/^\//, '');
+ assert.ok(fs.existsSync(target) || fs.existsSync(target + '.html'), m[1]);
 }
 assert.match(fs.readFileSync('scripts/build-netlify-publish.mjs','utf8'),/'new-zealand-salt.html'/);
 console.log('PASS: salt page content, Grade 27 solar salt packs, seller/maker split, links, no unverified claims, build inclusion');
