@@ -71,7 +71,8 @@ export async function exercisePublicHeaders(browser, base, root, output) {
     for (const file of [...pages,...(width===1440?generated:[])]) {
       // This new gate measures shared headers, not the unrelated live archive
       // feed. Keep the existing whole-landing readiness gate unchanged below.
-      await headerReady(page,base+'/'+file,diagnostics);
+      const route=file==='index.html' ? '/' : '/'+file.replace(/\.html$/, '');
+      await headerReady(page,base+route,diagnostics);
       const first = await page.evaluate(()=>window.__headerBefore);
       assert.deepEqual(await page.evaluate(()=>window.__menuBeforeSite),
         {ready:true,visible:false},file+': menu is closed before later site.js enhancement, without a first-paint flash');
@@ -107,22 +108,29 @@ export async function exercisePublicHeaders(browser, base, root, output) {
       }
       results.push({file,width,firstPaintOrder:true,noRuntimeReorder:true});
     }
-    // Click every actual menu entry, including staff/, rather than merely reading hrefs.
-    for(const target of order) {
-      await gotoPublicReady(page,base+'/index.html',output);
+    // First-paint sampling is complete. Follow the real menu across pages and
+    // verify each actual navigation response without reloading the homepage.
+    await page.unroute('**/assets/js/site.js');
+    await gotoPublicReady(page,base+'/',output);
+    for (const target of order) {
       if(width===390)await page.locator('[data-menu-button]').click();
       const selector=width===390?'[data-mobile-nav]':'.desktop-nav';
-      await page.locator(selector+' > a').nth(order.indexOf(target)).click();
-      await page.waitForURL(url=>url.pathname===('/'+target)||url.pathname===('/'+target.replace(/\.html$/,''))||target==='staff/'&&/\/staff\/?$/.test(url.pathname));
-      assert.equal((await page.request.get(page.url(),{maxRetries:1})).status(),200,target+': destination HTTP200');
+      const [response]=await Promise.all([
+        page.waitForNavigation({waitUntil:'domcontentloaded'}),
+        page.locator(selector+' > a').nth(order.indexOf(target)).click()
+      ]);
+      const pathname=new URL(page.url()).pathname;
+      assert.ok(pathname==='/'+target || pathname==='/'+target.replace(/\.html$/,'') ||
+        (target==='staff/' && /^\/staff\/?$/.test(pathname)), target+': correct destination');
+      assert.equal(response?.status(),200,target+': destination HTTP200');
     }
     // Actual menu under enlarged text, including utility subtitles and scroll reachability.
-    await gotoPublicReady(page,base+'/index.html',output);
+    await gotoPublicReady(page,base+'/',output);
     if(width===390){
       await page.locator('[data-menu-button]').click();
       await page.locator('.site-header .brand').click();
       await page.waitForURL(url=>/^\/(?:index(?:\.html)?)?$/.test(url.pathname));
-      await page.waitForFunction(()=>window.__menuBeforeSite?.ready);
+      await page.waitForFunction(()=>document.documentElement.classList.contains('js-nav-ready'));
       assert.equal(await page.locator('[data-mobile-nav]').isVisible(),false,'logo navigates home without opening the menu');
       await page.locator('[data-menu-button]').click();
       await page.setViewportSize({width:1440,height:1000});
