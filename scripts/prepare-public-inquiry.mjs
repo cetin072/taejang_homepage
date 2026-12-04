@@ -10,7 +10,7 @@ export async function preparePublicInquiry(outputRoot, preview) {
   const partnership = path.join(outputRoot, 'partnership.html');
   const config = JSON.parse(await readFile(path.join(outputRoot, 'assets/data/home-spotlight.json'), 'utf8'));
   const choices = preview ? Object.entries(config.variants) : [[config.active, config.variants[config.active]]];
-  const banner = config.enabled ? `<section class="home-spotlight" aria-label="지금 주목">${choices.map(([key, item]) =>
+  const banner = config.enabled ? `<section class="home-spotlight" aria-label="안내">${choices.map(([key, item]) =>
     `<div class="container home-spotlight-row" id="notice-${escape(key)}"${preview && key !== config.active ? ' data-spotlight-alternate' : ''}>
       <div><span class="home-spotlight-label">${escape(item.label)}</span><h2>${escape(item.title)}</h2></div>
       <div class="btns">${item.links.map(link => `<a class="btn line" href="${escape(link.href)}">${escape(link.label)}</a>`).join('')}</div>

@@ -24,7 +24,7 @@
     ['about.html', '태장 소개'],
     ['business.html', '하는 일'],
     ['workplace.html', '우리의 일터'],
-    ['archive.html', '소식·기록'],
+    ['archive.html', '소식'],
     ['partnership.html', '협력·문의'],
     ['library.html', '자료실'],
     ['resources.html', '서비스·상품']
@@ -33,7 +33,7 @@
     ['about.html', '태장 소개'],
     ['business.html', '하는 일'],
     ['workplace.html', '우리의 일터'],
-    ['archive.html', '소식·기록'],
+    ['archive.html', '소식'],
     ['partnership.html', '협력·문의'],
     ['resources.html', '서비스·상품'],
     ['location.html', '오시는 길']

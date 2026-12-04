@@ -6,7 +6,7 @@ import vm from 'node:vm';
 
 import { ORIGIN, canonicalPath, excluded, sourceModified } from './public-search.mjs';
 const GROUPS = [
-  { key: 'activities', page: 'activities.html', label: '태장의 활동' },
+  { key: 'activities', page: 'activities.html', label: '태장 소식' },
   { key: 'workplace', page: 'workplace.html', label: '우리의 일터' }
 ];
 
@@ -65,7 +65,7 @@ function renderResources(item) {
 function renderArticle(group, item, siblings) {
   const itemPath = articlePath(group, item);
   const listPage = item.series === 'community-esg' ? 'community-esg-records.html' : group.page;
-  const listLabel = item.series === 'community-esg' ? '환경정비 활동' : group.label;
+  const listLabel = item.series === 'community-esg' ? '환경정화 활동' : group.label;
   const date = String(item.date || '');
   const isoDate = date.replaceAll('.', '-');
   const source = item.thumbnail || item.hero || item.thumb || '';
@@ -139,7 +139,7 @@ function renderPackingLanding(item) {
 </article>
   <section class="section beige" aria-labelledby="packing-next-title">
     <div class="container workplace-support workplace-support--plain">
-      <div><h2 id="packing-next-title">다른 일터도 만나보세요</h2><p>민화와 테라리움, 지역 환경정비까지. 태장에서는 다양한 작업을 함께 이어갑니다.</p></div>
+      <div><h2 id="packing-next-title">다른 일터도 만나보세요</h2><p>민화와 테라리움, 지역 환경정화까지. 태장에서는 다양한 작업을 함께 이어갑니다.</p></div>
       <a class="btn line page-link" href="workplace.html#workplace-jobs">우리의 일터로 돌아가기 <span aria-hidden="true">→</span></a>
     </div>
   </section>

@@ -102,8 +102,8 @@ for (const filename of publicPages) {
   );
   assert.match(
     html,
-    /<a href="archive\.html"(?: aria-current="page")?>소식·기록<\/a>/,
-    `${filename} 소식·기록은 HTML 원본에 정적으로 존재해야 합니다`
+    /<a href="archive\.html"(?: aria-current="page")?>소식<\/a>/,
+    `${filename} 소식은 HTML 원본에 정적으로 존재해야 합니다`
   );
   assert.match(
     html,
@@ -164,8 +164,8 @@ for (const [slot, src] of staticPhotoExpectations) {
 }
 
 const activities = read('activities.html');
-assert.match(activities, /href="archive\.html" aria-current="page">소식·기록<\/a>/);
-assert.match(activities, /소식·기록 전체 보기/);
+assert.match(activities, /href="archive\.html" aria-current="page">소식<\/a>/);
+assert.match(activities, /소식 전체 보기/);
 
 const styles = read('assets/css/styles.css');
 assert.doesNotMatch(styles, /\.(?:desktop|mobile)-nav \.resources-nav/, 'service links share the regular public link styles');
@@ -241,7 +241,7 @@ for (const match of minhwaHub.matchAll(/<img\b[^>]*\bsrc="([^"]+)"[^>]*>/g)) {
   assert.ok(fs.existsSync(path.join(root, match[1])), `minhwa image ${match[1]} exists`);
   assert.match(match[0], /\balt="[^"]+"/, 'minhwa images have meaningful alt text');
 }
-assert.match(minhwaHub, /콘셉트 이미지/, 'concept visuals are not misrepresented as artist originals');
+assert.match(minhwaHub, /class="staged-photo-label">연출</, 'concept visuals are not misrepresented as artist originals');
 const minhwaContent = minhwaHub.replace(/<section[^>]+id="mh-contact"[\s\S]*?<\/section>/, '');
 assert.doesNotMatch(minhwaContent, /<form\b|type="submit"|구매하기|결제하기|신청 완료/, 'hub does not invent an active checkout or enrollment');
 assert.match(read('scripts/build-netlify-publish.mjs'), /'minhwa-gallery\.html'/, 'hub stays in the publish allowlist');

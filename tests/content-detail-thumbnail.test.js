@@ -30,7 +30,7 @@ const environment = content.slice(environmentStart, environmentEnd);
 assert.match(environment, /thumb: null/);
 assert.match(environment, /series: "community-esg"/);
 assert.match(environment, /thumbnail: "assets\/images\/archive\/environment-cleanup-first-bright-v2\.webp"/);
-assert.match(environment, /thumbnailAlt: "지역사회 환경정비 활동 현수막 앞에 모인 태장 구성원들"/);
+assert.match(environment, /thumbnailAlt: "지역사회 환경정화 활동 현수막 앞에 모인 태장 직원들"/);
 assert.match(content, /id: "environment-cleanup-second"[\s\S]*date: "2026\.08\.24"[\s\S]*thumbnail: "assets\/images\/business\/environment-cleanup-group\.webp"/);
 assert.match(content, /id: "standard-workplace-certification"[\s\S]*thumb: "assets\/images\/archive\/standard-workplace-certification-plaque-v3\.webp"[\s\S]*gallery: \[[\s\S]*partner-company-plaques-v3\.webp[\s\S]*companion-job-first-store-plaque\.webp/);
 assert.match(hub, /function createMedia\(item/);
@@ -54,8 +54,8 @@ assert.match(listing, /document\.body\.classList\.add\('workplace-detail-mode'\)
 assert.match(listing, /backLabel: '← 일터 이야기 목록으로'/);
 for (const [imagePath, alt] of [
   ['assets/images/workplace/minhwa-fish-scale-painting.webp', '붓으로 잉어 민화의 비늘을 채색하는 작업 모습'],
-  ['assets/images/workplace/packing-labeling.webp', '작업자가 포장 상자에 배송 라벨을 붙이는 모습'],
-  ['images/homepage/photo-04.webp', '상자를 조립하고 포장 테이프 작업을 하는 두 작업자']
+  ['assets/images/workplace/packing-labeling.webp', '직원이 포장 상자에 배송 라벨을 붙이는 모습'],
+  ['images/homepage/photo-04.webp', '상자를 조립하고 포장 테이프 작업을 하는 두 직원']
 ]) {
   const imageFile = path.join(root, imagePath);
   assert.equal(fs.existsSync(imageFile), true);

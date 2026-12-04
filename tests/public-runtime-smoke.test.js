@@ -237,7 +237,7 @@ function runSiteRuntime(pathname = '/index.html', cleanResourcesHref = false, pi
     ['about.html', '태장 소개'],
     ['business.html', '하는 일'],
     ['workplace.html', '우리의 일터'],
-    ['archive.html', '소식·기록'],
+    ['archive.html', '소식'],
     ['/partnership', '협력·문의'],
     ['/library', '자료실'],
     ['resources.html', '서비스·상품'],
@@ -450,9 +450,9 @@ function runCommunityFallbackRuntime() {
   const recent = runCommunityRuntime(all, 3);
   const full = runCommunityRuntime(all);
   const titles = state => state.list.children.map(card => card.children[0].children[1].children[1].textContent);
-  assert.deepEqual(titles(recent), ['다섯 번째 환경정비 활동을 진행했습니다', '네 번째 환경정비 활동을 진행했습니다', '세 번째 환경정비 활동을 진행했습니다']);
+  assert.deepEqual(titles(recent), ['다섯 번째 환경정화 활동을 진행했습니다', '네 번째 환경정화 활동을 진행했습니다', '세 번째 환경정화 활동을 진행했습니다']);
   assert.equal(full.list.children.length, 5);
-  assert.equal(titles(full).at(-1), '첫 환경정비 활동을 진행했습니다');
+  assert.equal(titles(full).at(-1), '첫 환경정화 활동을 진행했습니다');
   assert.equal(recent.count.textContent, '전체 5건 중 최근 3건');
   assert.equal(full.count.textContent, '현재 공개된 활동 5건');
 }

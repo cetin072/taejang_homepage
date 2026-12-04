@@ -90,7 +90,7 @@
     const article = el('article', null, 'article article-empty');
     article.append(el('h1', '공개된 글을 찾을 수 없습니다'));
     article.append(el('p', message || '숨김 처리되었거나 삭제된 글일 수 있습니다.'));
-    const back = el('a', '← 소식·기록으로', 'btn line');
+    const back = el('a', '← 소식으로', 'btn line');
     back.href = 'archive';
     article.append(back);
     target.replaceChildren(article);
@@ -121,7 +121,7 @@
     if (description) description.content = search.description;
     const article = el('article', null, 'article');
 
-    const back = el('a', '← 소식·기록으로', 'text-link page-link');
+    const back = el('a', '← 소식으로', 'text-link page-link');
     back.href = 'archive';
     article.append(back);
 

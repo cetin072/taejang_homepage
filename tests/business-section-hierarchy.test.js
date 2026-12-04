@@ -20,13 +20,13 @@ assert.deepEqual(Array.from(business.matchAll(/<article class="business-card">[\
 assert.doesNotMatch(business, /class="business-status"/, '동일한 운영 상태를 카드마다 반복하지 않습니다');
 assert.doesNotMatch(business, /기업·기관 협력 가능/, '협력 가능 여부를 상태 배지로 사용하지 않습니다');
 assert.match(business, /assets\/images\/workplace\/packing-tape-work\.webp/, '기업 업무 협력 카드에 새 포장 테이프 작업 사진을 사용합니다');
-assert.match(businessPage, /assets\/images\/business\/environment-cleanup-group\.webp/, '하는 일의 ESG 카드는 새 환경정비 단체사진을 사용합니다');
-assert.match(businessPage, /환경정비 활동에 참여한 태장 작업자와 협력 참여자들의 단체 사진/, '하는 일 ESG 카드의 대체 텍스트가 새 단체사진을 설명합니다');
+assert.match(businessPage, /assets\/images\/business\/environment-cleanup-group\.webp/, '하는 일의 ESG 카드는 새 환경정화 단체사진을 사용합니다');
+assert.match(businessPage, /환경정화 활동에 참여한 태장 직원과 협력 참여자들의 단체 사진/, '하는 일 ESG 카드의 대체 텍스트가 새 단체사진을 설명합니다');
 assert.match(index, /assets\/images\/business\/environment-cleanup-group\.webp/, '메인 현재 운영 ESG 카드도 같은 새 단체사진을 사용합니다');
 const environmentGroup = fs.readFileSync(path.join(root, 'assets/images/business/environment-cleanup-group.webp'));
-assert.equal(environmentGroup.subarray(0, 4).toString('ascii'), 'RIFF', '새 환경정비 단체사진은 WebP 컨테이너입니다');
-assert.equal(environmentGroup.subarray(8, 12).toString('ascii'), 'WEBP', '새 환경정비 단체사진은 WebP 형식입니다');
-assert.match(businessPage, /class="business-card-link" href="minhwa-gallery\.html#mh-gallery"[\s\S]*?minhwa-goods-concept-800\.webp[\s\S]*?콘셉트 이미지/, '굿즈 예시를 명시하고 작품 갤러리로 연결합니다');
+assert.equal(environmentGroup.subarray(0, 4).toString('ascii'), 'RIFF', '새 환경정화 단체사진은 WebP 컨테이너입니다');
+assert.equal(environmentGroup.subarray(8, 12).toString('ascii'), 'WEBP', '새 환경정화 단체사진은 WebP 형식입니다');
+assert.match(businessPage, /class="business-card-link" href="minhwa-gallery\.html#mh-gallery"[\s\S]*?minhwa-goods-concept-800\.webp[\s\S]*?class="staged-photo-label">연출</, '굿즈 예시를 명시하고 작품 갤러리로 연결합니다');
 assert.match(businessPage, /images\/homepage\/photo-05\.webp/, '하는 일의 기업 업무 협력 카드는 넓은 작업환경이 보이는 다른 포장 사진을 사용합니다');
 assert.doesNotMatch(businessPage, /assets\/images\/workplace\/(?:minhwa-fish-scale-painting|packing-tape-work)\.webp/, '하는 일 카드는 메인과 일터 이야기의 대표 사진을 반복하지 않습니다');
 assert.doesNotMatch(businessPage, /business-card-media--summary|BUSINESS<br>PARTNERSHIP/, '하는 일은 텍스트 그래픽 카드 미디어를 사용하지 않습니다');

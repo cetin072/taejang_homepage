@@ -913,3 +913,20 @@ button{cursor:pointer}
 @media (prefers-reduced-motion: reduce) {
   :root main a.page-link { transition: none; }
 }
+
+.staged-photo { position: relative; display: block; }
+.mh-image-label,
+.staged-photo-label {
+  position: absolute;
+  font-size: 11px;
+  line-height: 1.5;
+  padding: 4px 8px;
+  border-radius: 3px;
+}
+.staged-photo-label {
+  right: 8px;
+  bottom: 8px;
+  background: rgba(0, 0, 0, .72);
+  color: #fff;
+  pointer-events: none;
+}

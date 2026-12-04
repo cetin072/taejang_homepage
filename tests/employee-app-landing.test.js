@@ -43,11 +43,11 @@ test('content shows working features and feedback records without unreleased cla
   for (const title of ['출퇴근 기록', '연차 신청', '공지 확인']) {
     assert.ok(page.includes('<h3>' + title + '</h3>'), title + ' feature card is missing');
   }
-  for (const label of ['글자를 키우거나 화면을 읽는 환경', '직원의 의견', '개선 포인트', '중요한 기준']) {
+  for (const label of ['글자를 키우거나 화면을 읽는 환경', '직원 의견으로 바뀐 점', '완료 표시를 분명하게 바꿨습니다.', '새 공지 표시만 먼저 보이게 바꿨습니다.']) {
     assert.ok(page.includes(label), 'accessibility or status content is missing: ' + label);
   }
-  assert.match(page, /datetime="2026-10-14"[\s\S]*?출퇴근 버튼을 더 쉽게/);
-  assert.match(page, /datetime="2026-09-22"[\s\S]*?공지사항을 더 단순하게/);
+  assert.match(page, /datetime="2026-10-14"[\s\S]*?출근 기록 여부가 헷갈린다는 의견에 따라/);
+  assert.match(page, /datetime="2026-09-22"[\s\S]*?공지 제목을 찾기 어렵다는 의견에 따라/);
   assert.doesNotMatch(main, /업무 플랫폼|개선 검토 중|개발·검수 중|계속 개선할 방향|정식 공개 다운로드|준비 중/, 'app content stays distinct from the shared platform login navigation');
   assert.doesNotMatch(page, /중증장애인우선기업|WCAG (?:AA|AAA) 인증/);
   assert.doesNotMatch(page, /href="[^"]*\.apk"|https:\/\/play\.google\.com\/apps\/(?:internaltest|testing)/);
@@ -72,15 +72,15 @@ test('metadata and layout support sharing and mobile/reduced-motion friendly rea
   assert.equal((page.match(/class="employee-app-screen-preview /g) || []).length, 3);
   assert.match(page, /class="btn line employee-app-hero-link page-link" href="#app-features"/);
   assert.doesNotMatch(page, /개발자 노트|data-hero-motion/);
-  assert.equal((page.match(/class="employee-app-note-flow"/g) || []).length, 2);
+  assert.equal((page.match(/<li id="note-(attendance|notice)">/g) || []).length, 2);
   assert.doesNotMatch(page, /이 기록 링크|employee-app-note-link/, 'no misleading self-link on notes');
   assert.doesNotMatch(css, /\.employee-app-note-link\b/, 'remove now unused self-link style');
-  assert.match(page, /data-card-replay/);
-  assert.match(page, /employee-app-face-label">개선안/);
+  assert.doesNotMatch(page, /data-card-replay|data-card-compare|data-comparison/);
+  assert.match(page, /<ul class="employee-app-timeline">[\s\S]*?<time datetime="2026-10-14">2026.10<\/time>[\s\S]*?<time datetime="2026-09-22">2026.09<\/time>/);
   assert.match(read('assets/css/styles.css'), /@media \(prefers-reduced-motion:reduce\)/);
 
   assert.match(css, /prefers-reduced-motion: reduce/);
   assert.doesNotMatch(css, /infinite/);
   assert.doesNotMatch(page, /<video|<canvas|<iframe/);
-  assert.deepEqual([...page.matchAll(/<script[^>]*src="([^"]+)"/g)].map(m => m[1]), ['assets/js/public-navigation.js', 'assets/js/site.js', 'assets/js/employee-app-motion.js'], 'one isolated local motion controller, no external runtime');
+  assert.deepEqual([...page.matchAll(/<script[^>]*src="([^"]+)"/g)].map(m => m[1]), ['assets/js/public-navigation.js', 'assets/js/site.js'], 'static notes need no motion controller or external runtime');
 });

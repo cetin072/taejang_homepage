@@ -31,7 +31,7 @@
     '03': {
       file: 'photo-03.webp',
       enabled: true,
-      alt: '울타리 옆에서 집게와 봉투로 환경정비 활동을 하는 작업자',
+      alt: '울타리 옆에서 집게와 봉투로 환경정화 활동을 하는 직원',
       objectPosition: 'center center',
       mobileObjectPosition: 'center center'
     },

@@ -24,7 +24,7 @@
     },
     activities: {
       page: 'activities',
-      backLabel: '← 태장의 활동 목록으로',
+      backLabel: '← 태장 소식 목록으로',
       relatedTitle: '다른 태장 소식',
       emptyTitle: '공개할 활동 소식을 확인하고 있습니다',
       emptyText: '사실관계와 사진 공개 여부를 확인한 소식부터 차례로 등록하겠습니다.'

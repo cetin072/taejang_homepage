@@ -54,7 +54,7 @@ try {
           assert.equal(await page.locator('main [data-filters]').count(), 0);
           const jobs = page.locator('.workplace-job');
           assert.equal(await jobs.count(), 4, 'all four jobs survive JS initialization');
-          assert.deepEqual(await jobs.locator('h3').allTextContents(), ['민화 작업', '테라리움 작업', '지역 환경정비', '포장·검수와 수작업']);
+          assert.deepEqual(await jobs.locator('h3').allTextContents(), ['민화 작업', '테라리움 작업', '지역 환경정화', '포장·검수와 수작업']);
           assert.equal(await page.locator('.workplace-steps').count(), 0, 'packing process belongs only to detail');
           for (const image of await jobs.locator('img').all()) {
             await image.scrollIntoViewIfNeeded();
@@ -68,7 +68,7 @@ try {
           for (const [name, destination] of [
             ['민화 자세히 보기', '/minhwa-gallery'],
             ['테라리움 자세히 보기', '/terrarium'],
-            ['환경정비 활동 기록 보기', '/community-esg-records'],
+            ['환경정화 활동 기록 보기', '/community-esg-records'],
             ['작업환경 살펴보기', '/workplace/work-together'],
             ['진전면 농장 이야기 보기', '/farm']
           ]) {
@@ -199,7 +199,8 @@ try {
           assert.equal(await landscape.getAttribute('src'), 'assets/images/location/farm-landscape-concept.webp');
           await landscape.evaluate(e => e.decode());
           assert.ok(await landscape.evaluate(e => Math.abs(e.clientWidth / e.clientHeight - e.naturalWidth / e.naturalHeight) < .03), 'landscape is not cropped');
-          assert.match(await page.locator('.farm-landscape figcaption').textContent(), /컨셉 이미지/);
+          assert.equal(await page.locator('.farm-landscape figcaption').textContent(), '농장 풍경 일러스트');
+          assert.equal(await page.locator('.farm-landscape .staged-photo-label').innerText(), '연출');
           assert.match(await page.locator('.farm-area').textContent(), /1만 평/);
           for (const action of await page.locator('main a.btn').all()) {
             assert.ok((await action.boundingBox()).height >= 48, 'farm actions retain touch targets');
@@ -237,8 +238,8 @@ try {
       const partnerNames = ['범한메카텍', '삼현', '청우비제이', '현대비앤지스틸'];
       assert.deepEqual(await partners.locator('li > span').allTextContents(), partnerNames);
       assert.doesNotMatch(await partners.textContent(), /사업·농업·지역 협력|경상남도|미담농원|류진농원|아름다운학교|미래진흥원|학사모/);
-      assert.deepEqual(await partners.locator('h3').allTextContents(), ['공동출자 참여기업']);
-      assert.equal(await partners.getByRole('link', { name: '인증과 참여기업 소개 보기' }).getAttribute('href'), '/certifications');
+      assert.deepEqual(await partners.locator('h3').allTextContents(), ['공동출자기업']);
+      assert.equal(await partners.getByRole('link', { name: '인증과 공동출자기업 소개 보기' }).getAttribute('href'), '/certifications');
       await partners.scrollIntoViewIfNeeded();
       const partnerLogos = partners.locator('.home-partner-logo img');
       assert.equal(await partnerLogos.count(), 4, 'each jointly investing company has a logo');

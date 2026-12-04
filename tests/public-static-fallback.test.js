@@ -57,7 +57,7 @@ assert.match(communityFallback, /activities\/environment-cleanup-fifth\.html/);
 assert.doesNotMatch(index, /data-recent-activities\s+hidden/, '메인 활동 기록은 JS 없이도 표시되어야 합니다');
 
 const approvedActivityTitles = [
-  '두 번째 환경정비 활동을 진행했습니다',
+  '두 번째 환경정화 활동을 진행했습니다',
   '테라리움 제조사업을 시작합니다',
   '태장의 새로운 사업장이 문을 열었습니다'
 ];
@@ -68,7 +68,7 @@ for (const title of approvedActivityTitles) {
   assert.match(activityFallback, new RegExp(title), `${title}은 활동 목록 fallback에 있어야 합니다`);
 }
 
-for (const title of ['다섯 번째 환경정비 활동을 진행했습니다', '네 번째 환경정비 활동을 진행했습니다', '세 번째 환경정비 활동을 진행했습니다']) {
+for (const title of ['다섯 번째 환경정화 활동을 진행했습니다', '네 번째 환경정화 활동을 진행했습니다', '세 번째 환경정화 활동을 진행했습니다']) {
   assert.match(content, new RegExp(`title: "${title}"`), `${title}은 승인된 content.js 원본에 존재해야 합니다`);
   assert.match(communityFallback, new RegExp(title), `${title}은 community-esg fallback에 있어야 합니다`);
 }
