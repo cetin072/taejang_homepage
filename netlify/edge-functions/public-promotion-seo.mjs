@@ -123,7 +123,7 @@ function articleHtml(item) {
       '" target="_blank" rel="noopener noreferrer">' + sourceLabel + '</a>' : '';
   const article = [
     '<article class="article" data-seo-promotion-id="' + escapeHtml(id) + '">',
-    '<a class="back-link" href="/archive">← 소식·기록으로</a>',
+    '<a class="back-link" href="/archive">← 소식으로</a>',
     '<header class="article-header">',
     '<div class="article-meta">' + (date ? escapeHtml(presentation.dateLabel) + '<time datetime="' + date + '">' + date.replaceAll('-', '.') + '</time>' : '') +
       (item.byline ? '<span>' + escapeHtml(item.byline) + '</span>' : '') + '</div>',
@@ -170,7 +170,7 @@ function renderPage(template, item) {
   const externalSource = !data.presentation.allowArticleAttribution;
   const breadcrumbs = {'@context':'https://schema.org','@type':'BreadcrumbList',itemListElement:[
     {'@type':'ListItem',position:1,name:'홈',item:ORIGIN+'/'},
-    {'@type':'ListItem',position:2,name:'소식·기록',item:ORIGIN+'/archive'},
+    {'@type':'ListItem',position:2,name:'소식',item:ORIGIN+'/archive'},
     {'@type':'ListItem',position:3,name:data.title,item:data.canonical}
   ]};
   // The generic shell has its own breadcrumb. Replace only that node, preserving the organization.

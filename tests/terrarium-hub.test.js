@@ -87,7 +87,7 @@ test('the activity image remains an illustration', () => {
 
 test('gallery displays one labeled concept per work with its real photos and optional angles', () => {
   const gallery = landing.match(/<section class="th-gallery-section th-section"[^>]*>[\s\S]*?<\/section>/)?.[0] || '';
-  assert.match(gallery, /배경과 소품은 연출용입니다/);
+  assert.match(gallery, /배경과 소품을 연출한 이미지입니다\. '실물 보기'로 실제 작품을 확인할 수 있습니다/);
   const works = [...gallery.matchAll(/<details class="th-work"[^>]*>([\s\S]*?)<\/details>/g)];
   assert.equal(works.length, 15);
   const coverAssets = new Set();
@@ -99,13 +99,16 @@ test('gallery displays one labeled concept per work with its real photos and opt
     const summary = work.match(/<summary>([\s\S]*?)<\/summary>/)?.[1] || '';
     const covers = [...summary.matchAll(/<img src="(assets\/images\/terrarium\/styling-[^"]+\.webp)"/g)];
     assert.equal(covers.length, 1);
-    assert.match(summary, /콘셉트 이미지/);
+    assert.match(summary, /class="staged-photo-label">연출<\/span>/);
     coverAssets.add(covers[0][1]);
 
     const original = work.match(/<figure class="th-work-original">\s*<a href="(assets\/images\/terrarium\/(?:product|source)-[^"]+\.webp)"[^>]*><img src="\1"/);
     assert.ok(original, covers[0][1]);
     realAssets.add(original[1]);
-    assert.match(work, /<figcaption>실제 촬영 사진<\/figcaption>/);
+    assert.doesNotMatch(work, /<figcaption>실제 촬영 사진<\/figcaption>/);
+    assert.match(work, /aria-label="[^"]+ 실물 사진 크게 보기"/);
+    assert.equal((work.match(/class="staged-photo-label">연출</g) || []).length,
+      (work.match(/<img src="assets\/images\/terrarium\/styling-/g) || []).length);
 
     for (const [tag, asset] of work.matchAll(/<img src="(assets\/images\/terrarium\/[^"]+\.webp)"[^>]*>/g)) {
       assert.match(tag, /width="[1-9]\d*" height="[1-9]\d*" alt="[^"]*" loading="lazy" decoding="async"/);

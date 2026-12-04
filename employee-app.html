@@ -36,10 +36,10 @@
 <header class="site-header">
   <div class="container header-inner">
     <a class="brand" href="index.html" aria-label="태장 홈페이지"><img src="images/logo.webp" alt="농업회사법인 태장 주식회사"><span class="brand-mark">泰張</span></a>
-    <nav class="desktop-nav" aria-label="주요 메뉴"><a href="about.html">태장 소개</a><a href="business.html">하는 일</a><a href="workplace.html">우리의 일터</a><a href="archive.html">소식·기록</a><a href="/partnership">협력·문의</a><a href="/library">자료실</a><a class="resources-nav" href="resources.html">서비스·상품</a><a class="staff-nav" href="staff/">임직원 로그인</a></nav>
+    <nav class="desktop-nav" aria-label="주요 메뉴"><a href="about.html">태장 소개</a><a href="business.html">하는 일</a><a href="workplace.html">우리의 일터</a><a href="archive.html">소식</a><a href="/partnership">협력·문의</a><a href="/library">자료실</a><a class="resources-nav" href="resources.html">서비스·상품</a><a class="staff-nav" href="staff/">임직원 로그인</a></nav>
     <button class="menu-btn" type="button" data-menu-button aria-expanded="false" aria-controls="mobile-nav" aria-label="메뉴 열기">☰</button>
   </div>
-  <nav class="mobile-nav" id="mobile-nav" data-mobile-nav aria-label="모바일 메뉴"><a href="about.html">태장 소개</a><a href="business.html">하는 일</a><a href="workplace.html">우리의 일터</a><a href="archive.html">소식·기록</a><a href="/partnership">협력·문의</a><a href="/library">자료실</a><a class="resources-nav" href="resources.html">서비스·상품</a><a class="staff-nav" href="staff/">임직원 로그인</a></nav>
+  <nav class="mobile-nav" id="mobile-nav" data-mobile-nav aria-label="모바일 메뉴"><a href="about.html">태장 소개</a><a href="business.html">하는 일</a><a href="workplace.html">우리의 일터</a><a href="archive.html">소식</a><a href="/partnership">협력·문의</a><a href="/library">자료실</a><a class="resources-nav" href="resources.html">서비스·상품</a><a class="staff-nav" href="staff/">임직원 로그인</a></nav>
 </header>
 
 <main id="main-content">
@@ -138,46 +138,11 @@
 
   <section class="section employee-app-notes" id="developer-notes" aria-labelledby="developer-notes-title">
     <div class="container">
-      <h2 class="title" id="developer-notes-title">직원 의견과 개선 방향</h2>
-      <!-- Record feedback dates and improvement reasoning, without implying unshipped features are live. -->
-      <div class="employee-app-timeline">
-        <article class="employee-app-note" id="note-attendance" aria-labelledby="note-attendance-title">
-          <div class="employee-app-note-meta">
-            <time datetime="2026-10-14">2026.10.14</time>
-          </div>
-          <div class="employee-app-note-content">
-            <h3 id="note-attendance-title">출퇴근 버튼을 더 쉽게</h3>
-            <div class="employee-app-comparison" data-comparison>
-              <div class="employee-app-note-flow">
-                <div class="employee-app-flip"><div class="employee-app-flip-inner">
-                  <dl class="employee-app-face employee-app-before"><dt><span class="employee-app-face-label">기존 화면</span>직원의 의견</dt><dd>출퇴근을 이미 기록했는지 헷갈렸습니다.</dd></dl>
-                  <dl class="employee-app-face employee-app-after"><dt><span class="employee-app-face-label">개선안</span>개선 포인트</dt><dd>버튼과 완료 안내를 구분합니다.</dd></dl>
-                </div></div>
-                <dl class="employee-app-criterion"><dt>중요한 기준</dt><dd>버튼을 누르기 전후의 상태를 구분합니다.</dd></dl>
-              </div>
-              <div class="employee-app-motion-controls" data-card-controls hidden><button type="button" data-card-replay>다시 보기</button><button type="button" data-card-compare>두 내용 함께 보기</button></div>
-            </div>
-          </div>
-        </article>
-        <article class="employee-app-note" id="note-notice" aria-labelledby="note-notice-title">
-          <div class="employee-app-note-meta">
-            <time datetime="2026-09-22">2026.09.22</time>
-          </div>
-          <div class="employee-app-note-content">
-            <h3 id="note-notice-title">공지사항을 더 단순하게</h3>
-            <div class="employee-app-comparison" data-comparison>
-              <div class="employee-app-note-flow">
-                <div class="employee-app-flip"><div class="employee-app-flip-inner">
-                  <dl class="employee-app-face employee-app-before"><dt><span class="employee-app-face-label">기존 화면</span>개선 배경</dt><dd>긴 설명 때문에 공지 제목을 찾기 어려웠습니다.</dd></dl>
-                  <dl class="employee-app-face employee-app-after"><dt><span class="employee-app-face-label">개선안</span>개선 포인트</dt><dd>공지 제목과 새 공지 표시에 집중합니다.</dd></dl>
-                </div></div>
-                <dl class="employee-app-criterion"><dt>중요한 기준</dt><dd>공지 제목을 누르면 내용을 확인할 수 있습니다.</dd></dl>
-              </div>
-              <div class="employee-app-motion-controls" data-card-controls hidden><button type="button" data-card-replay>다시 보기</button><button type="button" data-card-compare>두 내용 함께 보기</button></div>
-            </div>
-          </div>
-        </article>
-      </div>
+      <h2 class="title" id="developer-notes-title">직원 의견으로 바뀐 점</h2>
+      <ul class="employee-app-timeline">
+        <li id="note-attendance"><time datetime="2026-10-14">2026.10</time> · 출근 기록 여부가 헷갈린다는 의견에 따라, 버튼을 누른 뒤 완료 표시를 분명하게 바꿨습니다.</li>
+        <li id="note-notice"><time datetime="2026-09-22">2026.09</time> · 공지 제목을 찾기 어렵다는 의견에 따라, 제목과 새 공지 표시만 먼저 보이게 바꿨습니다.</li>
+      </ul>
     </div>
   </section>
 
@@ -199,11 +164,10 @@
 
 <footer class="footer">
   <div class="container">
-    <div class="footer-top"><div><img src="images/logo-white.webp" alt="농업회사법인 태장 주식회사"><p>장애인과 함께 오래 일할 기회를 만드는 자회사형 장애인 표준사업장입니다.</p></div><div class="footer-shortcuts"><h3>바로가기</h3><a href="about.html">태장 소개</a><a href="business.html">하는 일</a><a href="workplace.html">우리의 일터</a><a href="archive.html">소식·기록</a><a href="partnership.html">협력·문의</a><a href="resources.html">서비스·상품</a><a href="library.html">자료실</a><a href="location.html">오시는 길</a></div><div><h3>연락처</h3><a href="mailto:taejang2025@naver.com">taejang2025@naver.com</a><p>경남 창원시 의창구 평산로 33<br>신화 더 플렉스시티 422·423호</p></div></div>
+    <div class="footer-top"><div><img src="images/logo-white.webp" alt="농업회사법인 태장 주식회사"><p>장애인과 함께 오래 일할 기회를 만드는 자회사형 장애인 표준사업장입니다.</p></div><div class="footer-shortcuts"><h3>바로가기</h3><a href="about.html">태장 소개</a><a href="business.html">하는 일</a><a href="workplace.html">우리의 일터</a><a href="archive.html">소식</a><a href="partnership.html">협력·문의</a><a href="resources.html">서비스·상품</a><a href="library.html">자료실</a><a href="location.html">오시는 길</a></div><div><h3>연락처</h3><a href="mailto:taejang2025@naver.com">taejang2025@naver.com</a><p>경남 창원시 의창구 평산로 33<br>신화 더 플렉스시티 422·423호</p></div></div>
     <div class="footer-bottom"><div>농업회사법인 태장 주식회사 · 대표이사 이영희<br>사업자등록번호 157-86-03535<br>© <span data-current-year></span> 태장</div><div><a href="privacy.html">개인정보처리방침</a> · <a href="terms.html">이용약관</a></div></div>
   </div>
 </footer>
 <script src="assets/js/site.js"></script>
-<script src="assets/js/employee-app-motion.js"></script>
 </body>
 </html>

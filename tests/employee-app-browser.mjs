@@ -75,8 +75,8 @@ try {
     await page.evaluate(() => document.fonts.ready);
     assert.equal(await page.locator('h1').count(), 1);
     assert.equal(await page.locator('.employee-app-feature').count(), 3);
-    assert.equal(await page.locator('.employee-app-note').count(), 2);
-    assert.equal(await page.locator('.employee-app-note-flow dt').count(), 6);
+    assert.equal(await page.locator('.employee-app-timeline > li').count(), 2);
+    assert.equal(await page.locator('.employee-app-timeline li time').count(), 2);
     assert.equal(await page.locator('a.employee-app-note-link').count(), 0);
     assert.equal(await page.locator('.employee-app-state-example .employee-app-phone-action').count(), 2, 'show a button and its completed state');
     assert.equal(await page.locator('header .desktop-nav .resources-nav').count(), 1);
@@ -112,7 +112,7 @@ try {
       const columns = selector => getComputedStyle(document.querySelector(selector)).gridTemplateColumns.trim().split(/\s+/).length;
       const box = selector => document.querySelector(selector).getBoundingClientRect();
       return {
-        features: columns('.employee-app-feature-grid'), flow: columns('.employee-app-note-flow'),
+        features: columns('.employee-app-feature-grid'), flow: columns('.employee-app-timeline'),
         heroCopy: box('.employee-app-hero-copy').bottom, heroArt: box('.employee-app-hero-art').top,
         titleSize: parseFloat(getComputedStyle(document.querySelector('#employee-app-title')).fontSize),
         featureTitleTops: [...document.querySelectorAll('.employee-app-feature h3')].map(el => el.getBoundingClientRect().top),
@@ -122,7 +122,7 @@ try {
       };
     });
     assert.equal(visual.features, width <= 760 ? 1 : 3);
-    assert.equal(visual.flow, 1, 'static semantic comparison container');
+    assert.equal(visual.flow, 1, 'one-column feedback list');
     if (width <= 760) {
       assert.ok(visual.heroCopy <= visual.heroArt, name + ': mobile title and link precede the app mockup');
     } else {
@@ -132,8 +132,8 @@ try {
     assert.equal(visual.screenCount, 3, name + ': three feature screen previews');
     assert.equal(visual.motion, 'auto');
     assert.equal(visual.animations, 0, name + ': reduced motion disables all landing motion');
-    assert.equal(await page.locator('.employee-app-face').count(), 4);
-    assert.equal(await page.locator('.is-flipping').count(), 0, name + ': static two-sided comparison');
+    assert.equal(await page.locator('.employee-app-face').count(), 0);
+    assert.equal(await page.locator('.is-flipping').count(), 0, name + ': static feedback list');
     const fontFaces = await page.evaluate(() => [...document.fonts].filter(font => font.status === 'loaded').map(font => font.family));
     assert.ok(fontFaces.some(font => font.includes('Taejang UI')), name + ': actual body font loaded');
     assert.ok(fontFaces.some(font => font.includes('Taejang Serif')), name + ': actual title font loaded');
@@ -165,8 +165,8 @@ try {
       assert.ok((await menu.boundingBox()).width >= 44);
     }
     assert.equal(await page.locator('.employee-app-note-link').count(), 0, name + ': no misleading self-links');
-    assert.equal(await page.locator('#note-attendance h3').innerText(), '출퇴근 버튼을 더 쉽게');
-    assert.equal(await page.locator('#note-notice h3').innerText(), '공지사항을 더 단순하게');
+    assert.match(await page.locator('#note-attendance').innerText(), /2026.10 · 출근 기록 여부가 헷갈린다는 의견에 따라, 버튼을 누른 뒤 완료 표시를 분명하게 바꿨습니다\./);
+    assert.match(await page.locator('#note-notice').innerText(), /2026.09 · 공지 제목을 찾기 어렵다는 의견에 따라, 제목과 새 공지 표시만 먼저 보이게 바꿨습니다\./);
     const footerHref = await footerResourceLink(page).getAttribute('href');
     assert.match(new URL(footerHref, page.url()).pathname, /\/resources(?:\.html)?$/, name + ': footer resolves to resources');
     await footerResourceLink(page).focus();
@@ -280,15 +280,15 @@ try {
   const staticPage = await noJS.newPage();
   await staticPage.goto(base + '/employee-app.html');
   assert.equal(await staticPage.locator('#mobile-nav').isVisible(), true);
-  for (const selector of ['#employee-app-title', '.employee-app-hero-copy .lead', '.employee-app-note-flow', '.employee-app-screen-preview']) {
+  for (const selector of ['#employee-app-title', '.employee-app-hero-copy .lead', '.employee-app-timeline', '.employee-app-screen-preview']) {
     assert.equal(await staticPage.locator(selector).first().isVisible(), true);
   }
   await assertLayout(staticPage, 'no-JS');
-  assert.equal(await staticPage.locator('.employee-app-face').count(), 4);
+  assert.equal(await staticPage.locator('.employee-app-face').count(), 0);
   assert.equal(await staticPage.locator('.employee-app-motion-controls:visible').count(), 0);
   await staticPage.screenshot({ path: path.join(output, 'employee-app-no-js.png'), fullPage: true });
   await noJS.close();
-  const motion = { card: '2000ms reading + 1000ms single half-turn, card in-view trigger and viewport pause/resume' };
+  const motion = { feedback: 'static dated list in screen, print and reduced-motion modes' };
   for (const width of [1440, 390, 320]) {
   const normal = await newPhotoSafeContext(browser, { viewport: { width, height: 900 }, reducedMotion: 'no-preference' });
   const motionPage = await normal.newPage();
@@ -298,7 +298,7 @@ try {
   await exerciseScrollTriggeredCards(motionPage);
   await exerciseMotion(motionPage, motionOutput, assertLayout);
   // Text-only enlargement catches fixed-height clipping independently of viewport reflow.
-  await motionPage.addStyleTag({ content: 'main p, main dd, main dt, main a, main h3 { font-size: 200% !important; }' });
+  await motionPage.addStyleTag({ content: 'main p, main dd, main dt, main a, main h3, .employee-app-timeline li { font-size: 200% !important; }' });
   await assertLayout(motionPage, 'text-200');
   await motionPage.screenshot({ path: path.join(output, 'employee-app-text-200.png'), fullPage: true });
   await normal.close();

@@ -43,13 +43,14 @@ assert.match(hubScript, /internalActivityItems/);
 assert.match(hubScript, /activity\.hub/);
 assert.ok(hubScript.includes('activities/${encodeURIComponent(activity.id)}'));
 
-assert.match(communityPage, /COMMUNITY &amp; ESG/);
+assert.doesNotMatch(communityPage, /COMMUNITY &amp; ESG/);
+assert.match(communityPage, /기업·기관과 함께 창원의 공원과 산책로를 가꿉니다/);
 assert.match(communityPage, /지역에서 필요한 일을,<br>꾸준히 이어갑니다/);
 assert.match(communityPage, /지역사회공헌 활동 기록/);
 assert.match(communityPage, /\/partnership#inquiry/);
 assert.match(communityPage, /canonical" href="https:\/\/taejang\.co\.kr\/community-esg\.html/);
 assert.match(communityPage, /data-static-fallback="community-esg"/, '지역사회공헌 기록은 JS 없이도 정적 fallback을 제공합니다');
-assert.equal((communityPage.match(/data-static-fallback-card/g) || []).length, 3, '환경정비 기록 3건을 정적 fallback으로 유지합니다');
+assert.equal((communityPage.match(/data-static-fallback-card/g) || []).length, 3, '환경정화 기록 3건을 정적 fallback으로 유지합니다');
 const archivePage = read('community-esg-records.html');
 const previewIds = [...communityPage.matchAll(/<article class="community-esg-record"[\s\S]*?href="activities\/([^"/]+)\.html"/g)].map(match => match[1]);
 const archiveIds = [...archivePage.matchAll(/<article class="community-esg-record"[\s\S]*?href="activities\/([^"/]+)\.html"/g)].map(match => match[1]);
@@ -81,7 +82,7 @@ assert.match(communityScript, /community-esg-record-placeholder/);
 assert.doesNotMatch(communityScript, /image\.src = activity\.thumbnail \|\| activity\.hero \|\| activity\.thumb \|\| ''/);
 assert.match(read('assets/css/community-esg.css'), /\.community-esg-record-placeholder/);
 assert.match(index, /class="business-card-link" href="community-esg\.html"[^>]*>[\s\S]*?활동과 협력 이야기/);
-assert.match(business, /class="business-card-link" href="community-esg\.html"[^>]*>[\s\S]*?환경정비 활동 보기/);
+assert.match(business, /class="business-card-link" href="community-esg\.html"[^>]*>[\s\S]*?환경정화 활동 보기/);
 assert.match(partnership, /href="community-esg\.html">지역사회공헌 활동 자세히 보기/);
 assert.match(read('sitemap.xml'), /community-esg/);
 

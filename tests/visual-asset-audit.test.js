@@ -28,15 +28,22 @@ const partnership = read('partnership.html');
 const policy = read('docs/operations/ASSET_POLICY.md');
 const sitePolish = read('assets/css/site-polish.css');
 
-assert.match(content, /id: "work-together"[\s\S]*thumbnail: "images\/homepage\/photo-04\.webp"[\s\S]*thumbnailAlt: "상자를 조립하고 포장 테이프 작업을 하는 두 작업자"/);
-assert.match(content, /id: "packing-care"[\s\S]*thumbnail: "assets\/images\/workplace\/packing-labeling\.webp"[\s\S]*thumbnailAlt: "작업자가 포장 상자에 배송 라벨을 붙이는 모습"/);
+assert.match(content, /id: "work-together"[\s\S]*thumbnail: "images\/homepage\/photo-04\.webp"[\s\S]*thumbnailAlt: "상자를 조립하고 포장 테이프 작업을 하는 두 직원"/);
+assert.match(content, /id: "packing-care"[\s\S]*thumbnail: "assets\/images\/workplace\/packing-labeling\.webp"[\s\S]*thumbnailAlt: "직원이 포장 상자에 배송 라벨을 붙이는 모습"/);
 for (const relativePath of [
   'assets/images/workplace/packing-preparation.webp',
   'assets/images/workplace/packing-sealing.webp',
   'assets/images/workplace/packing-completion-check.webp',
   'assets/images/workplace/packing-labeling.webp'
 ]) assert.ok(fs.existsSync(path.join(root, relativePath)), `${relativePath} 공개용 최적화 사진이 존재합니다`);
-assert.match(business, /assets\/images\/minhwa\/minhwa-goods-concept-800\.webp[\s\S]*?<figcaption>민화 굿즈 활용 예시 · 콘셉트 이미지<\/figcaption>/);
+assert.match(business, /assets\/images\/minhwa\/minhwa-goods-concept-800\.webp[\s\S]*?class="staged-photo-label">연출<\/span>[\s\S]*?<figcaption>민화 굿즈 활용 예시<\/figcaption>/);
+for (const [file, expected] of Object.entries({
+  'terrarium.html': 40, 'minhwa-gallery.html': 7, 'business.html': 1, 'farm.html': 1, 'index.html': 1
+})) {
+  const html = read(file);
+  const badges = html.match(/class="staged-photo-label">연출<\/(?:span|figcaption)>/g) || [];
+  assert.equal(badges.length, expected, file + ' labels each staged image');
+}
 assert.match(business, /images\/homepage\/photo-05\.webp/);
 assert.match(communityEsg, /assets\/images\/business\/environment-cleanup-group\.webp|assets\/js\/community-esg\.js/);
 assert.match(content, /id: "environment-cleanup-first"[\s\S]*thumbnail: "assets\/images\/business\/environment-cleanup-group\.webp"/);

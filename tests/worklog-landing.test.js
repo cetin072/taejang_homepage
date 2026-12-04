@@ -4,7 +4,7 @@ const fs=require('node:fs');
 const html=fs.readFileSync('worklog.html','utf8');
 test('voice is the landing hero, using a clearly labeled guide illustration',()=>{
  const hero=html.match(/<section class="wl-hero">[\s\S]*?<\/section>/)[0];
- assert.match(hero,/말로 남기세요/);assert.match(hero,/voice-guide.svg/);assert.doesNotMatch(hero,/entry.html|직접 입력/);assert.match(hero,/안내 그림/);
+ assert.match(hero,/말로 남기세요/);assert.match(hero,/voice-guide.svg/);assert.doesNotMatch(hero,/entry.html|직접 입력/);assert.match(hero,/화면은 예시입니다\./);
 });
 test('closed test modal uses shared close, Escape, focus return and no-JS fallback',()=>{
  assert.match(html,/data-home-inquiry-open aria-haspopup="dialog" aria-controls="home-inquiry-dialog"/);

@@ -25,7 +25,7 @@ for (const concept of ['minhwa-gallery-hero', 'minhwa-goods-concept']) {
   }
 }
 assert.match(html, /미담 서정희/);
-assert.equal((html.match(/>콘셉트 이미지<\/figcaption>/g) || []).length, 2);
+assert.equal((html.match(/class="staged-photo-label">연출</g) || []).length, 7);
 const hero = html.match(/<section class="mh-hero"[^>]*>[\s\S]*?<\/section>/)?.[0] || '';
 assert.match(hero, /<img src="assets\/images\/workplace\/minhwa-fish-scale-painting\.webp"[^>]*fetchpriority="high"/);
 assert.doesNotMatch(hero, /minhwa-gallery-hero-/);
@@ -34,16 +34,16 @@ const concepts = [...gallery.matchAll(/<figure class="mh-artwork">([\s\S]*?)<\/f
 assert.equal(concepts.length, 4);
 const conceptAssets = new Set();
 for (const [, figure] of concepts) {
-  const image = figure.match(/<a class="mh-image-link" href="(assets\/images\/minhwa\/minhwa-concept-[a-z]+-full\.webp)"[^>]*>\s*<img src="\1" width="1200" height="800"[^>]*loading="lazy"/);
+  const image = figure.match(/<a class="mh-image-link staged-photo" href="(assets\/images\/minhwa\/minhwa-concept-[a-z]+-full\.webp)"[^>]*>\s*<img src="\1" width="1200" height="800"[^>]*loading="lazy"/);
   assert.ok(image, 'Each concept links to its own image');
-  assert.match(figure, /class="mh-artwork-label">콘셉트 이미지</);
+  assert.match(figure, /class="staged-photo-label">연출</);
   const bytes = readFileSync(path.join(root, image[1]));
   assert.equal(bytes.subarray(8, 12).toString(), 'WEBP', image[1]);
   assert.ok(bytes.length < 260_000, image[1]);
   conceptAssets.add(image[1]);
 }
 assert.equal(conceptAssets.size, concepts.length);
-assert.match(gallery, /<figure class="mh-exhibition-view">[\s\S]*?<img src="assets\/images\/minhwa\/minhwa-gallery-hero-800\.webp"[\s\S]*?전시 공간 · 콘셉트 이미지/);
+assert.match(gallery, /<figure class="mh-exhibition-view">[\s\S]*?<img src="assets\/images\/minhwa\/minhwa-gallery-hero-800\.webp"[\s\S]*?class="staged-photo-label">연출</);
 assert.doesNotMatch(gallery, /minhwa-concept-industrial/);
 const goods = html.match(/<section class="mh-section mh-goods"[^>]*>[\s\S]*?<\/section>/)?.[0] || '';
 assert.match(goods, /class="mh-custom-concept"[\s\S]*?minhwa-concept-industrial\.webp/);
