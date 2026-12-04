@@ -50,7 +50,7 @@ try {
         }
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${file} ${width}px ${mode}: no overflow`);
         if (file === 'community-esg.html') {
-          assert.equal(await page.getByRole('link', { name: '환경정비 활동 더보기', exact: false }).count(), 2);
+          assert.equal(await page.getByRole('link', { name: '환경정화 활동 더보기', exact: false }).count(), 2);
           if (width === 1440) {
             const tops = await cards.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top));
             assert.ok(Math.max(...tops) - Math.min(...tops) < 1, 'latest three appear on one desktop row');
@@ -66,7 +66,7 @@ try {
   const page = await newPhotoSafePage(browser, );
   await page.route('https://**/*', route => route.abort());
   await page.goto(`${origin}/community-esg.html`);
-  await page.getByRole('link', { name: '환경정비 활동 더보기', exact: false }).first().click();
+  await page.getByRole('link', { name: '환경정화 활동 더보기', exact: false }).first().click();
   assert.match(page.url(), /community-esg-records$/);
   for (const word of ['fifth', 'fourth']) {
     await page.locator(`.community-esg-record a[href$="activities/environment-cleanup-${word}"]`).click();
