@@ -84,30 +84,85 @@ returns text language sql stable set search_path = '' as $$
 $$;
 revoke all on function private.employee_work_shift(uuid,uuid,date) from public,anon,authenticated;
 
--- Enrich only the employees authorized by the existing management context.
-alter function public.get_employee_management_context() rename to private_get_employee_management_context_before_shifts;
-alter function public.private_get_employee_management_context_before_shifts() set schema private;
-alter function private.private_get_employee_management_context_before_shifts() rename to employee_management_context_before_shifts;
-revoke all on function private.employee_management_context_before_shifts() from public,anon,authenticated;
-
-create function public.get_employee_management_context()
-returns jsonb language plpgsql stable security definer set search_path = '' as $$
+CREATE OR REPLACE FUNCTION public.get_employee_management_context()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
-  base jsonb := private.employee_management_context_before_shifts();
+  base_context jsonb;
+  contact_requests jsonb := '[]'::jsonb;
+  base_context_roster jsonb;
   today date := (now() at time zone 'Asia/Seoul')::date;
-  roster jsonb;
 begin
+  perform public.private_assert_employee_menu();
+
+  -- Keep the capability wrapper explicit here as well as in the preserved
+  -- predecessor so future context extensions cannot accidentally bypass it.
+  if not (
+    public.private_actor_can('employee.view_all')
+    or public.private_actor_can('employee.view_scoped')
+    or public.private_actor_can('employee.create')
+  ) then
+    raise exception using errcode = '42501', message = 'EMPLOYEE_MANAGEMENT_FORBIDDEN';
+  end if;
+  base_context := public.private_get_employee_management_context_pre375();
+  if public.private_actor_can('employee.review_change_requests') then
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'id', request.id,
+      'kind', 'employee_contact',
+      'request_type', 'contact_update',
+      'proposed_phone', request.proposed_phone,
+      'requested_at', request.requested_at,
+      'status', request.status,
+      'decision_comment', request.decision_comment
+    ) order by request.requested_at desc), '[]'::jsonb)
+    into contact_requests
+    from public.employee_self_service_contact_requests request
+    join public.profiles profile on profile.id = request.profile_id
+    where request.status = 'pending'
+      and public.private_can_review_employee_contact(request.profile_id);
+  end if;
+
+  -- Do not grant the broad identity/insurance capability to the lead.
+  -- Only the registered/not-registered flag is sent with the roster; never raw RRN.
+  if public.current_user_has_role('promotion_lead')
+     and public.private_actor_can('employee.resident_number_manage') then
+    select coalesce(jsonb_agg(
+      entry.value || jsonb_build_object(
+        'resident_number_registered',exists(
+          select 1 from private.employee_sensitive_identity identity
+           where identity.employee_uuid=(entry.value->>'id')::uuid
+        )
+      ) order by entry.ordinality),'[]'::jsonb)
+    into base_context_roster
+    from jsonb_array_elements(coalesce(base_context->'employees','[]'::jsonb))
+      with ordinality as entry(value,ordinality);
+    base_context := jsonb_set(base_context,'{employees}',base_context_roster,true);
+  end if;
+
+  -- Add only a work-shift label to rows already returned by the authorized roster.
   select coalesce(jsonb_agg(entry.value || jsonb_build_object(
     'work_shift',private.employee_work_shift(e.id,e.person_id,today)
   ) order by entry.ordinality),'[]'::jsonb)
-  into roster
-  from jsonb_array_elements(base->'employees') with ordinality entry(value,ordinality)
+  into base_context_roster
+  from jsonb_array_elements(coalesce(base_context->'employees','[]'::jsonb))
+    with ordinality as entry(value,ordinality)
   join public.employees e on e.id=(entry.value->>'id')::uuid;
-  return jsonb_set(base,'{employees}',roster);
+  base_context := jsonb_set(base_context,'{employees}',base_context_roster,true);
+
+  return base_context || jsonb_build_object(
+    'self_service_contact_requests', contact_requests,
+    'can_manage_resident_number',
+       public.private_actor_can('employee.resident_number_manage')
+       and (
+         public.current_user_has_role('promotion_lead')
+         or public.private_menu_operations('employee.manage')
+       )
+  );
 end;
-$$;
-revoke all on function public.get_employee_management_context() from public,anon,authenticated;
-grant execute on function public.get_employee_management_context() to authenticated;
+$function$;
 
 create or replace function private.daily_briefing_source(p_day date)
 returns jsonb language plpgsql stable set search_path = '' as $$

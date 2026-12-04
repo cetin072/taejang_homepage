@@ -217,6 +217,8 @@ sql(`update public.employees set position_id='${generalWorkerPositionId}' where 
 for (const actor of [operations, promotionLead]) {
   const roster = await rpc('get_employee_management_context', actor.token);
   check(roster.ok && !JSON.stringify(roster.data).includes('disability_type') && !JSON.stringify(roster.data).includes('is_disabled'), 'employee roster omits disability details');
+  const rosterEmployee = roster.data.employees.find(employee => employee.id === createdEmployeeId);
+  check(rosterEmployee && ['오전반','오후반','근무반 미지정'].includes(rosterEmployee.work_shift), 'authorized roster includes a work-shift label');
 }
 check(!(await rpc('save_employee_disability_status', operations.token, {...nonDisabled, p_degree:'mild'})).ok,
   'non-disabled status rejects residual details');
