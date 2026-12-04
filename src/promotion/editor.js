@@ -5,6 +5,54 @@ import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 
 const format = () => globalThis.TAEJANG_ARTICLE_DOCUMENT;
+
+const ArticleImage = Image.extend({
+  addNodeView() {
+    return ({node, getPos, editor}) => {
+      const dom = document.createElement('figure');
+      dom.className = 'article-editor-photo';
+      dom.contentEditable = 'false';
+      const image = document.createElement('img');
+      image.loading = 'lazy';
+      image.decoding = 'async';
+      const label = document.createElement('label');
+      const caption = document.createElement('input');
+      caption.type = 'text';
+      caption.maxLength = 300;
+      caption.placeholder = '사진 아래에 표시할 설명';
+      const text = document.createElement('span');
+      text.textContent = '사진 캡션';
+      label.append(text, caption);
+      dom.append(image, label);
+
+      function update(next) {
+        if (next.type !== node.type) return false;
+        if (image.getAttribute('src') !== next.attrs.src) image.src = next.attrs.src;
+        image.alt = next.attrs.alt || '';
+        if (caption.value !== image.alt) caption.value = image.alt;
+        return true;
+      }
+      caption.addEventListener('input', () => {
+        const pos = getPos();
+        if (typeof pos !== 'number') return;
+        const {state, dispatch} = editor.view;
+        const current = state.doc.nodeAt(pos);
+        if (current?.type === node.type) {
+          dispatch(state.tr.setNodeMarkup(pos, undefined, {...current.attrs, alt: caption.value}));
+        }
+      });
+      update(node);
+      return {
+        dom, update,
+        selectNode() { dom.classList.add('ProseMirror-selectednode'); },
+        deselectNode() { dom.classList.remove('ProseMirror-selectednode'); },
+        stopEvent: event => label.contains(event.target),
+        ignoreMutation: () => true
+      };
+    };
+  }
+});
+
 function mount(textarea, {
   getMedia = () => [], getTitle = () => '', item = null, getHeroImage = () => item?.hero_image_url,
   preview = true, notice = false
@@ -33,8 +81,10 @@ function mount(textarea, {
   const style = document.createElement('select'); style.setAttribute('aria-label','문단 스타일');
   function syncControls() {
     if (!editor) return;
-    const active=editor.isActive('image');caption.disabled=!active;
-    if(document.activeElement!==caption)caption.value=active ? editor.getAttributes('image').alt || '' : '';
+    if (notice) {
+      const active=editor.isActive('image');caption.disabled=!active;
+      if(document.activeElement!==caption)caption.value=active ? editor.getAttributes('image').alt || '' : '';
+    }
     style.value=editor.isActive('heading') ? String(editor.getAttributes('heading').level) : 'p';
     for(const [b,type] of toggleButtons)b.setAttribute('aria-pressed',String(editor.isActive(type)));
   }
@@ -87,7 +137,7 @@ function mount(textarea, {
         return {dom};
       };
     }
-  }) : Image;
+  }) : ArticleImage;
   editor = new Editor({element:surface, extensions:[StarterKit.configure({heading:{levels:[2,3]},codeBlock:false,code:false,link:{openOnClick:false,autolink:notice,protocols:['https','http']}}),imageExtension.configure({allowBase64:false})],
     content:approvedDocument(originalDoc),
     editorProps:{attributes:{role:'textbox','aria-label':notice ? '공지 내용' : '기사 본문','aria-multiline':'true'},handlePaste(view,event){
@@ -108,8 +158,10 @@ function mount(textarea, {
   button(toolbar,'실행 취소',()=>editor.chain().focus().undo().run()); button(toolbar,'다시 실행',()=>editor.chain().focus().redo().run());
   imageTools.append(picker);
   button(imageTools,'본문에 사진 넣기',()=>{ const entry=getMedia().find(m=>m.url===picker.value); if(entry){editor.chain().focus().setImage({src:entry.url,alt:entry.alt || ''}).run();} else status.textContent='먼저 아래 사진 추가 버튼으로 사진을 첨부해 주세요.'; });
-  imageTools.append(caption); caption.disabled = true;
-  caption.addEventListener('input',()=> { if(editor.isActive('image'))editor.commands.updateAttributes('image',{alt:caption.value}); });
+  if (notice) {
+    imageTools.append(caption); caption.disabled = true;
+    caption.addEventListener('input',()=> { if(editor.isActive('image'))editor.commands.updateAttributes('image',{alt:caption.value}); });
+  }
   function move(delta) {
     const selection=editor.state.selection;
     const index=selection.$from.index(0); const doc=editor.getJSON(); const target=index+delta;

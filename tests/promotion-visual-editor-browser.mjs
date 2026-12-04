@@ -12,8 +12,19 @@ const photo='https://fixture.supabase.co/storage/v1/object/public/promotion-medi
 const photo2='https://fixture.supabase.co/storage/v1/object/public/promotion-media/two.jpg';
 const html=`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base href="${base}"><link rel="stylesheet" href="staff/assets/staff.css"><link rel="stylesheet" href="app/assets/dashboard-shell.css"><link rel="stylesheet" href="assets/css/promotion-document.css"></head><body><h1 id="desktop-page-title"></h1><main id="dashboard-main"></main><script>
 window.testRole='operations_manager';window.testItems=[];window.calls=[];window.failSave=false;window.alerts=[];window.alert=m=>alerts.push(m);window.confirm=()=>true;
-window.TaejangApp={getRoute:()=>testRole,hasCapabilityContract:()=>false,friendlyError:e=>e.message,rpc:async(name,args)=>{calls.push({name,args});if(name==='get_my_promotion_workspace')return {role:testRole,my_items:testItems,review_items:[],publication_items:[]};if(name.startsWith('save_')){if(failSave)throw Error('저장 실패 테스트');window.saved=args;return {content_id:'11111111-1111-4111-8111-111111111111',revision_id:'22222222-2222-4222-8222-222222222222'};}return [];}};
-</script><script src="assets/js/public-promotion-media.js"></script><script src="assets/js/promotion-document.js"></script><script src="assets/js/featured-article-layout.js"></script><script src="app/assets/promotion-visual-editor.js"></script><script src="app/assets/phase-c-workspace-v2.js"></script></body></html>`;
+window.fetch=(original=>(url,...args)=>String(url).includes('public-promotion-feed?id=')
+  ? Promise.resolve(Response.json({item:window.publishedItem}))
+  : original(url,...args))(window.fetch.bind(window));
+window.TaejangApp={getRoute:()=>testRole,hasCapabilityContract:()=>false,friendlyError:e=>e.message,rpc:async(name,args)=>{
+ calls.push({name,args});
+ if(name==='get_my_promotion_workspace')return {role:testRole,my_items:testItems,review_items:[],publication_items:[]};
+ if(name==='get_promotion_publication_admin')return {items:[window.publishedItem]};
+ if(name==='get_operations_public_promotion_edit')return window.publishedItem;
+ if(name.startsWith('save_')){if(failSave)throw Error('저장 실패 테스트');window.saved=args;return {content_id:'11111111-1111-4111-8111-111111111111',revision_id:'22222222-2222-4222-8222-222222222222'};}
+ if(name==='lead_update_recent_promotion_content' && failSave)throw Error('저장 실패 테스트');
+ return [];
+}};
+</script><script src="assets/js/public-promotion-media.js"></script><script src="assets/js/promotion-document.js"></script><script src="assets/js/featured-article-layout.js"></script><script src="app/assets/promotion-visual-editor.js"></script><script src="app/assets/phase-c-workspace-v2.js"></script><script src="app/assets/phase-c-publication-admin.js"></script></body></html>`;
 await writeFile(path.join(dir,'index.html'),html);
 const browser=await chromium.launch({headless:true,args:['--allow-file-access-from-files'],...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'})});
 let activePage;
@@ -32,7 +43,8 @@ for(const width of [320,390,768,1440]){
   await field.press('End');await field.press('Enter');await page.getByRole('combobox',{name:'문단 스타일'}).selectOption('p');await field.pressSequentially('첫 문단입니다.');
   await field.press('Enter');await page.getByRole('combobox',{name:'본문에 넣을 사진'}).selectOption(photo);
   await page.getByRole('button',{name:'본문에 사진 넣기',exact:true}).click();
-  await field.locator('img').click();await page.getByRole('textbox',{name:'선택한 사진 설명'}).fill('문단 사이 사진 설명');
+  await field.getByRole('textbox',{name:'사진 캡션'}).fill('문단 사이 사진 설명');
+  await field.locator('img').click();
   await page.getByRole('button',{name:'문단·사진 위로',exact:true}).click();await page.getByRole('button',{name:'실행 취소',exact:true}).click();
   // New trailing paragraph using the real editor command exercises schema/serialization.
   await page.evaluate(()=>{const api=document.querySelector('textarea.app-form-body')._articleEditor;api.editor.commands.insertContentAt(api.editor.state.doc.content.size,{type:'paragraph',content:[{type:'text',text:'마지막 문단'}]});});
@@ -63,6 +75,54 @@ for(const width of [320,390,768,1440]){
   await page.getByRole('button',{name:submitName,exact:true}).click();
   const submitted=await page.evaluate(()=>calls.filter(c=>c.name.startsWith('submit_')).at(-1));
   assert.equal(submitted.name,role==='operations_manager'?'submit_operations_promotion_revision':'submit_promotion_revision');
+ }
+ if(width===390 || width===1440){
+   const prefix='TAEJANG_ARTICLE_V1\n';
+   const image=(src,alt)=>({type:'image',attrs:{src,alt,title:null,width:null,height:null}});
+   const doc={type:'doc',content:[
+     {type:'paragraph',content:[{type:'text',text:'기존 본문',marks:[{type:'bold'}]}]},
+     image(photo,'첫 사진 설명'),image(photo2,'업로드_파일명'),
+     {type:'paragraph',content:[{type:'text',text:'기존 마무리 문단'}]}
+   ]};
+   for(const [role,age,open,save,rpc,key] of [
+     ['promotion_lead',1,'수정','수정 반영','lead_update_recent_promotion_content','p_public_body'],
+     ['promotion_lead',25,'수정 요청','운영총괄에게 수정 요청','create_public_content_change_request','p_proposed_body'],
+     ['operations_manager',25,'게시글 수정','수정 반영','operations_update_public_promotion_text','p_public_body']
+   ]){
+     await page.evaluate(async({role,age,prefix,doc,photo,photo2})=>{
+       testRole=role;calls.length=0;
+       window.publishedItem={
+         content_id:'11111111-1111-4111-8111-111111111111',revision_id:'revision-current',title:'기존 기획기사',
+         lifecycle:role==='operations_manager'?'hidden':'published',content_type:'homepage_article',
+         published_at:new Date(Date.now()-age*3600000).toISOString(),can_operations_edit_text:true,
+         public_body:prefix+JSON.stringify(doc),public_media:[{url:photo},{url:photo2}],hero_image_url:photo
+       };
+       await TaejangPublicationAdmin.openPublicationAdmin();
+     },{role,age,prefix,doc,photo,photo2});
+     await page.getByRole('button',{name:open,exact:true}).click();
+     const captions=page.getByRole('textbox',{name:'사진 캡션'});
+     await captions.nth(1).waitFor();
+     assert.deepEqual(await captions.evaluateAll(inputs=>inputs.map(input=>input.value)),['첫 사진 설명','업로드_파일명']);
+     await captions.nth(1).fill('두 번째 사진의 현장 모습');
+     await page.getByRole('button',{name:'모바일 미리보기',exact:true}).click();
+     assert.deepEqual(await page.locator('.article-editor-preview figcaption').allTextContents(),['첫 사진 설명','두 번째 사진의 현장 모습']);
+     await page.getByRole('textbox',{name:'수정 사유'}).fill('사진에 맞게 캡션 정정');
+     if(role==='promotion_lead' && age<24){
+       await page.evaluate(()=>failSave=true);
+       await page.getByRole('button',{name:save,exact:true}).click();
+       assert.equal(await captions.nth(1).inputValue(),'두 번째 사진의 현장 모습','failed publication edit keeps the caption');
+       await page.evaluate(()=>failSave=false);
+     }
+     const expected=structuredClone(doc);
+     expected.content[2].attrs.alt='두 번째 사진의 현장 모습';
+     await page.getByRole('button',{name:save,exact:true}).click();
+     await page.waitForFunction(name=>calls.some(call=>call.name===name),rpc);
+     const args=await page.evaluate(name=>calls.filter(call=>call.name===name).at(-1).args,rpc);
+     assert.deepEqual(JSON.parse(args[key].slice(prefix.length)),expected,'saving a caption preserves body structure, other captions and photo URLs');
+     assert.ok(!Object.hasOwn(args,'p_public_media'),'publication editing keeps archived attachment metadata');
+     if(role==='operations_manager')assert.equal(args.p_expected_revision_id,'revision-current');
+     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   }
  }
  if(width===390){
    const original=JSON.parse(await readFile('tests/fixtures/featured-article.json','utf8'));
@@ -96,5 +156,5 @@ for(const width of [320,390,768,1440]){
  }
  assert.deepEqual(errors,[]);await page.close();
 }
-console.log('Visual editor: 3 roles × 4 viewports; format/photos/caption/cover/move/undo/save failure/reopen PASS');
+console.log('Visual editor: 3 roles × 4 viewports; inline photo captions and published edit/request flows PASS');
 } catch(error) {if(activePage&&!activePage.isClosed())console.log('Image diagnostics',await activePage.locator('img').evaluateAll(images=>images.map(img=>({src:img.src,complete:img.complete,width:img.naturalWidth}))));if(activePage&&!activePage.isClosed())await activePage.screenshot({path:path.join(output,'failure.png'),fullPage:true});throw error;} finally {await browser.close();}
