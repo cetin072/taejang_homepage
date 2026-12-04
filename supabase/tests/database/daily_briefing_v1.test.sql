@@ -55,6 +55,9 @@ cross join public.attendance_locations location where location.code='taejang_mai
 insert into private.employee_disability_info(employee_uuid,degree,disability_type) values
  ('98010000-0000-4000-8000-000000000005','severe','지체'),
  ('98010000-0000-4000-8000-000000000012','mild','청각');
+insert into private.employee_disability_info(employee_uuid,is_disabled)
+values ('98010000-0000-4000-8000-000000000011',false);
+
 
 insert into public.employee_leave_requests(id,employee_uuid,work_date,portion,units,term_id,leave_minutes,status,submitted_by,decided_by,decided_at)
 select fixture.request_id,terms.employee_uuid,'2099-11-23',fixture.portion,fixture.units,terms.id,fixture.minutes,
@@ -112,7 +115,7 @@ select is((public.get_daily_briefing('2099-11-23') #> '{briefing,source,sections
 select is((public.get_daily_briefing('2099-11-23') #> '{briefing,source,sections,headlines}'),'["안전 확인"]'::jsonb,'important notice contributes title only');
 select is((public.get_daily_briefing('2099-11-23') #> '{briefing,source,sections,rules}'),'["오전반 — 사원증"]'::jsonb,'weekday and target applied');
 select is((public.get_daily_briefing('2099-11-23') #> '{briefing,source,sections,staff}'),
- '["오전반 — 장애인 1명 · 비장애인(미등록) 1명 · 연차 없음","오후반 — 장애인 1명 · 비장애인(미등록) 1명 · 연차 없음"]'::jsonb,
+ '["오전반 — 근무 예정 2명 (장애인 1명 · 비장애인 1명) · 연차 없음","오후반 — 근무 예정 2명 (장애인 1명 · 비장애인 0명 · 장애 여부 미등록 1명) · 연차 없음"]'::jsonb,
  'working headcounts exclude executives and non-attendance subjects, and leave excludes executives and pending requests');
 select throws_ok($$select public.save_daily_briefing_settings(3,true,'07:31','08:30','08:40','[]')$$,
  '42501','BRIEFING_SCHEDULE_FORBIDDEN','lead cannot change the server schedule');
@@ -128,11 +131,11 @@ create function pg_temp.briefing_write(p_action text, p_edits jsonb default '{}'
 $$;
 select throws_ok($$select pg_temp.briefing_write('confirm')$$,'P0001','BRIEFING_SOURCE_CHANGED','changed sources require refresh');
 select is(pg_temp.briefing_write('refresh','{"work":"수동 편집"}') #>> '{briefing,source,sections,staff,0}',
- '오전반 — 장애인 0명 · 비장애인(미등록) 1명 · 연차 1명 (가상 오전반 등록)',
+ '오전반 — 근무 예정 1명 (장애인 0명 · 비장애인 1명) · 연차 1명 (가상 오전반 등록)',
  'approved full-day leave shows the name and removes the employee from working headcounts');
 update public.employee_leave_requests set status='cancelled' where id='98010000-0000-4000-8000-000000000006';
 select is(pg_temp.briefing_write('refresh','{"work":"수동 편집"}') #>> '{briefing,source,sections,staff,0}',
- '오전반 — 장애인 1명 · 비장애인(미등록) 1명 · 연차 없음','cancelled leave restores the registered employee to working headcounts');
+ '오전반 — 근무 예정 2명 (장애인 1명 · 비장애인 1명) · 연차 없음','cancelled leave restores the registered employee to working headcounts');
 select is(pg_temp.briefing_write('confirm','{"work":"수동 편집"}') #>> '{briefing,edits,work}','수동 편집','manual edit confirmed');
 update public.schedule_items set title='변경된 일정' where title='환경정비' and target_scope='company';
 select is(public.get_daily_briefing_version('2099-11-23',1) #> '{source,sections,work}',

@@ -29,13 +29,23 @@ const orderedEmployees = [
 ];
 test('position order reuses DB-ranked options, moves general_worker last and groups unknown and departed employees',()=>{
   const original=structuredClone(orderedEmployees);
-  assert.deepEqual(views.sortEmployees(orderedEmployees,positions).map(e=>e.id),['o','l1','l2','s','w','missing','stale','mismatch','retired']);
+  assert.deepEqual(views.sortEmployees(orderedEmployees,positions).map(e=>e.id),['o','l1','l2','w','s','missing','stale','mismatch','retired']);
   assert.deepEqual(orderedEmployees,original,'input context is not mutated');
   const ranks=views.positionRanks(positions);
   assert.equal(views.positionIssue(orderedEmployees[5],ranks),'직책 미지정');
   assert.equal(views.positionIssue(orderedEmployees[7],ranks),'직책 정보 확인 필요');
   const numeric=[{id:'lead',sort_order:40},{id:'ops',sort_order:20}];
   assert.deepEqual(views.sortEmployees(orderedEmployees.slice(1,4),numeric).map(e=>e.id),['o','l1','l2']);
+});
+test('staff and general workers share shift groups and sort by numeric employee ID',()=>{
+ const workers=[
+   {id:'afternoon',employee_id:'TJ-1',position_id:'staff',work_shift:'오후반'},
+   {id:'morning-10',employee_id:'TJ-10',position_id:'worker',work_shift:'오전반'},
+   {id:'morning-2',employee_id:'TJ-2',position_id:'staff',work_shift:'오전반'},
+   {id:'unassigned',employee_id:'TJ-0',position_id:'worker'}
+ ];
+ assert.deepEqual(views.sortEmployees([...workers,orderedEmployees[1]],positions).map(e=>e.id),
+   ['l2','morning-2','morning-10','afternoon','unassigned']);
 });
 test('all six sort modes compose with filters and retain retired employees at the bottom',()=>{
  const rows=orderedEmployees.slice(0,5),ids=sort=>views.sortEmployees(rows,positions,sort).map(e=>e.id);
