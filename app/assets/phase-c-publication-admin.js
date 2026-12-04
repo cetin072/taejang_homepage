@@ -301,7 +301,7 @@
 
   async function openChangeForm(item, direct, operations = false) {
     const target = setPage(operations ? '게시글 수정' : direct ? '기존 글 수정' : '기존 글 수정 요청', operations
-      ? '제목·요약·본문을 정정합니다. 최초 게시일, 주소, 사진·첨부·링크와 이전 원문은 보존됩니다.' : direct
+      ? '제목·요약·본문과 사진 캡션을 정정합니다. 최초 게시일, 주소, 첨부 사진과 이전 원문은 보존됩니다.' : direct
       ? '공개 후 24시간 이내 플랫폼 작성 글만 운영팀장이 직접 수정합니다. 수정 이력과 감사기록은 보존됩니다.'
       : '공개 후 24시간이 지난 글은 삭제하지 않고 운영총괄에게 수정 요청만 상신합니다.');
     if (!target) return;
@@ -317,13 +317,19 @@
         target.append(button('목록으로', openPublicationAdmin, true));
         return;
       }
-      if (!detail?.revision_id) {
-        target.append(el('p', '현재 원문을 확인할 수 없습니다. 목록에서 다시 불러오세요.', 'message error'));
+      if (!detail?.revision_id || !Array.isArray(detail.public_media)) {
+        target.append(el('p', '현재 글과 첨부 사진을 확인할 수 없습니다. 목록에서 다시 열어 주세요.', 'message error'));
         target.append(button('목록으로', openPublicationAdmin, true));
         return;
       }
     } else {
       detail = item?.content_id ? await fetchPublicDetail(item.content_id) : null;
+    }
+    if (target.firstElementChild !== intro) return;
+    if (item.lifecycle === 'published' && !Array.isArray(detail?.public_media)) {
+      target.append(el('p', '현재 글과 사진을 불러오지 못했습니다. 목록에서 다시 열어 주세요.', 'message error'),
+        button('목록으로', openPublicationAdmin, true));
+      return;
     }
     const form = document.createElement('form');
     form.className = 'phase-c-board-form app-authoring';
@@ -346,8 +352,11 @@
     if (operations) reason.value = '게시 후 문구 정정';
     let saving = false;
 
-    form.append(field('제목', title), field('요약', summary), field('본문', body), field('수정 사유', reason));
-    globalThis.TaejangArticleEditor?.mount(body, { getMedia: () => Array.isArray(detail?.public_media) ? detail.public_media : [], getTitle: () => title.value, item: detail });
+    form.append(field('제목', title), field('요약', summary),
+      field('본문', body, '본문의 사진 바로 아래에서 사진 캡션을 수정할 수 있습니다.'), field('수정 사유', reason));
+    globalThis.TaejangArticleEditor?.mount(body, {
+      getMedia: () => arr(detail?.public_media), getTitle: () => title.value, item: detail
+    });
     form.append(button(direct ? '수정 반영' : '운영총괄에게 수정 요청', async () => {
       if (saving) return;
       if (globalThis.TaejangArticleEditor && !globalThis.TaejangArticleEditor.valid(body)) return;

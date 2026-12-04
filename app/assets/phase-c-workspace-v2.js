@@ -809,7 +809,7 @@
               return true;
             });
           } else {
-            media.push({ url, alt: file.name.replace(/\.[^.]+$/, '').slice(0, 300), kind: 'selected' });
+            media.push({ url, alt: '', kind: 'selected' });
           }
           state.mediaEdited = true;
           pendingIndex += 1;

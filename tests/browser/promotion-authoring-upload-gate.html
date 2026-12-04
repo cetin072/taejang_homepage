@@ -284,7 +284,7 @@
         await waitUntil(() => document.querySelectorAll('.phase-c-photo-card').length === 3);
         assert(sequence.length === 4 && sequence[1].url === sequence[2].url, '재시도 시 성공 사진 중복 업로드/실패 키 변경');
         assert(sequence.map(item => item.file.name).join(',') === 'first.png,second.png,second.png,third.png', '순차·남은 사진 재시도 순서');
-        assert([...document.querySelectorAll('.phase-c-photo-card img')].map(image => image.alt).join(',') === 'first,second,third', '사진 순서 유지');
+        assert([...document.querySelectorAll('.phase-c-photo-card img')].map(image => image.alt).join(',') === '첨부 사진 1,첨부 사진 2,첨부 사진 3', '파일명 대신 첨부 순서 사용');
         window.fetch = originalFetch;
         buttonByText('임시저장').click();
         await waitUntil(() => state.saveCalls.at(-1)?.p_title === '순차 업로드 재시도');

@@ -3,7 +3,7 @@
 <script>
 let role='operations_manager', fail=false, failLoad=false;
 const calls=[],alerts=[];
-const original={content_id:'own',revision_id:'r1',title:'기존 제목',summary:'기존 요약',public_body:'기존 본문'};
+const original={content_id:'own',revision_id:'r1',title:'기존 제목',summary:'기존 요약',public_body:'기존 본문',public_media:[]};
 const items=[
  {content_id:'own',title:'기존 제목',lifecycle:'published',content_type:'homepage_article',published_at:new Date(Date.now()-172800000).toISOString(),can_operations_edit_text:true},
  {content_id:'hidden',title:'숨김 글',lifecycle:'hidden',can_operations_edit_text:true},
@@ -11,7 +11,7 @@ const items=[
  {content_id:'ceo',title:'대표이사 글',lifecycle:'published',can_operations_edit_text:false}
 ];
 window.alert=s=>alerts.push(s);window.confirm=()=>true;
-window.fetch=async()=>new Response(JSON.stringify({item:{title:'팀장 원문',summary:'요약',public_body:'본문'}}));
+window.fetch=async()=>new Response(JSON.stringify({item:{title:'팀장 원문',summary:'요약',public_body:'본문',public_media:[]}}));
 window.TaejangApp={getRoute:()=>role,friendlyError:e=>e.message,rpc:async(name,args={})=>{
  calls.push({name,args});
  if(name==='get_promotion_publication_admin')return {items};

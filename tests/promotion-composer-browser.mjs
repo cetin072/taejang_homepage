@@ -66,8 +66,11 @@ try{
   const file=page.locator('.phase-c-editor-toolbar input[type=file]');
   await file.setInputFiles([{name:'first.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAE0lEQVR4nGNkaGDACpiwCw9WCQBqCACQJ5at+QAAAABJRU5ErkJggg==', 'base64')},{name:'second.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAE0lEQVR4nGNkaGDACpiwCw9WCQBqCACQJ5at+QAAAABJRU5ErkJggg==', 'base64')}]);
   await page.waitForFunction(()=>document.querySelectorAll('.phase-c-photo-card').length===2);
+  const secondPhotoUrl=await page.locator('.phase-c-photo-card img').nth(1).getAttribute('src');
   await page.locator('.phase-c-photo-card').first().getByRole('button',{name:'뒤로',exact:true}).click();
-  assert.equal(await live.locator('.phase-c-photo-grid img').first().getAttribute('alt'),'second');
+  const firstPreviewPhoto=live.locator('.phase-c-photo-grid img').first();
+  assert.equal(await firstPreviewPhoto.getAttribute('src'),secondPhotoUrl,'preview follows photo order');
+  assert.equal(await firstPreviewPhoto.getAttribute('alt'),'본문 사진 1','preview uses a readable label without the upload filename');
   await page.locator('.phase-c-photo-card').first().getByRole('button',{name:'사진 빼기',exact:true}).click();
   assert.equal(await live.locator('.phase-c-photo-grid img').count(),1);
   const link=page.locator('.phase-c-link-tools input[type=url]');await link.fill('https://www.youtube.com/watch?v=fixture');
