@@ -13,6 +13,8 @@
   }
 
   function createActivityCard(item, highlighted = false) {
+    const view = window.TAEJANG_ARCHIVE_PRESENTATION;
+    item = view?.present(item) || item;
     const article = document.createElement('article');
     article.className = 'card recent-activity-card' + (highlighted ? ' featured-story-card' : '');
     const link = document.createElement('a');
@@ -35,7 +37,7 @@
     const meta = document.createElement('div');
     meta.className = 'content-card-meta';
     appendText(meta, 'span', contentHub.sourceLabel(item), `source-badge source-badge--${item.source || 'homepage'}`);
-    appendText(meta, 'span', item.category || '활동', 'tag tag--subtle');
+    appendText(meta, 'span', view?.categoryLabel(item.category) || item.category || '활동', 'tag tag--subtle');
     body.append(meta);
 
     const date = document.createElement('time');

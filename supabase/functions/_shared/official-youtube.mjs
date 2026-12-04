@@ -52,7 +52,7 @@ export function officialYouTubeCard(videoId, title, publishedAt) {
   return {
     id: 'youtube-' + videoId, type: 'external', source: 'youtube',
     publisher: '태장 공식 유튜브', category: '회사소식',
-    title, summary: '태장 공식 유튜브에 게시된 「' + title.slice(0, 100) + '」 영상입니다.',
+    title, summary: '',
     thumbnail: 'https://i.ytimg.com/vi/' + videoId + '/hqdefault.jpg',
     thumbnailAlt: title + ' 영상 썸네일', publishedAt,
     featured: false, status: 'published',

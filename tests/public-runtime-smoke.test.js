@@ -450,9 +450,9 @@ function runCommunityFallbackRuntime() {
   const recent = runCommunityRuntime(all, 3);
   const full = runCommunityRuntime(all);
   const titles = state => state.list.children.map(card => card.children[0].children[1].children[1].textContent);
-  assert.deepEqual(titles(recent), ['다섯 번째 환경정화 활동을 진행했습니다', '네 번째 환경정화 활동을 진행했습니다', '세 번째 환경정화 활동을 진행했습니다']);
+  assert.deepEqual(titles(recent), ['짝을 지어 함께 가꾼 팔용근린공원', '미담농원에서 수확과 정리 봉사를 함께했습니다', '환경정화와 버스킹 공연을 함께한 하루']);
   assert.equal(full.list.children.length, 5);
-  assert.equal(titles(full).at(-1), '첫 환경정화 활동을 진행했습니다');
+  assert.equal(titles(full).at(-1), '팔용근린공원에서 첫 환경정화 활동을 했습니다');
   assert.equal(recent.count.textContent, '전체 5건 중 최근 3건');
   assert.equal(full.count.textContent, '현재 공개된 활동 5건');
 }

@@ -3,6 +3,7 @@
 import { readFile, readdir, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import vm from 'node:vm';
+import presentation from '../assets/js/archive-presentation.js';
 
 import { ORIGIN, canonicalPath, excluded, sourceModified } from './public-search.mjs';
 const GROUPS = [
@@ -88,7 +89,7 @@ function renderArticle(group, item, siblings) {
     '<a class="back-link" href="' + listPage + '">← ' + listLabel + ' 목록으로</a>',
     '<article class="article">',
     '<header class="article-header">',
-    '<div class="article-meta"><span class="tag">' + htmlText(item.category) +
+    '<div class="article-meta"><span class="tag">' + htmlText(presentation.categoryLabel(item.category)) +
       '</span><time datetime="' + htmlText(isoDate) + '">' + htmlText(date) + '</time></div>',
     '<h1>' + htmlText(item.title) + '</h1>',
     '<p class="lead">' + htmlText(item.summary) + '</p>',
@@ -190,7 +191,7 @@ function renderDocument(template, group, item, siblings) {
         mainEntityOfPage: canonical,
         headline: item.title,
         description,
-        articleSection: item.category,
+        articleSection: presentation.categoryLabel(item.category),
         ...( /^\d{4}-\d{2}-\d{2}$/.test(article.isoDate) ? { datePublished: article.isoDate } : {}),
         image: article.photo,
         author: { '@type': 'Organization', '@id': ORIGIN + '/#organization', name: '농업회사법인 태장 주식회사' },
@@ -211,6 +212,36 @@ function renderDocument(template, group, item, siblings) {
   return output;
 }
 
+function activityFallbackCard(item, home) {
+  const title = htmlText(item.title);
+  const date = htmlText(item.date);
+  const key = home ? item.hub?.category || item.category : item.category;
+  const tag = '<span class="tag tag--subtle">' + htmlText(presentation.categoryLabel(key)) + '</span>';
+  const meta = home ? '<div class="content-card-meta"><span class="source-badge source-badge--homepage">홈페이지</span>' + tag + '</div>' : tag;
+  const responsive = item.thumbnailSrcset ? ' srcset="' + htmlText(item.thumbnailSrcset) + '" sizes="(max-width: 760px) 94vw, (max-width: 1000px) 48vw, 400px"' : '';
+  const position = item.thumbnailObjectPosition ? ' style="object-position:' + htmlText(item.thumbnailObjectPosition) + '"' : '';
+  const image = '<img src="' + htmlText(item.thumbnail || item.hero || item.thumb || 'images/og-taejang.png') + '"' + responsive + ' alt="' + htmlText(item.thumbnailAlt || item.alt?.hero || item.title) + '"' + position + ' loading="lazy" decoding="async">';
+  const heading = home ? '<h3>' + title + '</h3>' : '<h2>' + title + '</h2><p>' + htmlText(item.summary) + '</p>';
+  return `        <article class="card${home ? ' recent-activity-card' : ''}"${home ? '' : ' data-category="' + htmlText(key) + '"'} data-static-fallback-card>
+          <a class="card-link" href="activities/${htmlText(item.id)}.html" aria-label="${title} 자세히 보기">
+            <div class="card-media${home ? ' recent-activity-media' : ''}">${image}</div>
+            <div class="card-body${home ? ' recent-activity-body' : ''}">${meta}<time class="card-date" datetime="${date.replaceAll('.', '-')}">${date}</time>${heading}</div>
+          </a>
+        </article>`;
+}
+
+export async function writeActivityFallbacks(outputRoot, approved) {
+  for (const [file, home] of [['activities.html', false], ['index.html', true]]) {
+    const page = path.join(outputRoot, file);
+    const html = await readFile(page, 'utf8');
+    const collection = home ? 'recent-activities' : 'activities';
+    const marker = new RegExp('(<div [^>]*data-static-fallback="' + collection + '"[^>]*>)[\\s\\S]*?(\\n      </div>)');
+    const items = home ? approved.slice(0, 3) : approved;
+    if (!marker.test(html)) throw new Error('Missing activity list in ' + file);
+    await writeFile(page, html.replace(marker, (_, start, end) => start + '\n' + items.map(item => activityFallbackCard(item, home)).join('\n') + end));
+  }
+}
+
 export async function generatePublicArticles({ repoRoot, outputRoot }) {
   const context = { window: {} };
   const source = await readFile(path.join(repoRoot, 'assets/js/content.js'), 'utf8');
@@ -224,6 +255,7 @@ export async function generatePublicArticles({ repoRoot, outputRoot }) {
     const entries = Array.isArray(content[group.key]) ? content[group.key] : [];
     const approved = entries.filter(item => item?.status === 'published');
     approved.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+    if (group.key === 'activities') await writeActivityFallbacks(outputRoot, approved);
     for (const item of approved) {
       const relative = articlePath(group, item);
       const html = renderDocument(template, group, item, approved);

@@ -2,6 +2,7 @@
   'use strict';
 
   const type = document.body.dataset.contentType;
+  const { categoryLabel, categoryKeys } = window.TAEJANG_ARCHIVE_PRESENTATION;
   const rawData = window.TAEJANG_CONTENT?.[type] || [];
   const hubItems = Array.isArray(window.TAEJANG_CONTENT?.hub) ? window.TAEJANG_CONTENT.hub : [];
   const data = rawData.filter((item) => item && item.status !== 'draft');
@@ -98,7 +99,7 @@
       <a class="card-link" href="${type}/${encodeURIComponent(item.id)}" aria-label="${item.title} 자세히 보기">
         ${cardMedia(item)}
         <div class="card-body">
-          <span class="tag tag--subtle">${item.category}</span>
+          <span class="tag tag--subtle">${categoryLabel(item.category)}</span>
           <time class="card-date" datetime="${dateTimeValue(item.date)}">${item.date}</time>
           <h2>${item.title}</h2>
           <p>${item.summary}</p>
@@ -136,7 +137,7 @@
       return;
     }
 
-    const items = orderedData.filter((item) => filter === '전체' || item.category === filter);
+    const items = orderedData.filter((item) => filter === '전체' || categoryLabel(item.category) === categoryLabel(filter));
     list.innerHTML = items.length
       ? items.map(card).join('')
       : emptyState('선택한 분류의 게시물이 없습니다', '다른 분류를 선택하거나 전체 게시물을 확인해 주세요.', true);
@@ -203,7 +204,7 @@
       <h2 id="related-posts-title">${config.relatedTitle}</h2>
       <div class="related-posts-grid">
         ${items.map((related) => `<a class="related-post" href="${type}/${encodeURIComponent(related.id)}">
-          <span class="related-post-meta"><span class="tag tag--subtle">${related.category}</span><time datetime="${dateTimeValue(related.date)}">${related.date}</time></span>
+          <span class="related-post-meta"><span class="tag tag--subtle">${categoryLabel(related.category)}</span><time datetime="${dateTimeValue(related.date)}">${related.date}</time></span>
           <h3>${related.title}</h3>
           <p>${related.summary}</p>
         </a>`).join('')}
@@ -211,13 +212,13 @@
     </section>`;
   }
 
-  const categories = ['전체', ...new Set(data.map((item) => item.category).filter(Boolean))];
+  const categories = ['전체', ...categoryKeys(data.map((item) => item.category))];
   if (filters) {
     if (categories.length <= 2) {
       filters.hidden = true;
     } else {
       filters.innerHTML = categories.map((category, index) =>
-        `<button class="filter-btn ${index === 0 ? 'active' : ''}" type="button" data-filter="${category}" aria-pressed="${index === 0 ? 'true' : 'false'}">${category}</button>`
+        `<button class="filter-btn ${index === 0 ? 'active' : ''}" type="button" data-filter="${category}" aria-pressed="${index === 0 ? 'true' : 'false'}">${categoryLabel(category)}</button>`
       ).join('');
     }
 
@@ -274,7 +275,7 @@
   detailTarget.innerHTML = `<a class="back-link" href="${config.page}">${config.backLabel}</a>
     <article class="article">
       <header class="article-header">
-        <div class="article-meta"><span class="tag">${item.category}</span><time datetime="${dateTimeValue(item.date)}">${item.date}</time></div>
+        <div class="article-meta"><span class="tag">${categoryLabel(item.category)}</span><time datetime="${dateTimeValue(item.date)}">${item.date}</time></div>
         <h1>${item.title}</h1>
         <p class="lead">${item.summary}</p>
       </header>
