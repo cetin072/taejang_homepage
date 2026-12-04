@@ -318,11 +318,16 @@ export async function mountStrategyReports(target) {
       status.textContent = activeSearch
         ? `전체 기간 ‘${activeSearch}’ · ${data.reports.length}건${data.limited ? ' · 최근 결과만 표시됩니다.' : ''}`
         : `화면 조회 ${dateTime(data.fetchedAt)}${data.limited ? ' · 일부 기록만 표시됩니다. 상세 기록은 노션에서 확인해 주세요.' : ''}`;
-      if (!activeSearch && data.reports.length && monthInput.value === data.today?.slice(0, 7)) {
+      if (!activeSearch && monthInput.value === data.today?.slice(0, 7) && Number.isFinite(Date.parse(data.fetchedAt))) {
         const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', hourCycle: 'h23' }).format(new Date(data.fetchedAt)));
-        const dueSlot = hour >= 18 ? 'evening' : hour >= 13 ? 'midday' : hour >= 8 ? 'morning' : null;
-        if (dueSlot && !data.reports.some(report => report.date === data.today && report.slot === dueSlot))
-          status.textContent += ` · 오늘 ${{ morning: '오전 8시', midday: '오후 1시', evening: '오후 6시' }[dueSlot]} 보고는 아직 저장되지 않았습니다.`;
+        const savedSlots = new Set(data.reports.filter(report => report.date === data.today).map(report => report.slot));
+        const schedule = [
+          { slot: 'morning', hour: 8, label: '오전 8시' },
+          { slot: 'midday', hour: 13, label: '오후 1시' },
+          { slot: 'evening', hour: 18, label: '오후 6시' },
+        ];
+        const missing = schedule.filter(report => report.hour <= hour && !savedSlots.has(report.slot));
+        if (missing.length) status.textContent += ` · 오늘 ${missing.map(report => report.label).join('·')} 보고는 아직 저장되지 않았습니다.`;
       }
       drawHistory(); drawDetail();
     } catch (error) {

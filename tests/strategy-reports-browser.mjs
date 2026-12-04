@@ -97,6 +97,10 @@ async function fixture(width, { role = 'operations_manager', simulation = false 
           result.reports = result.reports.filter(report => [report.title, report.content].some(value => value.includes(search)));
           result.replies = result.replies.filter(reply => result.reports.some(report => report.id === reply.reportId));
         }
+        if (mode === 'missing-midday') {
+          result.reports = result.reports.filter(report => report.slot !== 'midday')
+            .map(report => ({ ...report, date: result.today }));
+        }
         if (mode === 'empty') { result.reports = []; result.replies = []; }
         return route.fulfill({ json: result });
       }
@@ -262,8 +266,13 @@ try {
     await page.getByRole('button', { name: '다시 불러오기' }).waitFor();
     assert.equal(await page.getByRole('alert').count(), 1);
     await page.getByText(/오전 8시 · 오후 1시 · 오후 6시 보고/).waitFor();
+    state.getMode = 'missing-midday'; await refresh();
+    await page.getByText(/오늘 오후 1시 보고는 아직 저장되지 않았습니다/).waitFor();
+    assert.doesNotMatch(await page.locator('.strategy-status').textContent(), /오전 8시|오후 6시/);
+
     state.getMode = 'empty'; await refresh();
     await page.getByText(/이 달에 저장된 전략보고가 없습니다/).waitFor();
+    await page.getByText(/오늘 오전 8시·오후 1시·오후 6시 보고는 아직 저장되지 않았습니다/).waitFor();
     assert.equal(await page.getByRole('combobox', { name: '보고 이력' }).isDisabled(), true);
     assert.equal(await page.getByRole('textbox', { name: '답변·추가 상황' }).count(), 0);
     state.getMode = 'success'; state.unsafeUrl = true; await refresh();
