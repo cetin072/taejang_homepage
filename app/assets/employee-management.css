@@ -15,6 +15,8 @@
 .employee-list-row:hover { background:#f4f7f5; }
 .employee-list-row > span { min-width:0; overflow-wrap:anywhere; }
 .employee-list-name { font-weight:800; }
+.employee-list-shift { border-top:1px solid var(--app-border); }
+.employee-list-shift > .employee-list-group-title { margin:0; padding:10px 12px; background:#edf2ef; }
 .employee-list-group-title { margin:16px 0 10px; font-size:1rem; }
 .employee-list-departed:has(.employee-list-group-title) { margin-top:24px; padding-top:4px; border-top:1px solid var(--app-border); }
 .employee-badge { display:inline-block; padding:3px 7px; border-radius:5px; background:#eef3ef; color:#315443; font-size:.8rem; line-height:1.5; }
@@ -92,6 +94,11 @@
   border:1px solid var(--employee-section-stroke);
   border-radius:var(--app-radius);
 }
+.employee-disability-choice { display:flex; flex-wrap:wrap; column-gap:20px; min-width:0; padding:0; margin:0; border:0; }
+.employee-disability-choice legend { font-weight:700; }
+.employee-disability-choice label { display:flex; align-items:center; gap:8px; min-height:44px; }
+.employee-disability-choice input[type="radio"] { width:20px; height:20px; min-height:0; margin:0; padding:0; accent-color:var(--app-brand); }
+.employee-disability-form .employee-form-grid[hidden] { display:none; }
 .employee-disability-form .quick-links { justify-content:space-between; align-items:center; }
 .employee-disability-form .quick-links .help { margin:0; }
 .employee-photo-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; }
