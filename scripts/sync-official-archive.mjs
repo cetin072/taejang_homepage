@@ -87,7 +87,7 @@ export function parseYoutube(xml, channelId) {
       id: 'youtube-' + id,
       type: 'external', source: 'youtube',
       publisher: '태장 공식 유튜브', category: '회사소식',
-      title, summary: '태장 공식 유튜브에 게시된 「' + title.slice(0, 100) + '」 영상입니다.',
+      title, summary: '',
       thumbnail: 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg',
       thumbnailAlt: title + ' 영상 썸네일',
       publishedAt, featured: false, status: 'published',
@@ -133,7 +133,7 @@ async function addVerifiedBlogImages(entries) {
         const thumbnail = blogImageFromHtml(html);
         if (!thumbnail) throw new Error('No valid OG image');
         entry.thumbnail = thumbnail;
-        entry.thumbnailAlt = entry.title + ' 관련 태장 공식 블로그 대표사진';
+        entry.thumbnailAlt = entry.title.replace(/\s*[-–—]\s*장애인\s*표준사업장(?:\s*태장)?\s*$/, '') + ' 대표사진';
       } catch {
         // Never fail the archive or guess a photo because image metadata is unavailable.
         entry.thumbnail = DEFAULT_IMAGE;

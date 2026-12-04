@@ -64,7 +64,7 @@ test('published activity and workplace stories are crawlable without JS', () => 
     assert.doesNotMatch(monthOnly, /"datePublished":"2026-08"/, 'Do not invent a day for month-only stories');
 
     const cleanup = readFileSync(path.join(dist, pages[0]), 'utf8');
-    assert.match(cleanup, /<title>세 번째 환경정화 활동을 진행했습니다 \| 농업회사법인 태장 주식회사<\/title>/);
+    assert.match(cleanup, /<title>환경정화와 버스킹 공연을 함께한 하루 \| 농업회사법인 태장 주식회사<\/title>/);
     assert.match(cleanup, /<meta property="og:image" content="https:\/\/taejang.co.kr\/assets\/images\/archive\/environment-cleanup-third.webp">/);
     assert.match(cleanup, /2026년 9월 22일 세 번째 지역사회 환경정화 활동을 진행했습니다/);
     assert.match(cleanup, /<time datetime="2026-09-22">2026.09.22<\/time>/);

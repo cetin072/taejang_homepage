@@ -64,7 +64,7 @@
     const meta = document.createElement('div');
     meta.className = 'community-esg-record-meta';
     const tag = document.createElement('span');
-    tag.textContent = activity.category;
+    tag.textContent = window.TAEJANG_ARCHIVE_PRESENTATION?.categoryLabel(activity.category) || activity.category;
     const time = document.createElement('time');
     time.dateTime = activity.date.replaceAll('.', '-');
     time.textContent = activity.date;

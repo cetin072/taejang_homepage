@@ -59,7 +59,7 @@
     '07': {
       file: 'photo-07.webp',
       enabled: true,
-      alt: '태장 회사소개를 위한 사업장 또는 구성원 전경',
+      alt: '팔용동 작업장에서 파란 의자에 앉아 손을 들고 웃는 태장 직원들의 단체사진',
       objectPosition: '50% 50%',
       mobileObjectPosition: '50% 50%'
     },
@@ -109,7 +109,6 @@
     image.loading = config.priority ? 'eager' : 'lazy';
     if (config.priority) image.setAttribute('fetchpriority', 'high');
 
-    const fallbackLabel = slot.getAttribute('aria-label') || `PHOTO ${number}`;
     image.addEventListener('load', () => {
       slot.classList.add('photo-slot--has-image');
       slot.dataset.photoState = 'ready';
@@ -121,7 +120,7 @@
       slot.classList.remove('photo-slot--has-image');
       slot.dataset.photoState = 'missing';
       slot.setAttribute('role', 'img');
-      slot.setAttribute('aria-label', `${fallbackLabel} — 이미지 파일을 확인해 주세요`);
+      slot.setAttribute('aria-label', config.alt);
     });
 
     image.src = `${PHOTO_BASE_PATH}${config.file}`;

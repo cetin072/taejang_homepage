@@ -107,7 +107,8 @@ try {
           assert.match(href, /^(https:\/\/blog.naver.com\/taejang-official\/|\/?promotion(?:\.html)?\?id=)/);
         }
       } else if (mode === 'failure') {
-        await page.getByText('최신 소식을 불러오지 못했습니다.', { exact: false }).waitFor();
+        await page.waitForFunction(() => window.TAEJANG_ARCHIVE_FEED?.status === 'error');
+        assert.equal(await page.locator('[data-archive-feed-status]').textContent(), '');
         assert.ok(await page.locator('[data-hub-list] article').count() >= 6);
       } else {
         const search = page.locator('[data-archive-search-input]');
@@ -129,13 +130,12 @@ try {
             requestAnimationFrame(frame);
           }));
           releaseFeed();
-          await page.locator('[data-archive-apply-updates]').waitFor();
+          await page.waitForFunction(() => document.querySelector('[data-archive-feed-status]').textContent === '소식을 불러왔습니다');
           assert.deepEqual(await page.locator('[data-hub-list] article h2').allTextContents(), beforeArrival);
           assert.ok(Math.abs(await page.evaluate(() => scrollY) - scroll) <= 2, `feed arrival scroll changed from ${scroll} to ${await page.evaluate(() => scrollY)}`);
           assert.equal(await search.evaluate(input => document.activeElement === input), true);
         }
-        if (mode === 'slow') await page.locator('[data-archive-apply-updates]').click();
-        else assert.equal(await page.locator('[data-archive-apply-updates]').isVisible(), false);
+        assert.equal(await page.locator('[data-archive-apply-updates]').count(), 0);
         assert.equal(await search.inputValue(), '민화');
         assert.equal(await page.locator('#archive-year').inputValue(), '2026');
         assert.equal(await page.locator('#archive-month').inputValue(), '10');

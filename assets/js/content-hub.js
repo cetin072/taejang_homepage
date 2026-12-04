@@ -1,6 +1,7 @@
 (function () {
   'use strict';
 
+  const presentation = window.TAEJANG_ARCHIVE_PRESENTATION;
   const content = window.TAEJANG_CONTENT;
   const activityItems = Array.isArray(content?.activities) ? content.activities : [];
   const explicitHubItems = Array.isArray(content?.hub) ? content.hub : [];
@@ -94,7 +95,7 @@
   }
 
   function sourceLabel(item) {
-    return window.TAEJANG_ARCHIVE_PRESENTATION?.labels[item?.source] || sourceLabels[item?.source] || item?.source || '홈페이지';
+    return presentation?.labels[item?.source] || sourceLabels[item?.source] || item?.source || '홈페이지';
   }
 
   function createMedia(item, mediaClassName = 'card-media card-media--hub') {
@@ -120,7 +121,7 @@
   };
 
   function createCard(item, headingTag) {
-    item = window.TAEJANG_ARCHIVE_PRESENTATION?.present(item) || item;
+    item = presentation?.present(item) || item;
     const article = document.createElement('article');
     article.className = 'card card--hub';
     article.dataset.archiveId = item.id;
@@ -145,7 +146,7 @@
     const meta = document.createElement('div');
     meta.className = 'content-card-meta';
     appendText(meta, 'span', sourceLabel(item), `source-badge source-badge--${item.source || 'homepage'}`);
-    appendText(meta, 'span', item.category, 'tag tag--subtle');
+    appendText(meta, 'span', presentation.categoryLabel(item.category), 'tag tag--subtle');
     body.append(meta);
 
     const date = document.createElement('time');
@@ -154,7 +155,7 @@
     date.textContent = formatPublishedDate(item.publishedAt);
     body.append(date);
     appendText(body, headingTag, item.title);
-    appendText(body, 'p', item.summary);
+    if (item.summary) appendText(body, 'p', item.summary);
     link.append(body);
     article.append(link);
     if (item.type === 'external') {
@@ -168,7 +169,8 @@
   }
 
   function filterValues(items, key) {
-    return ['all', ...new Set(items.map((item) => item[key]).filter(Boolean))];
+    const keys = items.map(item => item[key]).filter(Boolean);
+    return ['all', ...(key === 'category' ? presentation.categoryKeys(keys) : new Set(keys))];
   }
 
   function createFilters(container, values, label, stateKey, onChange) {
@@ -186,7 +188,7 @@
       button.className = `filter-btn ${index === 0 ? 'active' : ''}`;
       button.dataset[stateKey] = value;
       button.setAttribute('aria-pressed', String(index === 0));
-      button.textContent = value === 'all' ? '전체' : (stateKey === 'source' ? sourceLabel({ source: value }) : value);
+      button.textContent = value === 'all' ? '전체' : (stateKey === 'source' ? sourceLabel({ source: value }) : presentation.categoryLabel(value));
       button.addEventListener('click', () => {
         container.querySelectorAll('button').forEach((item) => {
           const selected = item === button;
@@ -281,13 +283,13 @@
     return [
       item.title,
       item.summary,
-      item.category,
+      item.category, presentation.categoryLabel(item.category),
       item.publisher,
       sourceLabel(item),
       item.externalLabel
     ]
       .filter((value) => typeof value === 'string')
-      .map(value => window.TAEJANG_ARCHIVE_PRESENTATION?.text(value) || value)
+      .map(value => presentation?.text(value) || value)
       .join(' ')
       .toLocaleLowerCase('ko-KR');
   }
@@ -338,7 +340,7 @@
         const [itemYear, itemMonth] = item.publishedAt.split('-');
         return (!searchQuery || searchableText(item).includes(searchQuery))
           && (source === 'all' || item.source === source)
-          && (category === 'all' || item.category === category)
+          && (category === 'all' || presentation.categoryLabel(item.category) === presentation.categoryLabel(category))
           && (year === 'all' || itemYear === year)
           && (month === 'all' || itemMonth === month);
       });
@@ -357,7 +359,7 @@
         ? `${countLabel} 중 ${visible.length}건 표시`
         : countLabel;
       loadMoreWrap.hidden = visible.length >= filtered.length || filtered.length === 0;
-      const filters = [source !== 'all' && sourceLabel({ source }), category !== 'all' && category,
+      const filters = [source !== 'all' && sourceLabel({ source }), category !== 'all' && presentation.categoryLabel(category),
         year !== 'all' && year + '년', month !== 'all' && Number(month) + '월'].filter(Boolean);
       if (filterCount) filterCount.textContent = filters.length ? filters.length + '개 선택' : '';
       if (conditions) conditions.textContent = [searchQuery && '“' + searchInput.value.trim() + '”', ...filters].filter(Boolean).join(' · ');
@@ -413,58 +415,55 @@
     });
     render();
     const feedStatus = document.querySelector('[data-archive-feed-status]');
-    const applyUpdates = document.querySelector('[data-archive-apply-updates]');
     function refreshFeed() {
       const feed = window.TAEJANG_ARCHIVE_FEED;
-      if (!feedStatus || !feed) return;
-      if (feed.status === 'error') {
-        feedStatus.textContent = '최신 소식을 불러오지 못했습니다. 배포 시점의 기록을 표시합니다.';
-        return;
-      }
-      if (feed.status === 'loading') { feedStatus.textContent = '최신 소식을 확인하고 있습니다.'; return; }
-      if (feed.status !== 'ready') return;
+      if (feed?.status !== 'ready') return;
       const known = new Map(baseItems.map(item => [item.id, item]));
       const updates = feed.items.filter(item => isUsableItem(item) && JSON.stringify(known.get(item.id)) !== JSON.stringify(item));
-      feedStatus.textContent = updates.length ? '새로 확인된 소식이 있습니다.' : '최신 소식을 확인했습니다.';
-      applyUpdates.hidden = updates.length === 0;
       if (!updates.length) return;
-      function applyFeed(preserveReadingPosition) {
-        const anchor = preserveReadingPosition
-          ? [...list.children].find(card => card.getBoundingClientRect().bottom > 0)
-          : null;
-        const top = anchor?.getBoundingClientRect().top;
-        for (const item of updates) known.set(item.id, item);
-        baseItems.splice(0, baseItems.length, ...known.values());
-        allItems = orderedItems();
-        sourceFilters = createFilters(sourceContainer, filterValues(allItems, 'source'), '출처별 콘텐츠 필터', 'source', value => { source = value; resetAndRender(); });
-        categoryFilters = createFilters(categoryContainer, filterValues(allItems, 'category'), '주제별 콘텐츠 필터', 'category', value => { category = value; resetAndRender(); });
-        for (const [container, key, selected] of [[sourceContainer, 'source', source], [categoryContainer, 'category', category]]) {
-          container.querySelectorAll('button').forEach(button => {
-            const active = button.dataset[key] === selected;
-            button.classList.toggle('active', active);
-            button.setAttribute('aria-pressed', String(active));
-          });
-        }
-        for (const itemYear of [...new Set(allItems.map(item => item.publishedAt.slice(0, 4)))].sort().reverse()) {
-          if (!/^\d{4}$/.test(itemYear) || [...dateControls.yearSelect.options].some(option => option.value === itemYear)) continue;
-          const option = document.createElement('option'); option.value = itemYear; option.textContent = itemYear + '년';
-          dateControls.yearSelect.append(option);
-        }
-        const anchorIndex = filteredItems().findIndex(item => item.id === anchor?.dataset.archiveId);
-        visibleCount = Math.max(visibleCount, anchorIndex + 1);
-        render();
-        const restored = [...list.children].find(card => card.dataset.archiveId === anchor?.dataset.archiveId);
-        if (restored && top !== undefined) window.scrollBy(0, restored.getBoundingClientRect().top - top);
-        feedStatus.textContent = '최신 소식을 반영했습니다.';
-        applyUpdates.hidden = true;
-        if (preserveReadingPosition) searchInput.focus({ preventScroll: true });
+      const focused = document.activeElement;
+      const cardId = focused?.closest('[data-archive-id]')?.dataset.archiveId;
+      const anchor = list.getBoundingClientRect().top < 0
+        ? [...list.children].find(card => card.getBoundingClientRect().bottom > 0)
+        : null;
+      const top = anchor?.getBoundingClientRect().top;
+      for (const item of updates) known.set(item.id, item);
+      baseItems.splice(0, baseItems.length, ...known.values());
+      allItems = orderedItems();
+      sourceFilters = createFilters(sourceContainer, filterValues(allItems, 'source'), '출처별 콘텐츠 필터', 'source', value => { source = value; resetAndRender(); });
+      categoryFilters = createFilters(categoryContainer, filterValues(allItems, 'category'), '주제별 콘텐츠 필터', 'category', value => { category = value; resetAndRender(); });
+      for (const [container, key, selected] of [[sourceContainer, 'source', source], [categoryContainer, 'category', category]]) {
+        container.querySelectorAll('button').forEach(button => {
+          const active = key === 'category'
+            ? presentation.categoryLabel(button.dataset[key]) === presentation.categoryLabel(selected)
+            : button.dataset[key] === selected;
+          button.classList.toggle('active', active);
+          button.setAttribute('aria-pressed', String(active));
+        });
       }
-      applyUpdates.onclick = () => applyFeed(true);
-      // Apply the live feed on entry. Keep cards steady if visitors are
-      // already reading or focused on the list when a late response arrives.
-      if (document.activeElement !== searchInput && !list.contains(document.activeElement) && list.getBoundingClientRect().top >= 0) {
-        applyFeed(false);
+      for (const itemYear of [...new Set(allItems.map(item => item.publishedAt.slice(0, 4)))].sort().reverse()) {
+        if (!/^\d{4}$/.test(itemYear) || [...dateControls.yearSelect.options].some(option => option.value === itemYear)) continue;
+        const option = document.createElement('option'); option.value = itemYear; option.textContent = itemYear + '년';
+        dateControls.yearSelect.append(option);
       }
+      const anchorIndex = filteredItems().findIndex(item => item.id === anchor?.dataset.archiveId);
+      visibleCount = Math.max(visibleCount, anchorIndex + 1);
+      render();
+      const restored = [...list.children].find(card => card.dataset.archiveId === anchor?.dataset.archiveId);
+      if (restored && top !== undefined) window.scrollBy(0, restored.getBoundingClientRect().top - top);
+      if (cardId) {
+        const card = [...list.children].find(node => node.dataset.archiveId === cardId);
+        card?.querySelector(focused.matches('button') ? 'button' : 'a.card-link')?.focus({ preventScroll: true });
+      } else if (focused?.matches('.filter-btn')) {
+        const container = focused.dataset.source ? sourceContainer : categoryContainer;
+        const key = focused.dataset.source ? 'source' : 'category';
+        const value = focused.dataset[key];
+        const replacement = [...container.querySelectorAll('button')].find(button => key === 'category'
+          ? presentation.categoryLabel(button.dataset[key]) === presentation.categoryLabel(value)
+          : button.dataset[key] === value);
+        replacement?.focus({ preventScroll: true });
+      }
+      if (feedStatus) feedStatus.textContent = '소식을 불러왔습니다';
     }
     document.addEventListener('taejang-live-promotion-ready', refreshFeed);
     refreshFeed(); // Includes a response arriving before this script initializes.

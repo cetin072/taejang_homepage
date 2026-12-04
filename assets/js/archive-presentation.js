@@ -10,16 +10,34 @@
       return number > 0 && number <= 0x10ffff && !(number >= 0xd800 && number <= 0xdfff) ? String.fromCodePoint(number) : match;
     });
   }
+  function categoryLabel(key) {
+    if (['환경·사회공헌', 'ESG·사회공헌', '지역사회공헌·ESG'].includes(key)) return '사회공헌';
+    if (['공지', '회사소식', '장애인 일자리', '보도자료', '연결 콘텐츠'].includes(key)) return '회사 소식';
+    return key;
+  }
+
+  function categoryKeys(keys) {
+    const representatives = new Map();
+    for (const key of keys) {
+      const label = categoryLabel(key);
+      if (key && (!representatives.has(label) || key === '회사소식' || key === 'ESG·사회공헌')) {
+        representatives.set(label, key);
+      }
+    }
+    return [...representatives.values()];
+  }
+
   function present(item) {
-    const title = text(item.title).replace(/\s*[-–—]\s*장애인 표준사업장(?:\s*태장)?\s*$/, '');
+    const title = text(item.title).replace(/\s*[-–—]\s*장애인\s*표준사업장(?:\s*태장)?\s*$/, '');
     let summary = text(item.summary).replace(/\*\*([^*\n]+?)\*\*/g, '$1');
-    if (/^태장 공식 블로그의 「.*」 기록입니다\.$/.test(summary)) summary = '';
+    if (item.source === 'youtube' || /^태장 공식 블로그의 「.*」 기록입니다\.$/.test(summary)) summary = '';
     summary = summary.replace(/^안녕하세요[.!]\s*(?:함께 만드는[^.!]*태장입니다[.!]\s*)?(?:🌿\s*)?/, '');
     const rawAlt = text(item.thumbnailAlt);
     const alt = !rawAlt || /^(?:SE-[a-z0-9-]+|KakaoTalk[_\s-].*)$/i.test(rawAlt) ? title + ' 관련 사진' : rawAlt;
-    return { ...item, title, summary, thumbnailAlt: alt };
+    const blogPhoto = item.source === 'naver-blog' && /대표사진$/.test(alt);
+    return { ...item, title, summary, thumbnailAlt: blogPhoto ? title + ' 대표사진' : alt };
   }
-  const api = { text, present, labels };
+  const api = { text, present, labels, categoryLabel, categoryKeys };
   root.TAEJANG_ARCHIVE_PRESENTATION = api;
   if (typeof module !== 'undefined') module.exports = api;
 }(typeof window !== 'undefined' ? window : globalThis));

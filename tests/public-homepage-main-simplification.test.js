@@ -166,7 +166,7 @@ assert.match(index, /<a class="btn hero-secondary" href="\/partnership#inquiry"/
 assert.match(index, /태장이 하는 일[\s\S]*태장 민화[\s\S]*지역사회공헌·ESG 협력[\s\S]*기업 업무 협력/);
 assert.match(index, /태장이 하는 일[\s\S]*href="terrarium\.html"[^>]*>[\s\S]*?<h3>태장 테라리움<\/h3>/);
 assert.doesNotMatch(index, /BUSINESS IN DEVELOPMENT|개발 중인 사업/);
-assert.match(index, /assets\/images\/terrarium\/terrarium-display\.webp/);
+assert.match(index, /assets\/images\/terrarium\/styling-console\.webp/);
 assert.match(business, /class="business-workflow"[\s\S]*기업 협력은 이렇게 진행합니다[\s\S]*필요 확인[\s\S]*범위 협의[\s\S]*작업 방식 결정[\s\S]*작업·납품/);
 assert.doesNotMatch(business, /태장의 사업과 활동/);
 assert.match(business, /<h2>기업·기관용 문화 굿즈<\/h2>/);
@@ -551,10 +551,10 @@ assert.deepEqual(Array.from(actualHubItems, item => item.id), [
   'activity-standard-workplace-certification'
 ]);
 assert.deepEqual(Array.from(actualHubItems, item => item.title), [
-  '다섯 번째 환경정화 활동을 진행했습니다',
-  '네 번째 환경정화 활동을 진행했습니다',
-  '세 번째 환경정화 활동을 진행했습니다',
-  '두 번째 환경정화 활동을 진행했습니다',
+  '짝을 지어 함께 가꾼 팔용근린공원',
+  '미담농원에서 수확과 정리 봉사를 함께했습니다',
+  '환경정화와 버스킹 공연을 함께한 하루',
+  '한 달 만에 다시 찾은 팔용근린공원',
   '[태장 브이로그] 8월 24일, 더운 날씨 속에서도 정말 뿌듯했던 환경정비 활동',
   '테라리움 제조사업을 시작합니다',
   '경남형 동행일자리사업 1호점 태장㈜ 개소식 축하영상 | 창원특례시장',
@@ -565,7 +565,7 @@ assert.deepEqual(Array.from(actualHubItems, item => item.title), [
   '한 줄 한 줄 정성으로 완성되는 태장의 하루',
   '8월 생일을 함께 축하했습니다',
   '‘경남형 장애인 동행일자리’ 1호점 창원 가동',
-  '첫 환경정화 활동을 진행했습니다',
+  '팔용근린공원에서 첫 환경정화 활동을 했습니다',
   '자회사형 장애인 표준사업장 인증을 받았습니다'
 ]);
 assert.equal(actualHubItems.some(item => /민화 작업을 시작했습니다|포장과 검수 작업을 준비합니다/.test(item.title)), false);

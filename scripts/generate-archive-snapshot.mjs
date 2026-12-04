@@ -5,7 +5,7 @@ import presentation from '../assets/js/archive-presentation.js';
 
 // Reuse the browser's approved data selection/order, without executing a DOM or DB query.
 export async function archiveItems(root, extra = []) {
-  const context = { window: {}, document: { querySelector: selector => selector === '[data-hub-list][data-static-fallback="archive"]' ? {} : null } };
+  const context = { window: { TAEJANG_ARCHIVE_PRESENTATION: presentation }, document: { querySelector: selector => selector === '[data-hub-list][data-static-fallback="archive"]' ? {} : null } };
   for (const file of ['content', 'naver-blog-archive', 'external-content', 'official-channel-updates']) {
     vm.runInNewContext(await readFile(path.join(root, `assets/js/${file}.js`), 'utf8'), context, { timeout: 1000 });
   }
@@ -39,12 +39,13 @@ export async function generateArchiveSnapshot({ outputRoot, request = fetch, liv
     const item = presentation.present(original);
     const external = item.type === 'external';
     const href = external ? item.externalUrl : item.detailUrl;
-    return `<article class="card card--hub" data-source="${esc(item.source)}" data-category="${esc(item.category)}" data-static-fallback-card data-archive-id="${esc(item.id)}"><a class="card-link" href="${esc(href)}"${external ? ' target="_blank" rel="noopener noreferrer"' : ''} aria-label="${esc(item.title)}${external ? ' (새 탭에서 열림)' : ' 자세히 보기'}"><div class="card-media card-media--hub"><img src="${esc(item.thumbnail || 'images/og-taejang.png')}" alt="${esc(item.thumbnailAlt || item.title)}" loading="lazy" decoding="async"></div><div class="card-body"><div class="content-card-meta"><span class="source-badge source-badge--${esc(item.source)}">${esc(labels[item.source] || item.source)}</span><span class="tag tag--subtle">${esc(item.category)}</span></div><time class="card-date" datetime="${esc(item.publishedAt)}">${esc(item.publishedAt.replaceAll('-', '.'))}</time><h2>${esc(item.title)}</h2>${item.summary ? '<p>' + esc(item.summary) + '</p>' : ''}</div></a></article>`;
+    return `<article class="card card--hub" data-source="${esc(item.source)}" data-category="${esc(item.category)}" data-static-fallback-card data-archive-id="${esc(item.id)}"><a class="card-link" href="${esc(href)}"${external ? ' target="_blank" rel="noopener noreferrer"' : ''} aria-label="${esc(item.title)}${external ? ' (새 탭에서 열림)' : ' 자세히 보기'}"><div class="card-media card-media--hub"><img src="${esc(item.thumbnail || 'images/og-taejang.png')}" alt="${esc(item.thumbnailAlt || item.title)}" loading="lazy" decoding="async"></div><div class="card-body"><div class="content-card-meta"><span class="source-badge source-badge--${esc(item.source)}">${esc(labels[item.source] || item.source)}</span><span class="tag tag--subtle">${esc(presentation.categoryLabel(item.category))}</span></div><time class="card-date" datetime="${esc(item.publishedAt)}">${esc(item.publishedAt.replaceAll('-', '.'))}</time><h2>${esc(item.title)}</h2>${item.summary ? '<p>' + esc(item.summary) + '</p>' : ''}</div></a></article>`;
   }).join('\n');
   html = html.replace(/(<div class="article-list"[^>]*data-static-fallback="archive"[^>]*>)[\s\S]*?(\n      <\/div>)/, (_, start, end) => start + '\n' + cards + end);
   for (const key of ['source', 'category']) {
-    const values = ['all', ...new Set(items.map(item => item[key]).filter(Boolean))];
-    const buttons = values.map((value, index) => `<button type="button" class="filter-btn ${index === 0 ? 'active' : ''}" data-${key}="${esc(value)}" aria-pressed="${index === 0}" disabled>${esc(value === 'all' ? '전체' : key === 'source' ? labels[value] || value : value)}</button>`).join('');
+    const keys = items.map(item => item[key]).filter(Boolean);
+    const values = ['all', ...(key === 'category' ? presentation.categoryKeys(keys) : new Set(keys))];
+    const buttons = values.map((value, index) => `<button type="button" class="filter-btn ${index === 0 ? 'active' : ''}" data-${key}="${esc(value)}" aria-pressed="${index === 0}" disabled>${esc(value === 'all' ? '전체' : key === 'source' ? labels[value] || value : presentation.categoryLabel(value))}</button>`).join('');
     html = html.replace(new RegExp(`(<div class="content-filter-buttons" data-hub-${key}-filters>)[\\s\\S]*?(</div>)`), (_, start, end) => start + buttons + end);
   }
   const years = [...new Set(items.map(item => item.publishedAt.slice(0, 4)))].sort().reverse();
