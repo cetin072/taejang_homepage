@@ -9,15 +9,31 @@ const escape = value => String(value).replace(/[&<>"']/g, c => ({
 })[c]);
 const image = work => 'assets/images/minhwa/' + work.id + '.webp';
 
+const artistName = '미담 서정희';
+
+function workCredit(work, brief = false) {
+  const roles = [[work.lineArtist, '선'], [work.colorArtist, '색']]
+    .filter(([name]) => name?.trim())
+    .map(([name, role]) => role + ' ' + name.trim());
+  if (roles.length) return roles.join(' · ');
+  const creator = work.creator?.trim();
+  if (creator === artistName || creator === artistName + ' 작' || creator === '작가 작품') {
+    return brief ? artistName : artistName + ' 작';
+  }
+  return creator || '';
+}
+
 function caption(work) {
-  const details = [work.creator, work.size].filter(Boolean);
-  if (work.sale === true) details.push('구매 상담 가능');
-  if (work.rental === true) details.push('기간 대여 상담 가능');
-  const credit = work.lineArtist?.trim() && work.colorArtist?.trim()
-    ? '<p class="art-credit">선 ' + escape(work.lineArtist.trim()) + ' · 색 ' + escape(work.colorArtist.trim()) + '</p>' : '';
+  const credit = workCredit(work);
+  const rows = [work.year, work.medium, work.size]
+    .map(value => String(value ?? '').trim()).filter(Boolean);
+  const availability = [];
+  if (work.sale === true) availability.push('구매 상담 가능');
+  if (work.rental === true) availability.push('기간 대여 상담 가능');
   return [
-    credit,
-    details.length ? '<p>' + details.map(escape).join(' · ') + '</p>' : '',
+    credit ? '<p class="art-credit">' + escape(credit) + '</p>' : '',
+    ...rows.map(value => '<p>' + escape(value) + '</p>'),
+    availability.length ? '<p class="art-availability">' + availability.join(' · ') + '</p>' : '',
     work.note ? '<blockquote>' + escape(work.note) + '</blockquote>' : ''
   ].join('');
 }
@@ -122,12 +138,27 @@ export async function renderMinhwaGallery(outputRoot, env = process.env, list = 
     await keepPublishedPage(outputRoot);
     console.info('Minhwa: keeping the published gallery and its stylesheet.');
   } else {
-    const card = work => `<details class="mh-artwork" id="${escape(work.id)}">
-      <summary id="open-${escape(work.id)}"><img src="${image(work)}" alt="${escape(work.alt || work.title)}" loading="lazy" decoding="async"><h3>${escape(work.title)}</h3></summary>
+    // Only the review cover supplied for layout has an illustrative author label.
+    // A replacement photograph takes its credit exclusively from the artwork record.
+    if (!production && !workCredit(cover)) {
+      const samples = JSON.parse(await readFile(new URL('minhwa-preview-images.json', data), 'utf8'));
+      const digest = createHash('sha256').update(await readFile(path.join(directory, cover.id + '.webp'))).digest('hex');
+      if (samples.some(sample => sample.id === cover.id && sample.sha256 === digest)) cover.creator = artistName;
+    }
+    const heroLabel = [cover.title, workCredit(cover, true)].filter(Boolean).map(escape).join(' · ');
+    const card = work => {
+      const year = String(work.year ?? '').trim();
+      const yearLabel = year ? '<span class="art-year"> · ' + escape(year) + '</span>' : '';
+      return `<details class="mh-artwork" id="${escape(work.id)}">
+      <summary id="open-${escape(work.id)}">
+        <img src="${image(work)}" alt="${escape(work.alt || work.title)}" loading="lazy" decoding="async">
+        <h3><span class="art-title">${escape(work.title)}</span>${yearLabel}</h3>
+      </summary>
       <div class="art-meta">${caption(work)}</div>
       <a class="studio-link" href="${image(work)}">원본 크게 보기</a>
       <a class="studio-link" href="#mh-contact" data-home-inquiry-open data-inquiry-topic="원화 구매" data-inquiry-work="${escape(work.title)}">이 그림 걸어두기 상담</a>
     </details>`;
+    };
     const grid = group => '<div class="mh-artwork-grid">' + group.map(card).join('') + '</div>';
     const gallery = grid(works.slice(0, 6)) + (works.length > 6
       ? '<details class="mh-more"><summary>전체 작품 <span class="disclosure-mark" aria-hidden="true"></span></summary>' + grid(works.slice(6)) + '</details>' : '');
@@ -156,7 +187,7 @@ export async function renderMinhwaGallery(outputRoot, env = process.env, list = 
       .replace('<!-- minhwa-craft-quote -->', () => approvedQuote(profile, 'craftQuote'))
       .replace('<!-- minhwa-profile -->', () => profile ? biography(profile) : '')
       .replace(/<!-- studio:(\w+) -->/g, (_, key) => photos[key] || '')
-      .replace('<!-- minhwa-hero-caption -->', () => '<figcaption>' + escape(cover.title) + '<span class="hero-crop-note"> · 부분</span></figcaption>')
+      .replace('<!-- minhwa-hero-caption -->', () => '<figcaption>' + heroLabel + '<span class="hero-crop-note"> · 부분</span></figcaption>')
       .replace('alt="대표 민화 작품"', () => 'alt="' + escape(cover.alt || cover.title) + '"')
       .replace('<!-- minhwa-work-options -->', () => works.map(w => '<option value="' + escape(w.title) + '"></option>').join(''));
     await writeFile(page, html);

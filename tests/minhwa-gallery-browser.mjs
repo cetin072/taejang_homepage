@@ -83,6 +83,23 @@ try {
         ? Math.min(rect.height, rect.width * img.naturalHeight / img.naturalWidth) : rect.height;
     });
     assert.ok(paintedHeight >= 960 * (width <= 680 ? .5 : .7), 'The painting occupies the specified share of the viewport');
+    const labelEdges = await hero.locator('figure').evaluate(figure => {
+      const img = figure.querySelector('img');
+      const range = document.createRange();
+      range.selectNodeContents(figure.querySelector('figcaption'));
+      return {
+        photo: img.getBoundingClientRect().right,
+        caption: range.getBoundingClientRect().right,
+        content: document.querySelector('.studio-header .studio-wrap').getBoundingClientRect().right,
+        objectPosition: getComputedStyle(img).objectPosition,
+        objectFit: getComputedStyle(img).objectFit
+      };
+    });
+    assert.ok(Math.abs(labelEdges.content - labelEdges.photo) <= 1);
+    assert.ok(Math.abs(labelEdges.caption - labelEdges.photo) <= 1);
+    if (labelEdges.objectFit === 'contain') assert.equal(labelEdges.objectPosition, '100% 100%');
+    const colorSource = await page.locator('.studio-process li:nth-child(2) img').getAttribute('src');
+    assert.equal(await page.locator('.commission-grid label:nth-of-type(2) img').getAttribute('src'), colorSource);
     assert.ok((await page.locator('#mh-artist').boundingBox()).y < (await page.locator('#mh-gallery').boundingBox()).y);
     for (const id of ['mh-gallery','mh-artist','mh-story','mh-goods']) {
       await page.locator('.studio-header a[href="#' + id + '"]').press('Enter');

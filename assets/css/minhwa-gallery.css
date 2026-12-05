@@ -34,8 +34,8 @@
 .studio-header nav,.studio-footer nav {display:flex;align-items:center;gap:clamp(20px,3vw,48px)}
 .studio-header nav a,.studio-footer nav a {display:inline-flex;align-items:center;min-height:44px;font-size:15px}
 .studio nav a:hover {text-decoration:underline;text-underline-offset:5px}
-.mh-hero {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.85fr);align-items:center;min-height:78svh;border-bottom:1px solid var(--rule)}
-.mh-hero-copy {padding:64px 16px 64px var(--edge);display:flex;flex-direction:column;align-items:flex-start;justify-content:center}
+.mh-hero {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,4fr);column-gap:16px;padding-inline:var(--edge);align-items:center;min-height:78svh;border-bottom:1px solid var(--rule)}
+.mh-hero-copy {padding:64px 0;display:flex;flex-direction:column;align-items:flex-start;justify-content:center}
 .studio .mh-kicker {color:var(--quiet);font-size:14px;letter-spacing:.08em;margin-bottom:16px;font-weight:400}
 .mh-hero h1 {font-size:clamp(54px,5.5vw,90px);letter-spacing:var(--heading-tracking);line-height:1.18}
 .mh-hero .mh-lead {font:400 clamp(22px,2vw,32px)/1.5 var(--serif);letter-spacing:var(--heading-tracking);margin:24px 0 40px}
@@ -49,11 +49,10 @@
 }
 .studio a.studio-action:hover,.studio .product-inquiry .home-inquiry-trigger:hover,.studio .product-inquiry-submit:hover {background:#403c36}
 .mh-hero small {margin-top:16px;font-size:14px;color:var(--quiet)}
-.mh-hero-image {position:relative;min-height:72svh;margin-right:clamp(24px,3.2vw,70px)!important}
-.mh-hero-image img {inset:0}
+.mh-hero-image {min-width:0}
 .hero-crop-note {display:none}
-.mh-hero-image>img {position:absolute;height:100%;object-fit:contain;object-position:center}
-.mh-hero-image figcaption {position:absolute;right:0;bottom:-23px;color:var(--quiet);font:15px/1.55 var(--serif)}
+.mh-hero-image>img {height:72svh;object-fit:contain;object-position:right bottom}
+.mh-hero-image figcaption {margin-top:4px;text-align:right;color:var(--quiet);font:15px/1.55 var(--serif)}
 .studio-section {padding-block:var(--section-space)}
 .artist-layout,.craft-layout {display:grid;grid-template-columns:1.1fr .9fr;align-items:center;gap:clamp(40px,7vw,112px)}
 .artist-layout {align-items:start;border-bottom:1px solid var(--rule)}
@@ -82,6 +81,10 @@
 .mh-artwork summary::-webkit-details-marker,.mh-more summary::-webkit-details-marker {display:none}
 .mh-artwork summary img {aspect-ratio:5/4;object-fit:contain;background:var(--wash);padding:clamp(8px,1vw,16px)}
 .mh-artwork summary h3 {font-size:23px;margin-top:8px}
+.art-year {font:400 15px/1.5 'Taejang UI',system-ui,sans-serif;color:var(--quiet);white-space:nowrap}
+.mh-artwork[open]>summary .art-year {display:none}
+.art-meta .art-credit {color:var(--carbon)}
+.art-meta .art-availability {margin-top:8px}
 .mh-artwork summary:hover h3 {text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px}
 .mh-more {margin-top:40px}
 .studio .mh-more>summary {display:flex;margin-inline:auto}
@@ -123,11 +126,11 @@
 .artist-layout:has(.artist-photo:empty),.craft-layout:has(.craft-photo:empty) {display:block}
 @media (max-width:1000px) {
   .studio {--gutter:40px}
-  .mh-hero-copy {padding:40px 16px 40px var(--edge)}
+  .mh-hero-copy {padding:40px 0}
   .artist-layout,.craft-layout {gap:32px}
 }
 @media (min-width:681px) and (max-aspect-ratio:149/100) {
-  .mh-hero-image>img {object-fit:cover}
+  .mh-hero-image>img {object-fit:cover;object-position:center}
   .hero-crop-note {display:inline}
 }
 @media (max-width:680px) {
@@ -135,11 +138,11 @@
   .studio-header .studio-wrap {gap:8px;min-height:56px}.studio-mark {font-size:18px}
   .studio-header nav {gap:clamp(8px,2.5vw,16px)}.studio-header nav a {font-size:14px}
   .mh-hero {display:flex;flex-direction:column;align-items:stretch}
-  .mh-hero-image {order:-1;min-height:51svh;margin:0!important}
-  .mh-hero-image>img {object-fit:cover}
-  .mh-hero-image figcaption {position:static;padding:0 var(--gutter);text-align:right;transform:translateY(calc(51svh + 4px))}
+  .mh-hero-image {order:-1}
+  .mh-hero-image>img {object-fit:cover;object-position:center}
+  .mh-hero-image>img {height:51svh}
   .hero-crop-note {display:inline}
-  .mh-hero-copy {padding:40px var(--gutter) 32px}
+  .mh-hero-copy {padding:24px 0 32px}
   .mh-hero .mh-kicker {margin-bottom:6px;font-size:14px}
   .mh-hero h1 {font-size:48px}.mh-hero .mh-lead {font-size:22px;margin:8px 0 16px}.mh-lead br {display:none}
   .mh-hero small {font-size:14px;margin-top:9px}

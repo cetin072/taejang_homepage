@@ -11,7 +11,7 @@
       original.loading = 'eager';
       const title = document.createElement('h2');
       title.id = 'work-dialog-title';
-      title.textContent = summary.querySelector('h3').textContent;
+      title.textContent = summary.querySelector('.art-title').textContent;
       detail.replaceChildren(original, title, card.querySelector('.art-meta').cloneNode(true));
       inquire.dataset.inquiryWork = title.textContent;
       inquire.dataset.returnFocus = summary.id;

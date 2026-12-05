@@ -46,7 +46,8 @@ try {
     id: 'minhwa-work-' + String(i).padStart(2, '0'),
     title: '확인 작품 ' + i, creator: i === 4 ? '작가·직원 공동 제작' : '미담 서정희'
   }));
-  seven.find(work => work.id === 'minhwa-work-04').lineArtist = '선 검수';
+  Object.assign(seven[0], { year: 2025, medium: '한지에 채색 & 먹', size: '60 × 90 cm' });
+  seven.find(work => work.id === 'minhwa-work-04').lineArtist = '미담 서정희';
   seven.find(work => work.id === 'minhwa-work-04').colorArtist = '태장 직원';
   const unlisted = 'minhwa-work-03.webp';
   async function production(selected, { sampleAt, missingAt, publish = false } = {}) {
@@ -73,9 +74,16 @@ try {
     assert.deepEqual(assets, selected.map(w => w.id + '.webp').sort());
     assert.equal((output.match(/class="mh-artwork"/g) || []).length, selected.length);
     assert.ok(!output.includes(unlisted));
-    assert.ok(output.includes('<figcaption>확인 작품 1'));
-    assert.match(output, /작가·직원 공동 제작/);
-    assert.match(output, /선 선 검수 · 색 태장 직원/);
+    const coverFixture = selected.find(work => work.id === 'minhwa-work-01');
+    const credit = coverFixture.colorArtist ? '선 미담 서정희 · 색 태장 직원' : '미담 서정희';
+    assert.ok(output.includes('<figcaption>확인 작품 1 · ' + credit + '<span'));
+    const coverCard = output.split('class="mh-artwork" id="minhwa-work-01"')[1].split('</details>')[0];
+    assert.match(coverCard, /확인 작품 1<\/span><span class="art-year"> · 2025<\/span><\/h3>/);
+    assert.doesNotMatch(coverCard.split('</summary>')[0], /미담|재료|채색|60 ×/);
+    assert.ok(coverCard.includes('<p class="art-credit">' + (coverFixture.colorArtist ? credit : credit + ' 작') + '</p><p>2025</p><p>한지에 채색 &amp; 먹</p><p>60 × 90 cm</p>'));
+    const jointCard = output.split('class="mh-artwork" id="minhwa-work-04"')[1].split('</details>')[0];
+    assert.match(jointCard, /<p class="art-credit">선 미담 서정희 · 색 태장 직원<\/p>/);
+    assert.doesNotMatch(jointCard, /art-year|<p><\/p>|작가·직원 공동 제작/);
     assert.match(output, /<blockquote>“인용 검수”<\/blockquote>/);
     assert.match(output, /<blockquote>“공예 &amp; 인용”<\/blockquote>/);
     assert.notEqual(style, legacyCss);
@@ -112,6 +120,7 @@ try {
   await production(seven.slice(1));
   await production(seven.slice(0, 3), { publish: true });
   await production([...seven.slice(1), seven[0]], { publish: true });
+  await production([{ ...seven[0], lineArtist: '미담 서정희', colorArtist: '태장 직원' }, ...seven.slice(1)], { publish: true });
   console.log('PASS Minhwa gallery, image slots, inquiry links, preview sharing and production guard');
 } finally {
   await rm(root, { recursive:true, force:true });
