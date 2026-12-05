@@ -21,6 +21,7 @@ function caption(work) {
 
 const slotName = /^minhwa-work-\d{2,}\.webp$/;
 
+// Sources of the live gallery from the 2026-12-03 production deploy (24a0c5c3).
 async function keepPublishedPage(outputRoot) {
   await copyFile(new URL('minhwa-published/minhwa-gallery.html', data), path.join(outputRoot, 'minhwa-gallery.html'));
   await copyFile(new URL('minhwa-published/minhwa-gallery.css', data), path.join(outputRoot, 'assets/css/minhwa-gallery.css'));

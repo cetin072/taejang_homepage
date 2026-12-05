@@ -110,10 +110,15 @@
 .mh-hero-image { position: relative; min-width: 0; background: #d5c7a3; }
 .mh-hero-image img { position: absolute; inset: 0; height: 100%; object-fit: cover; object-position: center 52%; }
 .mh-image-label {
+  position: absolute;
   right: 12px;
   bottom: 12px;
   background: #fffdf4;
   color: #39473b;
+  font-size: 11px;
+  line-height: 1.5;
+  padding: 4px 8px;
+  border-radius: 3px;
 }
 
 .mh-paths { background: var(--mh-cream); border-bottom: 1px solid var(--mh-line); }
@@ -186,7 +191,6 @@
   box-shadow: 0 1px 5px #1e302632;
   pointer-events: none;
 }
-.mh-image-link.staged-photo::after { right: 48px; }
 .mh-image-link:hover::after { background: var(--mh-green); color: #fff; }
 .mh-artwork-grid {
   display: grid;
