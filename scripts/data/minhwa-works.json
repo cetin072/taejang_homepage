@@ -1,0 +1,122 @@
+[
+  {
+    "id": "minhwa-work-01",
+    "title": "송호도",
+    "alt": "소나무 아래에서 고개를 돌린 호랑이",
+    "creator": "",
+    "size": "",
+    "note": "",
+    "sale": null,
+    "rental": null,
+    "previewSource": "minhwa-concept-tiger-full.webp",
+    "previewSha256": "eb593079741da8821237545c6084a945fd856445c0d30599eec4841258f16254"
+  },
+  {
+    "id": "minhwa-work-02",
+    "title": "모란도",
+    "alt": "모란꽃 사이를 나는 나비",
+    "creator": "",
+    "size": "",
+    "note": "",
+    "sale": null,
+    "rental": null,
+    "previewSource": "minhwa-concept-peony-full.webp",
+    "previewSha256": "c90b161abab4d7db684479379bbcdbc859add62c92b206b7724d1ba6e4ad7c62"
+  },
+  {
+    "id": "minhwa-work-03",
+    "title": "송학도",
+    "alt": "붉은 해와 소나무 아래 두 마리 학",
+    "creator": "",
+    "size": "",
+    "note": "",
+    "sale": null,
+    "rental": null,
+    "previewSource": "minhwa-concept-cranes-full.webp",
+    "previewSha256": "b36df69fbb8f8591a77b318094e797ad49bf5fe774bd51fdb949e154624a1593"
+  },
+  {
+    "id": "minhwa-work-04",
+    "title": "책거리",
+    "alt": "책과 붓, 꽃병이 놓인 책거리",
+    "creator": "",
+    "size": "",
+    "note": "",
+    "sale": null,
+    "rental": null,
+    "previewSource": "minhwa-concept-chaekgeori-full.webp",
+    "previewSha256": "95a2204de7d66fd0fbe8ba1add2b7cdebf49e973634d87fe64483995fcdfb166"
+  },
+  {
+    "id": "minhwa-work-05",
+    "title": "모란괴석도",
+    "alt": "바위 곁에 핀 모란",
+    "creator": "",
+    "size": "",
+    "note": "",
+    "sale": null,
+    "rental": null,
+    "previewSource": "https://www.clevelandart.org/art/2022.60 (CC0)",
+    "previewSha256": "a32015381f8fea3cd54aa9c25db18290e190c8a6ead2f84bdd5fa4d98bfb4844"
+  },
+  {
+    "id": "minhwa-work-06",
+    "title": "연화화조도",
+    "alt": "연꽃 사이의 새와 곤충",
+    "creator": "",
+    "size": "",
+    "note": "",
+    "sale": null,
+    "rental": null,
+    "previewSource": "https://www.clevelandart.org/art/1985.18 (CC0)",
+    "previewSha256": "82eee5c509cf6c34b6e6b3326b36ad4dec625e691fa0d6e1dbff76dbb051f63b"
+  },
+  {
+    "id": "minhwa-work-07",
+    "title": "포도도",
+    "alt": "덩굴에서 내려온 포도송이",
+    "creator": "",
+    "size": "",
+    "note": "",
+    "sale": null,
+    "rental": null,
+    "previewSource": "https://www.clevelandart.org/art/1999.43 (CC0)",
+    "previewSha256": "14527138de764078229a5cecdfbecd8282aeef9374184fb99ce79f8f0f83a6cb"
+  },
+  {
+    "id": "minhwa-work-08",
+    "title": "매화조도",
+    "alt": "매화 가지에 앉은 새",
+    "creator": "",
+    "size": "",
+    "note": "",
+    "sale": null,
+    "rental": null,
+    "previewSource": "https://www.clevelandart.org/art/1998.31 (CC0)",
+    "previewSha256": "b474efaec22677b5961d0bdd3ece92a20c0c7ab2114b6402e35e5800abf31ef6"
+  },
+  {
+    "id": "minhwa-work-09",
+    "title": "호족도",
+    "alt": "호랑이 가족을 그린 그림",
+    "creator": "",
+    "size": "",
+    "note": "",
+    "sale": null,
+    "rental": null,
+    "previewSource": "https://www.clevelandart.org/art/1997.148 (CC0)",
+    "previewSha256": "d360c458d7f2dac94b31778a45fa7b92fac8d5d3ba89f83d0580a002914ccc9a"
+  },
+  {
+    "id": "minhwa-work-10",
+    "title": "난석도",
+    "alt": "바위에 기대 자란 난초",
+    "creator": "",
+    "size": "",
+    "note": "",
+    "sale": null,
+    "rental": null,
+    "previewSource": "https://www.clevelandart.org/art/2015.138 (CC0)",
+    "previewSha256": "b3b824dd571c3f3b85dcb87f80b06abd231b98eb55eb08f72f8df05ecbaa5844"
+  }
+]

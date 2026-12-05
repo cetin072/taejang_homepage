@@ -5,6 +5,7 @@ import path from 'node:path';
 import { generatePublicArticles, buildPublicSitemap } from './generate-public-articles.mjs';
 import { localizeOfficialThumbnails } from './localize-official-thumbnails.mjs';
 import { generateArchiveSnapshot } from './generate-archive-snapshot.mjs';
+import { renderMinhwaGallery } from './render-minhwa-gallery.mjs';
 import { renderPublicLibrary } from './render-public-library.mjs';
 import { inlinePublicNavigation } from './inline-public-navigation.mjs';
 
@@ -117,6 +118,7 @@ for (const directory of PUBLIC_DIRECTORIES) await copyRequiredDirectory(director
 for (const file of REQUIRED_BINARY_FILES) await copyRequiredFile(file);
 
 await renderPublicLibrary(outputRoot);
+await renderMinhwaGallery(outputRoot);
 const generated = await generatePublicArticles({ repoRoot, outputRoot });
 const navigationPages = await inlinePublicNavigation(outputRoot);
 await preparePublicInquiry(outputRoot, ['deploy-preview', 'branch-deploy'].includes(process.env.CONTEXT));

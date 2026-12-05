@@ -222,7 +222,7 @@ assert.match(minhwa, /<p class="resource-status" id="resource-minhwa-status">초
 assert.match(minhwa, /미담 서정희/);
 assert.ok(fs.existsSync(path.join(root, 'minhwa-gallery.html')), 'minhwa card links to its authored hub');
 const minhwaHub = read('minhwa-gallery.html');
-assert.match(minhwaHub, /<h1 id="mh-title">태장 민화<\/h1>/);
+assert.match(minhwaHub, /<h1 id="mh-title">미담 서정희의 민화 작업실<\/h1>/);
 assert.match(minhwaHub, /미담 서정희/);
 assert.doesNotMatch(minhwaHub, /작가 실명·사진·수상|공개 동의에 따라 순차 반영|확보 후 교체|작가 전용 페이지 구성 예시|등록 원화 목록이나 판매 작품이 아닙니다/,
   'internal editorial instructions do not appear in public copy');
@@ -241,7 +241,7 @@ for (const match of minhwaHub.matchAll(/<img\b[^>]*\bsrc="([^"]+)"[^>]*>/g)) {
   assert.ok(fs.existsSync(path.join(root, match[1])), `minhwa image ${match[1]} exists`);
   assert.match(match[0], /\balt="[^"]+"/, 'minhwa images have meaningful alt text');
 }
-assert.match(minhwaHub, /class="staged-photo-label">연출</, 'concept visuals are not misrepresented as artist originals');
+assert.match(minhwaHub, /assets\/images\/minhwa\/minhwa-work-01\.webp/, 'hero uses the replaceable artwork slot');
 const minhwaContent = minhwaHub.replace(/<section[^>]+id="mh-contact"[\s\S]*?<\/section>/, '');
 assert.doesNotMatch(minhwaContent, /<form\b|type="submit"|구매하기|결제하기|신청 완료/, 'hub does not invent an active checkout or enrollment');
 assert.match(read('scripts/build-netlify-publish.mjs'), /'minhwa-gallery\.html'/, 'hub stays in the publish allowlist');

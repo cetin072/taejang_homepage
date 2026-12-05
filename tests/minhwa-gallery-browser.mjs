@@ -70,41 +70,26 @@ try {
     assert.deepEqual(metrics.clipped, [], 'Text must not clip: ' + JSON.stringify(metrics.clipped));
     assert.ok(metrics.images.every(img => img.loaded));
     assert.equal(new Set(metrics.ids).size, metrics.ids.length);
-    assert.equal(await page.locator('h1').innerText(), '태장 민화');
+    assert.equal(await page.locator('h1').innerText(), '미담 서정희의 민화 작업실');
     const hero = page.locator('.mh-hero');
     if (width <= 860) {
       const copyBounds = await hero.locator('.mh-hero-copy').boundingBox();
       const photoBounds = await hero.locator('.mh-hero-image').boundingBox();
       assert.ok(copyBounds.y + copyBounds.height <= photoBounds.y + 1, 'Hero title and actions appear above the photo on mobile');
     }
-    await hero.getByRole('link', { name: '작품 둘러보기', exact: true }).click();
+    await hero.getByRole('link', { name: '작품 보기', exact: true }).click();
     await page.waitForURL(url => url.hash === '#mh-gallery');
     const gallery = page.locator('#mh-gallery');
-    assert.ok(await gallery.locator('.mh-exhibition-view img').isVisible());
     const artworkImages = gallery.locator('.mh-artwork-grid img');
-    assert.equal(await artworkImages.count(), 4);
-    for (const image of await artworkImages.all()) {
-      const artwork = await image.evaluate(element => ({
-        width: element.naturalWidth,
-        height: element.naturalHeight,
-        fit: getComputedStyle(element).objectFit
-      }));
-      assert.equal(artwork.fit, 'contain');
-      assert.ok(Math.abs(artwork.width - artwork.height * 1.5) <= 2, 'responsive preview preserves the complete 3:2 painting');
-      const original = await image.evaluate(async element => {
-        const full = new Image();
-        full.src = element.closest('a').href;
-        await full.decode();
-        return [full.naturalWidth, full.naturalHeight];
-      });
-      assert.deepEqual(original, [1200, 800]);
+    assert.equal(await artworkImages.count(), 10);
+    for (const img of await artworkImages.all()) {
+      assert.ok(await img.evaluate(el => el.complete && el.naturalWidth > 0 && getComputedStyle(el).objectFit === 'contain'));
     }
     assert.equal(await gallery.locator('.mh-artwork-grid').evaluate(grid =>
       getComputedStyle(grid).gridTemplateColumns.split(' ').length
     ), width <= 640 ? 1 : 2);
-    const artworkLink = gallery.getByRole('link', { name: '소나무 아래 호랑이 이미지 크게 보기', exact: true });
-    await artworkLink.press('Enter');
-    await page.waitForURL(url => url.pathname.endsWith('/minhwa-concept-tiger-full.webp'));
+    await gallery.locator('.mh-image-link').first().press('Enter');
+    await page.waitForURL(url => url.pathname.endsWith('/minhwa-work-01.webp'));
     await page.goBack();
     for (const id of ['mh-artist','mh-gallery','mh-programs','mh-goods']) {
       const link = page.locator(`.mh-paths a[href="#${id}"]`);
@@ -133,7 +118,7 @@ try {
     assert.equal((await storyResponse).status(), 200);
     await page.goBack();
     assert.match(new URL(page.url()).pathname, /\/minhwa-gallery(?:\.html)?$/);
-    const contactLink = page.getByRole('link', { name: '작가 협업 문의', exact: true });
+    const contactLink = page.getByRole('link', { name: '전시·작가 협업 문의', exact: true });
     const dialog = page.locator('#home-inquiry-dialog');
     const form = dialog.locator('form[name="taejang-minhwa-inquiry"]');
     assert.equal(await dialog.isVisible(), !javaScriptEnabled);
@@ -148,30 +133,34 @@ try {
       await message.press('Escape');
       assert.equal(await dialog.isVisible(), false);
       assert.equal(await contactLink.evaluate(element => document.activeElement === element), true);
-      await page.getByRole('link', { name: '민화 문의하기', exact: true }).click();
+      await page.getByRole('link', { name: '민화 간편 문의', exact: true }).click();
       assert.equal(await message.inputValue(), '민화 문의 팝업 검수');
       await dialog.getByRole('button', { name: '문의창 닫기' }).click();
-      for (const name of ['민화 문의', '기업 맞춤 민화 문의', '기관·단체 출강 문의', '굿즈·주문제작 문의', '초급반 신청 문의']) {
-        const trigger = page.getByRole('link', { name, exact: true });
-        await trigger.click();
-        assert.equal(await dialog.evaluate(element => element.matches(':modal')), true);
-        const topic = form.getByRole('combobox', { name:'문의 종류' });
-        const session = form.locator('[name="preferred-session"]');
-        if (name === '초급반 신청 문의') {
-          assert.equal(await topic.inputValue(), '초급반');
-          assert.deepEqual((await session.locator('option').allTextContents()).slice(1), ['수요일 오전 9~12시','수요일 오후 1~4시','금요일 오전 9~12시','금요일 오후 1~4시']);
-          await session.selectOption({ label:'금요일 오후 1~4시' });
-          assert.equal(await form.evaluate(f=>new FormData(f).get('preferred-session')), '금요일 오후 1~4시');
-          await topic.selectOption('굿즈·주문제작');
-          assert.equal(await session.isVisible(), false);
-          assert.equal(await form.evaluate(f=>new FormData(f).has('preferred-session')), false);
-        } else {
-          assert.equal(await session.isVisible(), false);
-        }
-        await page.keyboard.press('Escape');
-        assert.equal(await dialog.isVisible(), false);
-        assert.equal(await trigger.evaluate(element => document.activeElement === element), true);
-      }
+      const topic = form.locator('[name="inquiry-topic"]');
+      const values = () => form.evaluate(f => Object.fromEntries(new FormData(f)));
+      await page.goto(base + '/minhwa-gallery.html?from=전시회&work=minhwa-work-02#mh-contact');
+      assert.ok(await form.isVisible());
+      assert.equal(await topic.inputValue(), '원화 구매');
+      assert.equal((await values()).artwork, '모란도');
+      assert.equal((await values())['exhibition-source'], '전시회');
+      await page.keyboard.press('Escape');
+      await page.locator('#minhwa-work-10 [data-home-inquiry-open]').click();
+      assert.equal((await values()).artwork, '난석도');
+      await form.locator('[name="organization"]').fill('테스트');
+      await form.locator('[name="purpose"]').selectOption('전시');
+      await topic.selectOption('보석함·부채 주문');
+      assert.equal((await values()).organization, undefined);
+      assert.equal((await values()).artwork, undefined);
+      await form.locator('[name="gift-item"]').selectOption('둘 다');
+      await form.locator('[name="quantity"]').fill('30');
+      assert.equal((await values()).quantity, '30');
+      await topic.selectOption('초급반');
+      assert.equal((await values()).quantity, undefined);
+      await form.locator('[name="preferred-session"]').selectOption('금요일 오후 1~4시');
+      assert.equal((await values())['preferred-session'], '금요일 오후 1~4시');
+      await topic.selectOption('임직원 클래스·기관 출강');
+      assert.equal((await values())['preferred-session'], undefined);
+      await page.keyboard.press('Escape');
     } else {
       await page.waitForURL(url => url.hash === '#mh-contact');
     }

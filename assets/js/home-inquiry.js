@@ -10,9 +10,20 @@
   const topicOnly = [...dialog.querySelectorAll('[data-inquiry-only-for]')];
   function syncTopic() {
     for (const field of topicOnly) {
-      field.hidden = field.dataset.inquiryOnlyFor !== topic?.value;
-      const input = field.querySelector('select');
-      if (input) input.disabled = field.hidden;
+      field.hidden = !field.dataset.inquiryOnlyFor.split('|').includes(topic?.value);
+      const control = field.matches('fieldset') ? field : field.querySelector('select');
+      if (control) control.disabled = field.hidden;
+    }
+  }
+  const artwork = dialog.querySelector('[name="artwork"]');
+  if (artwork && topic) {
+    const params = new URLSearchParams(location.search);
+    dialog.querySelector('[name="exhibition-source"]').value = (params.get('from') || '').slice(0, 120);
+    const incoming = params.get('work');
+    if (incoming) {
+      const slot = document.getElementById(incoming);
+      artwork.value = (slot?.matches('.mh-artwork') ? slot.querySelector('h3').textContent : incoming).slice(0, 120);
+      topic.value = '원화 구매';
     }
   }
   topic?.addEventListener('change', syncTopic);
@@ -28,6 +39,7 @@
       const wanted = trigger.dataset.inquiryTopic;
       if ([...topic.options].some(option => option.value === wanted)) topic.value = wanted;
     }
+    if (artwork && trigger?.dataset.inquiryWork) artwork.value = trigger.dataset.inquiryWork;
     syncTopic();
     opener = trigger;
     previousOverflow = document.body.style.overflow;
