@@ -40,7 +40,9 @@
     const requested = params.get('topic');
     const options = [...topic.options].map(option => option.value);
     if (options.includes(requested)) topic.value = requested;
-    else if (requested === '임직원 클래스·기관 출강' && options.includes('기관·단체 출강')) topic.value = '기관·단체 출강';
+    else if (['임직원 클래스·기관 출강', '임직원 함께 그리기·출강'].includes(requested)) {
+      topic.value = options.includes('임직원 함께 그리기·출강') ? '임직원 함께 그리기·출강' : '기관·단체 출강';
+    }
   }
   if (artwork && topic) {
     dialog.querySelector('[name="exhibition-source"]').value = (params.get('from') || '').slice(0, 120);
@@ -61,7 +63,9 @@
     if (dialog.open) return true;
     try { dialog.showModal(); } catch { return false; }
     if (trigger?.dataset.inquiryTopic && topic) {
-      const wanted = trigger.dataset.inquiryTopic;
+      const wanted = trigger.id === 'participate-inquiry'
+        ? document.querySelector('input[name="participation"]:checked')?.value
+        : trigger.dataset.inquiryTopic;
       if ([...topic.options].some(option => option.value === wanted)) topic.value = wanted;
     }
     if (artwork && trigger?.dataset.inquiryWork) artwork.value = trigger.dataset.inquiryWork;

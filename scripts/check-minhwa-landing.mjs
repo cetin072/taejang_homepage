@@ -57,7 +57,7 @@ try {
       else await copyFile(i === sampleAt ? sample : photo, file);
     }
     await writeFile(list, JSON.stringify(selected));
-    await renderMinhwaGallery(root, { CONTEXT: 'production' }, list);
+    await renderMinhwaGallery(root, { CONTEXT: 'production' }, list, profileFile);
     const output = await readFile(path.join(root, page), 'utf8');
     const style = await readFile(path.join(root, 'assets/css/minhwa-gallery.css'), 'utf8');
     const assets = (await readdir(path.join(root, art))).filter(f => /^minhwa-work-/.test(f)).sort();
@@ -74,9 +74,28 @@ try {
     assert.ok(output.includes('<figcaption>확인 작품 1'));
     assert.match(output, /작가·직원 공동 제작/);
     assert.notEqual(style, legacyCss);
+    assert.ok(output.includes('src="assets/images/minhwa/studio-space.webp"'));
+    assert.ok(!output.includes('작가 확인 전 초안'));
     assert.equal(output.includes('preview-studio-'), false);
     assert.equal(output.includes('class="mh-more"'), selected.length > 6);
   }
+  const photoKeys = ['hands', 'craft', 'outline', 'finish', 'space'];
+  const portrait = path.join(root, art, 'studio-hands.webp');
+  for (const key of photoKeys) await copyFile(photo, path.join(root, art, 'studio-' + key + '.webp'));
+  const profileFile = path.join(root, 'profile.json');
+  const profile = JSON.parse(await readFile('scripts/data/minhwa-profile.json', 'utf8'));
+  await writeFile(profileFile, JSON.stringify({ ...profile, artistApproved: false }));
+  await production(seven);
+  await writeFile(profileFile, JSON.stringify({ ...profile, artistApproved: true }));
+  await rm(portrait);
+  await production(seven);
+  await copyFile('scripts/data/minhwa-studio-preview/studio-hands.webp', portrait);
+  await production(seven);
+  await copyFile(photo, portrait);
+  const wall = path.join(root, art, 'studio-space.webp');
+  await rm(wall);
+  await production(seven);
+  await copyFile(photo, wall);
   await production([]);
   await production(seven.slice(0, 2));
   await production(seven, { sampleAt: 6 });

@@ -1,0 +1,69 @@
+{
+  "artistApproved": true,
+  "activity": {
+    "year": "현재",
+    "text": "농업회사법인 태장㈜ · 장애인 근로자 대상 민화 수업 · 밑그림 전사 및 채색 지도 (비상근)"
+  },
+  "awards": [
+    {
+      "year": "2026",
+      "text": "대한민국충효미술대전 대상",
+      "featured": true
+    },
+    {
+      "year": "2026",
+      "text": "한국민화진흥협회 공모전 특선·입선",
+      "featured": false
+    },
+    {
+      "year": "2026",
+      "text": "대한민국미술대전 특선, 개천미술대상전 특선",
+      "featured": false
+    },
+    {
+      "year": "2026",
+      "text": "팔만대장경전국예술대전 입선",
+      "featured": false
+    },
+    {
+      "year": "2025",
+      "text": "한국민화진흥협회 공모전 특선",
+      "featured": true
+    },
+    {
+      "year": "2025",
+      "text": "대한민국충효미술대전 입선, 개천미술대상전 입선",
+      "featured": false
+    },
+    {
+      "year": "2025",
+      "text": "팔만대장경전국예술대전 특선, 대한민국미술대전 입선",
+      "featured": false
+    },
+    {
+      "year": "2024",
+      "text": "대한민국충효미술대전 입선, 대한민국미술대전 입선",
+      "featured": true
+    },
+    {
+      "year": "2024",
+      "text": "개천미술대상전 특선, 팔만대장경전국예술대전 특선",
+      "featured": false
+    },
+    {
+      "year": "2023",
+      "text": "대한민국충효미술대전 입선, 개천미술대상전 입선",
+      "featured": true
+    },
+    {
+      "year": "2023",
+      "text": "팔만대장경전국예술대전 특선, 대한민국미술대전 입선",
+      "featured": false
+    },
+    {
+      "year": "2022",
+      "text": "팔만대장경전국예술대전 입선",
+      "featured": true
+    }
+  ]
+}

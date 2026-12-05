@@ -88,6 +88,23 @@ try {
       await page.locator('.studio-header a[href="#' + id + '"]').press('Enter');
       await page.waitForURL(url => url.hash === '#' + id);
     }
+    const bio = page.locator('.artist-profile');
+    assert.ok(await bio.locator('dl:visible > div').count() >= 6);
+    await bio.locator('summary').click();
+    assert.ok(await bio.locator('details dl').isVisible());
+    await bio.locator('summary').click();
+    if (javaScriptEnabled) {
+      const topic = page.locator('#mh-inquiry-topic');
+      await page.getByRole('link', {name:'걸어둘 그림 상담하기'}).click();
+      assert.equal(await topic.inputValue(), '원화 구매');
+      await page.keyboard.press('Escape');
+      for (const radio of await page.locator('input[name="participation"]').all()) {
+        await radio.check();
+        await page.locator('#participate-inquiry').click();
+        assert.equal(await topic.inputValue(), await radio.inputValue());
+        await page.keyboard.press('Escape');
+      }
+    }
     await hero.getByRole('link', { name: '작품 보기', exact: true }).click();
     const gallery = page.locator('#mh-gallery');
     assert.equal(await gallery.locator('.mh-artwork:visible').count(), Math.min(6,works.length));
@@ -108,11 +125,11 @@ try {
     assert.equal(await page.locator('h1').innerText(), '민화 수업 안내');
     await page.getByRole('link', { name:'기관 출강 문의' }).click();
     const schoolDialog = page.locator('#home-inquiry-dialog');
-    await page.waitForURL(url => url.searchParams.get('topic') === '임직원 클래스·기관 출강' && url.hash === '#mh-contact');
+    await page.waitForURL(url => url.searchParams.get('topic') === '임직원 함께 그리기·출강' && url.hash === '#mh-contact');
     if (javaScriptEnabled) {
       // The static fallback is visible before the controller initializes the modal.
       await page.locator('#home-inquiry-dialog:modal').waitFor();
-      assert.equal(await schoolDialog.locator('[name="inquiry-topic"]').inputValue(), '임직원 클래스·기관 출강');
+      assert.equal(await schoolDialog.locator('[name="inquiry-topic"]').inputValue(), '임직원 함께 그리기·출강');
       await page.keyboard.press('Escape');
     } else {
       assert.ok(await schoolDialog.isVisible());
@@ -187,7 +204,7 @@ try {
       assert.equal((await values()).quantity, undefined);
       await form.locator('[name="preferred-session"]').selectOption('금요일 오후 1~4시');
       assert.equal((await values())['preferred-session'], '금요일 오후 1~4시');
-      await topic.selectOption('임직원 클래스·기관 출강');
+      await topic.selectOption('임직원 함께 그리기·출강');
       assert.equal((await values())['preferred-session'], undefined);
       await page.keyboard.press('Escape');
     } else {
