@@ -3,6 +3,7 @@ import { readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 export const ORIGIN = 'https://taejang.co.kr';
+const defaultImage = ORIGIN + '/images/og-taejang.png';
 export const canonicalPath = (file) => (file === 'index.html' ? '/' : '/' + file.replace(/\.html$/, ''));
 export const excluded = new Set([
   '404.html',
@@ -155,6 +156,11 @@ export async function publishSearch({ repoRoot, outputRoot, files }) {
     if (!/<meta property="og:url"/.test(html)) {
       html = html.replace('</head>', '<meta property="og:url" content="' + url + '">\n</head>');
     }
+    if (!excluded.has(file) && !/<meta property="og:image"/.test(html)) {
+      html = html.replace('</head>', '<meta property="og:image" content="' + defaultImage + '">\n</head>');
+    }
+    html = html.replace('</head>',
+      '<link rel="alternate" type="application/rss+xml" title="태장 소식" href="' + ORIGIN + '/rss.xml">\n</head>');
     if (file === 'index.html') {
       const meta = Object.entries(metaNames)
         .filter(([key]) => cfg[key])
