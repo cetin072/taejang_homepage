@@ -15,11 +15,12 @@ test('configured search tags, public Daum token, IndexNow proof and phone are em
   try {
     await mkdir(out);
     await writeFile(path.join(root, 'index.html'), markup);
-    for (const value of ['', 'abc12345']) {
+    for (const naver of ['', 'abc12345', ['abc12345', 'second-verification']]) {
+      const value = [naver].flat()[0];
       const config = {
         GOOGLE_SITE_VERIFICATION: value,
         BING_SITE_VERIFICATION: value,
-        NAVER_SITE_VERIFICATION: value,
+        NAVER_SITE_VERIFICATION: naver,
         INDEXNOW_KEY: value,
         DAUM_PIN: value ? '#DaumWebMasterTool:public:proof' : '',
         TELEPHONE: value ? '055-000-0000' : '',
@@ -39,6 +40,9 @@ test('configured search tags, public Daum token, IndexNow proof and phone are em
         '"telephone"',
       ])
         assert.equal(page.includes(name), !!value, name);
+      assert.deepEqual(page.match(/<meta name="naver-site-verification"[^>]*>/g) || [],
+        [naver].flat().filter(Boolean).map(token => `<meta name="naver-site-verification" content="${token}">`));
+      assert.equal((page.match(/<meta name="google-site-verification"[^>]*>/g) || []).length, Number(Boolean(value)));
       assert.equal(page.includes('"sameAs"'), false);
       assert.equal(
         (await readFile(path.join(out, 'robots.txt'), 'utf8')).includes('#DaumWebMasterTool:'),

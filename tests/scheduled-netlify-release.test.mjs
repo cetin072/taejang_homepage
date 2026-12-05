@@ -86,6 +86,11 @@ test('native mobile, tests and documentation changes do not create a deployment'
   assert.equal(deployInput(config, changed), true);
   assert.equal(deployInput(config, changed.replace(/[^/]+$/, 'a.test.mjs')), false);
 });
+test('site verification settings alone trigger a deployment', () => {
+  const result = decide(config, published, b, ['site-config.json'], due);
+  assert.equal(result.status, 'READY');
+  assert.deepEqual(result.changes, ['site-config.json']);
+});
 test('off-day stops before reading Production; duplicate checks never perform a release', async () => {
   assert.equal((await cycle({ api: async () => ({ ...run, created_at: '2026-11-28T12:00:00Z' }), snapshot: forbidden })).status, 'WAITING_SLOT');
   assert.equal((await cycle({ api: async route => route.includes('/actions/runs/') ? run : { total_count: 2, workflow_runs: [run, { ...run, id: 99 }] }, preflight: forbidden, post: forbidden })).status, 'SLOT_ALREADY_CHECKED');
