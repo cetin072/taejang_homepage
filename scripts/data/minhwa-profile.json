@@ -1,6 +1,8 @@
 {
   "artistApproved": true,
-  "quote": "",
+  "quotesApproved": true,
+  "quote": "한 칸을 다 채우고 ‘선생님, 다 했어요’ 하고 보여줄 때요. 상을 받던 날보다 그 순간이 더 오래 남아요.",
+  "craftQuote": "선은 제가 긋지만, 색은 곁에 앉은 사람들이 채워요.",
   "awards": [
     {
       "year": "2026",

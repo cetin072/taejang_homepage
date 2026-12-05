@@ -22,6 +22,11 @@ function caption(work) {
   ].join('');
 }
 
+function approvedQuote(profile, field) {
+  const quote = profile?.quotesApproved === true && profile[field]?.trim();
+  return quote ? '<blockquote>“' + escape(quote) + '”</blockquote>' : '';
+}
+
 function biography(profile) {
   const years = [...profile.awards].sort((a, b) => b.year.localeCompare(a.year));
   const rankOrder = entry => entry.rank === '대상' ? 0 : entry.name === '대한민국미술대전' ? 1 : 2;
@@ -32,7 +37,7 @@ function biography(profile) {
     .map(award => ({ year, text: award.name + ' ' + award.rank }))).slice(0, 8);
   const row = (year, text) => '<div><dt>' + escape(year) + '</dt><dd>' + escape(text) + '</dd></div>';
   const history = years.map(({ year, entries }) => row(year, entries.map(entry => entry.name + ' ' + entry.rank).join(', '))).join('');
-  const quote = profile.quote?.trim();
+  const quote = approvedQuote(profile, 'quote');
   let previousYear;
   const featured = highlights.map(({ year, text }) => {
     const newYear = year !== previousYear;
@@ -43,9 +48,8 @@ function biography(profile) {
   return '<div class="artist-profile"><h3>작가 약력</h3>' +
     (profile.artistApproved === true ? '' : '<p class="profile-status">작가 확인 전 초안</p>') +
     '<h4>주요 수상</h4><ul class="award-highlights">' + featured + '</ul>' +
-    '<details><summary>약력 전체 보기</summary><dl>' + history + '</dl></details>' +
-    '<p class="studio-today">지금은 창원 태장의 작업대에서, 직원들 곁에서 밑그림을 옮기고 색을 함께 고릅니다.</p>' +
-    (quote ? '<blockquote>“' + escape(quote) + '”</blockquote>' : '') + '</div>';
+    '<details><summary>약력 전체<span class="disclosure-mark" aria-hidden="true"></span></summary><dl>' + history + '</dl></details>' + quote +
+    '<p class="studio-today">지금은 창원 태장의 작업대에서, 직원들 곁에서 밑그림을 옮기고 색을 함께 고릅니다.</p></div>';
 }
 
 const requiredPhotos = ['hands', 'craft', 'outline', 'finish', 'space'].map(key => 'studio-' + key + '.webp');
@@ -65,7 +69,7 @@ export async function renderMinhwaGallery(outputRoot, env = process.env, list = 
     const validYear = row => typeof row?.year === 'string' && Array.isArray(row.entries) && row.entries.length &&
       row.entries.every(award => typeof award?.name === 'string' && typeof award.rank === 'string');
     if (Array.isArray(candidate?.awards) && candidate.awards.length && candidate.awards.every(validYear) &&
-      (candidate.quote == null || typeof candidate.quote === 'string')) profile = candidate;
+      ['quote', 'craftQuote'].every(key => candidate[key] == null || typeof candidate[key] === 'string')) profile = candidate;
   } catch (error) {
     if (!production || !(error instanceof SyntaxError || error.code === 'ENOENT')) throw error;
   }
@@ -122,11 +126,11 @@ export async function renderMinhwaGallery(outputRoot, env = process.env, list = 
       <summary id="open-${escape(work.id)}"><img src="${image(work)}" alt="${escape(work.alt || work.title)}" loading="lazy" decoding="async"><h3>${escape(work.title)}</h3></summary>
       <div class="art-meta">${caption(work)}</div>
       <a class="studio-link" href="${image(work)}">원본 크게 보기</a>
-      <a class="studio-link" href="#mh-contact" data-home-inquiry-open data-inquiry-topic="원화 구매" data-inquiry-work="${escape(work.title)}">이 그림 걸어두기 문의</a>
+      <a class="studio-link" href="#mh-contact" data-home-inquiry-open data-inquiry-topic="원화 구매" data-inquiry-work="${escape(work.title)}">이 그림 걸어두기 상담</a>
     </details>`;
     const grid = group => '<div class="mh-artwork-grid">' + group.map(card).join('') + '</div>';
     const gallery = grid(works.slice(0, 6)) + (works.length > 6
-      ? '<details class="mh-more"><summary>전체 작품 <span aria-hidden="true">＋</span></summary>' + grid(works.slice(6)) + '</details>' : '');
+      ? '<details class="mh-more"><summary>전체 작품 <span class="disclosure-mark" aria-hidden="true"></span></summary>' + grid(works.slice(6)) + '</details>' : '');
     // Only review builds receive the styling photographs. Approved originals can use these same paths.
     const photos = {};
     const labels = { gift: '부채에 그린 꽃과 새', hands: '한 작업대에 나란히 놓인 두 사람의 손과 채색 중인 민화', craft: '민화 보석함과 펼친 부채', outline: '민화 도안을 그리는 과정', finish: '민화 공예품의 마감 부분' };
@@ -149,6 +153,7 @@ export async function renderMinhwaGallery(outputRoot, env = process.env, list = 
     photos.gift ||= photos.finish;
     const html = (await readFile(page, 'utf8'))
       .replace('<!-- minhwa-artworks -->', () => gallery)
+      .replace('<!-- minhwa-craft-quote -->', () => approvedQuote(profile, 'craftQuote'))
       .replace('<!-- minhwa-profile -->', () => profile ? biography(profile) : '')
       .replace(/<!-- studio:(\w+) -->/g, (_, key) => photos[key] || '')
       .replace('<!-- minhwa-hero-caption -->', () => '<figcaption>' + escape(cover.title) + '<span class="hero-crop-note"> · 부분</span></figcaption>')

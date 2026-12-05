@@ -89,6 +89,9 @@ try {
       await page.waitForURL(url => url.hash === '#' + id);
     }
     const bio = page.locator('.artist-profile');
+    assert.match(await bio.locator('details + blockquote').innerText(), /선생님, 다 했어요/);
+    assert.equal(await page.locator('#mh-story blockquote').innerText(), '“선은 제가 긋지만, 색은 곁에 앉은 사람들이 채워요.”');
+    assert.equal((await hero.locator('.studio-action').boundingBox()).height, 52);
     const highlights = bio.locator('.award-highlights');
     assert.ok(await highlights.locator('li').count() >= 6);
     assert.match(await highlights.innerText(), /대한민국미술대전 특선/);
@@ -100,11 +103,16 @@ try {
     await bio.locator('summary').click();
     if (javaScriptEnabled) {
       const topic = page.locator('#mh-inquiry-topic');
-      await page.getByRole('link', {name:'걸어둘 그림 상담하기'}).click();
+      await page.getByRole('link', {name:'걸어둘 그림 상담'}).click();
       assert.equal(await topic.inputValue(), '원화 구매');
       await page.keyboard.press('Escape');
-      for (const radio of await page.locator('input[name="participation"]').all()) {
-        await radio.check();
+      const radios = page.locator('input[name="participation"]');
+      await radios.first().focus();
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await radios.nth(1).isChecked(), true);
+      for (const radio of await radios.all()) {
+        await radio.locator('..').click();
+        assert.equal(await radio.isChecked(), true);
         await page.locator('#participate-inquiry').click();
         assert.equal(await topic.inputValue(), await radio.inputValue());
         await page.keyboard.press('Escape');
@@ -128,7 +136,7 @@ try {
     }
     await page.locator('.studio-footer').getByRole('link', { name:'민화 수업 안내' }).click();
     assert.equal(await page.locator('h1').innerText(), '민화 수업 안내');
-    await page.getByRole('link', { name:'기관 출강 문의' }).click();
+    await page.getByRole('link', { name:'기관 출강 상담' }).click();
     const schoolDialog = page.locator('#home-inquiry-dialog');
     await page.waitForURL(url => url.searchParams.get('topic') === '임직원 함께 그리기·출강' && url.hash === '#mh-contact');
     if (javaScriptEnabled) {
@@ -140,7 +148,7 @@ try {
       assert.ok(await schoolDialog.isVisible());
     }
     await page.goto(base + '/minhwa-gallery.html');
-    const contactLink = page.locator('#mh-artist').getByRole('link', { name: '전시·작가 초청 문의', exact: true });
+    const contactLink = page.locator('#mh-artist').getByRole('link', { name: '전시·작가 초청 상담', exact: true });
     const dialog = page.locator('#home-inquiry-dialog');
     const form = dialog.locator('form[name="taejang-minhwa-inquiry"]');
     assert.equal(await dialog.isVisible(), !javaScriptEnabled);
@@ -156,9 +164,9 @@ try {
       await message.press('Escape');
       assert.equal(await dialog.isVisible(), false);
       assert.equal(await contactLink.evaluate(element => document.activeElement === element), true);
-      await page.getByRole('link', { name: '민화 간편 문의', exact: true }).click();
+      await page.getByRole('link', { name: '민화 상담', exact: true }).click();
       assert.equal(await message.inputValue(), '민화 문의 팝업 검수');
-      await dialog.getByRole('button', { name: '문의창 닫기' }).click();
+      await dialog.getByRole('button', { name: '상담창 닫기' }).click();
       const topic = form.locator('[name="inquiry-topic"]');
       const values = () => form.evaluate(f => Object.fromEntries(new FormData(f)));
       const qrWork = works[1];

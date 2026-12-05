@@ -74,7 +74,7 @@ test('Changwon minhwa beginner signup has the confirmed schedule and reuses the 
   assert.match(card, /창원 민화 초급반[\s\S]*매주 수요일·금요일 상시 모집/);
   for (const time of ['09:00', '12:00', '13:00', '16:00']) assert.ok(card.includes('datetime="' + time + '"'));
   assert.match(card, /회당 3시간/);
-  assert.match(card, /href="minhwa-gallery.html\?topic=초급반#mh-contact">일반 초급반 문의/);
+  assert.match(card, /href="minhwa-gallery.html\?topic=초급반#mh-contact">일반 초급반 상담/);
   assert.match(html, /href="minhwa-classes.html"/);
   assert.match(catalog, /id="resource-minhwa-status">초급반 상시 모집/);
   assert.doesNotMatch(html, /일반인 민화 초급반과 굿즈는 준비 중|일반인 모집 일정, 수업 장소와 참가비는 확정 후/);

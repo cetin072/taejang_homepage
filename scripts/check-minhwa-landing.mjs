@@ -77,6 +77,7 @@ try {
     assert.match(output, /작가·직원 공동 제작/);
     assert.match(output, /선 선 검수 · 색 태장 직원/);
     assert.match(output, /<blockquote>“인용 검수”<\/blockquote>/);
+    assert.match(output, /<blockquote>“공예 &amp; 인용”<\/blockquote>/);
     assert.notEqual(style, legacyCss);
     assert.ok(output.includes('src="assets/images/minhwa/studio-space.webp"'));
     assert.ok(!output.includes('작가 확인 전 초안'));
@@ -88,9 +89,13 @@ try {
   for (const key of photoKeys) await copyFile(photo, path.join(root, art, 'studio-' + key + '.webp'));
   const profileFile = path.join(root, 'profile.json');
   const profile = JSON.parse(await readFile('scripts/data/minhwa-profile.json', 'utf8'));
+  await writeFile(profileFile, JSON.stringify({ ...profile, quotesApproved: false, quote: '미승인 약력 인용', craftQuote: '미승인 공예 인용' }));
+  await copyFile(page, path.join(root, page));
+  await renderMinhwaGallery(root, { CONTEXT: 'deploy-preview' }, undefined, profileFile);
+  assert.doesNotMatch(await readFile(path.join(root, page), 'utf8'), /미승인|<blockquote>“”/);
   await writeFile(profileFile, JSON.stringify({ ...profile, artistApproved: false }));
   await production(seven);
-  await writeFile(profileFile, JSON.stringify({ ...profile, artistApproved: true, quote: '인용 검수' }));
+  await writeFile(profileFile, JSON.stringify({ ...profile, artistApproved: true, quotesApproved: true, quote: '인용 검수', craftQuote: '공예 & 인용' }));
   await rm(portrait);
   await production(seven);
   await copyFile('scripts/data/minhwa-studio-preview/studio-hands.webp', portrait);
