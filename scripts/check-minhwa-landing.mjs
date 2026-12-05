@@ -46,6 +46,8 @@ try {
     id: 'minhwa-work-' + String(i).padStart(2, '0'),
     title: '확인 작품 ' + i, creator: i === 4 ? '작가·직원 공동 제작' : '미담 서정희'
   }));
+  seven.find(work => work.id === 'minhwa-work-04').lineArtist = '선 검수';
+  seven.find(work => work.id === 'minhwa-work-04').colorArtist = '태장 직원';
   const unlisted = 'minhwa-work-03.webp';
   async function production(selected, { sampleAt, missingAt, publish = false } = {}) {
     await copyFile(page, path.join(root, page));
@@ -73,6 +75,8 @@ try {
     assert.ok(!output.includes(unlisted));
     assert.ok(output.includes('<figcaption>확인 작품 1'));
     assert.match(output, /작가·직원 공동 제작/);
+    assert.match(output, /선 선 검수 · 색 태장 직원/);
+    assert.match(output, /<blockquote>“인용 검수”<\/blockquote>/);
     assert.notEqual(style, legacyCss);
     assert.ok(output.includes('src="assets/images/minhwa/studio-space.webp"'));
     assert.ok(!output.includes('작가 확인 전 초안'));
@@ -86,7 +90,7 @@ try {
   const profile = JSON.parse(await readFile('scripts/data/minhwa-profile.json', 'utf8'));
   await writeFile(profileFile, JSON.stringify({ ...profile, artistApproved: false }));
   await production(seven);
-  await writeFile(profileFile, JSON.stringify({ ...profile, artistApproved: true }));
+  await writeFile(profileFile, JSON.stringify({ ...profile, artistApproved: true, quote: '인용 검수' }));
   await rm(portrait);
   await production(seven);
   await copyFile('scripts/data/minhwa-studio-preview/studio-hands.webp', portrait);

@@ -13,21 +13,39 @@ function caption(work) {
   const details = [work.creator, work.size].filter(Boolean);
   if (work.sale === true) details.push('구매 상담 가능');
   if (work.rental === true) details.push('기간 대여 상담 가능');
+  const credit = work.lineArtist?.trim() && work.colorArtist?.trim()
+    ? '<p class="art-credit">선 ' + escape(work.lineArtist.trim()) + ' · 색 ' + escape(work.colorArtist.trim()) + '</p>' : '';
   return [
+    credit,
     details.length ? '<p>' + details.map(escape).join(' · ') + '</p>' : '',
     work.note ? '<blockquote>' + escape(work.note) + '</blockquote>' : ''
   ].join('');
 }
 
 function biography(profile) {
-  const row = entry => '<div><dt>' + escape(entry.year) + '</dt><dd>' + escape(entry.text) + '</dd></div>';
-  const group = (label, entries) => '<h4>' + label + '</h4><dl>' + entries.map(row).join('') + '</dl>';
-  const featured = profile.awards.filter(entry => entry.featured).slice(0, 7);
-  const remaining = profile.awards.filter(entry => !featured.includes(entry));
+  const years = [...profile.awards].sort((a, b) => b.year.localeCompare(a.year));
+  const rankOrder = entry => entry.rank === '대상' ? 0 : entry.name === '대한민국미술대전' ? 1 : 2;
+  const highlights = years.flatMap(({ year, entries }) => entries
+    .map(award => ({ name: award.name, rank: award.rank.split('·').find(rank => rank === '대상' || rank === '특선') }))
+    .filter(award => award.rank)
+    .sort((a, b) => rankOrder(a) - rankOrder(b))
+    .map(award => ({ year, text: award.name + ' ' + award.rank }))).slice(0, 8);
+  const row = (year, text) => '<div><dt>' + escape(year) + '</dt><dd>' + escape(text) + '</dd></div>';
+  const history = years.map(({ year, entries }) => row(year, entries.map(entry => entry.name + ' ' + entry.rank).join(', '))).join('');
+  const quote = profile.quote?.trim();
+  let previousYear;
+  const featured = highlights.map(({ year, text }) => {
+    const newYear = year !== previousYear;
+    previousYear = year;
+    return '<li><span class="award-year"' + (newYear ? '' : ' aria-hidden="true"') + '>' +
+      (newYear ? escape(year) : '') + '</span><span>' + escape(text) + '</span></li>';
+  }).join('');
   return '<div class="artist-profile"><h3>작가 약력</h3>' +
     (profile.artistApproved === true ? '' : '<p class="profile-status">작가 확인 전 초안</p>') +
-    group('활동', [profile.activity]) + group('주요 수상', featured) +
-    (remaining.length ? '<details><summary>약력 전체 보기</summary>' + group('그 밖의 수상', remaining) + '</details>' : '') + '</div>';
+    '<h4>주요 수상</h4><ul class="award-highlights">' + featured + '</ul>' +
+    '<details><summary>약력 전체 보기</summary><dl>' + history + '</dl></details>' +
+    '<p class="studio-today">지금은 창원 태장의 작업대에서, 직원들 곁에서 밑그림을 옮기고 색을 함께 고릅니다.</p>' +
+    (quote ? '<blockquote>“' + escape(quote) + '”</blockquote>' : '') + '</div>';
 }
 
 const requiredPhotos = ['hands', 'craft', 'outline', 'finish', 'space'].map(key => 'studio-' + key + '.webp');
@@ -44,8 +62,10 @@ export async function renderMinhwaGallery(outputRoot, env = process.env, list = 
   let profile;
   try {
     const candidate = JSON.parse(await readFile(profileFile, 'utf8'));
-    const valid = entry => entry && typeof entry.year === 'string' && typeof entry.text === 'string' && entry.text.trim();
-    if (valid(candidate?.activity) && Array.isArray(candidate.awards) && candidate.awards.length && candidate.awards.every(valid)) profile = candidate;
+    const validYear = row => typeof row?.year === 'string' && Array.isArray(row.entries) && row.entries.length &&
+      row.entries.every(award => typeof award?.name === 'string' && typeof award.rank === 'string');
+    if (Array.isArray(candidate?.awards) && candidate.awards.length && candidate.awards.every(validYear) &&
+      (candidate.quote == null || typeof candidate.quote === 'string')) profile = candidate;
   } catch (error) {
     if (!production || !(error instanceof SyntaxError || error.code === 'ENOENT')) throw error;
   }
@@ -109,7 +129,7 @@ export async function renderMinhwaGallery(outputRoot, env = process.env, list = 
       ? '<details class="mh-more"><summary>전체 작품 <span aria-hidden="true">＋</span></summary>' + grid(works.slice(6)) + '</details>' : '');
     // Only review builds receive the styling photographs. Approved originals can use these same paths.
     const photos = {};
-    const labels = { gift: '부채에 그린 꽃과 새', hands: '창가 작업대에 앉아 한지에 꽃을 그리는 모습', craft: '민화 보석함과 펼친 부채', outline: '민화 도안을 그리는 과정', finish: '민화 공예품의 마감 부분' };
+    const labels = { gift: '부채에 그린 꽃과 새', hands: '한 작업대에 나란히 놓인 두 사람의 손과 채색 중인 민화', craft: '민화 보석함과 펼친 부채', outline: '민화 도안을 그리는 과정', finish: '민화 공예품의 마감 부분' };
     for (const key of Object.keys(labels)) {
       let filename = 'studio-' + key + '.webp';
       if (!production && !files.includes(filename)) {

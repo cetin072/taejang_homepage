@@ -48,5 +48,10 @@
     "id": "minhwa-work-10",
     "source": "https://www.clevelandart.org/art/2015.138 (CC0)",
     "sha256": "b3b824dd571c3f3b85dcb87f80b06abd231b98eb55eb08f72f8df05ecbaa5844"
+  },
+  {
+    "id": "studio-hands",
+    "source": "previous studio-hands.webp",
+    "sha256": "7e7e15c1b2d376c1eaf2781495bcd0fc5248d2365152dc17aebfa8c541efac95"
   }
 ]

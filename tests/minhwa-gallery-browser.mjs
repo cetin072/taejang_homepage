@@ -89,9 +89,14 @@ try {
       await page.waitForURL(url => url.hash === '#' + id);
     }
     const bio = page.locator('.artist-profile');
-    assert.ok(await bio.locator('dl:visible > div').count() >= 6);
+    const highlights = bio.locator('.award-highlights');
+    assert.ok(await highlights.locator('li').count() >= 6);
+    assert.match(await highlights.innerText(), /대한민국미술대전 특선/);
+    assert.doesNotMatch(await highlights.innerText(), /입선/);
     await bio.locator('summary').click();
     assert.ok(await bio.locator('details dl').isVisible());
+    assert.equal(await bio.locator('details dt').allTextContents().then(years => new Set(years).size === years.length), true);
+    assert.match(await bio.locator('details dl').innerText(), /입선/);
     await bio.locator('summary').click();
     if (javaScriptEnabled) {
       const topic = page.locator('#mh-inquiry-topic');

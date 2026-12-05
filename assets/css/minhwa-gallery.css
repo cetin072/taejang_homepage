@@ -51,10 +51,10 @@
 .section-heading {display:flex;gap:24px;align-items:end;justify-content:space-between}
 .section-heading>p {font-size:16px;color:var(--quiet)}
 .mh-artwork-grid,.studio-process,.commission-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px 24px}
-.mh-artwork-grid {grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:70px clamp(48px,6vw,102px)}
+.mh-artwork-grid {align-items:start;gap:44px clamp(22px,3vw,48px)}
 .mh-artwork summary,.mh-more summary {cursor:pointer;list-style:none}
 .mh-artwork summary::-webkit-details-marker,.mh-more summary::-webkit-details-marker {display:none}
-.mh-artwork summary img {aspect-ratio:4/5;object-fit:contain;background:var(--wash);padding:clamp(12px,2.2vw,32px)}
+.mh-artwork summary img {aspect-ratio:5/4;object-fit:contain;background:var(--wash);padding:clamp(8px,1vw,16px)}
 .mh-artwork summary h3 {font-size:23px;margin-top:11px}
 .mh-artwork summary:hover h3 {color:var(--seal)}
 .mh-more {margin-top:36px}
@@ -146,8 +146,8 @@
 .participation {border-top:1px solid var(--rule);padding-top:32px}
 .participation fieldset {border:0;padding:0;margin:0;min-width:0}
 .participation legend {font:500 clamp(26px,3vw,39px)/1.35 var(--serif);margin-bottom:22px}
-.commission-grid label {display:grid;position:relative;align-content:start;cursor:pointer;padding:12px;border:1px solid var(--rule)}
-.commission-grid label:has(:checked) {border-color:var(--seal)}
+.commission-grid label {display:grid;position:relative;align-content:start;cursor:pointer;padding:0}
+.commission-grid label:has(:checked) strong {color:var(--seal)}
 .commission-grid input {position:absolute;top:18px;left:18px;width:22px;height:22px;accent-color:var(--seal)}
 .commission-grid strong {font:500 clamp(19px,2vw,27px)/1.5 var(--serif);padding:12px 0 6px}
 .commission-grid label>span,.studio-partner li {font-size:16px;color:var(--quiet)}
@@ -159,3 +159,10 @@
   .commission-grid strong {padding:0}
   .commission-grid label>span {font-size:14px}
 }
+
+.artist-profile .award-highlights {list-style:none;padding:0;margin:0}
+.award-highlights li {display:grid;grid-template-columns:3em 1fr;gap:10px;padding:4px 0;font-size:15px;line-height:1.5}
+.award-highlights .award-year {font-family:var(--serif)}
+.artist-profile .studio-today {margin-top:16px;color:var(--carbon)}
+.artist-profile blockquote {margin-top:14px;font-family:var(--serif)}
+.commission-grid label:has(input:focus-visible) {outline:2px solid var(--seal);outline-offset:4px}
