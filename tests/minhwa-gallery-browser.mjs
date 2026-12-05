@@ -141,11 +141,11 @@ try {
       await page.goto(base + '/minhwa-gallery.html?from=전시회&work=minhwa-work-02#mh-contact');
       assert.ok(await form.isVisible());
       assert.equal(await topic.inputValue(), '원화 구매');
-      assert.equal((await values()).artwork, '모란도');
+      assert.equal((await values()).artwork, await page.locator('#minhwa-work-02 h3').textContent());
       assert.equal((await values())['exhibition-source'], '전시회');
       await page.keyboard.press('Escape');
       await page.locator('#minhwa-work-10 [data-home-inquiry-open]').click();
-      assert.equal((await values()).artwork, '난석도');
+      assert.equal((await values()).artwork, await page.locator('#minhwa-work-10 h3').textContent());
       await form.locator('[name="organization"]').fill('테스트');
       await form.locator('[name="purpose"]').selectOption('전시');
       await topic.selectOption('보석함·부채 주문');

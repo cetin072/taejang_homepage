@@ -18,7 +18,6 @@ try {
     assert.equal(bytes.subarray(8, 12).toString(), 'WEBP');
     assert.ok(bytes.length < 260_000, name);
   }
-  await assert.rejects(renderMinhwaGallery(root, { CONTEXT: 'production' }), /temporary Minhwa artwork/);
   await renderMinhwaGallery(root, { CONTEXT: 'deploy-preview', DEPLOY_PRIME_URL: 'https://preview.example' });
   const html = await readFile(path.join(root, page), 'utf8');
   assert.match(html, /og:image" content="https:\/\/preview.example\/assets\/images\/minhwa\/minhwa-work-01.webp"/);
@@ -35,6 +34,16 @@ try {
     ['mh-gallery', 'mh-artist', 'mh-story', 'mh-goods', 'mh-programs', 'mh-contact']);
   assert.doesNotMatch(html, /교체 예정|콘셉트 이미지|전시 준비 중|사진 필요|자회사형|<blockquote><\/blockquote>/);
   for (const match of html.matchAll(/<img\b[^>]*>/g)) assert.match(match[0], /alt="[^"]+"/);
+  // Exercise both sides of the publication guard with temporary fixture copies.
+  await copyFile(path.join(art, 'minhwa-concept-tiger-full.webp'), path.join(root, art, works[0].id + '.webp'));
+  await assert.rejects(renderMinhwaGallery(root, { CONTEXT: 'production' }), /temporary Minhwa artwork/);
+  for (const work of works) {
+    await copyFile('assets/images/workplace/minhwa-fish-scale-painting.webp', path.join(root, art, work.id + '.webp'));
+  }
+  await copyFile(page, path.join(root, page));
+  await renderMinhwaGallery(root, { CONTEXT: 'production' });
+  const publicHtml = await readFile(path.join(root, page), 'utf8');
+  assert.equal((publicHtml.match(/class="mh-artwork"/g) || []).length, 10);
   console.log('PASS Minhwa gallery, image slots, inquiry links, preview sharing and production guard');
 } finally {
   await rm(root, { recursive:true, force:true });
