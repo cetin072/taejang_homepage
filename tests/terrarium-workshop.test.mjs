@@ -27,13 +27,17 @@ test('v2 preview displays confirmed prices, correct photos and working consultat
     const prices = [...page.matchAll(/class="price">([0-9,]+원)</g)].map(match => match[1]);
     assert.deepEqual(prices, ['129,000원','119,000원','109,000원','89,000원','79,000원','69,000원','59,000원','59,000원','49,000원']);
     assert.equal(new Set([...page.matchAll(/data-work="(\d+)"/g)].map(match => match[1])).size, 9);
-    assert.doesNotMatch(page, /예시|약 2시간|4회 과정|<dt>크기|data-store|href="#"|https:\/\/smartstore/);
+    assert.doesNotMatch(page, /예시|약 2시간|4회 과정|<dt>크기|data-store|href="#"/);
     assert.match(page, /data-terrarium-preview/);
     assert.match(page, /type="submit" disabled/);
     const panda = page.split('data-work="12"')[1].split('data-work="07"')[0];
     assert.match(panda, /styling-11-b.webp/);
     assert.match(panda, /source-11-b.webp/);
     assert.equal([...page.matchAll(/source-11-b.webp/g)].length, 1);
+    assert.equal((page.match(/class="c-more">자세히 보기 →/g) ?? []).length, 9);
+    assert.match(page, /href="https:\/\/smartstore\.naver\.com\/kimkoonfarm"[^>]*>스토어 ↗/);
+    assert.doesNotMatch(page, /작품 상담|키트 상담|구매 상담|상담 신청|class="view"|창원 태장 작업실에서 손으로 담는/);
+    assert.match(page, /id="productAction">상담/);
     assert.match(page, /hero-mobile.webp/);
     assert.match(page, /strip-08.webp/);
   });
@@ -58,7 +62,7 @@ test('production uses the existing page until product, location and all three pr
     assert.equal([...release.matchAll(/data-work="(\d+)"/g)].length, 3);
     assert.match(release, /55,000원/);
     assert.match(release, /name="robots" content="index,follow"/);
-    assert.match(release, /지리산아래에서 구매/);
-    assert.doesNotMatch(release, /data-terrarium-preview|<dt>크기<\/dt>/);
+    assert.match(release, /class="product-store"[^>]+>스토어 ↗/);
+    assert.doesNotMatch(release, /미리보기에서는 상담이 접수되지 않습니다|type="submit" disabled|data-terrarium-preview|<dt>크기<\/dt>/);
   });
 });

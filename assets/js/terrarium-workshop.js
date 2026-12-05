@@ -38,9 +38,11 @@
     find('dPrice').textContent = card.querySelector('.price').textContent;
     find('dDesc').textContent = card.querySelector('.description').textContent;
     find('dSpec').replaceChildren(...card.querySelector('dl').cloneNode(true).children);
-    const action = card.querySelector('.product-action');
-    find('productAction').href = action.href;
-    find('productAction').textContent = action.textContent;
+    const store = card.querySelector('.product-store');
+    const storeButton = find('productStore');
+    storeButton.hidden = !store;
+    if (store) storeButton.href = store.href;
+    else storeButton.removeAttribute('href');
     photos = [...card.querySelectorAll('.photos a')];
     thumbs.replaceChildren(...photos.map((photo, i) => {
       const button = document.createElement('button');
@@ -88,7 +90,6 @@
   document.querySelectorAll('[data-kind]').forEach(link => link.onclick = () =>
     choose(kinds.findIndex(button => button.textContent === link.dataset.kind)));
   find('productAction').onclick = () => {
-    if (find('productAction').hash !== '#ask') return;
     dialog.close();
     choose(2);
     if (!find('m').value.trim()) find('m').value = find('dName').textContent + ' 작품 문의';
