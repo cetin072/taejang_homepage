@@ -5,7 +5,7 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { newPhotoSafeContext } from './helpers/photo-safe-browser.mjs';
 
-const root = path.resolve('dist');
+const root = path.resolve(process.env.TAEJANG_PUBLISH_DIR || 'dist');
 const output = path.resolve(process.env.MINHWA_QA_OUTPUT || 'minhwa-qa/local');
 await fs.mkdir(output, { recursive: true });
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'application/javascript', '.png': 'image/png', '.webp': 'image/webp', '.avif': 'image/avif', '.svg': 'image/svg+xml' };
@@ -22,6 +22,7 @@ const server = http.createServer(async (req, res) => {
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const base = (process.env.MINHWA_QA_BASE || 'http://127.0.0.1:' + server.address().port).replace(/\/$/, '');
+const works = JSON.parse(await fs.readFile('scripts/data/minhwa-works.json', 'utf8'));
 const results = [];
 let browser;
 try {
@@ -36,6 +37,10 @@ try {
     page.on('pageerror', error => errors.push(error.message));
     const response = await page.goto(base + '/minhwa-gallery.html', { waitUntil: 'load', timeout: 90000 });
     assert.equal(response.status(), 200);
+    if (process.env.MINHWA_QA_BASE && new URL(base).hostname.endsWith('.netlify.app')) {
+      assert.match(response.headers()['x-robots-tag'] || '', /noindex/i);
+      assert.match(await page.locator('meta[name="robots"]').getAttribute('content'), /noindex/);
+    }
     try {
       await page.waitForFunction(allowFontFallback => [...document.querySelectorAll('link[rel="stylesheet"]')]
         .filter(link => !allowFontFallback || new URL(link.href).origin === location.origin)
@@ -77,11 +82,16 @@ try {
       const photoBounds = await hero.locator('.mh-hero-image').boundingBox();
       assert.ok(copyBounds.y + copyBounds.height <= photoBounds.y + 1, 'Hero title and actions appear above the photo on mobile');
     }
+    const intro = page.locator('.mh-artist-intro');
+    assert.equal(await intro.isVisible(), width <= 860);
+    if (width <= 860) {
+      assert.ok((await intro.boundingBox()).y < (await page.locator('#mh-gallery').boundingBox()).y);
+    }
     await hero.getByRole('link', { name: '작품 보기', exact: true }).click();
     await page.waitForURL(url => url.hash === '#mh-gallery');
     const gallery = page.locator('#mh-gallery');
     const artworkImages = gallery.locator('.mh-artwork-grid img');
-    assert.equal(await artworkImages.count(), 10);
+    assert.equal(await artworkImages.count(), works.length);
     for (const img of await artworkImages.all()) {
       assert.ok(await img.evaluate(el => el.complete && el.naturalWidth > 0 && getComputedStyle(el).objectFit === 'contain'));
     }
@@ -89,7 +99,7 @@ try {
       getComputedStyle(grid).gridTemplateColumns.split(' ').length
     ), width <= 640 ? 1 : 2);
     await gallery.locator('.mh-image-link').first().press('Enter');
-    await page.waitForURL(url => url.pathname.endsWith('/minhwa-work-01.webp'));
+    await page.waitForURL(url => url.pathname.endsWith('/' + works[0].id + '.webp'));
     await page.goBack();
     for (const id of ['mh-artist','mh-gallery','mh-programs','mh-goods']) {
       const link = page.locator(`.mh-paths a[href="#${id}"]`);
@@ -118,7 +128,7 @@ try {
     assert.equal((await storyResponse).status(), 200);
     await page.goBack();
     assert.match(new URL(page.url()).pathname, /\/minhwa-gallery(?:\.html)?$/);
-    const contactLink = page.getByRole('link', { name: '전시·작가 협업 문의', exact: true });
+    const contactLink = page.locator('#mh-artist').getByRole('link', { name: '전시·작가 초청 문의', exact: true });
     const dialog = page.locator('#home-inquiry-dialog');
     const form = dialog.locator('form[name="taejang-minhwa-inquiry"]');
     assert.equal(await dialog.isVisible(), !javaScriptEnabled);
@@ -126,6 +136,7 @@ try {
     assert.ok(await form.isVisible());
     assert.equal(await form.evaluate(element => element.checkValidity()), false);
     if (javaScriptEnabled) {
+      assert.equal(await form.locator('[name="inquiry-topic"]').inputValue(), '전시·작가 초청');
       assert.equal(await dialog.evaluate(element => element.matches(':modal')), true);
       assert.notEqual(new URL(page.url()).hash, '#mh-contact');
       const message = form.locator('textarea');
@@ -138,19 +149,45 @@ try {
       await dialog.getByRole('button', { name: '문의창 닫기' }).click();
       const topic = form.locator('[name="inquiry-topic"]');
       const values = () => form.evaluate(f => Object.fromEntries(new FormData(f)));
-      await page.goto(base + '/minhwa-gallery.html?from=전시회&work=minhwa-work-02#mh-contact');
+      const qrWork = works[1];
+      await page.goto(base + '/minhwa-gallery.html?from=전시회&work=' + qrWork.id + '#mh-contact');
       assert.ok(await form.isVisible());
       assert.equal(await topic.inputValue(), '원화 구매');
-      assert.equal((await values()).artwork, await page.locator('#minhwa-work-02 h3').textContent());
+      assert.equal((await values()).artwork, qrWork.title);
       assert.equal((await values())['exhibition-source'], '전시회');
+      await topic.selectOption('전시·작가 초청');
+      assert.equal((await values()).artwork, qrWork.title);
       await page.keyboard.press('Escape');
-      await page.locator('#minhwa-work-10 [data-home-inquiry-open]').click();
-      assert.equal((await values()).artwork, await page.locator('#minhwa-work-10 h3').textContent());
-      await form.locator('[name="organization"]').fill('테스트');
+      const selectedWork = works.at(-1);
+      await page.locator('#' + selectedWork.id + ' [data-home-inquiry-open]').click();
+      assert.equal((await values()).artwork, selectedWork.title);
+      const organization = form.locator('[name="organization"]');
+      const reply = form.locator('[name="contact"]');
       await form.locator('[name="purpose"]').selectOption('전시');
+      await form.locator('[name="privacy-consent"]').check();
+      const valid = () => form.evaluate(f => f.checkValidity());
+      assert.equal(await valid(), false);
+      await reply.fill('010-0000-0000');
+      assert.equal(await valid(), true);
+      assert.equal((await values()).email, '');
+      await topic.selectOption('원화 기간 대여');
+      assert.equal(await valid(), true);
+      await topic.selectOption('기업 맞춤 민화');
+      assert.equal(await valid(), false);
+      await organization.fill('견적 검수');
+      assert.equal(await valid(), true);
+      await reply.fill('sample@example.org');
+      assert.equal(await valid(), true);
+      assert.equal((await values()).email, 'sample@example.org');
+      await reply.fill('연락처 미입력');
+      assert.equal(await valid(), false);
+      for (const option of await topic.locator('option').allTextContents()) {
+        if (option === '무엇이 궁금하신가요?') continue;
+        await topic.selectOption({ label: option });
+        assert.equal((await values()).artwork, selectedWork.title);
+      }
       await topic.selectOption('보석함·부채 주문');
       assert.equal((await values()).organization, undefined);
-      assert.equal((await values()).artwork, undefined);
       await form.locator('[name="gift-item"]').selectOption('둘 다');
       await form.locator('[name="quantity"]').fill('30');
       assert.equal((await values()).quantity, '30');
@@ -163,6 +200,13 @@ try {
       await page.keyboard.press('Escape');
     } else {
       await page.waitForURL(url => url.hash === '#mh-contact');
+      const reply = form.locator('[name="contact"]');
+      await reply.fill('sample@example.org');
+      assert.ok(await reply.evaluate(el => el.checkValidity()));
+      await reply.fill('010-0000-0000');
+      assert.ok(await reply.evaluate(el => el.checkValidity()));
+      await reply.fill('');
+      assert.ok(!await reply.evaluate(el => el.checkValidity()));
     }
 
     await page.goto(base + '/terrarium.html', { waitUntil: 'domcontentloaded' });

@@ -7,9 +7,7 @@
     "size": "",
     "note": "",
     "sale": null,
-    "rental": null,
-    "previewSource": "minhwa-concept-tiger-full.webp",
-    "previewSha256": "eb593079741da8821237545c6084a945fd856445c0d30599eec4841258f16254"
+    "rental": null
   },
   {
     "id": "minhwa-work-02",
@@ -19,9 +17,7 @@
     "size": "",
     "note": "",
     "sale": null,
-    "rental": null,
-    "previewSource": "minhwa-concept-peony-full.webp",
-    "previewSha256": "c90b161abab4d7db684479379bbcdbc859add62c92b206b7724d1ba6e4ad7c62"
+    "rental": null
   },
   {
     "id": "minhwa-work-03",
@@ -31,9 +27,7 @@
     "size": "",
     "note": "",
     "sale": null,
-    "rental": null,
-    "previewSource": "minhwa-concept-cranes-full.webp",
-    "previewSha256": "b36df69fbb8f8591a77b318094e797ad49bf5fe774bd51fdb949e154624a1593"
+    "rental": null
   },
   {
     "id": "minhwa-work-04",
@@ -43,9 +37,7 @@
     "size": "",
     "note": "",
     "sale": null,
-    "rental": null,
-    "previewSource": "minhwa-concept-chaekgeori-full.webp",
-    "previewSha256": "95a2204de7d66fd0fbe8ba1add2b7cdebf49e973634d87fe64483995fcdfb166"
+    "rental": null
   },
   {
     "id": "minhwa-work-05",
@@ -55,9 +47,7 @@
     "size": "",
     "note": "",
     "sale": null,
-    "rental": null,
-    "previewSource": "https://www.clevelandart.org/art/2022.60 (CC0)",
-    "previewSha256": "a32015381f8fea3cd54aa9c25db18290e190c8a6ead2f84bdd5fa4d98bfb4844"
+    "rental": null
   },
   {
     "id": "minhwa-work-06",
@@ -67,9 +57,7 @@
     "size": "",
     "note": "",
     "sale": null,
-    "rental": null,
-    "previewSource": "https://www.clevelandart.org/art/1985.18 (CC0)",
-    "previewSha256": "82eee5c509cf6c34b6e6b3326b36ad4dec625e691fa0d6e1dbff76dbb051f63b"
+    "rental": null
   },
   {
     "id": "minhwa-work-07",
@@ -79,9 +67,7 @@
     "size": "",
     "note": "",
     "sale": null,
-    "rental": null,
-    "previewSource": "https://www.clevelandart.org/art/1999.43 (CC0)",
-    "previewSha256": "14527138de764078229a5cecdfbecd8282aeef9374184fb99ce79f8f0f83a6cb"
+    "rental": null
   },
   {
     "id": "minhwa-work-08",
@@ -91,9 +77,7 @@
     "size": "",
     "note": "",
     "sale": null,
-    "rental": null,
-    "previewSource": "https://www.clevelandart.org/art/1998.31 (CC0)",
-    "previewSha256": "b474efaec22677b5961d0bdd3ece92a20c0c7ab2114b6402e35e5800abf31ef6"
+    "rental": null
   },
   {
     "id": "minhwa-work-09",
@@ -103,9 +87,7 @@
     "size": "",
     "note": "",
     "sale": null,
-    "rental": null,
-    "previewSource": "https://www.clevelandart.org/art/1997.148 (CC0)",
-    "previewSha256": "d360c458d7f2dac94b31778a45fa7b92fac8d5d3ba89f83d0580a002914ccc9a"
+    "rental": null
   },
   {
     "id": "minhwa-work-10",
@@ -115,8 +97,6 @@
     "size": "",
     "note": "",
     "sale": null,
-    "rental": null,
-    "previewSource": "https://www.clevelandart.org/art/2015.138 (CC0)",
-    "previewSha256": "b3b824dd571c3f3b85dcb87f80b06abd231b98eb55eb08f72f8df05ecbaa5844"
+    "rental": null
   }
 ]

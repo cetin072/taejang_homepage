@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile, mkdtemp, mkdir, copyFile, rm } from 'node:fs/promises';
+import { readFile, mkdtemp, mkdir, copyFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { renderMinhwaGallery } from './render-minhwa-gallery.mjs';
@@ -10,6 +10,7 @@ const art = 'assets/images/minhwa';
 try {
   const works = JSON.parse(await readFile('scripts/data/minhwa-works.json', 'utf8'));
   await mkdir(path.join(root, art), { recursive: true });
+  await mkdir(path.join(root, 'assets/css'), { recursive: true });
   await copyFile(page, path.join(root, page));
   for (const work of works) {
     const name = path.join(art, work.id + '.webp');
@@ -22,7 +23,8 @@ try {
   const html = await readFile(path.join(root, page), 'utf8');
   assert.match(html, /og:image" content="https:\/\/preview.example\/assets\/images\/minhwa\/minhwa-work-01.webp"/);
   assert.match(html, /<title>미담 서정희의 민화 작업실 \| 태장<\/title>/);
-  assert.equal((html.match(/class="mh-artwork"/g) || []).length, 10);
+  assert.equal((html.match(/class="mh-artwork"/g) || []).length, works.length);
+  assert.match(html, /name="robots" content="noindex, nofollow"/);
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
   assert.equal(new Set(ids).size, ids.length);
   for (const [, id] of html.matchAll(/href="#([^"]+)"/g)) assert.ok(ids.includes(id), id);
@@ -34,16 +36,52 @@ try {
     ['mh-gallery', 'mh-artist', 'mh-story', 'mh-goods', 'mh-programs', 'mh-contact']);
   assert.doesNotMatch(html, /교체 예정|콘셉트 이미지|전시 준비 중|사진 필요|자회사형|<blockquote><\/blockquote>/);
   for (const match of html.matchAll(/<img\b[^>]*>/g)) assert.match(match[0], /alt="[^"]+"/);
-  // Exercise both sides of the publication guard with temporary fixture copies.
-  await copyFile(path.join(art, 'minhwa-concept-tiger-full.webp'), path.join(root, art, works[0].id + '.webp'));
-  await assert.rejects(renderMinhwaGallery(root, { CONTEXT: 'production' }), /temporary Minhwa artwork/);
-  for (const work of works) {
-    await copyFile('assets/images/workplace/minhwa-fish-scale-painting.webp', path.join(root, art, work.id + '.webp'));
+  // Use independent copies so later photography and catalog edits don't change the release tests.
+  const list = path.join(root, 'test-works.json');
+  const photo = 'assets/images/workplace/minhwa-fish-scale-painting.webp';
+  const sample = path.join(art, 'minhwa-concept-tiger-full.webp');
+  const legacyHtml = await readFile('scripts/data/minhwa-published/minhwa-gallery.html', 'utf8');
+  const legacyCss = await readFile('scripts/data/minhwa-published/minhwa-gallery.css', 'utf8');
+  const seven = [1, 2, 4, 5, 7, 9, 10].map(i => ({
+    id: 'minhwa-work-' + String(i).padStart(2, '0'),
+    title: '확인 작품 ' + i, creator: i === 4 ? '작가·직원 공동 제작' : '미담 서정희'
+  }));
+  const unlisted = 'minhwa-work-03.webp';
+  async function production(selected, { sampleAt, missingAt, publish = false } = {}) {
+    await copyFile(page, path.join(root, page));
+    await copyFile('assets/css/minhwa-gallery.css', path.join(root, 'assets/css/minhwa-gallery.css'));
+    await copyFile(photo, path.join(root, art, unlisted));
+    for (const [i, work] of selected.entries()) {
+      const file = path.join(root, art, work.id + '.webp');
+      if (i === missingAt) await rm(file, { force: true });
+      else await copyFile(i === sampleAt ? sample : photo, file);
+    }
+    await writeFile(list, JSON.stringify(selected));
+    await renderMinhwaGallery(root, { CONTEXT: 'production' }, list);
+    const output = await readFile(path.join(root, page), 'utf8');
+    const style = await readFile(path.join(root, 'assets/css/minhwa-gallery.css'), 'utf8');
+    const assets = (await readdir(path.join(root, art))).filter(f => /^minhwa-work-/.test(f)).sort();
+    assert.match(output, /name="robots" content="index, follow"/);
+    if (!publish) {
+      assert.equal(output, legacyHtml);
+      assert.equal(style, legacyCss);
+      assert.deepEqual(assets, []);
+      return;
+    }
+    assert.deepEqual(assets, selected.map(w => w.id + '.webp').sort());
+    assert.equal((output.match(/class="mh-artwork"/g) || []).length, selected.length);
+    assert.ok(!output.includes(unlisted));
+    assert.ok(output.includes('<figcaption>확인 작품 1'));
+    assert.match(output, /작가·직원 공동 제작/);
+    assert.notEqual(style, legacyCss);
   }
-  await copyFile(page, path.join(root, page));
-  await renderMinhwaGallery(root, { CONTEXT: 'production' });
-  const publicHtml = await readFile(path.join(root, page), 'utf8');
-  assert.equal((publicHtml.match(/class="mh-artwork"/g) || []).length, 10);
+  await production([]);
+  await production(seven.slice(0, 2));
+  await production(seven, { sampleAt: 6 });
+  await production(seven, { missingAt: 2 });
+  await production(seven.slice(1));
+  await production(seven.slice(0, 3), { publish: true });
+  await production([...seven.slice(1), seven[0]], { publish: true });
   console.log('PASS Minhwa gallery, image slots, inquiry links, preview sharing and production guard');
 } finally {
   await rm(root, { recursive:true, force:true });

@@ -55,6 +55,10 @@
       <!-- minhwa-hero-caption -->
     </figure>
   </section>
+  <aside class="mh-artist-intro container" aria-label="작가 한눈에 보기">
+    <p><strong>미담 서정희</strong>는 전시와 대회에서 작품을 선보이고, 창원 태장에서 직원들의 민화 작업을 지도합니다.</p>
+    <a class="mh-text-link" href="#mh-contact" data-home-inquiry-open data-inquiry-topic="전시·작가 초청" aria-haspopup="dialog" aria-controls="home-inquiry-dialog">전시·작가 초청 문의</a>
+  </aside>
   <nav class="mh-paths" aria-label="민화 작업실 바로가기"><div class="container mh-path-grid">
     <a href="#mh-gallery">작품</a><a href="#mh-artist">작가</a><a href="#mh-story">직원 작업</a><a href="#mh-goods">기업·기관 의뢰</a><a href="#mh-programs">수업·출강</a><a href="#mh-contact">문의</a>
   </div></nav>
@@ -66,7 +70,7 @@
   <section class="mh-section" id="mh-artist" aria-labelledby="mh-artist-title"><div class="container mh-artist-layout">
     <div class="mh-nameplate"><span class="mh-nameplate-seal" aria-hidden="true">미<br>담</span><p>태장 협업 작가</p><h2 id="mh-artist-title">미담 서정희</h2></div>
     <div class="mh-copy"><p>서정희 작가는 ‘미담’이라는 이름으로 민화를 그립니다. 전시와 대회에서 작품을 선보여 왔고, 창원 태장에서 직원들의 민화 작업을 지도합니다.</p>
-      <a class="mh-text-link" href="#mh-contact" data-home-inquiry-open data-inquiry-topic="기타·작가 협업" aria-haspopup="dialog" aria-controls="home-inquiry-dialog">전시·작가 협업 문의</a>
+      <a class="mh-text-link" href="#mh-contact" data-home-inquiry-open data-inquiry-topic="전시·작가 초청" aria-haspopup="dialog" aria-controls="home-inquiry-dialog">전시·작가 초청 문의</a>
     </div>
   </div></section>
   <section class="mh-section mh-story" id="mh-story" aria-labelledby="mh-story-title"><div class="container mh-story-layout">
@@ -118,6 +122,7 @@
           <label class="product-inquiry-field" for="mh-inquiry-topic"><span>문의 종류 <b aria-hidden="true">*</b></span>
             <select id="mh-inquiry-topic" name="inquiry-topic" required>
               <option value="">무엇이 궁금하신가요?</option>
+              <option>전시·작가 초청</option>
               <option>원화 구매</option>
               <option>원화 기간 대여</option>
               <option>기업 맞춤 민화</option>
@@ -128,12 +133,12 @@
             </select>
           </label>
           <input type="hidden" name="exhibition-source">
+          <label class="product-inquiry-field"><span>보고 연락한 작품 (선택)</span><input name="artwork" list="mh-work-list" maxlength="120"><datalist id="mh-work-list"><!-- minhwa-work-options --></datalist></label>
           <fieldset class="mh-fields" data-inquiry-only-for="원화 구매|원화 기간 대여|기업 맞춤 민화" hidden disabled>
             <legend>기업·기관 의뢰</legend>
-            <label class="product-inquiry-field"><span>회사·기관명 *</span><input name="organization" required autocomplete="organization" maxlength="100" placeholder="개인인 경우 ‘개인’"></label>
+            <label class="product-inquiry-field"><span>회사·기관명 <span data-organization-status>(선택)</span></span><input name="organization" autocomplete="organization" maxlength="100"></label>
             <label class="product-inquiry-field"><span>용도 *</span><select name="purpose" required><option value="">선택해 주세요</option><option>개소</option><option>이전</option><option>창립·기념일</option><option>전시</option><option>선물</option><option>기타</option></select></label>
             <label class="product-inquiry-field"><span>희망 시기 (선택)</span><input name="desired-period" maxlength="80" placeholder="예: 내년 봄"></label>
-            <label class="product-inquiry-field"><span>보고 연락한 작품 (선택)</span><input name="artwork" list="mh-work-list" maxlength="120"><datalist id="mh-work-list"><!-- minhwa-work-options --></datalist></label>
           </fieldset>
           <fieldset class="mh-fields" data-inquiry-only-for="보석함·부채 주문" hidden disabled>
             <legend>선물·답례품 주문</legend>
@@ -150,15 +155,13 @@
               <option>금요일 오후 1~4시</option>
             </select>
           </label>
-          <div class="product-inquiry-form-columns">
-            <label class="product-inquiry-field" for="mh-inquiry-phone"><span>연락처 <b aria-hidden="true">*</b></span>
-              <input id="mh-inquiry-phone" name="contact" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" placeholder="연락 가능한 번호" required>
-            </label>
-            <label class="product-inquiry-field" for="mh-inquiry-email"><span>이메일 <b aria-hidden="true">*</b></span>
-              <input id="mh-inquiry-email" name="email" type="email" autocomplete="email" maxlength="120" placeholder="이메일 주소" required>
-            </label>
-          </div>
-          <noscript><p>작품명, 수량, 희망 일정은 추가 문의에 적어 주세요.</p></noscript>
+          <label class="product-inquiry-field" for="mh-inquiry-reply"><span>회신받을 전화번호 또는 이메일 <b aria-hidden="true">*</b></span>
+            <input id="mh-inquiry-reply" name="contact" type="text" maxlength="120" required
+              pattern="(?:[^\s@]+@[^\s@]+\.[^\s@]+|\+?(?:[ \(\)\.\-]*[0-9]){7,15}\)?)"
+              title="전화번호 또는 이메일 주소를 입력해 주세요." placeholder="전화번호 또는 이메일 중 하나">
+          </label>
+          <input type="hidden" name="email" data-minhwa-reply-email>
+          <noscript><p>기업 맞춤 의뢰는 회사·기관명을, 주문은 품목과 수량을 추가 문의에 적어 주세요.</p></noscript>
           <label class="product-inquiry-field" for="mh-inquiry-message"><span>추가 문의 (선택)</span>
             <textarea id="mh-inquiry-message" name="message" rows="3" maxlength="2000" placeholder="예: 전시 장소와 기간, 맞춤 작품에 담을 소재, 출강 희망 인원"></textarea>
           </label>
@@ -166,7 +169,7 @@
             <input type="checkbox" name="privacy-consent" value="동의함" required>
             <span><a href="privacy.html" target="_blank" rel="noopener noreferrer">개인정보처리방침</a>을 확인했으며, 문의 회신을 위한 개인정보 수집·이용에 동의합니다. <b aria-hidden="true">*</b></span>
           </label>
-          <p class="product-inquiry-privacy-summary">수집 항목: 연락처·이메일·문의 내용 · 이용 목적: 문의 확인·회신 · 보관: 처리 완료 후 6개월. 민감한 개인정보는 적지 마세요.</p>
+          <p class="product-inquiry-privacy-summary">수집 항목: 전화번호 또는 이메일·문의 내용 · 이용 목적: 문의 확인·회신 · 보관: 처리 완료 후 6개월. 민감한 개인정보는 적지 마세요.</p>
           <button class="product-inquiry-submit" type="submit">태장에 문의 보내기 <span aria-hidden="true">↗</span></button>
         </form>
       </dialog>

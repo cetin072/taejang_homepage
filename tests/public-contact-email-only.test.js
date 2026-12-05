@@ -64,7 +64,7 @@ test('public privacy, account deletion, and visitor guidance remain reachable by
 
   const appPrivacy = read('employee-app-privacy.html');
   assert.match(appPrivacy, /전화번호, 입사일/, 'description of actual employee data processing must not be erased');
-  assert.match(read('thanks.html'), /입력하신 이메일로 회신드리겠습니다/);
+  assert.match(read('thanks.html'), /입력하신 회신처로 연락드리겠습니다/);
 });
 
 test('terrarium and minhwa have independent inquiry dialogs', () => {
@@ -82,7 +82,9 @@ test('terrarium and minhwa have independent inquiry dialogs', () => {
     assert.match(html, /src="assets\/js\/home-inquiry.js"/);
     assert.match(section, new RegExp('<form[^>]*name="' + name + '"[^>]*method="POST" action="/thanks" data-netlify="true" netlify-honeypot="bot-field"'));
     assert.match(section, new RegExp('name="form-name" value="' + name + '"'));
-    for (const field of ['contact', 'email', 'inquiry-topic', 'privacy-consent']) {
+    const required = ['contact', 'inquiry-topic', 'privacy-consent'];
+    if (name === 'taejang-terrarium-inquiry') required.push('email');
+    for (const field of required) {
       assert.match(section, new RegExp('name="' + field + '"[^>]*required'));
     }
     assert.match(section, /<textarea[^>]+name="message"/);

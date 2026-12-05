@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
-import { readFile, writeFile } from 'node:fs/promises';
+import { copyFile, readFile, readdir, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const records = new URL('./data/minhwa-works.json', import.meta.url);
+const data = new URL('./data/', import.meta.url);
+const records = new URL('minhwa-works.json', data);
 const escape = value => String(value).replace(/[&<>"']/g, c => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 })[c]);
@@ -18,35 +19,79 @@ function caption(work) {
   ].join('');
 }
 
-export async function renderMinhwaGallery(outputRoot, env = process.env) {
-  const works = JSON.parse(await readFile(records, 'utf8'));
-  const temporary = new Set(works.map(work => work.previewSha256));
-  if (works.length !== 10 || works.some((work, i) => work.id !== 'minhwa-work-' + String(i + 1).padStart(2, '0'))) {
-    throw Error('Expected ten stable Minhwa artwork slots, numbered 01 through 10.');
-  }
-  for (const work of works) {
-    const bytes = await readFile(path.join(outputRoot, image(work)));
-    if (env.CONTEXT === 'production' && temporary.has(createHash('sha256').update(bytes).digest('hex'))) {
-      throw Error('Replace the temporary Minhwa artwork before production: ' + work.id);
+const slotName = /^minhwa-work-\d{2,}\.webp$/;
+
+async function keepPublishedPage(outputRoot) {
+  await copyFile(new URL('minhwa-published/minhwa-gallery.html', data), path.join(outputRoot, 'minhwa-gallery.html'));
+  await copyFile(new URL('minhwa-published/minhwa-gallery.css', data), path.join(outputRoot, 'assets/css/minhwa-gallery.css'));
+}
+
+export async function renderMinhwaGallery(outputRoot, env = process.env, list = records) {
+  const production = env.CONTEXT === 'production';
+  let works = [];
+  try {
+    const catalog = JSON.parse(await readFile(list, 'utf8'));
+    if (Array.isArray(catalog) && catalog.every(work => work && typeof work.title === 'string' && work.title.trim())) {
+      works = catalog;
     }
+  } catch (error) {
+    if (!production || !(error instanceof SyntaxError || error.code === 'ENOENT')) throw error;
+    console.warn('Minhwa: artwork list unavailable; using the published page.');
   }
   const page = path.join(outputRoot, 'minhwa-gallery.html');
-  const cards = works.map(work => `<figure class="mh-artwork" id="${work.id}">
-    <a class="mh-image-link" href="${image(work)}" aria-label="${escape(work.title)} 크게 보기">
-      <img src="${image(work)}" alt="${escape(work.alt || work.title)}" loading="lazy" decoding="async">
-    </a>
-    <figcaption><h3>${escape(work.title)}</h3>${caption(work)}
-      <a class="mh-text-link" href="#mh-contact" data-home-inquiry-open data-inquiry-topic="원화 구매" data-inquiry-work="${escape(work.title)}" aria-haspopup="dialog" aria-controls="home-inquiry-dialog">이 작품으로 문의</a>
-    </figcaption>
-  </figure>`).join('\n');
-  let html = (await readFile(page, 'utf8'))
-    .replace('<!-- minhwa-artworks -->', () => cards)
-    .replace('<!-- minhwa-hero-caption -->', () => '<figcaption>' + escape(works[0].title) + caption(works[0]) + '</figcaption>')
-    .replace('alt="대표 민화 작품"', () => 'alt="' + escape(works[0].alt || works[0].title) + '"')
-    .replace('<!-- minhwa-work-options -->', () => works.map(w => '<option value="' + escape(w.title) + '"></option>').join(''));
-  if (['branch-deploy', 'deploy-preview'].includes(env.CONTEXT) && env.DEPLOY_PRIME_URL) {
-    const origin = new URL(env.DEPLOY_PRIME_URL).origin;
-    html = html.replace(/(<meta (?:property="og:(?:url|image)"|name="twitter:image") content=")https:\/\/taejang\.co\.kr/g, '$1' + origin);
+  const directory = path.join(outputRoot, 'assets/images/minhwa');
+  const files = await readdir(directory);
+  const slots = files.filter(name => slotName.test(name));
+  const selected = new Set(works.map(work => work.id + '.webp'));
+  // 01 is the artist's selected cover; other IDs remain stable even when a work is excluded.
+  const cover = works.find(work => work.id === 'minhwa-work-01');
+  let ready = Boolean(cover) && selected.size === works.length &&
+    [...selected].every(name => slots.includes(name));
+  if (production) {
+    const previews = JSON.parse(await readFile(new URL('minhwa-preview-images.json', data), 'utf8'));
+    const knownSamples = new Set(previews.map(item => item.sha256));
+    ready = ready && works.length >= 3;
+    if (ready) {
+      for (const file of selected) {
+        const bytes = await readFile(path.join(directory, file));
+        const webp = bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
+        if (!webp || knownSamples.has(createHash('sha256').update(bytes).digest('hex'))) {
+          ready = false;
+          break;
+        }
+      }
+    }
   }
-  await writeFile(page, html);
+  // Excluded works must not be reachable by direct URLs, including on a review deployment.
+  for (const file of slots) {
+    if (!ready || !selected.has(file)) await unlink(path.join(directory, file));
+  }
+  if (!ready) {
+    await keepPublishedPage(outputRoot);
+    console.info('Minhwa: keeping the published gallery and its stylesheet.');
+  } else {
+    const cards = works.map(work => `<figure class="mh-artwork" id="${work.id}">
+      <a class="mh-image-link" href="${image(work)}" aria-label="${escape(work.title)} 크게 보기">
+        <img src="${image(work)}" alt="${escape(work.alt || work.title)}" loading="lazy" decoding="async">
+      </a>
+      <figcaption><h3>${escape(work.title)}</h3>${caption(work)}
+        <a class="mh-text-link" href="#mh-contact" data-home-inquiry-open data-inquiry-topic="원화 구매" data-inquiry-work="${escape(work.title)}" aria-haspopup="dialog" aria-controls="home-inquiry-dialog">이 작품으로 문의</a>
+      </figcaption>
+    </figure>`).join('\n');
+    const html = (await readFile(page, 'utf8'))
+      .replace('<!-- minhwa-artworks -->', () => cards)
+      .replace('<!-- minhwa-hero-caption -->', () => '<figcaption>' + escape(cover.title) + caption(cover) + '</figcaption>')
+      .replace('alt="대표 민화 작품"', () => 'alt="' + escape(cover.alt || cover.title) + '"')
+      .replace('<!-- minhwa-work-options -->', () => works.map(w => '<option value="' + escape(w.title) + '"></option>').join(''));
+    await writeFile(page, html);
+  }
+  if (['branch-deploy', 'deploy-preview'].includes(env.CONTEXT)) {
+    let html = (await readFile(page, 'utf8'))
+      .replace('<meta name="robots" content="index, follow">', '<meta name="robots" content="noindex, nofollow">');
+    if (env.DEPLOY_PRIME_URL) {
+      const origin = new URL(env.DEPLOY_PRIME_URL).origin;
+      html = html.replace(/(<meta (?:property="og:(?:url|image)"|name="twitter:image") content=")https:\/\/taejang\.co\.kr/g, '$1' + origin);
+    }
+    await writeFile(page, html);
+  }
 }

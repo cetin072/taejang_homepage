@@ -71,7 +71,10 @@
 .mh-fields { min-width: 0; margin: 0 0 16px; border: 1px solid var(--studio-line); padding: 12px 14px 0; }
 .mh-fields legend { padding: 0 5px; font-weight: 700; }
 .mh-fields[hidden] { display: none; }
+.mh-artist-intro { display: none; }
 @media (max-width: 860px) {
+  .mh-artist-intro { display: block; padding-block: 14px; border-top: 1px solid var(--studio-line); }
+  .mh-artist-intro p { margin: 0; line-height: 1.65; }
   .mh-hero { grid-template-columns: 1fr; width: min(660px,calc(100% - 40px)); gap: 22px; }
   .mh-hero-copy { max-width: none; }
 }

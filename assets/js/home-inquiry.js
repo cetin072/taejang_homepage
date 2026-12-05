@@ -8,12 +8,31 @@
   const closeButton = dialog.querySelector('[data-home-inquiry-close]');
   const topic = dialog.querySelector('select[name="inquiry-topic"]');
   const topicOnly = [...dialog.querySelectorAll('[data-inquiry-only-for]')];
+  const organization = dialog.querySelector('[name="organization"]');
+  const organizationStatus = dialog.querySelector('[data-organization-status]');
   function syncTopic() {
+    if (organizationStatus) {
+      organization.required = topic.value === '기업 맞춤 민화';
+      organizationStatus.textContent = organization.required ? '(필수)' : '(선택)';
+    }
     for (const field of topicOnly) {
       field.hidden = !field.dataset.inquiryOnlyFor.split('|').includes(topic?.value);
       const control = field.matches('fieldset') ? field : field.querySelector('select');
       if (control) control.disabled = field.hidden;
     }
+  }
+  // Keep Netlify's reply-to field populated for email replies. The visible
+  // contact field also carries the full reply address when JavaScript is off.
+  const replyEmail = dialog.querySelector('[data-minhwa-reply-email]');
+  if (replyEmail) {
+    const form = replyEmail.form;
+    const reply = form.elements.namedItem('contact');
+    function syncEmail() {
+      replyEmail.value = reply.value.includes('@') ? reply.value.trim() : '';
+    }
+    reply.addEventListener('input', syncEmail);
+    form.addEventListener('submit', syncEmail);
+    syncEmail();
   }
   const artwork = dialog.querySelector('[name="artwork"]');
   if (artwork && topic) {
