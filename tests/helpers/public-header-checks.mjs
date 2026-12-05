@@ -17,6 +17,22 @@ async function headerReady(page,url,diagnostics) {
   try {
   const response=await gotoPublicDocument(page,url);
   assert.equal(response.status(),new URL(url).pathname === '/404' ? 404 : 200,'header document');
+  if (new URL(url).pathname === '/terrarium' && await page.locator('body.terrarium-workshop').count()) {
+    // The production fallback still uses the shared header. The new landing
+    // has its own static menu until the public release conditions are met.
+    const header = page.locator('.tw-header');
+    assert.ok(await header.isVisible());
+    assert.equal(await page.locator('.site-header, .desktop-nav, [data-mobile-nav]').count(), 0);
+    const navigation = header.locator('nav > a');
+    assert.deepEqual(await navigation.evaluateAll(links => links.map(link => link.getAttribute('href'))),
+      ['#th-gallery', '#th-make', '#th-care', '#th-next']);
+    assert.ok(await navigation.evaluateAll(links => links.every(link =>
+      document.getElementById(link.hash.substring(1)) && link.getBoundingClientRect().height >= 44)));
+    const robots = await page.locator('meta[name=robots]').getAttribute('content');
+    assert.match(robots, /^(?:noindex,nofollow|index,follow)$/);
+    if (new URL(url).hostname.startsWith('deploy-preview-')) assert.equal(robots, 'noindex,nofollow');
+    return 'terrarium';
+  }
   await page.waitForFunction(()=>document.documentElement.classList.contains('js-nav-ready') &&
     [...document.querySelectorAll('link[rel="stylesheet"]')].every(l=>l.sheet) &&
     [...document.querySelectorAll('.site-header img')].every(i=>i.complete&&i.naturalWidth>0));
@@ -77,7 +93,10 @@ export async function exercisePublicHeaders(browser, base, root, output) {
       // This new gate measures shared headers, not the unrelated live archive
       // feed. Keep the existing whole-landing readiness gate unchanged below.
       const route=file==='index.html' ? '/' : '/'+file.replace(/\.html$/, '');
-      await headerReady(page,base+route,diagnostics);
+      if (await headerReady(page,base+route,diagnostics) === 'terrarium') {
+        results.push({file,width,independentHeader:true});
+        continue;
+      }
       const first = await page.evaluate(()=>window.__headerBefore);
       assert.deepEqual(await page.evaluate(()=>window.__menuBeforeSite),
         {ready:true,visible:false},file+': menu is closed before later site.js enhancement, without a first-paint flash');
