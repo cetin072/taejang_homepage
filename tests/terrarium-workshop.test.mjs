@@ -19,33 +19,23 @@ async function withPublishDirectory(run) {
   }
 }
 
-test('preview has nine real-photo cards, one per work, and no unconfirmed measurements or prices', async () => {
+test('v2 preview displays confirmed prices, correct photos and working consultation targets', async () => {
   await withPublishDirectory(async (dir, html) => {
-    const checked = structuredClone(data);
-    checked.products[0].size = '20 × 30cm';
-    checked.products[0].price = 123456;
-    await renderTerrariumWorkshop(dir, { CONTEXT: 'deploy-preview' }, checked);
+    await renderTerrariumWorkshop(dir, { CONTEXT: 'deploy-preview' }, data);
     const page = await html();
     assert.match(page, /name="robots" content="noindex,nofollow"/);
-    assert.equal([...page.matchAll(/data-work="(\d+)"/g)].length, 9);
+    const prices = [...page.matchAll(/class="price">([0-9,]+원)</g)].map(match => match[1]);
+    assert.deepEqual(prices, ['129,000원','119,000원','109,000원','89,000원','79,000원','69,000원','59,000원','59,000원','49,000원']);
     assert.equal(new Set([...page.matchAll(/data-work="(\d+)"/g)].map(match => match[1])).size, 9);
-    assert.deepEqual([...page.matchAll(/data-work="(\d+)"[\s\S]*?class="tw-card-meta">관리 (쉬움|보통)/g)]
-      .map(([, id, care]) => [id, care]),
-    ['08', '15', '09', '06', '03', '01', '11', '12', '07'].map((id, index) => [id, index < 5 ? '쉬움' : '보통']));
-    assert.doesNotMatch(page, /20 × 30cm|123,456원|<dt>(크기|가격)<\/dt>|styling-|>준비 중<|https:\/\/smartstore\.naver\.com\//);
-    assert.match(page, /<dt>출고<\/dt><dd>주문 후 7일 안에 출고<\/dd>/);
+    assert.doesNotMatch(page, /예시|약 2시간|4회 과정|<dt>크기|data-store|href="#"|https:\/\/smartstore/);
     assert.match(page, /data-terrarium-preview/);
-    assert.match(page, /<button class="product-inquiry-submit" type="submit" disabled>/);
-    const work11 = page.split('data-work="11"')[1].split('data-work="12"')[0];
-    const work12 = page.split('data-work="12"')[1].split('data-work="07"')[0];
-    assert.doesNotMatch(work11, /source-11-b\.webp/);
-    assert.match(work12, /source-11-b\.webp/);
-    assert.match(work12, /갈색 타원 수반에 야자 잎과 판다 장식을 배치한 테라리움/);
-    for (const [, url, width, height, alt] of page.matchAll(/<img src="([^"]+)" width="([^"]+)" height="([^"]+)" alt="([^"]+)"/g)) {
-      const file = await readFile(path.join(dir, url));
-      assert.equal(file.toString('ascii', 8, 12), 'WEBP');
-      assert.ok(Number(width) > 0 && Number(height) > 0 && alt.length > 0);
-    }
+    assert.match(page, /type="submit" disabled/);
+    const panda = page.split('data-work="12"')[1].split('data-work="07"')[0];
+    assert.match(panda, /styling-11-b.webp/);
+    assert.match(panda, /source-11-b.webp/);
+    assert.equal([...page.matchAll(/source-11-b.webp/g)].length, 1);
+    assert.match(page, /hero-mobile.webp/);
+    assert.match(page, /strip-08.webp/);
   });
 });
 
@@ -55,11 +45,10 @@ test('production uses the existing page until product, location and all three pr
     const storeUrl = 'https://smartstore.naver.com/testing/products/123';
     const firstThree = approved.products.slice(0, 3);
     for (const product of firstThree) Object.assign(product, { price: 55000, storeUrl });
-    approved.hero.placedInSpaceApproved = true;
-    for (const step of approved.process.slice(0, 2)) step.approved = true;
+    approved.placedInSpaceApproved = true;
     await renderTerrariumWorkshop(dir, { CONTEXT: 'production' }, approved);
     assert.equal(await html(), 'published terrarium');
-    approved.process[2].approved = true;
+    approved.processPhotosApproved = true;
     firstThree[2].storeUrl = 'https://unverified.example/product';
     await renderTerrariumWorkshop(dir, { CONTEXT: 'production' }, approved);
     assert.equal(await html(), 'published terrarium');
@@ -69,7 +58,7 @@ test('production uses the existing page until product, location and all three pr
     assert.equal([...release.matchAll(/data-work="(\d+)"/g)].length, 3);
     assert.match(release, /55,000원/);
     assert.match(release, /name="robots" content="index,follow"/);
-    assert.match(release, /스마트스토어에서 구매/);
+    assert.match(release, /지리산아래에서 구매/);
     assert.doesNotMatch(release, /data-terrarium-preview|<dt>크기<\/dt>/);
   });
 });

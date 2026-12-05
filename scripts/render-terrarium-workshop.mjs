@@ -1,4 +1,4 @@
-import { readFile, writeFile, stat } from 'node:fs/promises';
+import { readFile, writeFile, stat, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
 const assetRoot = 'assets/images/terrarium/';
@@ -7,48 +7,32 @@ const dataFile = new URL('./terrarium/terrarium-products.json', import.meta.url)
 const templateFile = new URL('./terrarium/workshop.html', import.meta.url);
 const escape = value => String(value).replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
-const image = ([file, width, height, alt], priority = false) =>
-  `<img src="${assetRoot}${escape(file)}" width="${width}" height="${height}" alt="${escape(alt)}" decoding="async" ${priority ? 'fetchpriority="high"' : 'loading="lazy"'}>`;
+const money = value => new Intl.NumberFormat('ko-KR').format(value) + '원';
+const imageUrl = file => assetRoot + file + '.webp';
+const validStore = url => /^https:\/\/(?:m\.)?smartstore\.naver\.com\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_/-]+)?\/?$/.test(url ?? '');
 
-function isStoreUrl(value) {
-  return /^https:\/\/(?:m\.)?smartstore\.naver\.com\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_/-]+)?\/?$/.test(value ?? '');
-}
-
-function storeLink(url, label, className = 'tw-link') {
-  return isStoreUrl(url) ? `<a class="${className}" href="${escape(url)}">${label} <span aria-hidden="true">↗</span></a>` : '';
-}
-
-function productCard(product, data, preview) {
-  const { id, name, care, description, vessel, plants, size, price, madeBy } = product;
-  const urls = [product.image, ...product.views];
-  const specs = [
-    ['용기', vessel], ['관리', care], ['식물', plants], ['담은 손', madeBy],
-    ['크기', preview ? null : size], ['출고', data.shipping],
-    ['가격', preview || !price ? null : `${new Intl.NumberFormat('ko-KR').format(price)}원`],
-  ];
-  const images = urls.map((photo, index) =>
-    `<figure><a href="${assetRoot}${escape(photo[0])}">${image(photo)}</a><figcaption>${escape(photo[4] ?? (index === 0 ? '견본 전경' : '실물 사진'))}</figcaption></figure>`);
-  return `<article class="tw-card" data-work="${id}">
-    <details class="tw-product">
-      <summary>
-        <div class="tw-frame">${image(product.image)}</div>
-        <h3>${escape(name)}</h3>
-        <p class="tw-card-meta">${!preview && size ? `${escape(size)} · ` : ''}관리 ${escape(care)}</p>
-        ${!preview && price ? `<p class="tw-price">${new Intl.NumberFormat('ko-KR').format(price)}원</p>` : ''}
-      </summary>
-      <div class="tw-product-detail">
-        <div class="tw-detail-images">${images.join('')}</div>
-        <div class="tw-detail-copy">
-          <h2>${escape(name)}</h2><p>${escape(description)}</p>
-          <dl>${specs.filter(([, value]) => value).map(([key, value]) =>
-            `<div><dt>${key}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>
-          <p class="tw-sample">${escape(data.sampleNote)}</p>
-          <p class="tw-caption">${escape(data.storeNotice)}</p>
-          ${storeLink(product.storeUrl, '스마트스토어에서 구매', 'tw-action')}
-        </div>
-      </div>
-    </details>
-  </article>`;
+function card(p) {
+  const staged = p.staged.map(file => ({file, label: '연출'}));
+  const photos = staged.concat(p.originals.map(file => ({file, label:'실물 사진'})));
+  const [first, second] = staged;
+  const photoLinks = photos.map(({file, label}, index) =>
+    `<a href="${imageUrl(file)}" data-label="${label}">${label} ${index + 1}</a>`).join(' ');
+  return `<details class="card" data-work="${escape(p.id)}" data-care="${escape(p.care)}">
+    <summary aria-label="${escape(p.name)} 자세히 보기">
+      <div class="ph"><img class="a" src="${imageUrl(first.file)}" alt="${escape(p.name)} 공간 연출" loading="lazy">
+      ${second ? `<img class="b" src="${imageUrl(second.file)}" alt="" loading="lazy">` : ''}
+      <span class="cnt">사진 ${photos.length}장</span><span class="view">자세히 보기 →</span></div>
+      <div class="c-body"><div class="c-top"><h3>${escape(p.name)}</h3><span class="price">${money(p.price)}</span></div>
+      <p class="c-desc">${escape(p.summary)}</p><div class="chips"><span class="chip">${escape(p.vessel)}</span><span class="chip">관리 ${escape(p.care)}</span></div>
+      <span class="c-more">자세히 보기</span></div>
+    </summary>
+    <div class="details-copy"><p class="description">${escape(p.description)}</p>
+      <dl><dt>용기</dt><dd>${escape(p.vessel)}</dd><dt>관리</dt><dd>${escape(p.care)} · ${p.care === '쉬움' ? '뚜껑이 있어 물 줄 일이 적음' : '흙이 빨리 말라 자주 살핌'}</dd>
+      ${p.size ? `<dt>크기</dt><dd>${escape(p.size)}</dd>` : ''}
+      <dt>출고</dt><dd>주문 후 7일 안에 출고</dd><dt>배송</dt><dd>택배 · 파손 시 다시 담아 보내거나 전액 환불</dd></dl>
+      <p>사진은 견본입니다. 배경과 소품은 연출입니다.</p><div class="photos">${photoLinks}</div>
+      <a class="product-action" href="${validStore(p.storeUrl) ? escape(p.storeUrl) : '#ask'}">${validStore(p.storeUrl) ? '지리산아래에서 구매 ↗' : '작품 상담'}</a>
+    </div></details>`;
 }
 
 export function isTerrariumPreview(env = process.env) {
@@ -58,49 +42,28 @@ export function isTerrariumPreview(env = process.env) {
 export async function renderTerrariumWorkshop(outputRoot, env = process.env, providedData) {
   const preview = isTerrariumPreview(env);
   const data = providedData ?? JSON.parse(await readFile(dataFile, 'utf8'));
-  const readyProducts = data.products.filter(product => product.price > 0 && isStoreUrl(product.storeUrl));
-  const ready = readyProducts.length >= 3 && data.hero.placedInSpaceApproved === true
-    && data.process.length === 3 && data.process.every(step => step.approved === true);
-  if (!preview && !ready) {
-    console.info('Terrarium: using the published page until the release conditions are met.');
-    return;
-  }
-
-  const { desktop, mobile } = data.hero;
-  const products = preview ? data.products : readyProducts;
-  const cards = products.map(product => productCard(product, data, preview));
-  const services = data.services.map(service => `<li>
-    <h3>${escape(service.name)}</h3><p>${escape(service.description)}</p>
-    ${service.id === 'group' ? '<p class="tw-caption">상생구매 상담</p>' : ''}
-    ${storeLink(service.storeUrl, '구매') || (service.topic ?
-      `<a class="tw-link" href="#th-contact" data-home-inquiry-open data-inquiry-topic="${escape(service.topic)}" aria-haspopup="dialog" aria-controls="home-inquiry-dialog">상담</a>` : '')}
-  </li>`);
+  const ready = data.products.filter(p => p.price > 0 && validStore(p.storeUrl));
+  if (!preview && (ready.length < 3 || !data.placedInSpaceApproved || !data.processPhotosApproved)) return;
+  const products = preview ? data.products : ready;
+  const closed = products.filter(p => p.care === '쉬움').length;
+  const storeAction = validStore(data.storeUrl) ? `href="${escape(data.storeUrl)}">스토어 ↗` : 'href="#ask" data-kind="그 밖의 상담">구매 상담';
   const fields = {
     robots: preview ? 'noindex,nofollow' : 'index,follow',
-    hero: `<picture><source media="(max-width: 760px)" srcset="${assetRoot}${escape(mobile[0])}" width="${mobile[1]}" height="${mobile[2]}">${image(desktop, true)}</picture>`,
-    heroCaption: escape(data.products[0].name),
-    texture: image(data.texture),
-    process: data.process.map(step => `<li><div class="tw-step-photo">${image(step.image)}</div><h3>${escape(step.title)}</h3><p>${escape(step.text)}</p></li>`).join(''),
-    gallery: `<div class="tw-grid">${cards.slice(0, 6).join('')}</div>` +
-      (cards.length > 6 ? `<details class="tw-more"><summary><span>전체</span></summary><div class="tw-grid">${cards.slice(6).join('')}</div></details>` : ''),
-    services: services.join(''),
-    sampleNote: escape(data.sampleNote),
-    shipping: escape(data.shipping),
-    storeNotice: escape(data.storeNotice),
-    storeLink: storeLink(data.storeUrl, '지리산아래'),
-    previewForm: preview ? 'data-terrarium-preview' : '',
-    previewDisabled: preview ? 'disabled' : '',
-    previewNotice: preview ? '<p class="tw-caption">미리보기에서는 상담이 접수되지 않습니다.</p>' : '',
+    cards: products.map(card).join('\n'), count: products.length, closed, open: products.length - closed,
+    extra: Math.max(0, products.length - 6), storeAction, footerStoreAction: storeAction,
+    previewForm: preview ? 'data-terrarium-preview' : '', previewDisabled: preview ? 'disabled' : '',
+    previewNotice: preview ? '<p class="note">미리보기에서는 상담이 접수되지 않습니다.</p>' : '',
   };
-
-  const files = new Set([desktop, mobile, data.texture, ...data.process.map(step => step.image),
-    ...products.flatMap(product => [product.image, ...product.views])].map(photo => photo[0]));
-  for (const file of files) {
-    if (!/^[a-z0-9-]+\.webp$/.test(file) || !(await stat(path.join(outputRoot, assetRoot, file))).isFile()) {
-      throw new Error(`Missing terrarium photo: ${file}`);
-    }
-  }
   const template = await readFile(templateFile, 'utf8');
-  await writeFile(path.join(outputRoot, 'terrarium.html'),
-    template.replace(/\{\{(\w+)\}\}/g, (_, name) => fields[name] ?? ''));
+  const html = template.replace(/\{\{(\w+)\}\}/g, (_, name) => fields[name]);
+  const files = new Set([...html.matchAll(/(?:src|srcset|href)="(assets\/images\/terrarium\/[^"]+)"/g)].map(m => m[1]));
+  for (const file of files) {
+    if (!(await stat(path.join(outputRoot, file))).isFile()) throw new Error('Missing photo: ' + file);
+  }
+  // Use the same local font subsets without importing the site's layout rules.
+  const siteCss = await readFile(new URL('../assets/css/styles.css', import.meta.url), 'utf8');
+  const fonts = siteCss.match(/@font-face\s*\{[^}]+\}/g);
+  await mkdir(path.join(outputRoot, 'assets/css'), { recursive: true });
+  await writeFile(path.join(outputRoot, 'assets/css/terrarium-fonts.css'), fonts.join('\n'));
+  await writeFile(path.join(outputRoot, 'terrarium.html'), html);
 }

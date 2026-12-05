@@ -25,7 +25,7 @@ async function headerReady(page,url,diagnostics) {
     assert.equal(await page.locator('.site-header, .desktop-nav, [data-mobile-nav]').count(), 0);
     const navigation = header.locator('nav > a');
     assert.deepEqual(await navigation.evaluateAll(links => links.map(link => link.getAttribute('href'))),
-      ['#th-gallery', '#th-make', '#th-care', '#th-next']);
+      ['#forest', '#class', '#care', '#group']);
     assert.ok(await navigation.evaluateAll(links => links.every(link =>
       document.getElementById(link.hash.substring(1)) && link.getBoundingClientRect().height >= 44)));
     const robots = await page.locator('meta[name=robots]').getAttribute('content');

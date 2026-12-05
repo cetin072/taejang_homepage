@@ -1,124 +1,182 @@
 {
-  "shipping": "주문 후 7일 안에 출고",
-  "sampleNote": "사진은 견본입니다. 주문을 받으면 같은 용기와 구성으로 한 점씩 새로 담아 보냅니다. 돌과 이끼의 모양은 조금씩 다릅니다.",
-  "storeNotice": "태장이 지정한 네이버 스마트스토어 다같이산다·지리산아래에서 판매합니다.",
   "storeUrl": null,
-  "hero": {
-    "desktop": ["workshop-hero.webp", 2400, 1600, "밝은 나무 선반에 놓인 유목의 숲 견본"],
-    "mobile": ["workshop-hero-mobile.webp", 960, 614, "밝은 나무 선반에 놓인 유목의 숲 견본"],
-    "placedInSpaceApproved": false
-  },
-  "texture": ["workshop-moss.webp", 1860, 826, "사선으로 뻗은 유목 아래 이끼와 무늬 잎의 질감"],
-  "process": [
-    { "title": "고르고", "text": "한 줄기씩 살피며 이끼와 식물을 고릅니다.", "image": ["source-03-d.webp", 533, 800, "작은 잎과 이끼의 결이 드러나는 재료 사진"], "approved": false },
-    { "title": "쌓고", "text": "돌과 흙을 층층이 쌓아 작은 지형을 만듭니다.", "image": ["source-15-d.webp", 1000, 667, "돌 사이에 보이는 이끼와 색 모래의 층"], "approved": false },
-    { "title": "담고", "text": "식물을 심고, 용기 한 점씩 살펴 포장합니다.", "image": ["source-08-e.webp", 1000, 667, "유목 아래 모여 있는 잎과 이끼"], "approved": false }
-  ],
+  "placedInSpaceApproved": true,
+  "processPhotosApproved": false,
   "products": [
     {
-      "id": "08", "name": "유목의 숲", "type": "완제품", "care": "쉬움",
-      "vessel": "뚜껑이 있는 사각 유리 용기", "plants": null, "madeBy": null,
-      "description": "굽은 유목 아래로 이끼가 이어지고, 사이사이 붉은 잎이 보입니다.",
-      "size": null, "price": null, "storeUrl": null,
-      "image": ["workshop-08.webp", 900, 575, "사각 유리 안에 활처럼 굽은 유목과 이끼를 배치한 작품"],
-      "views": [
-        ["source-08-a.webp", 1000, 667, "위쪽에서 바라본 유목과 이끼의 전체 배치", "다른 각도"],
-        ["source-08-b.webp", 1000, 667, "유목이 뻗어 있는 부분과 이끼를 앞에서 바라본 견본", "유목"],
-        ["source-08-c.webp", 1000, 667, "옆에서 바라본 유리 모서리와 유목", "옆면"],
-        ["source-08-d.webp", 1000, 667, "거친 유목과 작게 모인 은빛 잎", "세부"]
+      "id": "08",
+      "name": "유목의 숲",
+      "summary": "굽은 유목 아래로 이어지는 이끼 언덕",
+      "description": "활처럼 굽은 유목 아래로 이끼 언덕이 이어지고, 사이사이 붉은 잎이 고개를 듭니다.",
+      "vessel": "뚜껑 있는 사각 유리",
+      "care": "쉬움",
+      "price": 129000,
+      "size": null,
+      "storeUrl": null,
+      "staged": [
+        "styling-08-a",
+        "styling-08-c",
+        "styling-console",
+        "styling-08-b",
+        "styling-08-d",
+        "styling-08-e"
+      ],
+      "originals": [
+        "source-08-a",
+        "source-08-b"
       ]
     },
     {
-      "id": "15", "name": "푸른 물길", "type": "완제품", "care": "쉬움",
-      "vessel": "뚜껑이 있는 사각 유리 용기", "plants": null, "madeBy": null,
-      "description": "푸른 모래층 위로 돌과 이끼가 작은 둑을 이룹니다.",
-      "size": null, "price": null, "storeUrl": null,
-      "image": ["workshop-15.webp", 840, 703, "푸른 모래층 위로 돌과 이끼가 이어진 사각 유리 작품"],
-      "views": [
-        ["source-15-b.webp", 1000, 667, "옆에서 본 사각 유리 안의 푸른 모래층", "다른 각도"],
-        ["source-15-c.webp", 1000, 667, "반대쪽에서 살펴본 푸른 물길 견본", "옆면"],
-        ["source-15-d.webp", 1000, 667, "돌과 이끼 아래로 드러나는 여러 층의 푸른 모래", "세부"]
+      "id": "15",
+      "name": "푸른 물길",
+      "summary": "푸른 모래층 위, 돌과 이끼로 쌓은 둑",
+      "description": "여러 겹의 푸른 모래가 물길이 되고, 그 위로 돌과 이끼가 둑을 이룹니다. 옆에서 보면 층이 그대로 보입니다.",
+      "vessel": "뚜껑 있는 사각 유리",
+      "care": "쉬움",
+      "price": 119000,
+      "size": null,
+      "storeUrl": null,
+      "staged": [
+        "styling-15-b",
+        "styling-15-c",
+        "styling-15",
+        "styling-15-a",
+        "styling-15-d"
+      ],
+      "originals": [
+        "source-15-b",
+        "source-15-d"
       ]
     },
     {
-      "id": "09", "name": "돌계단", "type": "완제품", "care": "쉬움",
-      "vessel": "뚜껑이 있는 높은 다각 유리 용기", "plants": null, "madeBy": null,
-      "description": "짙은 바위 사이로 작은 돌계단이 올라갑니다.",
-      "size": null, "price": null, "storeUrl": null,
-      "image": ["workshop-09.webp", 573, 840, "높은 유리 용기 안에 짙은 바위와 작은 돌계단을 배치한 작품"],
-      "views": [
-        ["source-09-stone-steps.webp", 1000, 667, "바위 사이로 이어지는 돌계단을 앞에서 본 견본", "앞면"],
-        ["source-09-a.webp", 1000, 667, "작은 잎과 돌계단이 보이는 근접 사진", "세부"]
+      "id": "09",
+      "name": "돌계단",
+      "summary": "짙은 바위 사이로 오르는 작은 돌계단",
+      "description": "짙은 바위 사이로 납작한 돌을 한 칸씩 올려 계단을 놓았습니다. 키가 높아 좁은 자리에도 잘 맞습니다.",
+      "vessel": "뚜껑 있는 높은 다각 유리",
+      "care": "쉬움",
+      "price": 109000,
+      "size": null,
+      "storeUrl": null,
+      "staged": [
+        "styling-09",
+        "styling-09-a"
+      ],
+      "originals": [
+        "source-09-stone-steps"
       ]
     },
     {
-      "id": "06", "name": "낮은 언덕", "type": "완제품", "care": "쉬움",
-      "vessel": "뚜껑이 있는 프레임 유리 용기", "plants": null, "madeBy": null,
-      "description": "검은 프레임 너머 낮은 언덕과 층층이 쌓은 모래가 보입니다.",
-      "size": null, "price": null, "storeUrl": null,
-      "image": ["workshop-06.webp", 840, 720, "검은 프레임 유리 안의 낮은 언덕과 모래층"],
-      "views": [["source-06-framed-glass.webp", 1000, 667, "프레임 유리와 모래층이 함께 보이는 실물 사진", "실물 사진"]]
-    },
-    {
-      "id": "03", "name": "육각 정원", "type": "완제품", "care": "쉬움",
-      "vessel": "뚜껑이 있는 육각 유리 용기", "plants": null, "madeBy": null,
-      "description": "육각 유리 너머 높낮이가 다른 돌과 작은 잎이 보입니다.",
-      "size": null, "price": null, "storeUrl": null,
-      "image": ["workshop-03.webp", 840, 669, "육각 유리 안의 돌과 흰 무늬 잎"],
-      "views": [
-        ["source-03-a.webp", 1000, 667, "육각 유리 모서리와 안쪽 정원을 비스듬히 본 모습", "다른 각도"],
-        ["source-03-b.webp", 533, 800, "이끼와 돌 사이의 흰 잎맥", "잎"],
-        ["source-03-c.webp", 600, 800, "유리 가장자리의 작은 잎과 돌을 위에서 본 모습", "위에서"],
-        ["source-03-d.webp", 533, 800, "이끼 언덕과 잎맥이 선명한 작은 잎", "세부"]
+      "id": "06",
+      "name": "낮은 언덕",
+      "summary": "모래층이 비치는 낮고 넓은 언덕",
+      "description": "검은 프레임 너머로 낮고 넓은 언덕과 층층이 쌓은 모래가 보입니다. 길쭉한 선반 위에 어울립니다.",
+      "vessel": "뚜껑 있는 프레임 유리",
+      "care": "쉬움",
+      "price": 89000,
+      "size": null,
+      "storeUrl": null,
+      "staged": [
+        "styling-06"
+      ],
+      "originals": [
+        "source-06-framed-glass"
       ]
     },
     {
-      "id": "01", "name": "바위 정원", "type": "완제품", "care": "보통",
-      "vessel": "열린 사각 유리 용기", "plants": null, "madeBy": null,
-      "description": "작은 잎과 이끼가 높게 솟은 검은 바위를 따라 자리를 잡았습니다.",
-      "size": null, "price": null, "storeUrl": null,
-      "image": ["workshop-01.webp", 581, 800, "목재 테두리의 세로형 유리 용기 안 바위와 이끼"],
-      "views": [
-        ["source-01-a.webp", 600, 800, "사각 유리 윗면에서 내려다본 바위와 잎", "위에서"],
-        ["source-01-b.webp", 1000, 667, "검은 바위 위에 모인 이끼와 잎", "세부"],
-        ["source-01-c.webp", 1000, 667, "유리 벽 사이로 올라오는 작은 줄기와 검은 바위", "옆면"]
+      "id": "03",
+      "name": "육각 정원",
+      "summary": "높낮이가 다른 돌 사이 흰 무늬 잎",
+      "description": "육각 유리 너머 높낮이가 다른 돌과 흰 잎맥의 작은 잎이 보입니다. 어느 쪽에서 보아도 정면이 됩니다.",
+      "vessel": "뚜껑 있는 육각 유리",
+      "care": "쉬움",
+      "price": 79000,
+      "size": null,
+      "storeUrl": null,
+      "staged": [
+        "styling-03",
+        "styling-03-d",
+        "styling-03-a"
+      ],
+      "originals": [
+        "source-03-a"
       ]
     },
     {
-      "id": "11", "name": "돌 수반", "type": "완제품", "care": "보통",
-      "vessel": "열린 회색 수반", "plants": null, "madeBy": null,
-      "description": "회색 수반에서 검은 돌과 가느다란 잎이 위로 뻗습니다.",
-      "size": null, "price": null, "storeUrl": null,
-      "image": ["workshop-11.webp", 743, 820, "회색 수반 위로 뾰족한 돌과 가느다란 초록 잎이 솟은 작품"],
-      "views": [
-        ["source-11-rock-bowl.webp", 1000, 667, "회색 수반과 돌의 질감을 위에서 본 실물 사진", "위에서"],
-        ["source-11-a.webp", 1000, 667, "바위 뒤로 가느다랗게 올라오는 잎", "다른 각도"]
+      "id": "01",
+      "name": "바위 정원",
+      "summary": "높게 솟은 검은 바위를 따라 오른 이끼",
+      "description": "높게 솟은 검은 바위를 따라 작은 잎과 이끼가 자리를 잡았습니다.",
+      "vessel": "열린 사각 유리",
+      "care": "보통",
+      "price": 69000,
+      "size": null,
+      "storeUrl": null,
+      "staged": [
+        "styling-reading-desk",
+        "styling-01-c",
+        "styling-01-a",
+        "styling-01-b"
+      ],
+      "originals": [
+        "source-01-a"
       ]
     },
     {
-      "id": "12", "name": "대숲 수반", "type": "완제품", "care": "보통",
-      "vessel": "열린 갈색 타원 수반", "plants": null, "madeBy": null,
-      "description": "갈색 수반에 잎이 겹쳐 있고, 돌 옆에는 작은 판다가 숨어 있습니다.",
-      "size": null, "price": null, "storeUrl": null,
-      "image": ["workshop-12.webp", 840, 756, "갈색 타원 수반에 잎과 작은 판다 장식을 배치한 작품"],
-      "views": [
-        ["source-12-a.webp", 1000, 667, "타원 수반의 가장자리와 그 위로 뻗은 잎", "다른 각도"],
-        ["source-12-panda.webp", 1000, 667, "잎 아래 바위 사이의 작은 판다 장식", "판다"],
-        ["source-11-b.webp", 1000, 667, "갈색 타원 수반에 야자 잎과 판다 장식을 배치한 테라리움", "실물 사진"]
+      "id": "11",
+      "name": "돌 수반",
+      "summary": "회색 수반 위로 뻗은 검은 돌과 가는 잎",
+      "description": "넓은 회색 수반에 검은 돌을 세우고 가느다란 잎을 올렸습니다. 위에서 내려다보는 풍경입니다.",
+      "vessel": "열린 회색 수반",
+      "care": "보통",
+      "price": 59000,
+      "size": null,
+      "storeUrl": null,
+      "staged": [
+        "styling-11",
+        "styling-11-a"
+      ],
+      "originals": [
+        "source-11-rock-bowl"
       ]
     },
     {
-      "id": "07", "name": "이끼 둥지", "type": "완제품", "care": "보통",
-      "vessel": "열린 둥근 유리볼", "plants": null, "madeBy": null,
-      "description": "둥근 유리볼 안에서 낮게 이어진 이끼 사이로 작은 잎이 올라옵니다.",
-      "size": null, "price": null, "storeUrl": null,
-      "image": ["workshop-07.webp", 840, 618, "둥근 유리볼에 낮게 배치한 이끼와 작은 잎"],
-      "views": [["source-07-round-moss.webp", 1000, 667, "열린 둥근 유리볼의 이끼를 위에서 본 실물 사진", "위에서"]]
+      "id": "12",
+      "name": "대숲 수반",
+      "summary": "잎 그늘 아래 숨은 작은 판다",
+      "description": "갈색 타원 수반에 잎이 겹겹이 드리우고, 돌 옆에 작은 판다가 숨어 있습니다.",
+      "vessel": "열린 갈색 타원 수반",
+      "care": "보통",
+      "price": 59000,
+      "size": null,
+      "storeUrl": null,
+      "staged": [
+        "styling-11-b",
+        "styling-12",
+        "styling-12-a"
+      ],
+      "originals": [
+        "source-12-a",
+        "source-12-panda",
+        "source-11-b"
+      ]
+    },
+    {
+      "id": "07",
+      "name": "이끼 둥지",
+      "summary": "둥근 유리볼에 낮게 깔린 이끼",
+      "description": "둥근 유리볼 바닥에 이끼를 낮게 깔고 작은 잎을 올렸습니다. 손이 쉽게 들어가 돌보기 편합니다.",
+      "vessel": "열린 둥근 유리볼",
+      "care": "보통",
+      "price": 49000,
+      "size": null,
+      "storeUrl": null,
+      "staged": [
+        "styling-07"
+      ],
+      "originals": [
+        "source-07-round-moss"
+      ]
     }
-  ],
-  "services": [
-    { "id": "kit", "name": "DIY 키트", "type": "키트", "description": "재료를 하나씩 꺼내 집에서 작은 숲을 만드는 키트.", "storeUrl": null },
-    { "id": "class", "name": "원데이 클래스", "type": "클래스", "description": "창원 태장 작업실에서 함께 담아 보는 작은 숲.", "storeUrl": null, "topic": "원데이·정규 클래스" },
-    { "id": "group", "name": "기업·단체 주문", "description": "기념 선물, 단체 워크숍, 찾아가는 수업.", "topic": "기업·단체 주문" }
   ]
 }

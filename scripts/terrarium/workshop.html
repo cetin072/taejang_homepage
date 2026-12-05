@@ -3,145 +3,238 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>창원 테라리움 | 책상 위의 작은 숲 | 태장</title>
+<title>창원 테라리움 | 유리 안에 쌓은 작은 숲 한 채 | 태장</title>
 <meta name="description" content="창원 태장 작업실에서 한 점씩 만드는 테라리움. 유목의 숲부터 대숲 수반까지, 견본 작품과 돌보는 법을 살펴보세요.">
 <meta name="robots" content="{{robots}}">
 <link rel="canonical" href="https://taejang.co.kr/terrarium">
-<link rel="stylesheet" href="assets/css/styles.css">
-<link rel="stylesheet" href="assets/css/home-partners-contact.css">
-<link rel="stylesheet" href="assets/css/product-inquiry.css">
+<link rel="stylesheet" href="assets/css/terrarium-fonts.css">
 <link rel="stylesheet" href="assets/css/terrarium-workshop.css">
 <meta property="og:type" content="website">
-<meta property="og:title" content="창원 테라리움 | 책상 위의 작은 숲 | 태장">
+<meta property="og:title" content="창원 테라리움 | 유리 안에 쌓은 작은 숲 한 채 | 태장">
 <meta property="og:description" content="이끼와 돌, 유목을 유리 안에 담은 태장 테라리움.">
 <meta property="og:url" content="https://taejang.co.kr/terrarium">
-<meta property="og:image" content="https://taejang.co.kr/assets/images/terrarium/workshop-hero.webp">
+<meta property="og:image" content="https://taejang.co.kr/assets/images/terrarium/styling-console.webp">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="창원 테라리움 | 책상 위의 작은 숲 | 태장">
-<meta name="twitter:image" content="https://taejang.co.kr/assets/images/terrarium/workshop-hero.webp">
+<meta name="twitter:title" content="창원 테라리움 | 유리 안에 쌓은 작은 숲 한 채 | 태장">
+<meta name="twitter:image" content="https://taejang.co.kr/assets/images/terrarium/styling-console.webp">
 </head>
+
 <body class="terrarium-workshop">
-<a class="tw-skip" href="#main-content">본문 바로가기</a>
-<header class="tw-header">
-  <div class="tw-wrap">
-    <a class="tw-wordmark" href="#main-content">태장 테라리움</a>
-    <nav aria-label="테라리움">
-      <a href="#th-gallery">작은 숲</a>
-      <a href="#th-make">만들기</a>
-      <a href="#th-care">돌보기</a>
-      <a href="#th-next">선물·주문</a>
-    </nav>
-  </div>
-</header>
+
+<!-- 헤더 -->
+
+<header class="hd tw-header"><div class="wrap">
+  <a class="wm" href="#top">태장 테라리움</a>
+  <nav class="nav" aria-label="페이지 안 이동"><a href="#forest">작은 숲</a><a href="#class">클래스</a><a href="#care">돌보기</a><a href="#group">단체 주문</a></nav>
+  <a class="btn line" {{storeAction}}</a>
+</div></header>
 <main id="main-content">
-  <section class="tw-hero" aria-labelledby="tw-title">
-    <div class="tw-wrap">
-      <div class="tw-hero-copy">
-        <h1 id="tw-title">책상 위의 <br>작은 숲</h1>
-        <p>이끼와 돌, 유목을 <br>한 병에 담았습니다.</p>
-        <a class="tw-action" href="#th-gallery">작은 숲 고르기</a>
-        <p class="tw-caption">창원 태장 작업실에서<br class="tw-desktop"> 손으로 담은 테라리움</p>
+
+<!-- 1. 첫 화면 -->
+
+<section class="hero" id="top">
+  <div class="hero-pic"><picture><source media="(max-width:760px)" srcset="assets/images/terrarium/hero-mobile.webp"><img src="assets/images/terrarium/styling-console.webp" alt="원목 콘솔 위에 놓인 유목의 숲" fetchpriority="high"></picture><span class="hero-cap" id="heroCap">유목의 숲</span></div>
+  <div class="wrap hero-row">
+    <div><span class="eyebrow">창원 태장 작업실에서 손으로 담는 테라리움</span><h1>유리 안에 쌓은<br>작은 숲 한 채</h1></div>
+    <div class="hero-r"><p>이끼와 돌, 유목으로 지형을 만들었습니다. 마음에 드는 견본을 고르면 같은 용기, 같은 구성으로 한 점씩 새로 담아 보냅니다.</p>
+      <div class="hero-btns"><a class="btn" href="#forest">작은 숲 고르기 <span class="ar">→</span></a><a class="btn line" href="#class">클래스 보기</a></div></div>
+  </div>
+</section>
+
+<!-- 신뢰 줄: 사는 사람이 궁금한 사실 네 가지 -->
+
+<div class="facts"><div class="wrap"><ul>
+  <li><b>주문 제작</b><span>견본과 같은 용기·구성으로 새로 담습니다</span></li>
+  <li><b>7일 안에 출고</b><span>스마트스토어 발송 예정일과 같습니다</span></li>
+  <li><b>파손 걱정 없이</b><span>배송 중 깨지면 다시 담아 보내거나 전액 환불</span></li>
+  <li><b>공식 판매처</b><span>네이버 스마트스토어 지리산아래·다같이산다</span></li>
+</ul></div></div>
+
+<!-- 2. 작은 숲 고르기 -->
+
+<section class="sec" id="forest">
+  <div class="wrap">
+    <div class="shop-h"><div class="rv"><span class="eyebrow">견본 {{count}}점 · 주문 제작</span><h2 class="h2">작은 숲 고르기</h2></div>
+      <div class="tabs" role="group" aria-label="용기로 고르기"><button aria-pressed="true" data-f="all">전체<i>{{count}}</i></button><button aria-pressed="false" data-f="쉬움">뚜껑 있는 유리<i>{{closed}}</i></button><button aria-pressed="false" data-f="보통">열린 수반·볼<i>{{open}}</i></button></div></div>
+    <div class="grid" id="grid">{{cards}}</div>
+    <div class="more"><button class="btn line" hidden id="moreBtn" aria-expanded="false">견본 {{extra}}점 더 보기 +</button></div>
+  </div>
+</section>
+
+<!-- 3. 공간 장면: 놓인 자리 -->
+
+<section class="sec alt" id="scene">
+  <div class="wrap scene-h rv"><div><span class="eyebrow">놓일 자리</span><h2 class="h2">탁자 위, 책상 한쪽, 선반 위</h2></div><p class="lead" style="margin:0;max-width:26em">하루에 몇 번씩 눈이 머무는 곳에 둡니다. 밝은 그늘이면 어디든 좋습니다.</p></div>
+  <div class="scene">
+    <figure class="big"><img src="assets/images/terrarium/styling-15.webp" alt="원목 탁자 위의 푸른 물길" loading="lazy"><figcaption><b>푸른 물길</b>원목 탁자 위</figcaption></figure>
+    <figure class="s"><img src="assets/images/terrarium/styling-reading-desk.webp" alt="책상 위의 바위 정원" loading="lazy"><figcaption><b>바위 정원</b>책상 한쪽</figcaption></figure>
+    <figure class="s"><img src="assets/images/terrarium/styling-03.webp" alt="돌 받침 위의 육각 정원" loading="lazy"><figcaption><b>육각 정원</b>선반 위</figcaption></figure>
+  </div>
+</section>
+
+<!-- 4. 만드는 과정 50:50 -->
+
+<section class="split" id="hands">
+  <div class="pic"><img src="assets/images/terrarium/styling-03-a.webp" alt="높은 유리 안에 층층이 쌓인 흙과 이끼, 유목" loading="lazy"></div>
+  <div class="txt rv">
+    <span class="eyebrow">작업실에서</span><h2 class="h2">한 병의 숲이<br>되기까지</h2>
+    <p class="lead">주문이 들어오면 견본을 옆에 두고 처음부터 다시 담습니다. 자연 소재라 돌과 이끼의 모양은 조금씩 다릅니다.</p>
+    <ol class="steps">
+      <li><div><h3>고르기</h3><p>들어온 이끼와 잎을 한 줄기씩 살펴, 견본과 결이 맞는 것만 고릅니다.</p></div></li>
+      <li><div><h3>쌓기</h3><p>배수층, 흙, 모래를 서두르지 않고 층층이 올려 작은 지형을 만듭니다.</p></div></li>
+      <li><div><h3>심기</h3><p>돌과 유목을 앉힌 뒤 핀셋으로 이끼와 잎을 한 자리씩 심습니다.</p></div></li>
+      <li><div><h3>살피고 담기</h3><p>유리를 닦고 한 병씩 상태를 살핀 뒤 포장합니다.</p></div></li>
+    </ol>
+    <p class="with">창원의 농업회사법인이자 장애인표준사업장인 태장의 작업실에서, 한 병씩 손으로 담습니다.</p>
+  </div>
+</section>
+
+<!-- 확대 띠 -->
+
+<div class="strip" aria-hidden="true"><img src="assets/images/terrarium/strip-08.webp" alt="" loading="lazy"></div>
+
+<!-- 5. 클래스 -->
+
+<section class="sec alt" id="class">
+  <div class="wrap">
+    <div class="cls-h rv"><div><span class="eyebrow">클래스</span><h2 class="h2">작업실 테이블에서<br>직접 담아 봅니다</h2></div>
+      <div><p class="lead" style="margin:0">견본을 만드는 창원 작업실에서 수업합니다. 처음이라면 원데이로, 더 깊게 배우고 싶다면 정규 과정으로.</p></div></div>
+    <div class="cls">
+      <article class="cl rv"><div class="ph"><img src="assets/images/terrarium/styling-05-a.webp" alt="둥근 유리 안의 이끼와 작은 잎" loading="lazy"></div><div class="cl-b">
+        <span class="cl-tag">처음 만나는</span><h3>원데이 클래스</h3>
+        <p>설명과 시연을 보고, 재료를 골라 한 병을 완성합니다. 완성한 작품과 관리 안내를 가져갑니다.</p>
+        <dl><dt>장소</dt><dd>창원 태장 작업실</dd><dt>일정</dt><dd>상담으로 안내</dd></dl>
+        <a class="btn" href="#ask" data-kind="클래스">원데이 상담</a></div></article>
+      <article class="cl rv"><div class="ph"><img src="assets/images/terrarium/styling-12-a.webp" alt="수반 위의 잎과 돌, 작은 판다" loading="lazy"></div><div class="cl-b">
+        <span class="cl-tag">한 계절 동안</span><h3>정규 클래스</h3>
+        <p>회차마다 다른 구성의 작품을 만들고, 만든 숲을 관찰하며 돌보는 법까지 익힙니다.</p>
+        <dl><dt>장소</dt><dd>창원 태장 작업실</dd><dt>일정</dt><dd>상담으로 안내</dd></dl>
+        <a class="btn" href="#ask" data-kind="클래스">정규 과정 상담</a></div></article>
+      <article class="cl rv"><div class="ph"><img src="assets/images/terrarium/styling-08-b.webp" alt="유목과 붉은 잎이 어우러진 사각 유리" loading="lazy"></div><div class="cl-b">
+        <span class="cl-tag">회사와 기관으로</span><h3>찾아가는 수업</h3>
+        <p>워크숍, 기관 프로그램, 사내 행사에 재료와 도구를 챙겨 찾아갑니다. 인원과 장소에 맞춰 구성합니다.</p>
+        <dl><dt>대상</dt><dd>기업·기관·학교·단체</dd><dt>장소</dt><dd>원하는 곳으로</dd><dt>인원</dt><dd>상담 후 구성</dd><dt>포함</dt><dd>재료·도구·관리 안내</dd></dl>
+        <a class="btn" href="#ask" data-kind="기업·단체">출강 상담</a></div></article>
+    </div>
+
+  </div>
+</section>
+
+<!-- 6. 돌보기 50:50 반전 -->
+
+<section class="split rev" id="care">
+  <div class="txt rv">
+    <span class="eyebrow">받은 뒤에</span><h2 class="h2">돌보는 일은<br>세 가지면 됩니다</h2>
+    <p class="lead">뚜껑이 있는 유리는 안에서 물이 돌아 손이 덜 갑니다. 열린 수반과 볼은 조금 더 자주 들여다봅니다.</p>
+    <ul class="care">
+      <li><b>빛</b><div><h3>밝은 그늘</h3><p>햇빛이 직접 오래 닿지 않는 밝은 자리. 창가 바로 앞보다 한 걸음 안쪽.</p></div></li>
+      <li><b>물</b><div><h3>횟수보다 흙의 상태</h3><p>흙 겉이 마르고 유리에 물방울이 없을 때, 분무기로 조금씩.</p></div></li>
+      <li><b>살피기</b><div><h3>물방울과 잎</h3><p>유리가 하루 내내 뿌옇다면 뚜껑을 잠시 엽니다. 시든 잎은 핀셋으로 덜어 냅니다.</p></div></li>
+    </ul>
       </div>
-      <figure class="tw-hero-photo">
-        {{hero}}
-        <figcaption>{{heroCaption}}</figcaption>
-      </figure>
+  <div class="pic"><img src="assets/images/terrarium/styling-02-a.webp" alt="원형 탁자 위 둥근 유리 속 이끼와 고사리" loading="lazy"></div>
+</section>
+
+<!-- 7. 받는 날까지 -->
+
+<section class="sec" id="ship">
+  <div class="wrap ship">
+    <div class="rv"><span class="eyebrow">주문부터 받는 날까지</span><h2 class="h2">깨지지 않게,<br>마르지 않게</h2></div>
+    <ol class="flow rv">
+      <li><b>주문</b><span>지리산아래 스토어에서 견본을 골라 결제합니다.</span></li>
+      <li><b>새로 담기</b><span>같은 용기와 구성으로 처음부터 다시 담습니다.</span></li>
+      <li><b>출고</b><span>주문 후 7일 안에 포장해 택배로 보냅니다.</span></li>
+      <li><b>받은 날</b><span>깨졌다면 사진 세 장을 톡톡으로. 다시 담아 보내거나 전액 환불, 배송비는 태장이 냅니다.</span></li>
+    </ol>
+  </div>
+</section>
+
+<!-- 8. 단체 주문 + 키트 -->
+
+<section class="sec alt" id="group">
+  <div class="wrap">
+    <div class="rv" style="margin-bottom:48px"><span class="eyebrow">여러 병을 한 번에, 집에서 직접</span><h2 class="h2">단체 주문과 DIY 키트</h2></div>
+    <div class="duo">
+      <article class="rv"><div class="ph"><img src="assets/images/terrarium/styling-08-a.webp" alt="사각 유리 안의 유목의 숲" loading="lazy"></div><div class="b">
+        <h3>기업·단체 주문</h3><p>창립 기념 선물, 사무실 공간, 행사 답례. 수량과 일정에 맞춰 견본 중에서 고르거나 구성을 함께 정합니다.</p>
+        <ul><li>수량·예산·받는 날에 맞춘 견적</li><li>견본 9점 또는 맞춤 구성</li><li>찾아가는 수업과 함께 진행</li></ul>
+        <p class="tag">상생구매 · 장애인표준사업장 생산품 구매 증빙과 연말 구매실적 정리</p>
+        <a class="btn" href="#ask" data-kind="기업·단체">단체 주문 상담 <span class="ar">→</span></a></div></article>
+      <article class="rv"><div class="ph"><img src="assets/images/terrarium/styling-02.webp" alt="선반 위 둥근 유리병 속 작은 숲" loading="lazy"></div><div class="b">
+        <h3>DIY 키트</h3><p>작업실에서 계량하고 소분한 재료를 상자 하나에. 설명서를 따라 집에서 한 병을 담습니다.</p>
+        <ul><li>작업실에서 소분한 재료</li><li>순서대로 담는 설명서</li></ul>
+        <a class="btn line" href="#ask" data-kind="그 밖의 상담">키트 상담</a></div></article>
     </div>
-  </section>
-  <section class="tw-section" id="th-gallery" aria-labelledby="th-gallery-title">
-    <div class="tw-wrap">
-      <h2 id="th-gallery-title">작은 숲 고르기</h2>
-      {{gallery}}
+  </div>
+</section>
+
+<!-- 9. 자주 묻는 질문 -->
+
+<section class="sec" id="faq">
+  <div class="wrap two">
+    <div class="rv"><span class="eyebrow">자주 묻는 질문</span><h2 class="h2">사기 전에<br>궁금한 것들</h2></div>
+    <div class="faq rv">
+      <div class="q"><button aria-expanded="false">사진과 같은 작품을 받나요?<span class="pm">+</span></button><div class="a"><div><p>사진은 견본입니다. 주문을 받으면 같은 용기와 구성으로 한 점씩 새로 담아 보냅니다. 돌과 이끼는 자연 소재라 모양이 조금씩 다릅니다. 사진의 배경과 소품은 연출입니다.</p></div></div></div>
+      <div class="q"><button aria-expanded="false">배송 중에 깨지면 어떻게 하나요?<span class="pm">+</span></button><div class="a"><div><p>받은 날 상품 전체, 깨진 부분, 송장이 붙은 상자 사진 세 장을 스마트스토어 톡톡으로 보내 주세요. 같은 구성으로 다시 담아 보내거나 전액 환불 중에서 고르실 수 있고, 배송비는 모두 태장이 부담합니다. 깨진 유리는 돌려보내지 않아도 됩니다.</p></div></div></div>
+      <div class="q"><button aria-expanded="false">‘관리 쉬움’과 ‘보통’은 무엇이 다른가요?<span class="pm">+</span></button><div class="a"><div><p>뚜껑이 있는 유리는 안에서 물이 돌아 물 줄 일이 적어 ‘쉬움’입니다. 위가 열린 수반과 유리볼은 흙이 더 빨리 말라 조금 더 자주 살펴야 해서 ‘보통’입니다.</p></div></div></div>
+      <div class="q"><button aria-expanded="false">빛이 적은 사무실에서도 괜찮나요?<span class="pm">+</span></button><div class="a"><div><p>밝은 실내라면 햇빛이 직접 들지 않아도 됩니다. 햇빛이 오래 드는 창가 바로 앞만 피합니다.</p></div></div></div>
+      <div class="q"><button aria-expanded="false">클래스 일정은 어디서 보나요?<span class="pm">+</span></button><div class="a"><div><p>원데이·정규 과정과 찾아가는 수업은 아래 상담으로 남겨 주시면 일정과 구성을 안내합니다.</p></div></div></div>
     </div>
-  </section>
-  <figure class="tw-texture">{{texture}}</figure>
-  <section class="tw-section tw-wash" id="th-make" aria-labelledby="th-make-title">
-    <div class="tw-wrap">
-      <h2 id="th-make-title">고르고, 쌓고, 담습니다</h2>
-      <p class="tw-lead">주문을 받으면 한 병씩 새로 담습니다.</p>
-      <ol class="tw-three tw-process">{{process}}</ol>
-      <p class="tw-maker">창원의 농업회사법인이자 장애인표준사업장인 태장의 작업실에서, 한 병씩 손으로 담습니다.</p>
-    </div>
-  </section>
-  <section class="tw-section" id="th-care" aria-labelledby="th-care-title">
-    <div class="tw-wrap">
-      <h2 id="th-care-title">작은 숲 돌보기</h2>
-      <ol class="tw-three tw-care">
-        <li><span class="tw-caption" aria-hidden="true">01</span><h3>밝은 그늘</h3><p>햇빛이 바로 닿지 않는 밝은 창가나 책상 곁에 둡니다.</p></li>
-        <li><span class="tw-caption" aria-hidden="true">02</span><h3>흙의 상태</h3><p>정해진 날짜보다 흙과 이끼가 말랐는지 먼저 봅니다. 열린 용기는 조금 더 자주 살핍니다.</p></li>
-        <li><span class="tw-caption" aria-hidden="true">03</span><h3>물방울과 잎</h3><p>유리에 물방울이 계속 많이 맺히면 잠시 환기하고, 시든 잎은 걷어냅니다.</p></li>
-      </ol>
-    </div>
-  </section>
-  <section class="tw-section tw-wash" id="th-next" aria-labelledby="th-next-title">
-    <div class="tw-wrap">
-      <h2 id="th-next-title">조금 더 가까이</h2>
-      <ul class="tw-three tw-services">{{services}}</ul>
-    </div>
-  </section>
-  <section class="tw-section" id="th-faq" aria-labelledby="th-faq-title">
-    <div class="tw-wrap tw-two">
-      <h2 id="th-faq-title">자주 묻는 질문</h2>
-      <div class="tw-questions">
-        <details><summary>사진과 같은 작품을 받나요?</summary><p>{{sampleNote}} {{shipping}}합니다.</p></details>
-        <details><summary>배송 중에 깨지면요?</summary><p>받은 날 상품 전체, 깨진 부분, 송장이 붙은 상자를 찍어 스마트스토어 톡톡으로 보내 주세요. 처리할 때까지 상자와 포장재를 보관해 주세요. 배송 중 파손이면 같은 구성으로 다시 보내거나 전액 환불합니다. 배송비는 태장이 부담합니다.</p></details>
-        <details><summary>빛이 적은 사무실에도 둘 수 있나요? 얼마나 가나요?</summary><p>빛이 거의 없는 자리보다는 밝은 간접광이 드는 자리가 좋습니다. 식물과 빛·물·습도에 따라 자라는 기간이 달라집니다.</p></details>
-      </div>
-    </div>
-  </section>
-  <section class="product-inquiry tw-section tw-wash" id="th-contact" aria-labelledby="th-contact-title">
-    <div class="tw-wrap product-inquiry-inner">
-      <h2 id="th-contact-title" class="product-inquiry-title">테라리움 상담</h2>
-      <p class="tw-lead">기업·단체 주문과 클래스에 대해 이야기해요.</p>
-      <a class="btn home-inquiry-trigger tw-action" href="#th-contact" data-home-inquiry-open aria-haspopup="dialog" aria-controls="home-inquiry-dialog">상담하기</a>
-      <dialog class="home-inquiry-dialog" id="home-inquiry-dialog" aria-labelledby="product-inquiry-title" aria-describedby="product-inquiry-intro" data-inquiry-hash="#th-contact" open>
-        <div class="home-inquiry-header">
-          <div><h2 id="product-inquiry-title">테라리움 상담</h2><p id="product-inquiry-intro">관심 있는 항목과 회신받을 연락처를 남겨 주세요.</p></div>
-          <button class="home-inquiry-close" type="button" data-home-inquiry-close aria-label="상담창 닫기">×</button>
-        </div>
-        <form class="product-inquiry-form" name="taejang-terrarium-inquiry" method="POST" action="/thanks" data-netlify="true" netlify-honeypot="bot-field" accept-charset="UTF-8" {{previewForm}}>
+  </div>
+</section>
+
+<!-- 10. 상담 -->
+
+<section class="sec alt" id="ask">
+  <div class="wrap two">
+    <div class="ask-l rv"><span class="eyebrow">상담</span><h2 class="h2">단체 주문과<br>클래스 상담</h2>
+      <p>마음에 드는 견본이나 원하는 수업을 알려 주세요. 수량과 일정에 맞춰 안내합니다.</p>
+      <dl><dt>작업실</dt><dd>경남 창원 · 태장</dd><dt>판매처</dt><dd>스마트스토어 지리산아래</dd></dl></div>
+    <form class="form rv" id="form" name="taejang-terrarium-inquiry" method="POST" action="/thanks" data-netlify="true" netlify-honeypot="bot-field" accept-charset="UTF-8" {{previewForm}}>
           <input type="hidden" name="form-name" value="taejang-terrarium-inquiry">
           <input type="hidden" name="subject" data-remove-prefix value="테라리움 문의 (%{submissionId})">
-          <p class="product-inquiry-honeypot" aria-hidden="true"><label>이 항목은 비워 두세요 <input name="bot-field" type="text" tabindex="-1" autocomplete="off"></label></p>
-          <label class="product-inquiry-field"><span>상담 종류 <b aria-hidden="true">*</b></span>
-            <select name="inquiry-topic" required>
-              <option value="">선택</option><option value="기업·단체 주문">기업·단체 주문</option><option value="원데이·정규 클래스">원데이 클래스</option><option>기타</option>
-            </select>
-          </label>
-          <label class="product-inquiry-field" data-organization hidden><span>회사·기관명 <b aria-hidden="true">*</b></span>
-            <input name="organization" autocomplete="organization" maxlength="100" disabled>
-          </label>
-          <noscript><p>기업·단체 주문은 남길 말씀에 회사·기관명을 함께 적어 주세요.</p></noscript>
-          <label class="product-inquiry-field"><span>회신받을 전화번호 또는 이메일 <b aria-hidden="true">*</b></span>
-            <input name="contact" type="text" maxlength="120" required pattern="(?:[^\s@]+@[^\s@]+\.[^\s@]+|\+?(?:[ \(\)\.\-]*[0-9]){7,15}\)?)" title="전화번호 또는 이메일 주소를 입력해 주세요." placeholder="전화번호 또는 이메일 중 하나">
-          </label>
-          <input type="hidden" name="email">
-          <label class="product-inquiry-field"><span>남길 말씀 (선택)</span>
-            <textarea name="message" rows="3" maxlength="2000"></textarea>
-          </label>
-          <label class="product-inquiry-consent">
-            <input type="checkbox" name="privacy-consent" value="동의함" required>
-            <span><a href="privacy.html" target="_blank" rel="noopener noreferrer">개인정보처리방침</a>을 확인했으며, 문의 회신을 위한 개인정보 수집·이용에 동의합니다. <b aria-hidden="true">*</b></span>
-          </label>
-          <p class="product-inquiry-privacy-summary">회신을 위해 연락처·상담 종류와 내용·해당 시 기관명을 수집하며, 처리 완료 후 6개월간 보관합니다. 민감한 개인정보는 적지 마세요.</p>
-          <button class="product-inquiry-submit" type="submit" {{previewDisabled}}>상담 보내기</button>
-          {{previewNotice}}
-        </form>
-      </dialog>
-    </div>
-  </section>
-</main>
-<footer class="tw-footer">
-  <div class="tw-wrap">
-    <div><p class="tw-wordmark">with 태장</p><p>농업회사법인 태장㈜ · 장애인표준사업장</p><p>{{storeNotice}}</p></div>
-    <nav aria-label="하단 정보">{{storeLink}}<a href="/">태장 홈페이지</a><a href="privacy.html">개인정보처리방침</a></nav>
+          <p hidden class="product-inquiry-honeypot" aria-hidden="true"><label>이 항목은 비워 두세요 <input name="bot-field" type="text" tabindex="-1" autocomplete="off"></label></p>
+<input type="hidden" name="inquiry-topic" value="기업·단체 주문"><input type="hidden" name="email">
+      <div class="f"><label id="kl">상담 종류</label><div class="kinds" role="group" aria-labelledby="kl"><button type="button" aria-pressed="true">기업·단체</button><button type="button" aria-pressed="false">클래스</button><button type="button" aria-pressed="false">그 밖의 상담</button></div></div>
+      <div class="f org show" id="org"><label for="o">기관·회사 이름</label><input name="organization" maxlength="100" id="o" autocomplete="organization"></div>
+      <div class="f"><label for="c">전화번호 또는 이메일</label><input id="c" name="contact" type="text" maxlength="120" required pattern="(?:[^\s@]+@[^\s@]+\.[^\s@]+|\+?(?:[ \(\)\.\-]*[0-9]){7,15}\)?)" title="전화번호 또는 이메일 주소를 입력해 주세요." placeholder="전화번호 또는 이메일 중 하나"></div>
+      <div class="f"><label for="m">내용</label><textarea maxlength="2000" name="message" id="m" placeholder="수량, 원하는 날짜, 받는 곳"></textarea></div>
+      <label class="consent"><input type="checkbox" name="privacy-consent" value="동의함" required><span><a href="/privacy" target="_blank" rel="noopener">개인정보처리방침</a>을 확인했으며, 문의 회신을 위한 개인정보 수집·이용에 동의합니다.</span></label>
+<p class="note">연락처·상담 종류·내용·해당 시 기관명을 회신에 사용하며 처리 완료 후 6개월간 보관합니다.</p>
+<div><button class="btn" type="submit" {{previewDisabled}}>상담 신청 <span class="ar">→</span></button></div>
+      {{previewNotice}}
+      <p class="done" id="done" role="status"></p>
+    </form>
   </div>
-</footer>
-<dialog class="tw-work-dialog" aria-labelledby="tw-dialog-title">
-  <button class="tw-close" type="button" aria-label="상세 보기 닫기" autofocus>×</button>
-  <div class="tw-work-content"></div>
+</section>
+
+<!-- 푸터 -->
+
+</main>
+<footer class="ft"><div class="wrap">
+  <div><span class="wm">태장 테라리움 <span style="font:14px var(--sans);color:var(--sub)">with 태장</span></span>
+  <p>농업회사법인 태장㈜ · 장애인표준사업장 · 경남 창원</p><p>구매는 태장이 지정한 네이버 스마트스토어 다같이산다·지리산아래에서</p></div>
+  <div><h4>구매</h4><nav><a {{footerStoreAction}}</a><a href="#forest">작은 숲 고르기</a><a href="#group">DIY 키트</a></nav></div>
+  <div><h4>안내</h4><nav><a href="#class">클래스</a><a href="#ship">배송·파손</a><a href="/privacy">개인정보처리방침</a></nav></div>
+</div></footer>
+
+<!-- 상품 상세 보기 -->
+
+<dialog id="dlg" aria-labelledby="dName">
+  <div class="dl">
+    <div class="dl-pics"><img class="dl-main" id="dMain" alt=""><button class="nav-p l" id="pv" aria-label="이전 사진">←</button><button class="nav-p r" id="nx" aria-label="다음 사진">→</button><div class="thumbs" id="dThumbs"></div></div>
+    <div class="dl-txt">
+      <span class="eyebrow" style="margin:0">견본 · 주문 제작</span>
+      <h2 id="dName"></h2><p class="dl-price" id="dPrice"></p>
+      <p class="desc" id="dDesc"></p>
+      <dl class="dl-spec" id="dSpec"></dl>
+      <a class="btn" href="#ask" id="productAction">작품 상담</a>
+      <div class="dl-notes"><p>사진은 견본입니다. 주문을 받으면 같은 용기와 구성으로 한 점씩 새로 담아 보냅니다. 돌과 이끼의 모양은 조금씩 다릅니다.</p><p>배경과 소품은 연출입니다.</p><p>구매는 태장이 지정한 네이버 스마트스토어 다같이산다·지리산아래에서.</p></div>
+    </div>
+  </div>
+  <button class="x" id="dClose" aria-label="닫기">×</button>
 </dialog>
-<script src="assets/js/home-inquiry.js" defer></script>
-<script src="assets/js/terrarium-workshop.js" defer></script>
+
+<script defer src="assets/js/terrarium-workshop.js"></script>
 </body>
 </html>
