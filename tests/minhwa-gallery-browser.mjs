@@ -77,8 +77,12 @@ try {
     assert.equal(new Set(metrics.ids).size, metrics.ids.length);
     assert.equal(await page.locator('h1').innerText(), '미담 서정희');
     const hero = page.locator('.mh-hero');
-    const photo = await hero.locator('.mh-hero-image').boundingBox();
-    assert.ok(photo.height >= 960 * (width <= 680 ? .5 : .7));
+    const paintedHeight = await hero.locator('.mh-hero-image img').evaluate(img => {
+      const rect = img.getBoundingClientRect();
+      return getComputedStyle(img).objectFit === 'contain'
+        ? Math.min(rect.height, rect.width * img.naturalHeight / img.naturalWidth) : rect.height;
+    });
+    assert.ok(paintedHeight >= 960 * (width <= 680 ? .5 : .7), 'The painting occupies the specified share of the viewport');
     assert.ok((await page.locator('#mh-artist').boundingBox()).y < (await page.locator('#mh-gallery').boundingBox()).y);
     for (const id of ['mh-gallery','mh-artist','mh-story','mh-goods']) {
       await page.locator('.studio-header a[href="#' + id + '"]').press('Enter');
@@ -104,10 +108,14 @@ try {
     assert.equal(await page.locator('h1').innerText(), '민화 수업 안내');
     await page.getByRole('link', { name:'기관 출강 문의' }).click();
     const schoolDialog = page.locator('#home-inquiry-dialog');
-    assert.ok(await schoolDialog.isVisible());
+    await page.waitForURL(url => url.searchParams.get('topic') === '임직원 클래스·기관 출강' && url.hash === '#mh-contact');
     if (javaScriptEnabled) {
+      // The static fallback is visible before the controller initializes the modal.
+      await page.locator('#home-inquiry-dialog:modal').waitFor();
       assert.equal(await schoolDialog.locator('[name="inquiry-topic"]').inputValue(), '임직원 클래스·기관 출강');
       await page.keyboard.press('Escape');
+    } else {
+      assert.ok(await schoolDialog.isVisible());
     }
     await page.goto(base + '/minhwa-gallery.html');
     const contactLink = page.locator('#mh-artist').getByRole('link', { name: '전시·작가 초청 문의', exact: true });

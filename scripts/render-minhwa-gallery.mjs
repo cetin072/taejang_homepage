@@ -85,7 +85,7 @@ export async function renderMinhwaGallery(outputRoot, env = process.env, list = 
       ? '<details class="mh-more"><summary>전체 작품 <span aria-hidden="true">＋</span></summary>' + grid(works.slice(6)) + '</details>' : '');
     // Only review builds receive the styling photographs. Approved originals can use these same paths.
     const photos = {};
-    const labels = { hands: '붓으로 꽃의 윤곽을 그리는 손', craft: '민화 보석함과 펼친 부채', outline: '민화 도안을 그리는 과정', finish: '민화 공예품의 마감 부분' };
+    const labels = { hands: '창가 작업대에 앉아 한지에 꽃을 그리는 모습', craft: '민화 보석함과 펼친 부채', outline: '민화 도안을 그리는 과정', finish: '민화 공예품의 마감 부분' };
     for (const key of Object.keys(labels)) {
       let filename = 'studio-' + key + '.webp';
       if (!production && !files.includes(filename)) {
@@ -101,7 +101,7 @@ export async function renderMinhwaGallery(outputRoot, env = process.env, list = 
     const html = (await readFile(page, 'utf8'))
       .replace('<!-- minhwa-artworks -->', () => gallery)
       .replace(/<!-- studio:(\w+) -->/g, (_, key) => photos[key] || '')
-      .replace('<!-- minhwa-hero-caption -->', () => '<figcaption>' + escape(cover.title) + '</figcaption>')
+      .replace('<!-- minhwa-hero-caption -->', () => '<figcaption>' + escape(cover.title) + '<span class="hero-crop-note"> · 부분</span></figcaption>')
       .replace('alt="대표 민화 작품"', () => 'alt="' + escape(cover.alt || cover.title) + '"')
       .replace('<!-- minhwa-work-options -->', () => works.map(w => '<option value="' + escape(w.title) + '"></option>').join(''));
     await writeFile(page, html);
