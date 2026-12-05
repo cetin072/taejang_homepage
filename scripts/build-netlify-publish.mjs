@@ -29,6 +29,7 @@ const PUBLIC_ROOT_FILES = Object.freeze([
   'business.html',
   'terrarium.html',
   'minhwa-gallery.html',
+  'minhwa-classes.html',
   'community-esg.html',
   'community-esg-records.html',
   'greeting.html',

@@ -50,7 +50,7 @@ try {
       throw error;
     }
     await page.evaluate(() => document.fonts.ready);
-    for (const image of await page.locator('main img').all()) {
+    for (const image of await page.locator('main img:visible').all()) {
       await image.scrollIntoViewIfNeeded();
       await image.evaluate(img => new Promise((resolve, reject) => {
         if (img.complete) return img.naturalWidth > 0 ? resolve() : reject(new Error('Broken image: ' + img.src));
@@ -67,7 +67,7 @@ try {
       clipped: [...document.querySelectorAll('main h1,main h2,main h3,main p,main a')]
         .filter(el => el.clientWidth > 0 && getComputedStyle(el).display !== 'inline' && el.scrollWidth > el.clientWidth + 2)
         .map(el => ({ selector: el.className, text: el.textContent.slice(0, 60), width: el.clientWidth, content: el.scrollWidth })),
-      images: [...document.querySelectorAll('main img')].map(img => ({ src: img.getAttribute('src'), loaded: img.complete && img.naturalWidth > 0 })),
+      images: [...document.querySelectorAll('main img')].filter(img => img.checkVisibility()).map(img => ({ src: img.getAttribute('src'), loaded: img.complete && img.naturalWidth > 0 })),
       ids: [...document.querySelectorAll('[id]')].map(el => el.id)
     }));
     await fs.writeFile(path.join(output, `metrics-${width}-${javaScriptEnabled}.json`), JSON.stringify(metrics, null, 2));
@@ -75,59 +75,41 @@ try {
     assert.deepEqual(metrics.clipped, [], 'Text must not clip: ' + JSON.stringify(metrics.clipped));
     assert.ok(metrics.images.every(img => img.loaded));
     assert.equal(new Set(metrics.ids).size, metrics.ids.length);
-    assert.equal(await page.locator('h1').innerText(), '미담 서정희의 민화 작업실');
+    assert.equal(await page.locator('h1').innerText(), '미담 서정희');
     const hero = page.locator('.mh-hero');
-    if (width <= 860) {
-      const copyBounds = await hero.locator('.mh-hero-copy').boundingBox();
-      const photoBounds = await hero.locator('.mh-hero-image').boundingBox();
-      assert.ok(copyBounds.y + copyBounds.height <= photoBounds.y + 1, 'Hero title and actions appear above the photo on mobile');
-    }
-    const intro = page.locator('.mh-artist-intro');
-    assert.equal(await intro.isVisible(), width <= 860);
-    if (width <= 860) {
-      assert.ok((await intro.boundingBox()).y < (await page.locator('#mh-gallery').boundingBox()).y);
+    const photo = await hero.locator('.mh-hero-image').boundingBox();
+    assert.ok(photo.height >= 960 * (width <= 680 ? .5 : .7));
+    assert.ok((await page.locator('#mh-artist').boundingBox()).y < (await page.locator('#mh-gallery').boundingBox()).y);
+    for (const id of ['mh-gallery','mh-artist','mh-story','mh-goods']) {
+      await page.locator('.studio-header a[href="#' + id + '"]').press('Enter');
+      await page.waitForURL(url => url.hash === '#' + id);
     }
     await hero.getByRole('link', { name: '작품 보기', exact: true }).click();
-    await page.waitForURL(url => url.hash === '#mh-gallery');
     const gallery = page.locator('#mh-gallery');
-    const artworkImages = gallery.locator('.mh-artwork-grid img');
-    assert.equal(await artworkImages.count(), works.length);
-    for (const img of await artworkImages.all()) {
-      assert.ok(await img.evaluate(el => el.complete && el.naturalWidth > 0 && getComputedStyle(el).objectFit === 'contain'));
+    assert.equal(await gallery.locator('.mh-artwork:visible').count(), Math.min(6,works.length));
+    if (works.length > 6) await gallery.locator('.mh-more > summary').press('Enter');
+    assert.equal(await gallery.locator('.mh-artwork:visible').count(), works.length);
+    const first = gallery.locator('.mh-artwork').first();
+    await first.locator('summary').press('Enter');
+    if (javaScriptEnabled) {
+      assert.equal(await page.locator('#work-dialog-title').innerText(), works[0].title);
+      await page.keyboard.press('Escape');
+    } else {
+      const fullLink = first.getByRole('link', { name:'원본 크게 보기' });
+      await fullLink.press('Enter');
+      await page.waitForURL(url => url.pathname.endsWith(works[0].id + '.webp'));
+      await page.goBack();
     }
-    assert.equal(await gallery.locator('.mh-artwork-grid').evaluate(grid =>
-      getComputedStyle(grid).gridTemplateColumns.split(' ').length
-    ), width <= 640 ? 1 : 2);
-    await gallery.locator('.mh-image-link').first().press('Enter');
-    await page.waitForURL(url => url.pathname.endsWith('/' + works[0].id + '.webp'));
-    await page.goBack();
-    for (const id of ['mh-artist','mh-gallery','mh-programs','mh-goods']) {
-      const link = page.locator(`.mh-paths a[href="#${id}"]`);
-      await link.focus(); await link.press('Enter');
-      await page.waitForURL(url => url.hash === '#' + id);
-      assert.ok(await page.locator('#' + id).isVisible());
+    await page.locator('.studio-footer').getByRole('link', { name:'민화 수업 안내' }).click();
+    assert.equal(await page.locator('h1').innerText(), '민화 수업 안내');
+    await page.getByRole('link', { name:'기관 출강 문의' }).click();
+    const schoolDialog = page.locator('#home-inquiry-dialog');
+    assert.ok(await schoolDialog.isVisible());
+    if (javaScriptEnabled) {
+      assert.equal(await schoolDialog.locator('[name="inquiry-topic"]').inputValue(), '임직원 클래스·기관 출강');
+      await page.keyboard.press('Escape');
     }
-    if (width <= 1000) {
-      if (javaScriptEnabled) {
-        await page.locator('[data-menu-button]').click();
-        assert.equal(await page.locator('[data-menu-button]').getAttribute('aria-expanded'), 'true');
-        assert.ok(await page.locator('[data-mobile-nav]').isVisible());
-        await page.keyboard.press('Escape');
-        assert.equal(await page.locator('[data-menu-button]').getAttribute('aria-expanded'), 'false');
-      } else {
-        assert.ok(await page.locator('[data-mobile-nav]').isVisible(), 'Static mobile links survive no JS');
-      }
-    }
-    // Netlify may rewrite authored .html hrefs to pretty paths. Check the exact
-    // destination and use the accessible link instead of a raw-href selector.
-    const storyLink = page.locator('#mh-story').getByRole('link', { name: '태장 민화의 시작 이야기', exact: true });
-    assert.match(new URL(await storyLink.getAttribute('href'), page.url()).pathname, /^\/why-minhwa(?:\.html)?$/);
-    const storyResponse = page.waitForResponse(response => response.request().isNavigationRequest() && /\/why-minhwa(?:\.html)?$/.test(new URL(response.url()).pathname) && response.status() === 200);
-    await storyLink.focus(); await storyLink.press('Enter');
-    await page.waitForURL(url => /\/why-minhwa(?:\.html)?$/.test(url.pathname));
-    assert.equal((await storyResponse).status(), 200);
-    await page.goBack();
-    assert.match(new URL(page.url()).pathname, /\/minhwa-gallery(?:\.html)?$/);
+    await page.goto(base + '/minhwa-gallery.html');
     const contactLink = page.locator('#mh-artist').getByRole('link', { name: '전시·작가 초청 문의', exact: true });
     const dialog = page.locator('#home-inquiry-dialog');
     const form = dialog.locator('form[name="taejang-minhwa-inquiry"]');
@@ -159,7 +141,9 @@ try {
       assert.equal((await values()).artwork, qrWork.title);
       await page.keyboard.press('Escape');
       const selectedWork = works.at(-1);
-      await page.locator('#' + selectedWork.id + ' [data-home-inquiry-open]').click();
+      if (works.length > 6) await gallery.locator('.mh-more > summary').click();
+      await page.locator('#' + selectedWork.id + ' summary').click();
+      await page.locator('#mh-work-dialog [data-home-inquiry-open]').click();
       assert.equal((await values()).artwork, selectedWork.title);
       const organization = form.locator('[name="organization"]');
       const reply = form.locator('[name="contact"]');

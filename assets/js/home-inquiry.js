@@ -35,8 +35,14 @@
     syncEmail();
   }
   const artwork = dialog.querySelector('[name="artwork"]');
+  const params = new URLSearchParams(location.search);
+  if (contactHash === '#mh-contact' && topic) {
+    const requested = params.get('topic');
+    const options = [...topic.options].map(option => option.value);
+    if (options.includes(requested)) topic.value = requested;
+    else if (requested === '임직원 클래스·기관 출강' && options.includes('기관·단체 출강')) topic.value = '기관·단체 출강';
+  }
   if (artwork && topic) {
-    const params = new URLSearchParams(location.search);
     dialog.querySelector('[name="exhibition-source"]').value = (params.get('from') || '').slice(0, 120);
     const incoming = params.get('work');
     if (incoming) {
@@ -60,7 +66,7 @@
     }
     if (artwork && trigger?.dataset.inquiryWork) artwork.value = trigger.dataset.inquiryWork;
     syncTopic();
-    opener = trigger;
+    opener = document.getElementById(trigger?.dataset.returnFocus) || trigger;
     previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     closeButton.focus({ preventScroll: true });

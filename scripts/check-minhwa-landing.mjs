@@ -33,7 +33,7 @@ try {
     assert.ok(html.includes('data-inquiry-work="' + work.title + '"'));
   }
   assert.deepEqual([...html.matchAll(/<section\b[^>]* id="(mh-[^"]+)"/g)].map(m => m[1]),
-    ['mh-gallery', 'mh-artist', 'mh-story', 'mh-goods', 'mh-programs', 'mh-contact']);
+    ['mh-artist', 'mh-gallery', 'mh-story', 'mh-goods', 'mh-contact']);
   assert.doesNotMatch(html, /교체 예정|콘셉트 이미지|전시 준비 중|사진 필요|자회사형|<blockquote><\/blockquote>/);
   for (const match of html.matchAll(/<img\b[^>]*>/g)) assert.match(match[0], /alt="[^"]+"/);
   // Use independent copies so later photography and catalog edits don't change the release tests.
@@ -74,6 +74,8 @@ try {
     assert.ok(output.includes('<figcaption>확인 작품 1'));
     assert.match(output, /작가·직원 공동 제작/);
     assert.notEqual(style, legacyCss);
+    assert.equal(output.includes('preview-studio-'), false);
+    assert.equal(output.includes('class="mh-more"'), selected.length > 6);
   }
   await production([]);
   await production(seven.slice(0, 2));

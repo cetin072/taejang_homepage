@@ -42,6 +42,9 @@ export async function renderMinhwaGallery(outputRoot, env = process.env, list = 
   const page = path.join(outputRoot, 'minhwa-gallery.html');
   const directory = path.join(outputRoot, 'assets/images/minhwa');
   const files = await readdir(directory);
+  if (production) {
+    for (const name of files.filter(name => name.startsWith('preview-studio-'))) await unlink(path.join(directory, name));
+  }
   const slots = files.filter(name => slotName.test(name));
   const selected = new Set(works.map(work => work.id + '.webp'));
   // 01 is the artist's selected cover; other IDs remain stable even when a work is excluded.
@@ -71,17 +74,34 @@ export async function renderMinhwaGallery(outputRoot, env = process.env, list = 
     await keepPublishedPage(outputRoot);
     console.info('Minhwa: keeping the published gallery and its stylesheet.');
   } else {
-    const cards = works.map(work => `<figure class="mh-artwork" id="${work.id}">
-      <a class="mh-image-link" href="${image(work)}" aria-label="${escape(work.title)} 크게 보기">
-        <img src="${image(work)}" alt="${escape(work.alt || work.title)}" loading="lazy" decoding="async">
-      </a>
-      <figcaption><h3>${escape(work.title)}</h3>${caption(work)}
-        <a class="mh-text-link" href="#mh-contact" data-home-inquiry-open data-inquiry-topic="원화 구매" data-inquiry-work="${escape(work.title)}" aria-haspopup="dialog" aria-controls="home-inquiry-dialog">이 작품으로 문의</a>
-      </figcaption>
-    </figure>`).join('\n');
+    const card = work => `<details class="mh-artwork" id="${escape(work.id)}">
+      <summary id="open-${escape(work.id)}"><img src="${image(work)}" alt="${escape(work.alt || work.title)}" loading="lazy" decoding="async"><h3>${escape(work.title)}</h3></summary>
+      <div class="art-meta">${caption(work)}</div>
+      <a class="studio-link" href="${image(work)}">원본 크게 보기</a>
+      <a class="studio-link" href="#mh-contact" data-home-inquiry-open data-inquiry-topic="원화 구매" data-inquiry-work="${escape(work.title)}">이 작품 문의</a>
+    </details>`;
+    const grid = group => '<div class="mh-artwork-grid">' + group.map(card).join('') + '</div>';
+    const gallery = grid(works.slice(0, 6)) + (works.length > 6
+      ? '<details class="mh-more"><summary>전체 작품 <span aria-hidden="true">＋</span></summary>' + grid(works.slice(6)) + '</details>' : '');
+    // Only review builds receive the styling photographs. Approved originals can use these same paths.
+    const photos = {};
+    const labels = { hands: '붓으로 꽃의 윤곽을 그리는 손', craft: '민화 보석함과 펼친 부채', outline: '민화 도안을 그리는 과정', finish: '민화 공예품의 마감 부분' };
+    for (const key of Object.keys(labels)) {
+      let filename = 'studio-' + key + '.webp';
+      if (!production && !files.includes(filename)) {
+        const source = new URL('minhwa-studio-preview/' + filename, data);
+        filename = 'preview-' + filename;
+        await copyFile(source, path.join(directory, filename));
+      } else if (!files.includes(filename)) continue;
+      photos[key] = '<img src="assets/images/minhwa/' + filename + '" alt="' + labels[key] + '" loading="lazy" decoding="async">';
+    }
+    const artImage = work => '<img src="' + image(work) + '" alt="' + escape(work.alt || work.title) + '" loading="lazy">';
+    photos.space = artImage(cover);
+    photos.occasion = artImage(works.find(work => work.id !== cover.id) || cover);
     const html = (await readFile(page, 'utf8'))
-      .replace('<!-- minhwa-artworks -->', () => cards)
-      .replace('<!-- minhwa-hero-caption -->', () => '<figcaption>' + escape(cover.title) + caption(cover) + '</figcaption>')
+      .replace('<!-- minhwa-artworks -->', () => gallery)
+      .replace(/<!-- studio:(\w+) -->/g, (_, key) => photos[key] || '')
+      .replace('<!-- minhwa-hero-caption -->', () => '<figcaption>' + escape(cover.title) + '</figcaption>')
       .replace('alt="대표 민화 작품"', () => 'alt="' + escape(cover.alt || cover.title) + '"')
       .replace('<!-- minhwa-work-options -->', () => works.map(w => '<option value="' + escape(w.title) + '"></option>').join(''));
     await writeFile(page, html);
