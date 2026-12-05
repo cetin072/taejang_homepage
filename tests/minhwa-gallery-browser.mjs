@@ -122,10 +122,15 @@ try {
       const topic = page.locator('#mh-inquiry-topic');
       await page.getByRole('link', {name:'걸어둘 그림 상담'}).click();
       assert.equal(await topic.inputValue(), '원화 구매');
-      await page.keyboard.press('Escape');
+      // The dialog restores focus on its native close event, after Escape is dispatched.
+      await Promise.all([
+        page.evaluate(() => new Promise(resolve => {
+          document.getElementById('home-inquiry-dialog').addEventListener('close', () => resolve(), { once: true });
+        })),
+        page.keyboard.press('Escape')
+      ]);
       const radios = page.locator('input[name="participation"]');
-      await radios.first().focus();
-      await page.keyboard.press('ArrowRight');
+      await radios.first().press('ArrowRight');
       assert.equal(await radios.nth(1).isChecked(), true);
       for (const radio of await radios.all()) {
         await radio.locator('..').click();
