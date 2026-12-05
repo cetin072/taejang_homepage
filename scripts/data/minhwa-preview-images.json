@@ -53,5 +53,15 @@
     "id": "studio-hands",
     "source": "previous studio-hands.webp",
     "sha256": "7e7e15c1b2d376c1eaf2781495bcd0fc5248d2365152dc17aebfa8c541efac95"
+  },
+  {
+    "id": "studio-color",
+    "source": "checkered-tablecloth crop used for the coloring preview",
+    "sha256": "ef82eabdc8aa72e9b6e2c61f0e616940ef05760ca6410cb54094e7a87c3b4a4f"
+  },
+  {
+    "id": "studio-color",
+    "source": "assets/images/workplace/minhwa-fish-scale-painting.webp (original checkered-tablecloth photo)",
+    "sha256": "504df1cba252c860c76cc01c6c2575a48d959d0a2652cf0bd1510f77aeccde11"
   }
 ]

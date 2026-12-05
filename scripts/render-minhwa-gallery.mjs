@@ -68,7 +68,7 @@ function biography(profile) {
     '<p class="studio-today">지금은 창원 태장의 작업대에서, 직원들 곁에서 밑그림을 옮기고 색을 함께 고릅니다.</p></div>';
 }
 
-const requiredPhotos = ['hands', 'craft', 'outline', 'finish', 'space'].map(key => 'studio-' + key + '.webp');
+const requiredPhotos = ['hands', 'craft', 'outline', 'color', 'finish', 'space'].map(key => 'studio-' + key + '.webp');
 const slotName = /^minhwa-work-\d{2,}\.webp$/;
 
 // Sources of the live gallery from the 2026-12-03 production deploy (24a0c5c3).

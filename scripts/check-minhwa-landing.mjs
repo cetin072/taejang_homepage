@@ -38,7 +38,7 @@ try {
   for (const match of html.matchAll(/<img\b[^>]*>/g)) assert.match(match[0], /alt="[^"]+"/);
   // Use independent copies so later photography and catalog edits don't change the release tests.
   const list = path.join(root, 'test-works.json');
-  const photo = 'assets/images/workplace/minhwa-fish-scale-painting.webp';
+  const photo = 'assets/images/workplace/main-workspace.webp';
   const sample = path.join(art, 'minhwa-concept-tiger-full.webp');
   const legacyHtml = await readFile('scripts/data/minhwa-published/minhwa-gallery.html', 'utf8');
   const legacyCss = await readFile('scripts/data/minhwa-published/minhwa-gallery.css', 'utf8');
@@ -92,7 +92,7 @@ try {
     assert.equal(output.includes('preview-studio-'), false);
     assert.equal(output.includes('class="mh-more"'), selected.length > 6);
   }
-  const photoKeys = ['hands', 'craft', 'outline', 'finish', 'space'];
+  const photoKeys = ['hands', 'craft', 'outline', 'color', 'finish', 'space'];
   const portrait = path.join(root, art, 'studio-hands.webp');
   for (const key of photoKeys) await copyFile(photo, path.join(root, art, 'studio-' + key + '.webp'));
   const profileFile = path.join(root, 'profile.json');
@@ -113,6 +113,13 @@ try {
   await rm(wall);
   await production(seven);
   await copyFile(photo, wall);
+  const coloring = path.join(root, art, 'studio-color.webp');
+  await rm(coloring);
+  await production(seven);
+  await copyFile('assets/images/workplace/minhwa-fish-scale-painting.webp', coloring);
+  await production(seven);
+  await copyFile(photo, coloring);
+  await production(seven, { publish: true });
   await production([]);
   await production(seven.slice(0, 2));
   await production(seven, { sampleAt: 6 });
