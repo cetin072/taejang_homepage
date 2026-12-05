@@ -5,6 +5,7 @@ import path from 'node:path';
 import { generatePublicArticles, buildPublicSitemap } from './generate-public-articles.mjs';
 import { localizeOfficialThumbnails } from './localize-official-thumbnails.mjs';
 import { generateArchiveSnapshot } from './generate-archive-snapshot.mjs';
+import { renderMinhwaGallery } from './render-minhwa-gallery.mjs';
 import { renderPublicLibrary } from './render-public-library.mjs';
 import { inlinePublicNavigation } from './inline-public-navigation.mjs';
 
@@ -28,6 +29,7 @@ const PUBLIC_ROOT_FILES = Object.freeze([
   'business.html',
   'terrarium.html',
   'minhwa-gallery.html',
+  'minhwa-classes.html',
   'community-esg.html',
   'community-esg-records.html',
   'greeting.html',
@@ -117,14 +119,17 @@ for (const directory of PUBLIC_DIRECTORIES) await copyRequiredDirectory(director
 for (const file of REQUIRED_BINARY_FILES) await copyRequiredFile(file);
 
 await renderPublicLibrary(outputRoot);
+await renderMinhwaGallery(outputRoot);
 const generated = await generatePublicArticles({ repoRoot, outputRoot });
 const navigationPages = await inlinePublicNavigation(outputRoot);
-await preparePublicInquiry(outputRoot, ['deploy-preview', 'branch-deploy'].includes(process.env.CONTEXT));
+const preview = ['deploy-preview', 'branch-deploy'].includes(process.env.CONTEXT);
+await preparePublicInquiry(outputRoot, preview);
 await localizeOfficialThumbnails({ outputRoot });
 const archive = await generateArchiveSnapshot({ outputRoot });
 const files = [...PUBLIC_ROOT_FILES.filter(file => file.endsWith('.html')), ...generated.urls];
 const modified = await publishSearch({ repoRoot, outputRoot, files });
-await buildPublicSitemap({ repoRoot, outputRoot, publicFiles:PUBLIC_ROOT_FILES, articleFiles:generated.urls, modified });
+await buildPublicSitemap({ repoRoot, outputRoot, publicFiles:PUBLIC_ROOT_FILES, articleFiles:generated.urls, modified,
+  omittedPages: preview ? ['minhwa-gallery.html'] : [] });
 console.log(`Generated archive snapshot with ${archive.length} approved records`);
 console.log(`Inlined public navigation in ${navigationPages} public pages`);
 console.log(`Generated ${generated.pages} search-ready public article pages`);
