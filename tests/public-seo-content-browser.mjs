@@ -267,7 +267,12 @@ try {
       if (width > 760) {
         assert.ok(buttonBox.x >= leftBox.x + leftBox.width, 'inquiry button is to the right of the original contact block');
         assert.ok(Math.abs((ctaBox.y + ctaBox.height / 2) - (leftBox.y + leftBox.height / 2)) < 2, 'inquiry button and illustration form a centered group beside the cards');
-      } else assert.ok(buttonBox.y >= leftBox.y + leftBox.height, 'mobile inquiry button follows the original contact block');
+      } else {
+        assert.ok(buttonBox.y + buttonBox.height <= leftBox.y, 'mobile inquiry button precedes secondary links');
+        await trigger.focus();
+        await page.keyboard.press('Tab');
+        assert.ok(await cards.first().evaluate(link => link === document.activeElement), 'Tab moves from inquiry to email');
+      }
       assert.ok(illustrationBox.y >= buttonBox.y + buttonBox.height, 'illustration is below the button without covering it');
       const contactBox = await contact.boundingBox();
       assert.ok(illustrationBox.y + illustrationBox.height <= contactBox.y + contactBox.height, 'illustration stays inside the contact section');

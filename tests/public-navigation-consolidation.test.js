@@ -29,7 +29,7 @@ const publicPages = [
 ];
 
 const headerHrefs = ['about.html', 'business.html', 'workplace.html', 'archive.html', '/partnership', '/library', 'resources.html', 'staff/'];
-const footerHrefs = ['about.html', 'business.html', 'workplace.html', 'archive.html', 'partnership.html', 'resources.html', 'library.html', 'location.html'];
+const footerHrefs = ['about.html', 'business.html', 'workplace.html', 'archive.html', 'partnership.html', 'library.html', 'resources.html', 'location.html'];
 const compactFooterPages = new Set(['resources.html', 'minhwa-gallery.html']);
 
 function assertHrefOrder(fragment, hrefs, message) {
