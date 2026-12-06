@@ -244,6 +244,11 @@
         capabilities: ['employee.view_all', 'employee.view_scoped']
       },
       {
+        key: 'employee.organization', label: '조직도',
+        run: () => openEmployee('organization'),
+        capabilities: ['employee.view_all', 'employee.view_scoped']
+      },
+      {
         key: 'leave.manage', label: '연차 관리',
         run: () => { if (!featureUnavailable('employee-leave', '연차 관리 기능')) window.TaejangEmployeeLeave?.open(); },
         capabilities: ['leave.manage']
@@ -417,7 +422,7 @@
     const action = document.querySelector('[data-platform-settings-action]');
     if (action) action.disabled = openingView;
   }
-  const viewMenuKey = key => ['erp_sales.contracts','erp_sales.quotation'].includes(key) ? 'erp_sales.manage' : key;
+  const viewMenuKey = key => ['erp_sales.contracts','erp_sales.quotation'].includes(key) ? 'erp_sales.manage' : (window.TaejangPlatformNavigationRegistry?.byKey(key)?.authorityKey || key);
   function viewUrl(key, serviceDocument) {
     const url = new URL(location.href);
     url.searchParams.set('view', key);
@@ -748,5 +753,5 @@
     if (window.TaejangEmployeeCalendar?.hasUnsavedChanges?.()) return;
     dashboardRender = render();
   });
-  window.TaejangDashboard = { render, dashboardData, classifyFailure };
+  window.TaejangDashboard = { render, dashboardData, classifyFailure, openMenu: key => openView(key, 'push') };
 })();

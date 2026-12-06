@@ -1357,15 +1357,17 @@
     });
   }
 
-  function organizationChart(context) {
-    const section = el('section', null, 'dashboard-section');
-    const title = el('h3', '조직도 · ERP 등록 기준');
+  function organizationChart(context, returnToList) {
+    const section = el('section', null, 'dashboard-section employee-organization');
+    const header = el('header', null, 'employee-toolbar');
+    const title = el('h2', '부서 및 직책');
     title.tabIndex = -1;
     title.dataset.employeeOrganizationHeading = '1';
-    section.append(title);
+    header.append(title, button('← 직원 목록', returnToList, true));
+    section.append(header);
     section.append(el('p', context.access_level === 'operations_manager'
-      ? '직원 관리에 등록된 부서와 직책을 표시합니다. 실제 업무 분장이나 보고 관계를 뜻하지 않습니다.'
-      : '현재 직원 관리에서 조회할 수 있는 범위만 표시합니다. 실제 업무 분장이나 보고 관계를 뜻하지 않습니다.', 'help'));
+      ? '직원 관리에 등록된 부서와 직책을 기준으로 표시합니다.'
+      : '조회 권한이 있는 부서와 직원만 표시합니다.', 'help'));
 
     // Only the roster returned by the existing authorized RPC is used. No separate directory or hierarchy.
     const employees = arr(context.employees).filter(item => ['active', 'leave'].includes(item.employment_status));
@@ -1396,7 +1398,7 @@
     }
 
     if (representatives.length) {
-      const card = el('article', null, 'dashboard-card');
+      const card = el('article', null, 'dashboard-card employee-organization-representative');
       const list = el('ul');
       for (const person of representatives.sort(byName)) {
         list.append(el('li', [person.full_name || '이름 미지정', person.position, person.department].filter(Boolean).join(' · ')));
@@ -1420,6 +1422,11 @@
     }
     section.append(grid);
     return section;
+  }
+
+  function employeeViewTitle() {
+    if (activeEmployeeView === 'organization') return '조직도';
+    return activeEmployeeView === 'new' ? '신규 직원 등록' : '직원 관리';
   }
 
   function renderEmployeeManagement(context) {
@@ -1457,30 +1464,33 @@
       selectedEmployeeId = null;
     }
     const intro = el('header', null, 'employee-toolbar');
-    const viewTitle = activeEmployeeView === 'new' ? '신규 직원 등록'
-      : activeEmployeeView === 'organization' ? '조직도' : '직원 관리';
+    const viewTitle = employeeViewTitle();
     intro.append(el('h2', viewTitle));
     const desktopTitle = document.getElementById('desktop-page-title');
     if (desktopTitle) desktopTitle.textContent = viewTitle;
     const changeView = (view) => {
+      if (window.TaejangDashboard?.openMenu && (view === 'organization' || activeEmployeeView === 'organization')) {
+        return window.TaejangDashboard.openMenu(view === 'organization' ? 'employee.organization' : 'employee.manage');
+      }
       activeEmployeeView = view;
       selectedEmployeeId = null;
       renderEmployeeManagement(currentContext);
       (target.querySelector('[data-employee-organization-heading]') || target.querySelector('.employee-toolbar button'))?.focus();
     };
-    if (!context.registration_only && activeEmployeeView !== 'new') {
-      intro.append(button(activeEmployeeView === 'organization' ? '← 직원 목록' : '조직도 보기',
-        () => changeView(activeEmployeeView === 'organization' ? 'existing' : 'organization'), true));
+    if (activeEmployeeView === 'organization') {
+      shell.append(organizationChart(context, () => changeView('existing')));
+      target.replaceChildren(shell);
+      target.querySelector('[data-employee-organization-heading]')?.focus({ preventScroll: true });
+      return;
     }
-    if (!context.registration_only && activeEmployeeView !== 'organization') {
+    if (!context.registration_only && activeEmployeeView !== 'new') {
+      intro.append(button('조직도 보기', () => changeView('organization'), true));
+    }
+    if (!context.registration_only) {
       intro.append(button(activeEmployeeView === 'new' ? '← 직원 목록' : '+ 직원 등록',
         () => changeView(activeEmployeeView === 'new' ? 'existing' : 'new'), true));
     }
     shell.append(intro);
-    if (activeEmployeeView === 'organization') {
-      shell.append(organizationChart(context));
-      target.replaceChildren(shell); return;
-    }
     if (activeEmployeeView === 'new') {
       const createSection = el('section', null, 'dashboard-section');
       createSection.append(el('h2', isOps || isGlobalPromotionLead ? '신규 직원 등록' : '신규 직원 등록 요청'));
@@ -1535,10 +1545,10 @@
     if (!allowedRoute(menu)) return;
     activeEmployeeMenu = menu;
     clearEmployeeContext();
-    activeEmployeeView = ['existing', 'new'].includes(view) ? view : 'existing'; selectedEmployeeId = null;
+    activeEmployeeView = ['existing', 'new', 'organization'].includes(view) ? view : 'existing'; selectedEmployeeId = null;
     const sequence = ++loadSequence;
     const target = main(); if (!target) return;
-    document.getElementById('desktop-page-title').textContent = activeEmployeeView === 'new' ? '신규 직원 등록' : '직원 관리';
+    document.getElementById('desktop-page-title').textContent = employeeViewTitle();
     const loading = el('p', '직원 정보를 불러오고 있습니다.', 'message'); target.replaceChildren(loading);
     loading.dataset.employeeLoading = '1';
     try {

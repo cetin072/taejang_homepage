@@ -48,7 +48,7 @@ try {
     const employeeContextCalls = await page.evaluate(() => calls.filter(call => call.name === 'get_employee_management_context').length);
     await page.getByRole('button', {name:'조직도 보기',exact:true}).click();
     const chart = page.locator('.employee-management .dashboard-section');
-    await chart.getByRole('heading',{name:'조직도 · ERP 등록 기준',exact:true}).waitFor();
+    await chart.getByRole('heading',{name:'부서 및 직책',exact:true}).waitFor();
     const representative = chart.locator('article').first();
     assert.equal(await representative.locator('h4').innerText(),'대표자');
     assert.deepEqual(await representative.locator('li').allTextContents(),['가상직원 13 · 대표이사']);

@@ -244,6 +244,10 @@ test('operations mobile menu actions close the sidebar and dispatch one destinat
   findMenu(operations.nav, '신규 직원 등록').click(); await nextTurn();
   assert.equal(operations.shell.classList.values.has('sidebar-open'), false);
   assert.deepEqual(operations.employeeViews, ['existing', 'new']);
+  operations.shell.classList.add('sidebar-open');
+  findMenu(operations.nav, '조직도').click(); await nextTurn();
+  assert.equal(operations.shell.classList.values.has('sidebar-open'), false);
+  assert.deepEqual(operations.employeeViews, ['existing', 'new', 'organization']);
 
   operations.shell.classList.add('sidebar-open');
   findMenu(operations.nav, '직원앱 가입 승인').click(); await nextTurn();
@@ -268,7 +272,7 @@ test('central navigation derives one order and the eight work categories from th
   const inSection = key => plain(registry.items()).filter(item => registry.sectionForItem(item)?.key === key).map(item => item.key);
   assert.deepEqual(inSection('sales-settlement'), ['erp_sales.manage', 'erp_sales.quotation', 'logistics.manage']);
   assert.deepEqual(inSection('people-attendance'), [
-    'employee.manage', 'employee.new', 'account.approval', 'attendance.view', 'attendance.correct',
+    'employee.manage', 'employee.organization', 'employee.new', 'account.approval', 'attendance.view', 'attendance.correct',
     'leave.manage', 'payroll.manage', 'payslip.issue'
   ]);
   assert.deepEqual(inSection('work-schedule'), ['daily_work.manage', 'notice.manage', 'daily_briefing.manage']);
@@ -280,7 +284,7 @@ test('menu regrouping preserves every existing canonical destination and restric
   const { registry, plain } = loadNavigationContract();
   const expectedKeys = [
     'dashboard', 'daily_work.manage', 'strategy.reports', 'erp_sales.manage', 'erp_sales.quotation',
-    'logistics.manage', 'erp_sales.contracts', 'monthly_client_documents.manage', 'employee.manage',
+    'logistics.manage', 'erp_sales.contracts', 'monthly_client_documents.manage', 'employee.manage', 'employee.organization',
     'employee.new', 'account.approval', 'attendance.view', 'attendance.correct', 'leave.manage',
     'payroll.manage', 'payslip.issue', 'notice.manage', 'daily_briefing.manage', 'promotion.write',
     'promotion.review', 'promotion.revision', 'promotion.sent', 'promotion.publication', 'promotion.existing',

@@ -129,6 +129,17 @@
 
 
 .employee-request-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.employee-organization { margin-top:0; }
+.employee-organization .employee-toolbar h2 { margin:0; }
+.employee-organization > .help { margin:6px 0 16px; }
+.employee-organization .dashboard-card { grid-column:auto; min-height:0; gap:8px; }
+.employee-organization .dashboard-card h4 { margin:0; font-size:1.05rem; }
+.employee-organization .dashboard-card ul { list-style:none; margin:0; padding:0; }
+.employee-organization .dashboard-card li { padding:6px 0; overflow-wrap:anywhere; }
+.employee-organization .dashboard-card li + li { border-top:1px solid var(--app-border); }
+.employee-organization .employee-organization-representative { margin-bottom:14px; border-inline-start:4px solid var(--app-primary,#254f43); }
+.employee-organization-representative h4 { color:var(--app-muted); }
+.employee-organization-representative li { font-size:1.25rem; font-weight:700; }
 .employee-photo-actions { display:grid; justify-items:start; gap:8px; }
 .employee-photo-actions .error { max-width:38ch; padding:8px 10px; border-left:3px solid #a23b32; border-radius:7px; background:#fff1ee; color:#862f29; font-size:.875rem; }
 .employee-section-audit .employee-app-audit-form { background:transparent; }
