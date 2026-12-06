@@ -3,6 +3,7 @@ import { readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 export const ORIGIN = 'https://taejang.co.kr';
+const defaultImage = ORIGIN + '/images/og-taejang.png';
 export const canonicalPath = (file) => (file === 'index.html' ? '/' : '/' + file.replace(/\.html$/, ''));
 export const excluded = new Set([
   '404.html',
@@ -84,11 +85,6 @@ export async function publishSearch({ repoRoot, outputRoot, files }) {
       detail && routes.has(detailPath + '.html') ? detailPath + url.hash : route + url.search + url.hash;
     return (value.startsWith('https://') ? ORIGIN : '') + target;
   }
-  const metaNames = {
-    GOOGLE_SITE_VERIFICATION: 'google-site-verification',
-    BING_SITE_VERIFICATION: 'msvalidate.01',
-    NAVER_SITE_VERIFICATION: 'naver-site-verification',
-  };
   const icons =
     '<link rel="icon" sizes="any" href="/favicon.ico">\n<link rel="icon" type="image/svg+xml" href="/images/favicon.svg">\n<link rel="apple-touch-icon" href="/images/favicon.png">';
   const modified = new Map();
@@ -155,10 +151,19 @@ export async function publishSearch({ repoRoot, outputRoot, files }) {
     if (!/<meta property="og:url"/.test(html)) {
       html = html.replace('</head>', '<meta property="og:url" content="' + url + '">\n</head>');
     }
+    if (!excluded.has(file) && !/<meta property="og:image"/.test(html)) {
+      html = html.replace('</head>', '<meta property="og:image" content="' + defaultImage + '">\n</head>');
+    }
+    html = html.replace('</head>',
+      '<link rel="alternate" type="application/rss+xml" title="태장 소식" href="' + ORIGIN + '/rss.xml">\n</head>');
     if (file === 'index.html') {
-      const meta = Object.entries(metaNames)
-        .filter(([key]) => cfg[key])
-        .map(([key, name]) => '<meta name="' + name + '" content="' + esc(cfg[key]) + '">')
+      const meta = [
+        ['google-site-verification', cfg.GOOGLE_SITE_VERIFICATION],
+        ['msvalidate.01', cfg.BING_SITE_VERIFICATION],
+        ...[cfg.NAVER_SITE_VERIFICATION].flat().map(value => ['naver-site-verification', value]),
+      ]
+        .filter(([, value]) => value)
+        .map(([name, value]) => '<meta name="' + name + '" content="' + esc(value) + '">')
         .join('\n');
       html = html.replace('</head>', meta + '\n</head>');
     }

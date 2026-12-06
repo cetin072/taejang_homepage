@@ -40,7 +40,7 @@ try {
       const schedule={enabled:true,generate_at:'07:30:00',review_at:'08:30:00',share_at:'08:40:00',version:1,rules:[]};
       const row={work_date:'2026-11-30',version:1,source:{is_workday:true,issues:[],sections:{
         headlines:['**외부활동 참석 인원 확인 및 안전교육 준비**'],work:['09:00 조례 및 기본 업무','오후반 — 기본 업무 진행'],
-        staff:['오전반 — 장애인 6명 · 비장애인(미등록) 2명 · 연차 1명 (가상 휴가자)','오후반 — 장애인 5명 · 비장애인(미등록) 2명 · 연차 없음'],
+        staff:['오전반 — 장애인 6명 · 연차 1명 (가상 휴가자)','오후반 — 장애인 5명 · 연차 없음'],
         upcoming:['12/02 환경정비 활동','12/04 오후반 대청소'],rules:['출퇴근 기록','사원증 패용','인사','청결','건강관리']
       }},edits:{},hidden:[],note:'',created_at:'2026-11-29T22:30:00Z',updated_at:'2026-11-29T22:30:00Z',confirmed_at:null};
       const stored=[];
@@ -94,8 +94,8 @@ try {
     const defaultRules='05. 기본 근무수칙\n출퇴근 기록\n사원증 패용\n인사\n청결\n건강관리';
     const manualRules='05. 기본 근무수칙\n조례 내용\n(1) 출퇴근 기록\n(2) 작업장 청소';
     assert.match(await text.innerText(),/외부활동 참석 인원 확인/);
-    assert.match(await text.innerText(),/오전반 — 장애인 6명 · 비장애인\(미등록\) 2명 · 연차 1명 \(가상 휴가자\)/);
-    assert.match(await text.innerText(),/오후반 — 장애인 5명 · 비장애인\(미등록\) 2명 · 연차 없음/);
+    assert.match(await text.innerText(),/오전반 — 장애인 6명 · 연차 1명 \(가상 휴가자\)/);
+    assert.match(await text.innerText(),/오후반 — 장애인 5명 · 연차 없음/);
     if(width<=768)assert.equal(await page.locator('.briefing-tabs .button').evaluateAll(items=>
       new Set(items.map(item=>item.getBoundingClientRect().top)).size),1,'mobile tabs share one row');
     assert.equal(await page.getByRole('textbox',{name:'근무 현황'}).getAttribute('readonly'),'');

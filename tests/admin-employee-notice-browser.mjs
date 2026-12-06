@@ -42,6 +42,10 @@ try{
    fixtureContext.positions=positions;
    for(const [index,position] of [[0,positions[0]],[1,positions[2]],[2,positions[1]]])Object.assign(fixtureContext.employees[index],{position_id:position.id,position_name:position.name});
    fixtureContext.employees[3].position_id=null;
+   fixtureContext.employees[0].work_shift='오후반';
+   fixtureContext.employees[4].work_shift='오전반';
+   fixtureContext.employees[5].work_shift='오전반';
+   fixtureContext.employees[6].work_shift='오후반';
    TaejangEmployeeManagement.openEmployeeManagement();
   });
   await page.locator('.employee-list-row').first().waitFor();
@@ -49,6 +53,10 @@ try{
   if(!baseline){
    assert.equal(await page.getByLabel('정렬',{exact:true}).locator('option').count(),6);
    assert.equal(await page.locator('.employee-list-row').first().getAttribute('data-employee-id'),'fixture-2');
+   const shifts=page.locator('.employee-list-shift');
+   assert.deepEqual(await shifts.locator('h3').allTextContents(),['일반 근로자 · 오전반','일반 근로자 · 오후반','일반 근로자 · 근무반 미지정']);
+   assert.deepEqual(await shifts.nth(0).locator('[data-employee-id]').evaluateAll(rows=>rows.map(r=>r.dataset.employeeId)),['fixture-4','fixture-5']);
+   assert.deepEqual(await shifts.nth(1).locator('[data-employee-id]').evaluateAll(rows=>rows.map(r=>r.dataset.employeeId)),['fixture-0','fixture-6']);
    assert.match(await page.locator('[data-employee-id="fixture-3"]').innerText(),/직책 미지정/);
    await page.getByLabel('정렬',{exact:true}).selectOption('employee_desc');
    assert.equal(await page.locator('.employee-list-row').first().getAttribute('data-employee-id'),'fixture-49');

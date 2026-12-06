@@ -1186,38 +1186,65 @@
         return;
       }
       if (!visible()) return;
-      feedback.textContent = info.revision ? '등록된 장애정보입니다.' : '등록된 장애정보가 없습니다.';
       const form = el('form', null, 'employee-form employee-disability-form app-authoring');
+      const status = el('fieldset', null, 'employee-disability-choice');
+      status.append(el('legend', '장애 여부'));
+      const statusLabel = value => value === true ? '장애인' : '비장애인';
+      const radios = [true,false].map(value => {
+        const option = el('input');
+        option.type = 'radio';
+        option.name = 'employee-disability-status';
+        option.value = String(value);
+        option.required = true;
+        option.checked = info.is_disabled === value;
+        const label = el('label');
+        label.append(option, el('span', statusLabel(value)));
+        status.append(label);
+        return option;
+      });
+      feedback.textContent = info.is_disabled === true ? '등록된 장애정보입니다.'
+        : info.is_disabled === false ? '비장애인으로 등록되어 있습니다.' : '장애 여부가 미등록 상태입니다.';
       const degree = select([{id:'',name:'장애 정도 선택'}, {id:'severe',name:'중증'}, {id:'mild',name:'경증'}], info.degree);
       const type = select([{id:'',name:'장애 유형 선택'}, ...info.types.map(name => ({id:name,name}))], info.disability_type);
-      degree.required = type.required = true;
       const save = button('장애정보 저장', () => {});
       save.type = 'submit';
       const fields = el('div', null, 'employee-form-grid');
       fields.append(field('장애 정도', degree), field('장애 유형', type));
+      const showDetails = () => {
+        const needsDetails = radios[0].checked;
+        fields.hidden = !needsDetails;
+        degree.required = type.required = needsDetails;
+        degree.disabled = type.disabled = !needsDetails;
+      };
+      status.addEventListener('change', showDetails);
+      showDetails();
       const actions = el('div', null, 'quick-links');
       actions.append(feedback, save);
-      form.append(fields, actions);
+      form.append(status, fields, actions);
       body.append(form);
       form.addEventListener('submit', async event => {
         event.preventDefault();
         if (save.disabled || !visible()) return;
-        save.disabled = degree.disabled = type.disabled = true;
+        const isDisabled = radios[0].checked;
+        save.disabled = status.disabled = degree.disabled = type.disabled = true;
         feedback.textContent = '저장 중입니다.';
         try {
-          const saved = await app().rpc('save_employee_disability_info', {
-            p_employee_uuid: employee.id, p_degree: degree.value,
-            p_disability_type: type.value, p_expected_revision: info.revision
+          const saved = await app().rpc('save_employee_disability_status', {
+            p_employee_uuid: employee.id, p_is_disabled: isDisabled, p_degree: isDisabled ? degree.value : null,
+            p_disability_type: isDisabled ? type.value : null, p_expected_revision: info.revision
           });
           if (!visible()) return;
           info.revision = saved.revision;
+          degree.value = saved.degree ?? '';
+          type.value = saved.disability_type ?? '';
           feedback.textContent = '장애정보를 저장했습니다.';
         } catch (error) {
           if (visible()) feedback.textContent = error?.code === '40001'
             ? '최신 정보가 바뀌었습니다. 이 항목을 닫았다 다시 열어 확인해 주세요.'
             : '장애정보를 저장하지 못했습니다. 입력을 확인하고 다시 시도해 주세요.';
         } finally {
-          save.disabled = degree.disabled = type.disabled = false;
+          save.disabled = status.disabled = false;
+          showDetails();
         }
       });
     });
@@ -1330,6 +1357,57 @@
     });
   }
 
+  function organizationChart(context) {
+    const section = el('section', null, 'dashboard-section');
+    const title = el('h3', '조직도 · ERP 등록 기준');
+    title.tabIndex = -1;
+    title.dataset.employeeOrganizationHeading = '1';
+    section.append(title);
+    section.append(el('p', context.access_level === 'operations_manager'
+      ? '직원 관리에 등록된 부서와 직책을 표시합니다. 실제 업무 분장이나 보고 관계를 뜻하지 않습니다.'
+      : '현재 직원 관리에서 조회할 수 있는 범위만 표시합니다. 실제 업무 분장이나 보고 관계를 뜻하지 않습니다.', 'help'));
+
+    // Only the roster returned by the existing authorized RPC is used. No separate directory or hierarchy.
+    const employees = arr(context.employees).filter(item => ['active', 'leave'].includes(item.employment_status));
+    if (!employees.length) {
+      section.append(el('p', '이 범위에서 표시할 재직 직원이 없습니다.', 'message'));
+      return section;
+    }
+    const positions = new Map(arr(context.positions).map(item => [item.id, item]));
+    const groups = new Map(arr(context.departments).map(item => [item.id, { name: item.name, people: [] }]));
+    const unknown = { name: '부서 미지정·확인 필요', people: [] };
+    const leads = new Set(['ceo', 'representative_director', 'executive_director', 'department_lead', 'operations_manager', 'promotion_lead']);
+    const byName = (a, b) => String(a.full_name || '').localeCompare(String(b.full_name || ''), 'ko');
+    for (const item of employees) {
+      const position = positions.get(item.position_id);
+      const isVerified = Boolean(position?.name) && (!item.position_name || position.name === item.position_name);
+      const group = groups.get(item.department_id);
+      const matchDepartment = group?.name && (!item.department_name || group.name === item.department_name);
+      (matchDepartment ? group : unknown).people.push({
+        full_name: item.full_name,
+        position: isVerified ? position.name : item.position_id ? '직책 확인 필요' : '직책 미지정',
+        lead: isVerified && leads.has(position.code)
+      });
+    }
+
+    const grid = el('div', null, 'employee-request-grid');
+    for (const { name, people } of [...groups.values(), unknown]) {
+      if (!people.length) continue;
+      const card = el('article', null, 'dashboard-card');
+      card.append(el('h4', name), el('p', people.length + '명', 'help'));
+      for (const [title, members] of [['등록된 책임 직책', people.filter(item => item.lead)], ['구성원', people.filter(item => !item.lead)]]) {
+        if (!members.length) continue;
+        card.append(el('p', title, 'help'));
+        const list = el('ul');
+        members.sort(byName).forEach(item => list.append(el('li', (item.full_name || '이름 미지정') + ' · ' + item.position)));
+        card.append(list);
+      }
+      grid.append(card);
+    }
+    section.append(grid);
+    return section;
+  }
+
   function renderEmployeeManagement(context) {
     if (!allowedRoute()) return;
     const target = main(); if (!target) return;
@@ -1365,12 +1443,30 @@
       selectedEmployeeId = null;
     }
     const intro = el('header', null, 'employee-toolbar');
-    intro.append(el('h2', activeEmployeeView === 'new' ? '신규 직원 등록' : '직원 관리'));
-    if (!context.registration_only) intro.append(button(activeEmployeeView === 'new' ? '← 직원 목록' : '+ 직원 등록', () => {
-      activeEmployeeView = activeEmployeeView === 'new' ? 'existing' : 'new'; selectedEmployeeId = null;
+    const viewTitle = activeEmployeeView === 'new' ? '신규 직원 등록'
+      : activeEmployeeView === 'organization' ? '조직도' : '직원 관리';
+    intro.append(el('h2', viewTitle));
+    const desktopTitle = document.getElementById('desktop-page-title');
+    if (desktopTitle) desktopTitle.textContent = viewTitle;
+    const changeView = (view) => {
+      activeEmployeeView = view;
+      selectedEmployeeId = null;
       renderEmployeeManagement(currentContext);
-    }, true));
+      (target.querySelector('[data-employee-organization-heading]') || target.querySelector('.employee-toolbar button'))?.focus();
+    };
+    if (!context.registration_only && activeEmployeeView !== 'new') {
+      intro.append(button(activeEmployeeView === 'organization' ? '← 직원 목록' : '조직도 보기',
+        () => changeView(activeEmployeeView === 'organization' ? 'existing' : 'organization'), true));
+    }
+    if (!context.registration_only && activeEmployeeView !== 'organization') {
+      intro.append(button(activeEmployeeView === 'new' ? '← 직원 목록' : '+ 직원 등록',
+        () => changeView(activeEmployeeView === 'new' ? 'existing' : 'new'), true));
+    }
     shell.append(intro);
+    if (activeEmployeeView === 'organization') {
+      shell.append(organizationChart(context));
+      target.replaceChildren(shell); return;
+    }
     if (activeEmployeeView === 'new') {
       const createSection = el('section', null, 'dashboard-section');
       createSection.append(el('h2', isOps || isGlobalPromotionLead ? '신규 직원 등록' : '신규 직원 등록 요청'));

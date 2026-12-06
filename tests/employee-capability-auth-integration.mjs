@@ -181,12 +181,14 @@ check(!superCreate.ok && superCreate.status === 403, 'technical super-admin alon
 
 const disabilityTarget = {p_employee_uuid: createdEmployeeId};
 const disabilityDraft = {...disabilityTarget, p_degree:'severe', p_disability_type:'뇌병변', p_expected_revision:0};
+const nonDisabled = {...disabilityTarget, p_is_disabled:false, p_degree:null, p_disability_type:null, p_expected_revision:3};
 for (const token of [undefined, departmentLead.token, superAdmin.token]) {
   check(!(await rpc('get_employee_disability_info', token, disabilityTarget)).ok, 'unauthorized disability read denied');
   check(!(await rpc('save_employee_disability_info', token, disabilityDraft)).ok, 'unauthorized disability write denied');
+  check(!(await rpc('save_employee_disability_status', token, nonDisabled)).ok, 'unauthorized disability status write denied');
 }
 const firstDisability = await rpc('get_employee_disability_info', operations.token, disabilityTarget);
-check(firstDisability.ok && firstDisability.data.revision === 0 && firstDisability.data.degree === null
+check(firstDisability.ok && firstDisability.data.revision === 0 && firstDisability.data.is_disabled === null && firstDisability.data.degree === null
   && firstDisability.data.types.length === 15, 'unregistered state and 15 type choices');
 check(!(await rpc('save_employee_disability_info', operations.token, {...disabilityDraft, p_disability_type:'검증되지 않은 값'})).ok, 'unknown disability type rejected');
 const savedDisability = await rpc('save_employee_disability_info', operations.token, disabilityDraft);
@@ -214,10 +216,20 @@ sql(`delete from public.profile_menu_authority where profile_id='${promotionLead
 sql(`update public.employees set position_id='${generalWorkerPositionId}' where id='${createdEmployeeId}'`);
 for (const actor of [operations, promotionLead]) {
   const roster = await rpc('get_employee_management_context', actor.token);
-  check(roster.ok && !JSON.stringify(roster.data).includes('disability_type'), 'employee roster omits disability details');
+  check(roster.ok && !JSON.stringify(roster.data).includes('disability_type') && !JSON.stringify(roster.data).includes('is_disabled'), 'employee roster omits disability details');
+  const rosterEmployee = roster.data.employees.find(employee => employee.id === createdEmployeeId);
+  check(rosterEmployee && ['오전반','오후반','근무반 미지정'].includes(rosterEmployee.work_shift), 'authorized roster includes a work-shift label');
 }
+check(!(await rpc('save_employee_disability_status', operations.token, {...nonDisabled, p_degree:'mild'})).ok,
+  'non-disabled status rejects residual details');
+const nonDisabledSaved = await rpc('save_employee_disability_status', operations.token, nonDisabled);
+check(nonDisabledSaved.ok && nonDisabledSaved.data.is_disabled === false && nonDisabledSaved.data.revision === 4, 'explicit non-disabled status is saved');
+const nonDisabledRecord = await rpc('get_employee_disability_info', operations.token, disabilityTarget);
+check(nonDisabledRecord.ok && nonDisabledRecord.data.is_disabled === false && nonDisabledRecord.data.degree === null
+  && nonDisabledRecord.data.disability_type === null, 'non-disabled status stays distinct from unregistered');
+check(!(await rpc('save_employee_disability_status', operations.token, nonDisabled)).ok, 'stale disability status update is rejected');
 check(sql(`select count(*) from public.audit_logs
   where target_type='employee_sensitive_info' and target_id='${createdEmployeeId}'
   and action in ('employee_disability_viewed','employee_disability_saved')
-  and metadata='{}'::jsonb and reason_summary is null`) === '6', 'successful reads/writes audited without field values');
+  and metadata='{}'::jsonb and reason_summary is null`) === '8', 'successful reads/writes audited without field values');
 console.log(`Employee capability Auth/Data API integration: ${assertions} assertions passed.`);

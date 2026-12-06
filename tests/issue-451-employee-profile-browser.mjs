@@ -45,6 +45,19 @@ try {
     const setFail = value=>page.evaluate(value=>{window.fail=value;},value);
     const file = ()=>page.locator('.employee-photo-actions input[type=file]').first().setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:image});
     await load(); await count(49); await fits();
+    const employeeContextCalls = await page.evaluate(() => calls.filter(call => call.name === 'get_employee_management_context').length);
+    await page.getByRole('button', {name:'조직도 보기',exact:true}).click();
+    const chart = page.locator('.employee-management .dashboard-section');
+    await chart.getByRole('heading',{name:'조직도 · ERP 등록 기준',exact:true}).waitFor();
+    await chart.getByRole('heading',{name:'포장팀',exact:true}).waitFor();
+    await chart.getByRole('heading',{name:'부서 미지정·확인 필요',exact:true}).waitFor();
+    assert.equal(await chart.locator('li').count(),49,device+' current roster only');
+    assert.doesNotMatch(await chart.innerText(),/가상직원 49|synthetic@example\.test|TJ-000001/,device+' no departed or private metadata');
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset.employeeOrganizationHeading), '1');
+    await fits();
+    await page.getByRole('button',{name:'← 직원 목록',exact:true}).click(); await count(49);
+    assert.equal(await page.evaluate(() => calls.filter(call => call.name === 'get_employee_management_context').length),employeeContextCalls);
+
     await page.locator('[data-employee-id="fixture-2"]').evaluate(node=>window.originalEmployeeTrigger=node);
     await open(2);
     const record=page.locator('dialog.erp-employee-review[open]');await record.waitFor();
@@ -145,6 +158,10 @@ try {
     await disability.waitFor();
     assert.equal(await page.evaluate(()=>calls.some(call=>call.name==='get_employee_disability_info')),false);
     await disability.getByText('장애정보 등록·수정',{exact:true}).click();
+    await disability.getByText('장애 여부가 미등록 상태입니다.',{exact:true}).waitFor();
+    assert.equal(await disability.getByLabel('장애 유형',{exact:true}).isVisible(),false);
+    assert.equal(await disability.getByRole('radio',{name:'비장애인',exact:true}).isChecked(),false);
+    await disability.getByRole('radio',{name:'장애인',exact:true}).check();
     await disability.getByLabel('장애 정도',{exact:true}).selectOption('severe');
     await disability.getByLabel('장애 유형',{exact:true}).selectOption('뇌병변');
     await setFail('db');
@@ -161,6 +178,16 @@ try {
     assert.equal(await disability.getByLabel('장애 유형',{exact:true}).inputValue(),'뇌병변');
     await fits();
     await disability.screenshot({path:path.join(output,device+'-disability.png')});
+    await disability.getByRole('radio',{name:'비장애인',exact:true}).check();
+    assert.equal(await disability.getByLabel('장애 유형',{exact:true}).isVisible(),false);
+    await disability.getByRole('button',{name:'장애정보 저장'}).click();
+    await disability.getByText('장애정보를 저장했습니다.',{exact:true}).waitFor();
+    await disability.getByText('장애정보 등록·수정',{exact:true}).click();
+    await disability.getByRole('radio',{name:'비장애인',exact:true}).waitFor({state:'detached'});
+    await disability.getByText('장애정보 등록·수정',{exact:true}).click();
+    await disability.getByText('비장애인으로 등록되어 있습니다.',{exact:true}).waitFor();
+    assert.equal(await disability.getByRole('radio',{name:'비장애인',exact:true}).isChecked(),true);
+    assert.equal(await disability.getByLabel('장애 유형',{exact:true}).isVisible(),false);
     await disability.getByText('장애정보 등록·수정',{exact:true}).click();
     const welfare=page.locator('.employee-welfare-section');
     assert.equal(await page.evaluate(()=>calls.some(call=>call.name==='get_employee_welfare_info')),false);
@@ -394,6 +421,7 @@ try {
     assert.equal(await valueFor('이메일').count(),0);
     const leadDisability=page.locator('.employee-section-basic + .employee-disability-section');
     await leadDisability.getByText('장애정보 등록·수정',{exact:true}).click();
+    await leadDisability.getByRole('radio',{name:'장애인',exact:true}).check();
     await leadDisability.getByLabel('장애 정도',{exact:true}).selectOption('mild');
     await leadDisability.getByLabel('장애 유형',{exact:true}).selectOption('지체');
     await leadDisability.getByRole('button',{name:'장애정보 저장',exact:true}).click();

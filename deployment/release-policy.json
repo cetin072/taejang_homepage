@@ -14,6 +14,7 @@
     "^(assets|images|app|staff)/",
     "^netlify/",
     "^[^/]+\\.html$",
+    "^site-config\\.json$",
     "^(robots\\.txt|sitemap\\.xml|sw\\.js|netlify\\.toml|package(-lock)?\\.json|\\.npmrc|\\.nvmrc|\\.node-version)$",
     "^scripts/(build-netlify-publish|generate-public-articles|scheduled-netlify-release|netlify-production-gate)\\.mjs$"
   ],

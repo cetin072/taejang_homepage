@@ -3,6 +3,7 @@ import { publishSearch } from './public-search.mjs';
 import { cp, mkdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { generatePublicArticles, buildPublicSitemap } from './generate-public-articles.mjs';
+import { buildPublicRss } from './build-public-rss.mjs';
 import { localizeOfficialThumbnails } from './localize-official-thumbnails.mjs';
 import { generateArchiveSnapshot } from './generate-archive-snapshot.mjs';
 import { renderMinhwaGallery } from './render-minhwa-gallery.mjs';
@@ -130,6 +131,8 @@ const files = [...PUBLIC_ROOT_FILES.filter(file => file.endsWith('.html')), ...g
 const modified = await publishSearch({ repoRoot, outputRoot, files });
 await buildPublicSitemap({ repoRoot, outputRoot, publicFiles:PUBLIC_ROOT_FILES, articleFiles:generated.urls, modified,
   omittedPages: preview ? ['minhwa-gallery.html'] : [] });
+const rssItems = await buildPublicRss({ outputRoot });
+console.log(`Generated RSS with ${rssItems} public article URLs verified against both sitemaps`);
 console.log(`Generated archive snapshot with ${archive.length} approved records`);
 console.log(`Inlined public navigation in ${navigationPages} public pages`);
 console.log(`Generated ${generated.pages} search-ready public article pages`);
