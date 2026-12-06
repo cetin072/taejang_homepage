@@ -136,6 +136,7 @@ try {
   await production(seven, { sampleAt: 6 });
   await production(seven, { missingAt: 2 });
   await production(seven.slice(1));
+  await writeFile(path.join(root, art, 'studio-gift.webp'), 'invalid optional photo');
   await production(seven.slice(0, 3), { publish: true });
   await production([...seven.slice(1), seven[0]], { publish: true });
   await production([{ ...seven[0], lineArtist: '미담 서정희', colorArtist: '태장 직원' }, ...seven.slice(1)], { publish: true });

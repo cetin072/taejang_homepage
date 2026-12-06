@@ -209,6 +209,11 @@ export async function renderMinhwaGallery(outputRoot, env = process.env, list = 
         filename = 'preview-' + filename;
         await copyFile(source, path.join(directory, filename));
       } else if (!files.includes(filename)) continue;
+      if (production && key === 'gift') {
+        // This optional photograph falls back to the required finishing shot.
+        const [width, height] = webpDimensions(await readFile(path.join(directory, filename)));
+        if (!width || !height) continue;
+      }
       photos[key] = '<img src="assets/images/minhwa/' + filename + '" alt="' + labels[key] + '" loading="lazy" decoding="async">';
     }
     const artImage = work => '<img src="' + image(work) + '" alt="' + escape(work.alt || work.title) + '" loading="lazy">';
