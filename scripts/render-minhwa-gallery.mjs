@@ -23,9 +23,13 @@ function workCredit(work, brief = false) {
   return creator || '';
 }
 
+function materialOf(work) {
+  return work.material?.trim() || work.medium?.trim() || '';
+}
+
 function caption(work) {
   const credit = workCredit(work);
-  const rows = [work.year, work.medium, work.size]
+  const rows = [work.year, materialOf(work), work.size]
     .map(value => String(value ?? '').trim()).filter(Boolean);
   const availability = [];
   if (work.sale === true) availability.push('구매 상담 가능');
@@ -36,6 +40,36 @@ function caption(work) {
     availability.length ? '<p class="art-availability">' + availability.join(' · ') + '</p>' : '',
     work.note ? '<blockquote>' + escape(work.note) + '</blockquote>' : ''
   ].join('');
+}
+
+// WebP stores the canvas in a VP8X, VP8L or VP8 chunk, depending on its encoding.
+function webpDimensions(bytes) {
+  for (let offset = 12; offset + 8 <= bytes.length;) {
+    const kind = bytes.toString('ascii', offset, offset + 4);
+    const length = bytes.readUInt32LE(offset + 4);
+    const start = offset + 8;
+    if (start + length > bytes.length) break;
+    if (kind === 'VP8X' && length >= 10) return [1 + bytes.readUIntLE(start + 4, 3), 1 + bytes.readUIntLE(start + 7, 3)];
+    if (kind === 'VP8L' && length >= 5) {
+      const packed = bytes.readUInt32LE(start + 1);
+      return [1 + (packed & 0x3fff), 1 + ((packed >>> 14) & 0x3fff)];
+    }
+    if (kind === 'VP8 ' && length >= 10) return [bytes.readUInt16LE(start + 6) & 0x3fff, bytes.readUInt16LE(start + 8) & 0x3fff];
+    offset = start + length + length % 2;
+  }
+  return [];
+}
+
+async function sizeImages(html, root) {
+  const pattern = /<img src="(assets\/images\/minhwa\/[^"]+\.webp)"/g;
+  const sources = new Set([...html.matchAll(pattern)].map(match => match[1]));
+  const dimensions = new Map();
+  for (const source of sources) {
+    const [width, height] = webpDimensions(await readFile(path.join(root, source)));
+    if (!width || !height) throw new Error('Invalid gallery image dimensions: ' + source);
+    dimensions.set(source, ' width="' + width + '" height="' + height + '"');
+  }
+  return html.replace(pattern, (tag, source) => tag + dimensions.get(source));
 }
 
 function approvedQuote(profile, field) {
@@ -49,8 +83,8 @@ function biography(profile) {
   const highlights = years.flatMap(({ year, entries }) => entries
     .map(award => ({ name: award.name, rank: award.rank.split('·').find(rank => rank === '대상' || rank === '특선') }))
     .filter(award => award.rank)
-    .sort((a, b) => rankOrder(a) - rankOrder(b))
-    .map(award => ({ year, text: award.name + ' ' + award.rank }))).slice(0, 8);
+    .sort((a, b) => rankOrder(a) - rankOrder(b)).slice(0, 2)
+    .map(award => ({ year, text: award.name + ' ' + award.rank }))).slice(0, 4);
   const row = (year, text) => '<div><dt>' + escape(year) + '</dt><dd>' + escape(text) + '</dd></div>';
   const history = years.map(({ year, entries }) => row(year, entries.map(entry => entry.name + ' ' + entry.rank).join(', '))).join('');
   const quote = approvedQuote(profile, 'quote');
@@ -123,7 +157,8 @@ export async function renderMinhwaGallery(outputRoot, env = process.env, list = 
       for (const file of [...selected, ...requiredPhotos]) {
         const bytes = await readFile(path.join(directory, file));
         const webp = bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
-        if (!webp || knownSamples.has(createHash('sha256').update(bytes).digest('hex'))) {
+        const [width, height] = webpDimensions(bytes);
+        if (!webp || !width || !height || knownSamples.has(createHash('sha256').update(bytes).digest('hex'))) {
           ready = false;
           break;
         }
@@ -148,11 +183,13 @@ export async function renderMinhwaGallery(outputRoot, env = process.env, list = 
     const heroLabel = [cover.title, workCredit(cover, true)].filter(Boolean).map(escape).join(' · ');
     const card = work => {
       const year = String(work.year ?? '').trim();
+      const material = materialOf(work);
       const yearLabel = year ? '<span class="art-year"> · ' + escape(year) + '</span>' : '';
       return `<details class="mh-artwork" id="${escape(work.id)}">
       <summary id="open-${escape(work.id)}">
         <img src="${image(work)}" alt="${escape(work.alt || work.title)}" loading="lazy" decoding="async">
         <h3><span class="art-title">${escape(work.title)}</span>${yearLabel}</h3>
+        ${material ? '<span class="art-material">' + escape(material) + '</span>' : ''}
       </summary>
       <div class="art-meta">${caption(work)}</div>
       <a class="studio-link" href="${image(work)}">원본 크게 보기</a>
@@ -190,7 +227,7 @@ export async function renderMinhwaGallery(outputRoot, env = process.env, list = 
       .replace('<!-- minhwa-hero-caption -->', () => '<figcaption>' + heroLabel + '<span class="hero-crop-note"> · 부분</span></figcaption>')
       .replace('alt="대표 민화 작품"', () => 'alt="' + escape(cover.alt || cover.title) + '"')
       .replace('<!-- minhwa-work-options -->', () => works.map(w => '<option value="' + escape(w.title) + '"></option>').join(''));
-    await writeFile(page, html);
+    await writeFile(page, await sizeImages(html, outputRoot));
   }
   if (['branch-deploy', 'deploy-preview'].includes(env.CONTEXT)) {
     let html = (await readFile(page, 'utf8'))

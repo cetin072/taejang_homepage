@@ -73,9 +73,21 @@ try {
     await fs.writeFile(path.join(output, `metrics-${width}-${javaScriptEnabled}.json`), JSON.stringify(metrics, null, 2));
     assert.ok(metrics.scrollWidth <= metrics.viewport + 1, 'Horizontal overflow: ' + JSON.stringify(metrics));
     assert.deepEqual(metrics.clipped, [], 'Text must not clip: ' + JSON.stringify(metrics.clipped));
+    for (const img of await page.locator('main img:visible').all()) {
+      assert.ok(await img.evaluate(el => Number(el.getAttribute('width')) === el.naturalWidth &&
+        Number(el.getAttribute('height')) === el.naturalHeight));
+    }
     assert.ok(metrics.images.every(img => img.loaded));
     assert.equal(new Set(metrics.ids).size, metrics.ids.length);
     assert.equal(await page.locator('h1').innerText(), '미담 서정희');
+    if (width === 1440 || width === 390) {
+      const lines = await page.locator('h1').evaluate(el => {
+        const text = document.createRange();
+        text.selectNodeContents(el);
+        return text.getClientRects().length;
+      });
+      assert.equal(lines, 1, 'Artist name fits on one line');
+    }
     const hero = page.locator('.mh-hero');
     const paintedHeight = await hero.locator('.mh-hero-image img').evaluate(img => {
       const rect = img.getBoundingClientRect();
@@ -110,7 +122,7 @@ try {
     assert.equal(await page.locator('#mh-story blockquote').innerText(), '“선은 제가 긋지만, 색은 곁에 앉은 사람들이 채워요.”');
     assert.equal((await hero.locator('.studio-action').boundingBox()).height, 52);
     const highlights = bio.locator('.award-highlights');
-    assert.ok(await highlights.locator('li').count() >= 6);
+    assert.equal(await highlights.locator('li').count(), 4);
     assert.match(await highlights.innerText(), /대한민국미술대전 특선/);
     assert.doesNotMatch(await highlights.innerText(), /입선/);
     await bio.locator('summary').click();

@@ -12,6 +12,7 @@ try {
   await mkdir(path.join(root, art), { recursive: true });
   await mkdir(path.join(root, 'assets/css'), { recursive: true });
   await copyFile(page, path.join(root, page));
+  await copyFile(path.join(art, 'studio-color.webp'), path.join(root, art, 'studio-color.webp'));
   for (const work of works) {
     const name = path.join(art, work.id + '.webp');
     await copyFile(name, path.join(root, name));
@@ -33,9 +34,12 @@ try {
     assert.ok(html.includes('data-inquiry-work="' + work.title + '"'));
   }
   assert.deepEqual([...html.matchAll(/<section\b[^>]* id="(mh-[^"]+)"/g)].map(m => m[1]),
-    ['mh-artist', 'mh-gallery', 'mh-story', 'mh-goods', 'mh-contact']);
+    ['mh-artist', 'mh-gallery', 'mh-goods', 'mh-story', 'mh-contact']);
   assert.doesNotMatch(html, /교체 예정|콘셉트 이미지|전시 준비 중|사진 필요|자회사형|<blockquote><\/blockquote>/);
-  for (const match of html.matchAll(/<img\b[^>]*>/g)) assert.match(match[0], /alt="[^"]+"/);
+  for (const [tag] of html.matchAll(/<img\b[^>]*>/g)) {
+    assert.match(tag, /alt="[^"]+"/);
+    assert.match(tag, /width="[1-9]\d*" height="[1-9]\d*"/);
+  }
   // Use independent copies so later photography and catalog edits don't change the release tests.
   const list = path.join(root, 'test-works.json');
   const photo = 'assets/images/workplace/main-workspace.webp';
@@ -47,6 +51,7 @@ try {
     title: '확인 작품 ' + i, creator: i === 4 ? '작가·직원 공동 제작' : '미담 서정희'
   }));
   Object.assign(seven[0], { year: 2025, medium: '한지에 채색 & 먹', size: '60 × 90 cm' });
+  seven[1].material = '장지에 채색';
   seven.find(work => work.id === 'minhwa-work-04').lineArtist = '미담 서정희';
   seven.find(work => work.id === 'minhwa-work-04').colorArtist = '태장 직원';
   const unlisted = 'minhwa-work-03.webp';
@@ -79,8 +84,10 @@ try {
     assert.ok(output.includes('<figcaption>확인 작품 1 · ' + credit + '<span'));
     const coverCard = output.split('class="mh-artwork" id="minhwa-work-01"')[1].split('</details>')[0];
     assert.match(coverCard, /확인 작품 1<\/span><span class="art-year"> · 2025<\/span><\/h3>/);
-    assert.doesNotMatch(coverCard.split('</summary>')[0], /미담|재료|채색|60 ×/);
+    assert.match(coverCard.split('</summary>')[0], /class="art-material">한지에 채색 &amp; 먹</);
+    assert.doesNotMatch(coverCard.split('</summary>')[0], /미담|60 ×/);
     assert.ok(coverCard.includes('<p class="art-credit">' + (coverFixture.colorArtist ? credit : credit + ' 작') + '</p><p>2025</p><p>한지에 채색 &amp; 먹</p><p>60 × 90 cm</p>'));
+    assert.match(output, /class="art-material">장지에 채색</);
     const jointCard = output.split('class="mh-artwork" id="minhwa-work-04"')[1].split('</details>')[0];
     assert.match(jointCard, /<p class="art-credit">선 미담 서정희 · 색 태장 직원<\/p>/);
     assert.doesNotMatch(jointCard, /art-year|<p><\/p>|작가·직원 공동 제작/);
@@ -113,6 +120,10 @@ try {
   await rm(wall);
   await production(seven);
   await copyFile(photo, wall);
+  const craft = path.join(root, art, 'studio-craft.webp');
+  await rm(craft);
+  await production(seven);
+  await copyFile(photo, craft);
   const coloring = path.join(root, art, 'studio-color.webp');
   await rm(coloring);
   await production(seven);
