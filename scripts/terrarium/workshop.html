@@ -13,10 +13,10 @@
 <meta property="og:title" content="창원 테라리움 | 유리 안에 쌓은 작은 숲 한 채 | 태장">
 <meta property="og:description" content="이끼와 돌, 유목을 유리 안에 담은 태장 테라리움.">
 <meta property="og:url" content="https://taejang.co.kr/terrarium">
-<meta property="og:image" content="https://taejang.co.kr/assets/images/terrarium/styling-console.webp">
+<meta property="og:image" content="https://taejang.co.kr/assets/images/terrarium/landing/styling-console.webp">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="창원 테라리움 | 유리 안에 쌓은 작은 숲 한 채 | 태장">
-<meta name="twitter:image" content="https://taejang.co.kr/assets/images/terrarium/styling-console.webp">
+<meta name="twitter:image" content="https://taejang.co.kr/assets/images/terrarium/landing/styling-console.webp">
 </head>
 
 <body class="terrarium-workshop">
@@ -33,7 +33,7 @@
 <!-- 1. 첫 화면 -->
 
 <section class="hero" id="top">
-  <div class="hero-pic"><picture><source media="(max-width:760px)" srcset="assets/images/terrarium/hero-mobile.webp"><img src="assets/images/terrarium/styling-console.webp" alt="원목 콘솔 위에 놓인 유목의 숲" fetchpriority="high"></picture><span class="hero-cap" id="heroCap">유목의 숲</span></div>
+  <div class="hero-pic"><picture><source media="(max-width:760px)" srcset="assets/images/terrarium/hero-mobile.webp"><img src="assets/images/terrarium/landing/styling-console.webp" alt="원목 콘솔 위에 놓인 유목의 숲" fetchpriority="high"></picture><span class="hero-cap" id="heroCap">유목의 숲</span></div>
   <div class="wrap hero-row">
     <div><h1>유리 안에 쌓은<br>작은 숲 한 채</h1></div>
     <div class="hero-r"><p>이끼와 돌, 유목으로 지형을 만들었습니다. 마음에 드는 견본을 고르면 같은 용기, 같은 구성으로 한 점씩 새로 담아 보냅니다.</p>
@@ -233,15 +233,16 @@
 
 <dialog id="dlg" aria-labelledby="dName">
   <div class="dl">
-    <div class="dl-pics"><img class="dl-main" id="dMain" alt=""><button class="nav-p l" id="pv" aria-label="이전 사진">←</button><button class="nav-p r" id="nx" aria-label="다음 사진">→</button><div class="thumbs" id="dThumbs"></div></div>
+    <div class="dl-pics"><img class="dl-main" id="dMain" alt=""><button class="nav-p l" id="pv" aria-label="이전 사진">←</button><button class="nav-p r" id="nx" aria-label="다음 사진">→</button><div class="thumbs" id="dThumbs"></div><output class="photo-position" id="photoPosition" aria-label="사진 위치"></output></div>
     <div class="dl-txt">
       <span class="eyebrow" style="margin:0">견본 · 주문 제작</span>
       <h2 id="dName"></h2>
       <p class="desc" id="dDesc"></p>
       <dl class="dl-spec" id="dSpec"></dl>
       <div class="product-actions">
-        <a class="btn" href="#ask" id="productAction" data-kind="작품 주문">주문 상담</a>
-        <a class="btn line" id="productStore" target="_blank" rel="noopener" hidden>공식 판매처 ↗</a>
+        <a class="btn" id="productStore" target="_blank" rel="noopener" aria-describedby="storeHint" hidden>공식 판매처 ↗</a>
+        <p class="store-hint" id="storeHint" hidden>가격과 배송은 판매처에서 확인</p>
+        <a class="btn line" href="#ask" id="productAction" data-kind="작품 주문">주문 상담</a>
       </div>
       <div class="dl-notes"><p>사진은 견본입니다. 주문을 받으면 같은 용기와 구성으로 한 점씩 새로 담아 보냅니다. 돌과 이끼의 모양은 조금씩 다릅니다.</p><p>배경과 소품은 연출입니다.</p></div>
     </div>

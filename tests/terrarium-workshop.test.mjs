@@ -27,11 +27,11 @@ test('v2 preview shows the photos and sales links without publishing prices or s
     assert.doesNotMatch(page, /(?:[0-9][0-9,]*원|class="price"|dPrice|지리산아래|다같이산다|파손 걱정|전액 환불)/);
     assert.match(page, /class="product-store" href="https:\/\/smartstore\.naver\.com\/kimkoonfarm"[^>]*>공식 판매처 ↗/);
     assert.equal(new Set([...page.matchAll(/data-work="(\d+)"/g)].map(match => match[1])).size, 9);
-    assert.doesNotMatch(page, /예시|약 2시간|4회 과정|<dt>크기|data-store|href="#"/);
+    assert.doesNotMatch(page, /예시|약 2시간|4회 과정|<dt>무게|<dt>크기|data-store|href="#"/);
     assert.match(page, /data-terrarium-preview/);
     assert.match(page, /type="submit" disabled/);
     const panda = page.split('data-work="12"')[1].split('data-work="07"')[0];
-    assert.match(panda, /styling-11-b.webp/);
+    assert.match(panda, /gallery-11-b.webp/);
     assert.match(panda, /source-11-b.webp/);
     assert.equal([...page.matchAll(/source-11-b.webp/g)].length, 1);
     assert.equal((page.match(/class="c-more">자세히 보기 →/g) ?? []).length, 9);
@@ -47,7 +47,7 @@ test('v2 preview shows the photos and sales links without publishing prices or s
   });
 });
 
-test('production uses the existing page until product, location and all three process criteria are met', async () => {
+test('production uses the existing page until product, location, process and gallery photo criteria are met', async () => {
   await withPublishDirectory(async (dir, html) => {
     const approved = structuredClone(data);
     const storeUrl = 'https://smartstore.naver.com/testing/products/123';
@@ -57,6 +57,9 @@ test('production uses the existing page until product, location and all three pr
     await renderTerrariumWorkshop(dir, { CONTEXT: 'production' }, approved);
     assert.equal(await html(), 'published terrarium');
     approved.processPhotosApproved = true;
+    await renderTerrariumWorkshop(dir, { CONTEXT: 'production' }, approved);
+    assert.equal(await html(), 'published terrarium');
+    approved.galleryPhotosApproved = true;
     firstThree[2].storeUrl = 'https://unverified.example/product';
     await renderTerrariumWorkshop(dir, { CONTEXT: 'production' }, approved);
     assert.equal(await html(), 'published terrarium');
@@ -68,5 +71,20 @@ test('production uses the existing page until product, location and all three pr
     assert.match(release, /name="robots" content="index,follow"/);
     assert.match(release, /class="product-store" href="https:\/\/smartstore\.naver\.com\/testing\/products\/123"[^>]*>공식 판매처 ↗/);
     assert.doesNotMatch(release, /미리보기에서는 상담이 접수되지 않습니다|type="submit" disabled|data-terrarium-preview|<dt>크기<\/dt>/);
+  });
+});
+
+test('product dimensions appear independently when measurements are supplied', async () => {
+  await withPublishDirectory(async (dir, html) => {
+    const measured = structuredClone(data);
+    measured.products[0].size = '가로 30cm';
+    measured.products[1].weight = '2.4kg';
+    await renderTerrariumWorkshop(dir, { CONTEXT: 'deploy-preview' }, measured);
+    const page = await html();
+    assert.deepEqual(page.match(/<dt>(크기|무게)<\/dt><dd>[^<]*<\/dd>/g),
+      ['<dt>크기</dt><dd>가로 30cm</dd>', '<dt>무게</dt><dd>2.4kg</dd>']);
+    for (const [image] of page.matchAll(/<img [^>]*src="[^"]+"[^>]*>/g)) {
+      assert.match(image, /width="[1-9]\d*" height="[1-9]\d*"/);
+    }
   });
 });

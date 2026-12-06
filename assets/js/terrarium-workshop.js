@@ -26,7 +26,15 @@
   let opener, photos, selected;
   function show(index) {
     selected = (index + photos.length) % photos.length;
-    find('dMain').src = photos[selected].href;
+    const photo = photos[selected];
+    find('dMain').width = Number(photo.dataset.width);
+    find('dMain').height = Number(photo.dataset.height);
+    find('dMain').src = photo.href;
+    find('photoPosition').textContent = (selected + 1) + '/' + photos.length;
+    const item = thumbs.children[selected].getBoundingClientRect();
+    const row = thumbs.getBoundingClientRect();
+    if (item.left < row.left + 4) thumbs.scrollLeft += item.left - row.left - 4;
+    if (item.right > row.right - 4) thumbs.scrollLeft += item.right - row.right + 4;
     find('dMain').alt = find('dName').textContent + ' · ' + photos[selected].dataset.label;
     [...thumbs.children].forEach((button, i) => button.setAttribute('aria-current', i === selected));
   }
@@ -40,6 +48,7 @@
     const store = card.querySelector('.product-store');
     const storeButton = find('productStore');
     storeButton.hidden = !store;
+    find('storeHint').hidden = !store;
     if (store) storeButton.href = store.href;
     else storeButton.removeAttribute('href');
     photos = [...card.querySelectorAll('.photos a')];
@@ -48,6 +57,8 @@
       button.type = 'button';
       button.setAttribute('aria-label', photo.textContent);
       const image = document.createElement('img');
+      image.width = Number(photo.dataset.width);
+      image.height = Number(photo.dataset.height);
       image.src = photo.href;
       image.alt = '';
       button.append(image);
@@ -60,8 +71,9 @@
       button.onclick = () => show(i);
       return button;
     }));
-    show(0);
     dialog.showModal();
+    thumbs.scrollLeft = 0;
+    show(0);
     find('dClose').focus({preventScroll:true});
   }));
   find('pv').onclick = () => show(selected - 1);

@@ -1,4 +1,4 @@
-import { readFile, writeFile, stat } from 'node:fs/promises';
+import { readFile, writeFile, open } from 'node:fs/promises';
 import path from 'node:path';
 
 const assetRoot = 'assets/images/terrarium/';
@@ -10,16 +10,39 @@ const escape = value => String(value).replace(/[&<>"']/g, char =>
 const imageUrl = file => assetRoot + file + '.webp';
 const validStore = url => /^https:\/\/(?:m\.)?smartstore\.naver\.com\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_/-]+)?\/?$/.test(url ?? '');
 
+// Read only the WebP header so declared sizes follow the exported assets.
+async function photoSize(file) {
+  const handle = await open(file, 'r');
+  try {
+    const header = Buffer.alloc(30);
+    await handle.read(header, 0, header.length, 0);
+    switch (header.toString('ascii', 12, 16)) {
+      case 'VP8 ': return [header.readUInt16LE(26) & 0x3fff, header.readUInt16LE(28) & 0x3fff];
+      case 'VP8X': return [1 + header.readUIntLE(24, 3), 1 + header.readUIntLE(27, 3)];
+      case 'VP8L': {
+        const bits = header.readUInt32LE(21);
+        return [1 + (bits & 0x3fff), 1 + ((bits >>> 14) & 0x3fff)];
+      }
+      default: throw new Error('Unknown WebP format: ' + file);
+    }
+  } finally {
+    await handle.close();
+  }
+}
+
 function card(p, officialStoreUrl) {
   const storeUrl = validStore(p.storeUrl) ? p.storeUrl : officialStoreUrl;
   const staged = p.staged.map(file => ({file, label: '연출'}));
   const photos = staged.concat(p.originals.map(file => ({file, label:'실물 사진'})));
-  const [first, second] = staged;
+  const coverIndex = photos.findIndex(photo => photo.file === p.cover);
+  if (coverIndex > 0) photos.unshift(...photos.splice(coverIndex, 1));
+  const first = photos[0];
+  const second = coverIndex > 0 ? staged[0] : staged[1];
   const photoLinks = photos.map(({file, label}, index) =>
     `<a href="${imageUrl(file)}" data-label="${label}">${label} ${index + 1}</a>`).join(' ');
   return `<details class="card" data-work="${escape(p.id)}" data-care="${escape(p.care)}">
     <summary aria-label="${escape(p.name)} 자세히 보기">
-      <div class="ph"><img class="a" src="${imageUrl(first.file)}" alt="${escape(p.name)} 공간 연출" loading="lazy">
+      <div class="ph"><img class="a" src="${imageUrl(first.file)}" alt="${escape(p.name)} · ${first.label}" loading="lazy">
       ${second ? `<img class="b" src="${imageUrl(second.file)}" alt="" loading="lazy">` : ''}
       <span class="cnt">사진 ${photos.length}장</span></div>
       <div class="c-body"><h3>${escape(p.name)}</h3>
@@ -29,6 +52,7 @@ function card(p, officialStoreUrl) {
     <div class="details-copy"><p class="description">${escape(p.description)}</p>
       <dl><dt>용기</dt><dd>${escape(p.vessel)}</dd><dt>관리</dt><dd>${escape(p.care)} · ${p.care === '쉬움' ? '뚜껑이 있어 물 줄 일이 적음' : '흙이 빨리 말라 자주 살핌'}</dd>
       ${p.size ? `<dt>크기</dt><dd>${escape(p.size)}</dd>` : ''}
+      ${p.weight ? `<dt>무게</dt><dd>${escape(p.weight)}</dd>` : ''}
       </dl>
       <p>사진은 견본입니다. 배경과 소품은 연출입니다.</p><div class="photos">${photoLinks}</div>
       ${storeUrl ? `<a class="product-store" href="${escape(storeUrl)}" target="_blank" rel="noopener">공식 판매처 ↗</a>` : ''}
@@ -43,7 +67,7 @@ export async function renderTerrariumWorkshop(outputRoot, env = process.env, pro
   const preview = isTerrariumPreview(env);
   const data = providedData ?? JSON.parse(await readFile(dataFile, 'utf8'));
   const ready = data.products.filter(p => p.price > 0 && validStore(p.storeUrl));
-  if (!preview && (ready.length < 3 || !data.placedInSpaceApproved || !data.processPhotosApproved)) return;
+  if (!preview && (ready.length < 3 || !data.placedInSpaceApproved || !data.processPhotosApproved || !data.galleryPhotosApproved)) return;
   const products = preview ? data.products : ready;
   const closed = products.filter(p => p.care === '쉬움').length;
   const officialStoreUrl = validStore(data.storeUrl) ? data.storeUrl : '';
@@ -62,8 +86,13 @@ export async function renderTerrariumWorkshop(outputRoot, env = process.env, pro
   const template = await readFile(templateFile, 'utf8');
   const html = template.replace(/\{\{(\w+)\}\}/g, (_, name) => fields[name]);
   const files = new Set([...html.matchAll(/(?:src|srcset|href)="(assets\/images\/terrarium\/[^"]+)"/g)].map(m => m[1]));
-  for (const file of files) {
-    if (!(await stat(path.join(outputRoot, file))).isFile()) throw new Error('Missing photo: ' + file);
-  }
-  await writeFile(path.join(outputRoot, 'terrarium.html'), html);
+  const dimensions = new Map(await Promise.all([...files].map(async file =>
+    [file, await photoSize(path.join(outputRoot, file))])));
+  const sizedHtml = html.replace(/<(img|source|a)\b([^>]*?) (src|srcset|href)="(assets\/images\/terrarium\/[^"]+)"/g,
+    (tag, element, _attributes, _urlAttribute, file) => {
+      const [width, height] = dimensions.get(file);
+      const prefix = element === 'a' ? 'data-' : '';
+      return tag + ` ${prefix}width="${width}" ${prefix}height="${height}"`;
+    });
+  await writeFile(path.join(outputRoot, 'terrarium.html'), sizedHtml);
 }

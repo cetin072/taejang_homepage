@@ -24,7 +24,8 @@
       "originals": [
         "source-08-a",
         "source-08-b"
-      ]
+      ],
+      "weight": null
     },
     {
       "id": "15",
@@ -46,7 +47,8 @@
       "originals": [
         "source-15-b",
         "source-15-d"
-      ]
+      ],
+      "weight": null
     },
     {
       "id": "09",
@@ -59,12 +61,13 @@
       "size": null,
       "storeUrl": null,
       "staged": [
-        "styling-09",
+        "gallery-09",
         "styling-09-a"
       ],
       "originals": [
         "source-09-stone-steps"
-      ]
+      ],
+      "weight": null
     },
     {
       "id": "06",
@@ -77,11 +80,12 @@
       "size": null,
       "storeUrl": null,
       "staged": [
-        "styling-06"
+        "gallery-06"
       ],
       "originals": [
         "source-06-framed-glass"
-      ]
+      ],
+      "weight": null
     },
     {
       "id": "03",
@@ -99,8 +103,11 @@
         "styling-03-a"
       ],
       "originals": [
+        "gallery-03",
         "source-03-a"
-      ]
+      ],
+      "weight": null,
+      "cover": "gallery-03"
     },
     {
       "id": "01",
@@ -113,14 +120,15 @@
       "size": null,
       "storeUrl": null,
       "staged": [
-        "styling-reading-desk",
+        "gallery-01",
         "styling-01-c",
         "styling-01-a",
         "styling-01-b"
       ],
       "originals": [
         "source-01-a"
-      ]
+      ],
+      "weight": null
     },
     {
       "id": "11",
@@ -133,12 +141,13 @@
       "size": null,
       "storeUrl": null,
       "staged": [
-        "styling-11",
+        "gallery-11",
         "styling-11-a"
       ],
       "originals": [
         "source-11-rock-bowl"
-      ]
+      ],
+      "weight": null
     },
     {
       "id": "12",
@@ -151,7 +160,7 @@
       "size": null,
       "storeUrl": null,
       "staged": [
-        "styling-11-b",
+        "gallery-11-b",
         "styling-12",
         "styling-12-a"
       ],
@@ -159,7 +168,8 @@
         "source-12-a",
         "source-12-panda",
         "source-11-b"
-      ]
+      ],
+      "weight": null
     },
     {
       "id": "07",
@@ -172,11 +182,13 @@
       "size": null,
       "storeUrl": null,
       "staged": [
-        "styling-07"
+        "gallery-07"
       ],
       "originals": [
         "source-07-round-moss"
-      ]
+      ],
+      "weight": null
     }
-  ]
+  ],
+  "galleryPhotosApproved": false
 }
