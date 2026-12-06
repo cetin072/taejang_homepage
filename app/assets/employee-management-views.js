@@ -24,8 +24,9 @@
     const profile = employee.linked_profile;
     const status = profile?.account_status;
     const linked = Boolean(profile);
-    const review = reviewIds.has(employee.id) || (linked && !['active', 'inactive', 'suspended', 'deleted'].includes(status));
+    const review = reviewIds.has(employee.id) || (linked && !['active', 'inactive', 'suspended', 'departed', 'deleted'].includes(status));
     const label = !linked ? '앱 미연결' : status === 'active' ? '앱 연결됨'
+      : status === 'departed' ? '퇴사 · 접근 차단'
       : ['inactive', 'suspended', 'deleted'].includes(status) ? '계정 비활성' : '연결 확인 필요';
     return { linked, review, label };
   }
@@ -258,14 +259,16 @@
         if (leavePanel) card.append(leavePanel);
       }
       const appSection = section('앱 계정', 'employee-section-account', 'account', account.label);
-      const profileStatus = ({ active:'활성', inactive:'비활성', suspended:'정지', deleted:'삭제', pending:'승인 대기' })[profile?.account_status] || '확인 필요';
+      const profileStatus = ({ active:'활성', inactive:'비활성', suspended:'정지', departed:'퇴사', deleted:'삭제', pending:'승인 대기' })[profile?.account_status] || '확인 필요';
       appSection.append(meta([
         ['연결 상태', profile ? '앱 연결됨' : '앱 미연결'], ['앱 계정 상태', profile ? account.label : '연결 계정 없음'],
         ['연결된 Profile', profile?.display_name || '—'], ['Profile 상태', profile ? profileStatus : '—'],
         ['이메일', profile?.work_email || '표시 가능한 정보 없음'], ['연결 점검', account.review ? '연결 확인 필요' : '현재 조회 범위에서 추가 경고 없음']
       ]));
-      if (!profile) appSection.append(el('p','계정 발급 필요','help'));
-      else if (!account.review && profile.account_status==='active' && employee.employment_status==='active' && passwordResetPanel)
+      if (!profile && employee.employment_status !== 'departed') appSection.append(el('p','계정 발급 필요','help'));
+      else if (profile?.account_status === 'active' && employee.employment_status === 'departed')
+        appSection.append(el('p','퇴사 기록에 활성 계정이 연결돼 있습니다. 계정 차단 상태를 확인해 주세요.','employee-protected-note'));
+      else if (!account.review && profile?.account_status==='active' && employee.employment_status==='active' && passwordResetPanel)
         appSection.append(passwordResetPanel(employee));
       // Keep the staff audit inside the existing card instead of a second menu.
       if ((context.access_level === 'promotion_lead_global'
