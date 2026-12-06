@@ -132,14 +132,6 @@
 .employee-organization { margin-top:0; }
 .employee-organization .employee-toolbar h2 { margin:0; }
 .employee-organization > .help { margin:6px 0 16px; }
-.employee-organization .dashboard-card { grid-column:auto; min-height:0; gap:8px; }
-.employee-organization .dashboard-card h4 { margin:0; font-size:1.05rem; }
-.employee-organization .dashboard-card ul { list-style:none; margin:0; padding:0; }
-.employee-organization .dashboard-card li { padding:6px 0; overflow-wrap:anywhere; }
-.employee-organization .dashboard-card li + li { border-top:1px solid var(--app-border); }
-.employee-organization .employee-organization-representative { margin-bottom:14px; border-inline-start:4px solid var(--app-primary,#254f43); }
-.employee-organization-representative h4 { color:var(--app-muted); }
-.employee-organization-representative li { font-size:1.25rem; font-weight:700; }
 .employee-photo-actions { display:grid; justify-items:start; gap:8px; }
 .employee-photo-actions .error { max-width:38ch; padding:8px 10px; border-left:3px solid #a23b32; border-radius:7px; background:#fff1ee; color:#862f29; font-size:.875rem; }
 .employee-section-audit .employee-app-audit-form { background:transparent; }
@@ -259,3 +251,39 @@
 .employee-role-summary [hidden] { display:none; }
 .employee-role-warning { color:var(--app-text); font-weight:600; }
 .employee-role-summary .app-check-field { margin-block:8px; }
+
+.employee-organization { --org-line:var(--app-border,#ccd6e4); display:grid; gap:16px; }
+.org-actions,.org-filters,.org-identity,.org-unit-head,.org-row-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.org-filters { border-block:1px solid var(--org-line); padding:12px 0; gap:14px; }
+.org-field { display:grid; gap:4px; font-weight:600; }
+.org-filters .org-field { display:flex; align-items:center; gap:8px; }
+.org-total,.org-count,.org-empty,.org-role,.org-identity small { color:var(--app-muted,#51607a); }
+.org-top,.org-teams { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.org-top:empty,.org-teams:empty { display:none; }
+.org-teams { grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr)); }
+.org-unit { padding:17px 18px; border:1px solid var(--org-line); border-top:3px solid #6883a9; background:var(--app-card,#fff); border-radius:6px; min-width:0; }
+.org-unit-head { justify-content:space-between; margin-bottom:8px; }
+.org-unit-head h3 { margin:0; font-size:1.05rem; }
+.org-count,.org-tag { font-size:.8rem; }
+.org-top .org-leadership { background:#213650; border-color:#213650; color:white; }
+.org-leadership :is(h3,strong,.org-count,.org-role,.org-tag,small) { color:inherit; }
+.org-leadership .org-role,.org-leadership .org-count { color:#d6e4f4; }
+.org-leadership .org-person + .org-person { border-color:#52637b; }
+.org-members { margin:0; list-style:none; padding:0; }
+.org-person { padding:8px 0; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.org-person + .org-person { border-top:1px solid var(--org-line); }
+.org-role { font-size:.9rem; }
+.org-tag { background:#e9eff8; color:#29496d; border-radius:3px; padding:1px 6px; }
+.org-empty { font-size:.9rem; margin:8px 0; }
+.org-unit > button { margin-top:10px; }
+.org-dialog { width:min(420px,calc(100% - 24px)); max-height:90dvh; overflow:auto; padding:22px; border:1px solid var(--org-line); border-radius:8px; color:var(--app-text); }
+.org-dialog::backdrop { background:#17233370; }
+.org-dialog form { display:grid; gap:12px; }
+.org-dialog h3 { margin:0; }
+.org-check { display:flex; align-items:center; gap:8px; }
+.org-check input { width:auto; }
+.org-dialog .org-actions { justify-content:flex-end; }
+@media(max-width:760px){.org-top,.org-teams{grid-template-columns:1fr}.org-unit{padding:14px}.org-filters{gap:10px}.org-actions{gap:6px}}
+.org-leadership .org-person:first-child strong { font-size:1.25rem; }
+.org-teams:not(:empty) { padding-top:14px; border-top:1px solid var(--org-line); }
+.org-unit .org-row-actions .button { min-height:32px; padding:4px 9px; font-size:.83rem; }

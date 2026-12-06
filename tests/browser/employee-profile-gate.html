@@ -54,6 +54,13 @@ window.workTerms = [
 ];
 window.TaejangApp={getRoute:()=>fixtureRoute,getSession:()=>({access_token:fixtureAccessToken}),refreshSession:async()=>{fixtureRefreshCount++;fixtureAccessToken='synthetic-refreshed';return true;},hasCapabilityContract:()=>true,can:()=>fixtureRoute==='operations_manager',friendlyError:error=>error.message,rpc:async(name,args)=>{
   calls.push({name,args});
+  if(name==='get_employee_org_chart'){
+    const roster=fixtureContext.employees.filter(e=>['active','leave'].includes(e.employment_status));
+    const people=roster.map(e=>({id:e.id,name:e.full_name}));
+    const units=[{id:'exec',name:'경영진',kind:'leadership'},{id:'dept',name:'포장팀',kind:'team'}];
+    const placements=roster.map(e=>({person_id:e.id,full_name:e.full_name,site_id:'site',unit_id:e.position_id==='representative'?'exec':'dept',title:e.position_name}));
+    return {units,people,placements,sites:[{id:'site',name:'창원본사'}],can_edit:true};
+  }
   if(name==='get_employee_management_context'){
     if(fail==='context'||fail==='refresh'){if(fail==='refresh')window.fail='';throw Error('합성 context 실패');}
     return structuredClone(fixtureContext);
@@ -97,6 +104,7 @@ window.TaejangApp={getRoute:()=>fixtureRoute,getSession:()=>({access_token:fixtu
 <script src="../../app/assets/employee-remote-work.js"></script>
 <script src="../../app/assets/employee-leave.js"></script>
 <script src="../../app/assets/employee-management-views.js"></script>
+<script src="../../app/assets/employee-organization.js"></script>
 <script src="../../app/assets/employee-management.js"></script>
 <script src="../../app/assets/operations-delete-controls.js"></script>
 </body></html>
