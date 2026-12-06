@@ -1,7 +1,10 @@
 {
-  "GOOGLE_SITE_VERIFICATION": "",
+  "GOOGLE_SITE_VERIFICATION": "8VktI7O6gIeF0PhnEK_QPlEmyftLKMY44jdJFQBscBI",
   "BING_SITE_VERIFICATION": "",
-  "NAVER_SITE_VERIFICATION": "c2f7fb0a9873bc4a277ec4d3df637c2c275c8835",
+  "NAVER_SITE_VERIFICATION": [
+    "c2f7fb0a9873bc4a277ec4d3df637c2c275c8835",
+    "fa174723492a045e69f33fb9d5af86dd6aba48bf"
+  ],
   "DAUM_PIN": "",
   "TELEPHONE": "",
   "SAME_AS": ["https://youtube.com/@taejangofficial", "https://blog.naver.com/taejang-official"],

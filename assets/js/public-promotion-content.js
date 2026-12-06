@@ -71,18 +71,30 @@
     const topic = normalized(item.title || '태장 소식').replace(/\s*[-–|]\s*장애인 표준사업장 태장$/, '');
     const legalTitle = topic + ' | 농업회사법인 태장 주식회사';
     const title = legalTitle.length <= 60 ? legalTitle : excerptAtWord(topic, 55) + ' | 태장';
-    let description = normalized(item.summary || topic);
+    const original = source(item);
+    const body = String(root.TAEJANG_ARTICLE_DOCUMENT?.plain(item.public_body) ?? item.public_body ?? '');
+    let description = normalized(item.summary);
     if (/글의 순서/.test(description)) {
-      const sections = String(item.public_body || '').split(/\n\s*\n/);
+      const sections = body.split(/\n\s*\n/);
       const contents = sections.findIndex(part => /글의 순서/.test(part));
       if (contents >= 0) description = sections.slice(contents + 1).map(normalized)
         .find(part => part.length >= 30) || description;
     }
     // Imported previews often stop mid-sentence after the same greeting.
-    if (source(item)?.label === '태장 공식 블로그' && excerpt(description)) {
-      description = '태장 공식 블로그에 실린 「' + topic + '」입니다. 이날의 활동과 현장 이야기를 원문에서 확인할 수 있습니다.';
+    if (original?.label === '태장 공식 블로그' && excerpt(description)) description = '';
+    const lead = body.split(/\n\s*\n/).map(normalized).find(part => part.length >= 35 && !excerpt(part));
+    if (description.length < 80 && lead && lead !== description && !description.startsWith(lead)) {
+      description = lead.startsWith(description) ? lead : [description, lead].join(' ').trim();
     }
-    return { title, description: excerptAtWord(description, 94) };
+    if (description.length < 80) {
+      const heading = excerptAtWord(topic, 58);
+      const summary = description && description !== topic ? description : '「' + heading + '」 소식을 전합니다.';
+      const context = original
+        ? '태장 소식에서 게시 내용을 살펴보고, 함께 제공하는 ' + (original.official ? original.label + '의 ' : '') + '원문 링크에서 자세한 내용을 확인할 수 있습니다.'
+        : '태장 홈페이지의 소식과 활동 기록에 모았습니다. 태장의 일터와 활동에 관심 있는 분은 이 글에서 자세한 내용을 확인할 수 있습니다.';
+      description = summary + ' ' + context;
+    }
+    return { title, description: excerptAtWord(description, 140) };
   }
 
   function canonicalLink(href) {

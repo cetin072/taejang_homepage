@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import handler, { config } from '../netlify/edge-functions/public-promotion-seo.mjs';
+import { readRss, renderRss } from '../netlify/edge-functions/_shared/public-rss.mjs';
 
 const base = readFileSync('promotion.html', 'utf8');
 const id = '11111111-1111-4111-8111-111111111111';
@@ -34,7 +35,10 @@ function setup({ detail = [full], feed = [full], error = false } = {}) {
     assert.equal(request.headers.apikey, 'public-anon-only');
     assert.equal(request.headers.Authorization, 'Bearer public-anon-only');
     const status = error ? 503 : 200;
-    return new Response(JSON.stringify(rpc === 'get_public_promotion_content' ? detail : feed.map(row => ({content_id:row.content_id,last_modified:'2026-11-28T10:00:00Z'}))), { status });
+    const rows = rpc === 'get_public_promotion_content' ? detail
+      : rpc === 'list_public_promotion_sitemap' ? feed.map(row => ({ content_id: row.content_id, last_modified: '2026-11-28T10:00:00Z' }))
+        : feed;
+    return new Response(JSON.stringify(rows), { status });
   };
   return {
     rpcNames,
@@ -112,8 +116,33 @@ test('dynamic sitemap lists approved public promotion URLs, including source int
     assert.match(xml, /33333333/);
     assert.doesNotMatch(xml, /bad-id|example.org/);
     assert.deepEqual(env.rpcNames, ['list_public_promotion_sitemap']);
-    assert.deepEqual(config.path, ['/promotion', '/sitemap-promotions.xml']);
+    assert.deepEqual(config.path, ['/promotion', '/sitemap-promotions.xml', '/rss.xml']);
     assert.match(readFileSync('robots.txt', 'utf8'), /sitemap-promotions\.xml/);
+  } finally { env.restore(); }
+});
+
+test('RSS uses current approved promotions and preserves built activity articles', async () => {
+  const article = {
+    title: '태장 & 환경정화',
+    url: 'https://taejang.co.kr/activities/cleanup',
+    description: '팔용근린공원 현장 기록',
+    modified: '2026-11-11T10:00:00.000Z'
+  };
+  const withdrawn = { ...article, url: 'https://taejang.co.kr/promotion?id=' + other };
+  const env = setup();
+  try {
+    const response = await handler(new Request('https://preview.example/rss.xml'), {
+      next: async () => new Response(renderRss([withdrawn, article]))
+    });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type'), /^application\/rss\+xml/);
+    const xml = await response.text();
+    assert.match(xml, /태장 &amp; 환경정화/);
+    const entries = readRss(xml);
+    assert.equal(entries.length, 2);
+    assert.equal(entries[0].url, 'https://taejang.co.kr/promotion?id=' + id);
+    assert.equal(entries[0].modified, '2026-11-28T10:00:00.000Z');
+    assert.deepEqual(entries[1], article);
   } finally { env.restore(); }
 });
 
@@ -134,7 +163,7 @@ test('approved external introductions are indexable without Taejang Article attr
 test('public RPC outage fails closed without disclosing content', async () => {
   const env = setup({ error: true });
   try {
-    for (const route of ['/promotion?id=' + id, '/sitemap-promotions.xml']) {
+    for (const route of ['/promotion?id=' + id, '/sitemap-promotions.xml', '/rss.xml']) {
       const response = await handler(new Request('https://preview.example' + route), context);
       assert.equal(response.status, 503);
       assert.match(response.headers.get('x-robots-tag'), /noindex/);
@@ -284,6 +313,6 @@ test('imported blog previews with the same greeting retain distinct search snipp
   const second = make('포장에서 검수까지 한 단계씩 익혀가는 창원 작업장의 하루 - 장애인 표준사업장 태장');
   assert.notEqual(first.description, second.description);
   assert.match(first.description, /테라리움/);
-  assert.ok(first.description.length <= 94);
+  assert.ok(first.description.length >= 80 && first.description.length <= 140);
   assert.ok(make('태장의 현장을 사진으로 담은 기록 '.repeat(6)).title.length <= 60);
 });

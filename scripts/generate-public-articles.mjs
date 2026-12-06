@@ -152,7 +152,7 @@ function renderDocument(template, group, item, siblings) {
   const article = renderArticle(group, item, siblings);
   const canonical = ORIGIN + '/' + article.path;
   const articleTitle = item.title + ' | 농업회사법인 태장 주식회사';
-  const description = String(item.summary || item.title);
+  const description = String(item.searchDescription || item.summary || item.title);
   const meta = (attribute, value) => '<meta ' + attribute + ' content="' + htmlText(value) + '">';
   let output = replaceRequired(template, /<head>/, '<head>\n<base href="/">', 'head');
   output = replaceRequired(output, /<title>[^<]*<\/title>/, '<title>' + htmlText(articleTitle) + '</title>', 'title');

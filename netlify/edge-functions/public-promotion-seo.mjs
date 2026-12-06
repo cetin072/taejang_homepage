@@ -3,6 +3,7 @@ import '../../assets/js/promotion-document.js';
 import '../../assets/js/public-promotion-content.js';
 import '../../assets/js/public-promotion-media.js';
 import '../../assets/js/featured-article-layout.js';
+import { isStaticArticle, promotionEntries, readRss, renderRss } from './_shared/public-rss.mjs';
 const mediaPolicy = globalThis.TAEJANG_PUBLIC_MEDIA;
 // Search-readable responses for the EXISTING approved public promotion RPCs.
 // No service-role credentials, private tables, or independent publication states.
@@ -195,7 +196,7 @@ function renderPage(template, item) {
   return html;
 }
 
-function sitemapResponse(rows, legacy = false) {
+function promotionLinks(rows, legacy = false) {
   const links = rows
     .filter(row => row && UUID.test(row.content_id || ''))
     .map(row => {
@@ -203,16 +204,38 @@ function sitemapResponse(rows, legacy = false) {
       if (!legacy && (!row.last_modified || !Number.isFinite(+modified))) throw Error('Missing approved modification time');
       return [ORIGIN + '/promotion?id=' + encodeURIComponent(row.content_id), legacy ? null : modified.toISOString()];
     });
-  const unique = [...new Map(links).entries()].sort(([a],[b]) => a.localeCompare(b));
+  return [...new Map(links).entries()].sort(([a], [b]) => a.localeCompare(b))
+    .map(([url, modified]) => ({ url, modified }));
+}
+
+function sitemapResponse(rows, legacy = false) {
+  const links = promotionLinks(rows, legacy);
   const xml = '<?xml version="1.0" encoding="UTF-8"?>\n' +
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-    unique.map(([url,date]) => '  <url><loc>' + escapeHtml(url) + '</loc>' + (date ? '<lastmod>' + date + '</lastmod>' : '') + '</url>').join('\n') + '\n</urlset>\n';
+    links.map(({ url, modified }) => '  <url><loc>' + escapeHtml(url) + '</loc>' + (modified ? '<lastmod>' + modified + '</lastmod>' : '') + '</url>').join('\n') + '\n</urlset>\n';
   return new Response(xml, { status: 200, headers: { ...HEADERS, 'Content-Type': 'application/xml; charset=utf-8' } });
 }
 
 export default async function publicPromotionSeo(request, context) {
   if (request.method !== 'GET') return context.next();
   const route = new URL(request.url);
+  if (route.pathname === '/rss.xml') {
+    try {
+      // Keep static article metadata from the build, and read the current
+      // approved revisions so posts removed since the build leave the feed.
+      const [source, revisions, posts] = await Promise.all([
+        context.next(),
+        approvedRows('list_public_promotion_sitemap', {}),
+        approvedRows('list_public_promotion_feed', {})
+      ]);
+      if (!source.ok || !revisions) throw Error('Public RSS source unavailable');
+      const articles = readRss(await source.text()).filter(entry => isStaticArticle(entry.url));
+      const xml = renderRss([...articles, ...promotionEntries(promotionLinks(revisions), posts)]);
+      return new Response(xml, { headers: { ...HEADERS, 'Content-Type': 'application/rss+xml; charset=utf-8' } });
+    } catch {
+      return fail(503);
+    }
+  }
   if (route.pathname === '/sitemap-promotions.xml') {
     try {
       const revisions = await approvedRows('list_public_promotion_sitemap', {});
@@ -246,4 +269,4 @@ export default async function publicPromotionSeo(request, context) {
   }
 }
 
-export const config = { path: ['/promotion', '/sitemap-promotions.xml'], method: 'GET' };
+export const config = { path: ['/promotion', '/sitemap-promotions.xml', '/rss.xml'], method: 'GET' };
