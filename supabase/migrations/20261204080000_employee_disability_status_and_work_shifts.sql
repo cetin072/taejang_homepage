@@ -245,24 +245,20 @@ begin
        where position.id=e.position_id and position.code in ('ceo','executive_director')
      )
   ), shifts as (
-   select shift,count(*) filter(where schedule->>'is_workday'='true') as working,
-     count(*) filter(where schedule->>'is_workday'='true' and is_disabled) as disabled_working,
-     count(*) filter(where schedule->>'is_workday'='true' and not is_disabled) as non_disabled_working,
-     count(*) filter(where schedule->>'is_workday'='true' and is_disabled is null) as unclassified_working,
+   select shift,count(*) filter(where is_disabled and schedule->>'is_workday'='true') as disabled_working,
      count(*) filter(where on_leave) as leave_count,
      string_agg(leave_name, ', ' order by leave_name) as leave_names
    from employee_days
-   where on_leave or schedule->>'is_workday'='true'
+   where on_leave or (is_disabled and schedule->>'is_workday'='true')
    group by shift
   ), display_shifts as (
-   select shift,working,disabled_working,non_disabled_working,unclassified_working,leave_count,leave_names from shifts
+   select shift,disabled_working,leave_count,leave_names from shifts
    union all
-   select expected.shift,0,0,0,0,0,null from (values ('오전반'),('오후반')) expected(shift)
+   select expected.shift,0,0,null from (values ('오전반'),('오후반')) expected(shift)
    where is_workday and not exists(select 1 from shifts where shifts.shift=expected.shift)
   )
-  select coalesce((select jsonb_agg(format('%s — 근무 예정 %s명 (장애인 %s명 · 비장애인 %s명%s) · %s',
-   shift,working,disabled_working,non_disabled_working,
-   case when unclassified_working>0 then format(' · 장애 여부 미등록 %s명',unclassified_working) else '' end,
+  select coalesce((select jsonb_agg(format('%s — 장애인 %s명 · %s',
+   shift,disabled_working,
    case when leave_count=0 then '연차 없음' else format('연차 %s명 (%s)',leave_count,leave_names) end)
    order by case shift when '오전반' then 1 when '오후반' then 2 else 3 end) from display_shifts),'[]'),
    (select count(*) from employee_days where schedule->>'configured' is distinct from 'true')
