@@ -37,7 +37,11 @@ test('v2 preview shows the photos and sales links without publishing prices or s
     assert.equal((page.match(/class="c-more">자세히 보기 →/g) ?? []).length, 9);
     assert.match(page, /href="https:\/\/smartstore\.naver\.com\/kimkoonfarm"[^>]*>스토어 ↗/);
     assert.doesNotMatch(page, /작품 상담|키트 상담|구매 상담|상담 신청|class="view"|창원 태장 작업실에서 손으로 담는/);
-    assert.match(page, /id="productAction">상담/);
+    assert.match(page, /id="productAction" data-kind="작품 주문">주문 상담/);
+    assert.match(page, /계좌이체로 결제합니다/);
+    assert.match(page, /세금계산서 또는 현금영수증/);
+    assert.match(page, /판매처에서 제공하는 결제 수단/);
+    assert.match(page, /name="inquiry-topic" value="작품 주문"/);
     assert.match(page, /hero-mobile.webp/);
     assert.match(page, /strip-08.webp/);
   });

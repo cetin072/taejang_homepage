@@ -134,12 +134,13 @@ p{margin:0}
 @media(max-width:760px){.care li{grid-template-columns:64px minmax(0,1fr);gap:14px;padding:20px 0}.care b{font-size:22px}}
 
 .ship{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:64px}
-.flow{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border-top:1px solid var(--line2)}
-.flow li{padding:24px 20px 0 0;position:relative}
-.flow li b{display:block;font:500 19px var(--serif);letter-spacing:-.02em;margin-bottom:8px}
-.flow li span{font-size:14px;color:var(--sub);line-height:1.7;display:block}
-.flow li::before{content:"";position:absolute;top:-5px;left:0;width:9px;height:9px;border-radius:50%;background:var(--ink)}
-@media(max-width:900px){.ship{grid-template-columns:1fr;gap:32px}.flow li{padding-right:12px}}
+.order-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.order-options>div{border-top:1px solid var(--line2);padding-top:20px;display:flex;flex-direction:column;align-items:flex-start}
+.order-options h3{font-size:23px}
+.order-options p{font-size:15px;color:var(--sub);margin:10px 0 16px}
+.order-options .lnk{margin-top:auto;min-height:44px;align-items:center}
+@media(max-width:900px){.ship{grid-template-columns:1fr;gap:32px}}
+@media(max-width:560px){.order-options{grid-template-columns:1fr}}
 
 .duo{display:grid;grid-template-columns:1.3fr 1fr;gap:28px}
 .duo article{background:var(--bg);display:grid;grid-template-rows:auto 1fr}
@@ -209,7 +210,8 @@ dialog::backdrop{background:rgba(26,24,20,.6);backdrop-filter:blur(2px)}
 .dl-txt .desc{color:var(--sub);font-size:16px;margin-bottom:24px}
 .dl-spec{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px 16px;margin:0 0 28px;font-size:15px;border-top:1px solid var(--line);padding-top:20px}
 .dl-spec dt{color:var(--mute)}.dl-spec dd{margin:0}
-.dl-txt .btn{width:100%}
+.product-actions{display:grid;gap:8px}
+.product-actions .btn{width:100%}
 .dl-notes{margin-top:20px;font-size:13px;color:var(--sub);line-height:1.7;display:grid;gap:4px}
 .x{position:absolute;top:12px;right:12px;width:44px;height:44px;border:0;background:var(--bg);font:22px var(--sans);cursor:pointer;color:var(--ink)}
 @media(max-width:760px){dialog{max-width:100vw;max-height:100vh;height:100%;margin:0}.dl{grid-template-columns:1fr}.dl-txt{padding:28px 24px 40px}.dl-txt h2{font-size:26px}.nav-p{top:calc((100vw*2/3 - 44px)/2)}}

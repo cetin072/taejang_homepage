@@ -76,24 +76,24 @@
 
   const form = find('form');
   const kinds = [...form.querySelectorAll('.kinds button')];
-  const topics = ['기업·단체 주문', '원데이·정규 클래스', '기타'];
+  const topics = ['작품 주문', '기업·단체 주문', '원데이·정규 클래스', '기타'];
   function choose(index) {
     kinds.forEach((button, i) => button.setAttribute('aria-pressed', i === index));
     form.elements['inquiry-topic'].value = topics[index];
-    find('org').classList.toggle('show', index === 0);
-    find('o').disabled = index !== 0;
-    find('o').required = index === 0;
+    const companyOrder = topics[index] === '기업·단체 주문';
+    find('org').classList.toggle('show', companyOrder);
+    find('o').disabled = !companyOrder;
+    find('o').required = companyOrder;
   }
   choose(0);
   kinds.forEach((button, i) => button.onclick = () => choose(i));
   document.querySelectorAll('[data-kind]').forEach(link => link.onclick = () =>
     choose(kinds.findIndex(button => button.textContent === link.dataset.kind)));
-  find('productAction').onclick = () => {
+  find('productAction').addEventListener('click', () => {
     dialog.close();
-    choose(2);
-    if (!find('m').value.trim()) find('m').value = find('dName').textContent + ' 작품 문의';
+    if (!find('m').value.trim()) find('m').value = find('dName').textContent + ' 작품 주문 문의';
     find('c').focus();
-  };
+  });
   form.addEventListener('submit', event => {
     if (form.hasAttribute('data-terrarium-preview')) event.preventDefault();
     const reply = form.elements.contact.value.trim();

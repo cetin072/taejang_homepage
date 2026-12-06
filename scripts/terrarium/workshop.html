@@ -41,11 +41,11 @@
   </div>
 </section>
 
-<!-- 주문 제작과 공식 판매처 -->
+<!-- 주문 방법 -->
 
 <div class="facts"><div class="wrap"><ul>
-  <li><b>주문 제작</b><span>견본과 같은 용기·구성으로 새로 담습니다</span></li>
-  <li><b><a {{storeAttributes}}>공식 판매처{{storeArrow}}</a></b><span>작품 가격 확인과 주문</span></li>
+  <li><b><a href="#ask" data-kind="작품 주문">주문 상담</a></b><span>태장에 문의해 주문하고 계좌이체로 결제합니다.</span></li>
+  <li><b><a {{storeAttributes}}>공식 판매처{{storeArrow}}</a></b><span>작품 가격을 확인하고 판매처에서 결제합니다.</span></li>
 </ul></div></div>
 
 <!-- 2. 작은 숲 고르기 -->
@@ -133,16 +133,23 @@
   <div class="pic"><img src="assets/images/terrarium/styling-02-a.webp" alt="원형 탁자 위 둥근 유리 속 이끼와 고사리" loading="lazy"></div>
 </section>
 
-<!-- 7. 받는 날까지 -->
+<!-- 7. 주문과 결제 안내 -->
 
-<section class="sec" id="ship">
+<section class="sec" id="ship" aria-labelledby="order-title">
   <div class="wrap ship">
-    <div class="rv"><h2 class="h2">주문부터 발송까지</h2></div>
-    <ol class="flow rv">
-      <li><b>주문</b><span>공식 판매처에서 작품을 주문합니다.</span></li>
-      <li><b>새로 담기</b><span>같은 용기와 구성으로 처음부터 다시 담습니다.</span></li>
-      <li><b>발송</b><span>발송 예정일은 공식 판매처에서 확인해 주세요.</span></li>
-    </ol>
+    <div class="rv"><h2 class="h2" id="order-title">주문 방법</h2></div>
+    <div class="order-options rv">
+      <div>
+        <h3>홈페이지 상담 주문</h3>
+        <p>원하는 작품을 알려 주세요. 상담에서 주문 내용과 발송 일정을 확인한 뒤 계좌이체로 결제합니다. 요청하시면 세금계산서 또는 현금영수증을 발행해 드립니다.</p>
+        <a class="lnk" href="#ask" data-kind="작품 주문">주문 상담</a>
+      </div>
+      <div>
+        <h3>공식 판매처 주문</h3>
+        <p>상품 상세에서 가격과 발송 예정일을 확인하고, 판매처에서 제공하는 결제 수단으로 주문합니다.</p>
+        <a class="lnk" {{storeAttributes}}>공식 판매처{{storeArrow}}</a>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -172,7 +179,7 @@
     <div class="rv"><span class="eyebrow">자주 묻는 질문</span><h2 class="h2">사기 전에<br>궁금한 것들</h2></div>
     <div class="faq rv">
       <div class="q"><button aria-expanded="false">사진과 같은 작품을 받나요?<span class="pm">+</span></button><div class="a"><div><p>사진은 견본입니다. 주문을 받으면 같은 용기와 구성으로 한 점씩 새로 담아 보냅니다. 돌과 이끼는 자연 소재라 모양이 조금씩 다릅니다. 사진의 배경과 소품은 연출입니다.</p></div></div></div>
-      <div class="q"><button aria-expanded="false">배송과 교환 안내는 어디서 확인하나요?<span class="pm">+</span></button><div class="a"><div><p><a {{storeAttributes}}>공식 판매처{{storeArrow}}</a>의 상품 상세에서 배송·교환 안내를 확인해 주세요.</p></div></div></div>
+      <div class="q"><button aria-expanded="false">배송과 교환 안내는 어디서 확인하나요?<span class="pm">+</span></button><div class="a"><div><p><a {{storeAttributes}}>공식 판매처{{storeArrow}}</a>에서 주문하신 경우 상품 상세의 배송·교환 안내를 확인해 주세요. 홈페이지에서 주문하신 경우 <a href="#ask" data-kind="그 밖의 상담">태장에 문의해 주세요.</a></p></div></div></div>
       <div class="q"><button aria-expanded="false">‘관리 쉬움’과 ‘보통’은 무엇이 다른가요?<span class="pm">+</span></button><div class="a"><div><p>뚜껑이 있는 유리는 안에서 물이 돌아 물 줄 일이 적어 ‘쉬움’입니다. 위가 열린 수반과 유리볼은 흙이 더 빨리 말라 조금 더 자주 살펴야 해서 ‘보통’입니다.</p></div></div></div>
       <div class="q"><button aria-expanded="false">빛이 적은 사무실에서도 괜찮나요?<span class="pm">+</span></button><div class="a"><div><p>어두운 공간이라면 환경에 맞는 작품을 같이 골라 드립니다. <a href="#ask" data-kind="그 밖의 상담">상담</a>으로 남겨 주세요.</p></div></div></div>
       <div class="q"><button aria-expanded="false">클래스 일정은 어디서 보나요?<span class="pm">+</span></button><div class="a"><div><p>원데이·정규 과정과 찾아가는 수업은 아래 상담으로 남겨 주시면 일정과 구성을 안내합니다.</p></div></div></div>
@@ -184,18 +191,18 @@
 
 <section class="sec alt" id="ask">
   <div class="wrap two">
-    <div class="ask-l rv"><span class="eyebrow">상담</span><h2 class="h2">단체 주문과<br>클래스 상담</h2>
-      <p>마음에 드는 견본이나 원하는 수업을 알려 주세요. 수량과 일정에 맞춰 안내합니다.</p>
+    <div class="ask-l rv"><span class="eyebrow">상담</span><h2 class="h2">작품 주문과<br>클래스 상담</h2>
+      <p>마음에 드는 작품이나 원하는 수업을 알려 주세요. 단체 주문과 맞춤 구성도 상담할 수 있습니다.</p>
       <dl><dt>작업실</dt><dd>경남 창원 · 태장</dd></dl></div>
     <form class="form rv" id="form" name="taejang-terrarium-inquiry" method="POST" action="/thanks" data-netlify="true" netlify-honeypot="bot-field" accept-charset="UTF-8" {{previewForm}}>
           <input type="hidden" name="form-name" value="taejang-terrarium-inquiry">
           <input type="hidden" name="subject" data-remove-prefix value="테라리움 문의 (%{submissionId})">
           <p hidden class="product-inquiry-honeypot" aria-hidden="true"><label>이 항목은 비워 두세요 <input name="bot-field" type="text" tabindex="-1" autocomplete="off"></label></p>
-<input type="hidden" name="inquiry-topic" value="기업·단체 주문"><input type="hidden" name="email">
-      <div class="f"><label id="kl">상담 종류</label><div class="kinds" role="group" aria-labelledby="kl"><button type="button" aria-pressed="true">기업·단체</button><button type="button" aria-pressed="false">클래스</button><button type="button" aria-pressed="false">그 밖의 상담</button></div></div>
-      <div class="f org show" id="org"><label for="o">기관·회사 이름</label><input name="organization" maxlength="100" id="o" autocomplete="organization"></div>
+<input type="hidden" name="inquiry-topic" value="작품 주문"><input type="hidden" name="email">
+      <div class="f"><label id="kl">상담 종류</label><div class="kinds" role="group" aria-labelledby="kl"><button type="button" aria-pressed="true">작품 주문</button><button type="button" aria-pressed="false">기업·단체</button><button type="button" aria-pressed="false">클래스</button><button type="button" aria-pressed="false">그 밖의 상담</button></div></div>
+      <div class="f org" id="org"><label for="o">기관·회사 이름</label><input name="organization" maxlength="100" id="o" autocomplete="organization"></div>
       <div class="f"><label for="c">전화번호 또는 이메일</label><input id="c" name="contact" type="text" maxlength="120" required pattern="(?:[^\s@]+@[^\s@]+\.[^\s@]+|\+?(?:[ \(\)\.\-]*[0-9]){7,15}\)?)" title="전화번호 또는 이메일 주소를 입력해 주세요." placeholder="전화번호 또는 이메일 중 하나"></div>
-      <div class="f"><label for="m">내용</label><textarea maxlength="2000" name="message" id="m" placeholder="수량, 원하는 날짜, 받는 곳"></textarea></div>
+      <div class="f"><label for="m">내용</label><textarea maxlength="2000" name="message" id="m" placeholder="원하는 작품이나 수업, 수량, 희망 일정 등"></textarea></div>
       <label class="consent"><input type="checkbox" name="privacy-consent" value="동의함" required><span><a href="/privacy" target="_blank" rel="noopener">개인정보처리방침</a>을 확인했으며, 문의 회신을 위한 개인정보 수집·이용에 동의합니다.</span></label>
 <p class="note">연락처·상담 종류·내용·해당 시 기관명을 회신에 사용하며 처리 완료 후 6개월간 보관합니다.</p>
 <div><button class="btn" type="submit" {{previewDisabled}}>상담</button></div>
@@ -219,7 +226,7 @@
     <dt>이메일</dt><dd><a href="mailto:taejang2025@naver.com">taejang2025@naver.com</a></dd>
   </dl></div>
   <div><h4>스토어</h4><nav><a {{storeAttributes}}>공식 판매처{{storeArrow}}</a><a href="#forest">작은 숲 고르기</a><a href="#group">DIY 키트</a></nav></div>
-  <div><h4>안내</h4><nav><a href="#class">클래스</a><a href="#ship">주문·배송</a><a href="/privacy">개인정보처리방침</a></nav></div>
+  <div><h4>안내</h4><nav><a href="#class">클래스</a><a href="#ship">주문 방법</a><a href="/privacy">개인정보처리방침</a></nav></div>
 </div></footer>
 
 <!-- 상품 상세 보기 -->
@@ -232,8 +239,10 @@
       <h2 id="dName"></h2>
       <p class="desc" id="dDesc"></p>
       <dl class="dl-spec" id="dSpec"></dl>
-      <a class="btn line" id="productStore" target="_blank" rel="noopener" hidden>공식 판매처 ↗</a>
-      <a class="btn" href="#ask" id="productAction">상담</a>
+      <div class="product-actions">
+        <a class="btn" href="#ask" id="productAction" data-kind="작품 주문">주문 상담</a>
+        <a class="btn line" id="productStore" target="_blank" rel="noopener" hidden>공식 판매처 ↗</a>
+      </div>
       <div class="dl-notes"><p>사진은 견본입니다. 주문을 받으면 같은 용기와 구성으로 한 점씩 새로 담아 보냅니다. 돌과 이끼의 모양은 조금씩 다릅니다.</p><p>배경과 소품은 연출입니다.</p></div>
     </div>
   </div>
