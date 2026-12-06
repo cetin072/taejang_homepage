@@ -291,6 +291,12 @@
       { id: 'active', name: '재직' }, { id: 'leave', name: '휴직' }, { id: 'departed', name: '퇴사' }
     ], employee?.employment_status || 'active');
     const departed = input('date', employee?.departed_on || '');
+    const departureHelp = el('p', teamRequest
+      ? '운영총괄이 퇴사 요청을 승인하면 연결 계정의 ERP·출근앱 접근이 종료됩니다.'
+      : '퇴사를 저장하면 연결 계정의 ERP·출근앱 접근과 기존 로그인 세션이 즉시 종료됩니다.', 'help');
+    const updateDeparture = () => { departureHelp.hidden = status.value !== 'departed'; };
+    status.addEventListener('change', updateDeparture);
+    updateDeparture();
     const attendance = input('checkbox'); attendance.checked = employee ? !!employee.attendance_required : true;
     if (teamRequest && !leadDirectEdit) department.disabled = true;
     if (!employee) { status.value = 'active'; status.disabled = true; departed.disabled = true; }
@@ -313,7 +319,7 @@
     if (!positionItems.length) submit.disabled = true;
     actions.append(submit);
     const roleEdit = employee && !teamRequest ? roleEditControls(employee, position, department) : null;
-    form.append(grid); if (roleEdit) form.append(roleEdit.panel); form.append(actions);
+    form.append(grid, departureHelp); if (roleEdit) form.append(roleEdit.panel); form.append(actions);
     if (!employee && teamRequest && !positionItems.length) {
       form.prepend(el('p', '현재 권한으로 등록 요청할 수 있는 하위 직책이 없습니다.', 'message'));
     }
@@ -354,6 +360,9 @@
       try {
         if (roleEdit) await roleEdit.ready;
         if (!form.isConnected || !allowedRoute()) return;
+        if (!saved && !teamRequest && status.value === 'departed' && !departed.value) {
+          throw new Error('퇴사일을 입력해 주세요.');
+        }
         const core = {
           full_name: name.value.trim(), hired_on: hired.value, department_id: department.value,
           position_id: position.value, employment_status: status.value,
@@ -442,7 +451,9 @@
           ? '다른 곳에서 직원 또는 계정 정보가 바뀌었습니다. 입력은 유지했습니다. 변경 내용을 따로 보관한 뒤 취소하고 다시 열어 최신 정보를 확인해 주세요.'
           : /EMPLOYEE_ROLE_UPDATE_FORBIDDEN|POSITION_ROLE_REQUIRES_SEPARATE_REVIEW/.test(error?.message || '')
             ? '이 역할은 여기서 함께 저장할 수 없습니다. 권한 있는 운영총괄이 기존 운영 역할 관리에서 확인해야 합니다.' : null;
-        window.alert(saved ? '저장은 처리됐으나 최신 정보를 불러오지 못했습니다. 다시 불러오기를 눌러 확인해 주세요.' : roleError || app().friendlyError?.(error) || error.message || '직원정보를 저장하지 못했습니다.');
+        const departureError = /EMPLOYEE_DEPARTURE_ACCOUNT_BLOCK_FAILED|MENU_AUTHORITY_PROTECTED_ACCOUNT/.test(error?.message || '')
+          ? '연결 계정을 차단할 수 없어 퇴사 처리를 저장하지 못했습니다. 운영총괄에서 계정 권한을 확인해 주세요.' : null;
+        window.alert(saved ? '저장은 처리됐으나 최신 정보를 불러오지 못했습니다. 다시 불러오기를 눌러 확인해 주세요.' : roleError || departureError || app().friendlyError?.(error) || error.message || '직원정보를 저장하지 못했습니다.');
         controls.forEach((control, index) => { control.disabled = saved ? true : disabled[index]; });
         submit.disabled = false;
         if (saved) submit.textContent = '최신 정보 다시 불러오기';
