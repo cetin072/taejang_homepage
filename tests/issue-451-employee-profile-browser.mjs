@@ -49,6 +49,10 @@ try {
     await page.getByRole('button', {name:'조직도 보기',exact:true}).click();
     const chart = page.locator('.employee-management .dashboard-section');
     await chart.getByRole('heading',{name:'조직도 · ERP 등록 기준',exact:true}).waitFor();
+    const representative = chart.locator('article').first();
+    assert.equal(await representative.locator('h4').innerText(),'대표자');
+    assert.deepEqual(await representative.locator('li').allTextContents(),['가상직원 13 · 대표이사']);
+    assert.equal(await chart.getByText('가상직원 13 · 대표이사',{exact:true}).count(),1);
     await chart.getByRole('heading',{name:'포장팀',exact:true}).waitFor();
     await chart.getByRole('heading',{name:'부서 미지정·확인 필요',exact:true}).waitFor();
     assert.equal(await chart.locator('li').count(),49,device+' current roster only');

@@ -21,6 +21,8 @@ window.fixtureAccessToken='synthetic-only';window.fixtureRefreshCount=0;
 const employees=Array.from({length:50},(_,i)=>({id:'fixture-'+i,employee_id:'TJ-'+String(i+1).padStart(6,'0'),full_name:i===49?'가상 매우 긴 이름을 가진 직원 테스트':'가상직원 '+String(i+1).padStart(2,'0'),department_id:'dept',department_name:i===49?'가상 매우 긴 부서 이름과 조직명 표시 검수 부서':'포장팀',position_id:'position',position_name:'사원',hired_on:'2026-01-02',departed_on:i===48?'2026-09-01':null,employment_status:i===48?'departed':i===47?'leave':'active',attendance_required:i%3!==0,linked_profile:i%2?null:{id:'profile-'+i,display_name:'가상 앱직원',work_email:'synthetic@example.test',account_status:i===4?'suspended':i===6?'pending':'active'},profile_photo_path:i===2?'fixture-2/profile/existing.png':null,resident_number_registered:true,birth_date:'2000-01-01',age_years:26}));
 employees[1].full_name=employees[0].full_name;
 window.fixtureContext={access_level:'operations_manager',can_manage_sensitive_identity:true,employees,departments:[{id:'dept',name:'포장팀'}],positions:[{id:'position',name:'사원'}],new_employee_positions:[{id:'position',name:'사원'}],change_requests:[],self_service_contact_requests:[]};
+fixtureContext.positions.push({id:'representative',name:'대표이사',code:'ceo'});
+Object.assign(employees[12], {position_id:'representative',position_name:'대표이사',department_id:null,department_name:null});
 window.objects=new Map();
 const existingPhoto='fixture-2/profile/existing.png';
 objects.set(existingPhoto,new Blob([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVQI12MQtzECAADzAIbQcqsEAAAAAElFTkSuQmCC'),char=>char.charCodeAt(0))],{type:'image/png'}));

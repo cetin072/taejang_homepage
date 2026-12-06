@@ -1376,13 +1376,18 @@
     const positions = new Map(arr(context.positions).map(item => [item.id, item]));
     const groups = new Map(arr(context.departments).map(item => [item.id, { name: item.name, people: [] }]));
     const unknown = { name: '부서 미지정·확인 필요', people: [] };
-    const leads = new Set(['ceo', 'representative_director', 'executive_director', 'department_lead', 'operations_manager', 'promotion_lead']);
+    const representatives = [];
+    const leads = new Set(['executive_director', 'department_lead', 'operations_manager', 'promotion_lead']);
     const byName = (a, b) => String(a.full_name || '').localeCompare(String(b.full_name || ''), 'ko');
     for (const item of employees) {
       const position = positions.get(item.position_id);
       const isVerified = Boolean(position?.name) && (!item.position_name || position.name === item.position_name);
       const group = groups.get(item.department_id);
       const matchDepartment = group?.name && (!item.department_name || group.name === item.department_name);
+      if (isVerified && ['ceo', 'representative_director'].includes(position.code)) {
+        representatives.push({ full_name: item.full_name, position: position.name, department: matchDepartment ? group.name : '' });
+        continue;
+      }
       (matchDepartment ? group : unknown).people.push({
         full_name: item.full_name,
         position: isVerified ? position.name : item.position_id ? '직책 확인 필요' : '직책 미지정',
@@ -1390,6 +1395,15 @@
       });
     }
 
+    if (representatives.length) {
+      const card = el('article', null, 'dashboard-card');
+      const list = el('ul');
+      for (const person of representatives.sort(byName)) {
+        list.append(el('li', [person.full_name || '이름 미지정', person.position, person.department].filter(Boolean).join(' · ')));
+      }
+      card.append(el('h4', '대표자'), list);
+      section.append(card);
+    }
     const grid = el('div', null, 'employee-request-grid');
     for (const { name, people } of [...groups.values(), unknown]) {
       if (!people.length) continue;
