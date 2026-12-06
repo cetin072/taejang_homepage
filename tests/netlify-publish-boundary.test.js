@@ -63,8 +63,8 @@ test('Netlify publish build keeps public homepage and internal app entry points'
     const library = readFileSync(path.join(outputRoot, 'library.html'), 'utf8');
     const home = readFileSync(path.join(outputRoot, 'index.html'), 'utf8');
     assert.doesNotMatch(home, /class="[^"]*home-library|<!-- library-latest -->/);
-    assert.match(home, /id="notice-a"[\s\S]*?href="\/library">신청서 내려받기 →/);
-    assert.match(home, /class="contact-action" href="\/library"><span[^>]*>자료실<\/span><strong>신청서 내려받기<\/strong>/);
+    assert.match(home, /id="notice-a"[\s\S]*?href="\/joint-investment-consultation">공동출자 상담 신청서 보기 →/);
+    assert.match(home, /class="contact-action" href="\/library"><span[^>]*>자료실<\/span><strong>신청서 양식 보기<\/strong>/);
     for (const [detail, files] of [
       ['joint-investment-consultation', ['hwp', 'docx', 'pdf'].map(ext => `joint-investment-consultation.${ext}`)],
       ['visit-request', ['taejang-visit-request.docx']],
