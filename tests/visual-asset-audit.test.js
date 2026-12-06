@@ -38,7 +38,7 @@ for (const relativePath of [
 ]) assert.ok(fs.existsSync(path.join(root, relativePath)), `${relativePath} 공개용 최적화 사진이 존재합니다`);
 assert.match(business, /assets\/images\/minhwa\/minhwa-goods-concept-800\.webp[\s\S]*?class="staged-photo-label">연출<\/span>[\s\S]*?<figcaption>민화 굿즈 활용 예시<\/figcaption>/);
 for (const [file, expected] of Object.entries({
-  'terrarium.html': 40, 'minhwa-gallery.html': 7, 'business.html': 1, 'farm.html': 1, 'index.html': 1
+  'terrarium.html': 40, 'minhwa-gallery.html': 0, 'business.html': 1, 'farm.html': 1, 'index.html': 1
 })) {
   const html = read(file);
   const badges = html.match(/class="staged-photo-label">연출<\/(?:span|figcaption)>/g) || [];

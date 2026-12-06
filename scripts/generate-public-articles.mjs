@@ -280,7 +280,7 @@ function attr(tag, name) {
   return tag.match(new RegExp('\\b' + name + '\\s*=\\s*(["\'])(.*?)\\1', 'i'))?.[2] || '';
 }
 
-export async function buildPublicSitemap({ repoRoot, outputRoot, publicFiles, articleFiles = [], modified = new Map() }) {
+export async function buildPublicSitemap({ repoRoot, outputRoot, publicFiles, articleFiles = [], modified = new Map(), omittedPages = [] }) {
   const publishedHtml = publicFiles.filter(file => /^[^/]+\.html$/.test(file));
   const rootHtml = (await readdir(repoRoot)).filter(file => file.endsWith('.html'));
   const unclassified = rootHtml.filter(file => !publishedHtml.includes(file));
@@ -290,7 +290,7 @@ export async function buildPublicSitemap({ repoRoot, outputRoot, publicFiles, ar
   const urls = [];
   const titles = new Set();
   for (const file of [...publishedHtml, ...articleFiles]) {
-    if (excluded.has(file)) continue;
+    if (excluded.has(file) || omittedPages.includes(file)) continue;
     const html = await readFile(path.join(outputRoot, file), 'utf8');
     const metas = [...html.matchAll(/<meta\b[^>]*>/gi)].map(match => match[0]);
     const links = [...html.matchAll(/<link\b[^>]*>/gi)].map(match => match[0]);

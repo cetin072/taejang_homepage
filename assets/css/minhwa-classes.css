@@ -1,0 +1,7 @@
+.class-guide { background:#f8f5ed;color:#29251f;font:17px/1.75 'Taejang UI',sans-serif;word-break:keep-all }
+.class-guide header,.class-guide main,.class-guide footer {width:min(700px,88vw);margin:auto}
+.class-guide header,.class-guide footer {padding:24px 0;border-bottom:1px solid #d5cfc2}
+.class-guide main {padding:65px 0}.class-guide h1,.class-guide h2 {font-family:'Taejang Serif',serif;color:inherit}
+.class-guide h1 {font-size:clamp(38px,6vw,60px);margin:0 0 40px}.class-guide h2 {font-size:28px}
+.class-guide article {padding:30px 0;border-top:1px solid #d5cfc2}.class-guide dl div {display:flex;gap:25px}.class-guide dd {margin:0}
+.class-guide a {display:inline-block;padding:8px 0;text-decoration:underline;text-underline-offset:5px;color:inherit}

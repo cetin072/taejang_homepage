@@ -5,7 +5,13 @@ on:
     branches: [main]
     paths:
       - 'minhwa-gallery.html'
-      - 'assets/css/minhwa-gallery.css'
+      - 'minhwa-classes.html'
+      - 'assets/css/minhwa*.css'
+      - 'assets/js/minhwa-studio.js'
+      - 'assets/js/home-inquiry.js'
+      - 'scripts/render-minhwa-gallery.mjs'
+      - 'scripts/data/minhwa*/**'
+      - 'scripts/data/minhwa*.json'
       - 'assets/images/minhwa/**'
       - 'scripts/check-minhwa-landing.mjs'
       - 'tests/minhwa-gallery-browser.mjs'
