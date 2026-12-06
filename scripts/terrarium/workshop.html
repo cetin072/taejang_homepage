@@ -26,7 +26,7 @@
 <header class="hd tw-header"><div class="wrap">
   <a class="wm" href="#top">태장 테라리움</a>
   <nav class="nav" aria-label="페이지 안 이동"><a href="#forest">작은 숲</a><a href="#class">클래스</a><a href="#care">돌보기</a><a href="#group">단체 주문</a></nav>
-  <a class="btn line" {{storeAction}}</a>
+  <a class="btn line" {{storeAttributes}}>스토어{{storeArrow}}</a>
 </div></header>
 <main id="main-content">
 
@@ -41,13 +41,11 @@
   </div>
 </section>
 
-<!-- 신뢰 줄: 사는 사람이 궁금한 사실 네 가지 -->
+<!-- 주문 제작과 공식 판매처 -->
 
 <div class="facts"><div class="wrap"><ul>
   <li><b>주문 제작</b><span>견본과 같은 용기·구성으로 새로 담습니다</span></li>
-  <li><b>7일 안에 출고</b><span>스마트스토어 발송 예정일과 같습니다</span></li>
-  <li><b>파손 걱정 없이</b><span>배송 중 깨지면 다시 담아 보내거나 전액 환불</span></li>
-  <li><b>공식 판매처</b><span>네이버 스마트스토어 지리산아래·다같이산다</span></li>
+  <li><b><a {{storeAttributes}}>공식 판매처{{storeArrow}}</a></b><span>작품 가격 확인과 주문</span></li>
 </ul></div></div>
 
 <!-- 2. 작은 숲 고르기 -->
@@ -139,12 +137,11 @@
 
 <section class="sec" id="ship">
   <div class="wrap ship">
-    <div class="rv"><span class="eyebrow">주문부터 받는 날까지</span><h2 class="h2">깨지지 않게,<br>마르지 않게</h2></div>
+    <div class="rv"><h2 class="h2">주문부터 발송까지</h2></div>
     <ol class="flow rv">
-      <li><b>주문</b><span>지리산아래 스토어에서 견본을 골라 결제합니다.</span></li>
+      <li><b>주문</b><span>공식 판매처에서 작품을 주문합니다.</span></li>
       <li><b>새로 담기</b><span>같은 용기와 구성으로 처음부터 다시 담습니다.</span></li>
-      <li><b>출고</b><span>주문 후 7일 안에 포장해 택배로 보냅니다.</span></li>
-      <li><b>받은 날</b><span>깨졌다면 사진 세 장을 톡톡으로. 다시 담아 보내거나 전액 환불, 배송비는 태장이 냅니다.</span></li>
+      <li><b>발송</b><span>발송 예정일은 공식 판매처에서 확인해 주세요.</span></li>
     </ol>
   </div>
 </section>
@@ -175,7 +172,7 @@
     <div class="rv"><span class="eyebrow">자주 묻는 질문</span><h2 class="h2">사기 전에<br>궁금한 것들</h2></div>
     <div class="faq rv">
       <div class="q"><button aria-expanded="false">사진과 같은 작품을 받나요?<span class="pm">+</span></button><div class="a"><div><p>사진은 견본입니다. 주문을 받으면 같은 용기와 구성으로 한 점씩 새로 담아 보냅니다. 돌과 이끼는 자연 소재라 모양이 조금씩 다릅니다. 사진의 배경과 소품은 연출입니다.</p></div></div></div>
-      <div class="q"><button aria-expanded="false">배송 중에 깨지면 어떻게 하나요?<span class="pm">+</span></button><div class="a"><div><p>받은 날 상품 전체, 깨진 부분, 송장이 붙은 상자 사진 세 장을 스마트스토어 톡톡으로 보내 주세요. 같은 구성으로 다시 담아 보내거나 전액 환불 중에서 고르실 수 있고, 배송비는 모두 태장이 부담합니다. 깨진 유리는 돌려보내지 않아도 됩니다.</p></div></div></div>
+      <div class="q"><button aria-expanded="false">배송과 교환 안내는 어디서 확인하나요?<span class="pm">+</span></button><div class="a"><div><p><a {{storeAttributes}}>공식 판매처{{storeArrow}}</a>의 상품 상세에서 배송·교환 안내를 확인해 주세요.</p></div></div></div>
       <div class="q"><button aria-expanded="false">‘관리 쉬움’과 ‘보통’은 무엇이 다른가요?<span class="pm">+</span></button><div class="a"><div><p>뚜껑이 있는 유리는 안에서 물이 돌아 물 줄 일이 적어 ‘쉬움’입니다. 위가 열린 수반과 유리볼은 흙이 더 빨리 말라 조금 더 자주 살펴야 해서 ‘보통’입니다.</p></div></div></div>
       <div class="q"><button aria-expanded="false">빛이 적은 사무실에서도 괜찮나요?<span class="pm">+</span></button><div class="a"><div><p>어두운 공간이라면 환경에 맞는 작품을 같이 골라 드립니다. <a href="#ask" data-kind="그 밖의 상담">상담</a>으로 남겨 주세요.</p></div></div></div>
       <div class="q"><button aria-expanded="false">클래스 일정은 어디서 보나요?<span class="pm">+</span></button><div class="a"><div><p>원데이·정규 과정과 찾아가는 수업은 아래 상담으로 남겨 주시면 일정과 구성을 안내합니다.</p></div></div></div>
@@ -189,7 +186,7 @@
   <div class="wrap two">
     <div class="ask-l rv"><span class="eyebrow">상담</span><h2 class="h2">단체 주문과<br>클래스 상담</h2>
       <p>마음에 드는 견본이나 원하는 수업을 알려 주세요. 수량과 일정에 맞춰 안내합니다.</p>
-      <dl><dt>작업실</dt><dd>경남 창원 · 태장</dd><dt>판매처</dt><dd>스마트스토어 지리산아래</dd></dl></div>
+      <dl><dt>작업실</dt><dd>경남 창원 · 태장</dd></dl></div>
     <form class="form rv" id="form" name="taejang-terrarium-inquiry" method="POST" action="/thanks" data-netlify="true" netlify-honeypot="bot-field" accept-charset="UTF-8" {{previewForm}}>
           <input type="hidden" name="form-name" value="taejang-terrarium-inquiry">
           <input type="hidden" name="subject" data-remove-prefix value="테라리움 문의 (%{submissionId})">
@@ -220,9 +217,9 @@
     <dt>사업장 주소</dt><dd>경상남도 창원시 의창구 평산로 33, 422,423호(팔용동, 신화 더플렉스시티)</dd>
     <dt>전화</dt><dd><a href="tel:0552938626">055-293-8626</a></dd>
     <dt>이메일</dt><dd><a href="mailto:taejang2025@naver.com">taejang2025@naver.com</a></dd>
-  </dl><p>구매는 태장이 지정한 네이버 스마트스토어 다같이산다·지리산아래에서</p></div>
-  <div><h4>스토어</h4><nav><a {{footerStoreAction}}</a><a href="#forest">작은 숲 고르기</a><a href="#group">DIY 키트</a></nav></div>
-  <div><h4>안내</h4><nav><a href="#class">클래스</a><a href="#ship">배송·파손</a><a href="/privacy">개인정보처리방침</a></nav></div>
+  </dl></div>
+  <div><h4>스토어</h4><nav><a {{storeAttributes}}>공식 판매처{{storeArrow}}</a><a href="#forest">작은 숲 고르기</a><a href="#group">DIY 키트</a></nav></div>
+  <div><h4>안내</h4><nav><a href="#class">클래스</a><a href="#ship">주문·배송</a><a href="/privacy">개인정보처리방침</a></nav></div>
 </div></footer>
 
 <!-- 상품 상세 보기 -->
@@ -232,12 +229,12 @@
     <div class="dl-pics"><img class="dl-main" id="dMain" alt=""><button class="nav-p l" id="pv" aria-label="이전 사진">←</button><button class="nav-p r" id="nx" aria-label="다음 사진">→</button><div class="thumbs" id="dThumbs"></div></div>
     <div class="dl-txt">
       <span class="eyebrow" style="margin:0">견본 · 주문 제작</span>
-      <h2 id="dName"></h2><p class="dl-price" id="dPrice"></p>
+      <h2 id="dName"></h2>
       <p class="desc" id="dDesc"></p>
       <dl class="dl-spec" id="dSpec"></dl>
-      <a class="btn line" id="productStore" target="_blank" rel="noopener" hidden>스토어 ↗</a>
+      <a class="btn line" id="productStore" target="_blank" rel="noopener" hidden>공식 판매처 ↗</a>
       <a class="btn" href="#ask" id="productAction">상담</a>
-      <div class="dl-notes"><p>사진은 견본입니다. 주문을 받으면 같은 용기와 구성으로 한 점씩 새로 담아 보냅니다. 돌과 이끼의 모양은 조금씩 다릅니다.</p><p>배경과 소품은 연출입니다.</p><p>구매는 태장이 지정한 네이버 스마트스토어 다같이산다·지리산아래에서.</p></div>
+      <div class="dl-notes"><p>사진은 견본입니다. 주문을 받으면 같은 용기와 구성으로 한 점씩 새로 담아 보냅니다. 돌과 이끼의 모양은 조금씩 다릅니다.</p><p>배경과 소품은 연출입니다.</p></div>
     </div>
   </div>
   <button class="x" id="dClose" aria-label="닫기">×</button>

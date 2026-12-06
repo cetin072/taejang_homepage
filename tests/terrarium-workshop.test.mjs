@@ -19,13 +19,13 @@ async function withPublishDirectory(run) {
   }
 }
 
-test('v2 preview displays confirmed prices, correct photos and working consultation targets', async () => {
+test('v2 preview shows the photos and sales links without publishing prices or store names', async () => {
   await withPublishDirectory(async (dir, html) => {
     await renderTerrariumWorkshop(dir, { CONTEXT: 'deploy-preview' }, data);
     const page = await html();
     assert.match(page, /name="robots" content="noindex,nofollow"/);
-    const prices = [...page.matchAll(/class="price">([0-9,]+원)</g)].map(match => match[1]);
-    assert.deepEqual(prices, ['129,000원','119,000원','109,000원','89,000원','79,000원','69,000원','59,000원','59,000원','49,000원']);
+    assert.doesNotMatch(page, /(?:[0-9][0-9,]*원|class="price"|dPrice|지리산아래|다같이산다|파손 걱정|전액 환불)/);
+    assert.match(page, /class="product-store" href="https:\/\/smartstore\.naver\.com\/kimkoonfarm"[^>]*>공식 판매처 ↗/);
     assert.equal(new Set([...page.matchAll(/data-work="(\d+)"/g)].map(match => match[1])).size, 9);
     assert.doesNotMatch(page, /예시|약 2시간|4회 과정|<dt>크기|data-store|href="#"/);
     assert.match(page, /data-terrarium-preview/);
@@ -60,9 +60,9 @@ test('production uses the existing page until product, location and all three pr
     await renderTerrariumWorkshop(dir, { CONTEXT: 'production' }, approved);
     const release = await html();
     assert.equal([...release.matchAll(/data-work="(\d+)"/g)].length, 3);
-    assert.match(release, /55,000원/);
+    assert.doesNotMatch(release, /55,?000원|class="price"|dPrice/);
     assert.match(release, /name="robots" content="index,follow"/);
-    assert.match(release, /class="product-store"[^>]+>스토어 ↗/);
+    assert.match(release, /class="product-store" href="https:\/\/smartstore\.naver\.com\/testing\/products\/123"[^>]*>공식 판매처 ↗/);
     assert.doesNotMatch(release, /미리보기에서는 상담이 접수되지 않습니다|type="submit" disabled|data-terrarium-preview|<dt>크기<\/dt>/);
   });
 });

@@ -35,7 +35,6 @@
     event.preventDefault();
     opener = event.currentTarget;
     find('dName').textContent = card.querySelector('h3').textContent;
-    find('dPrice').textContent = card.querySelector('.price').textContent;
     find('dDesc').textContent = card.querySelector('.description').textContent;
     find('dSpec').replaceChildren(...card.querySelector('dl').cloneNode(true).children);
     const store = card.querySelector('.product-store');
