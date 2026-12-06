@@ -72,7 +72,7 @@
   };
   find('dClose').onclick = () => dialog.close();
   dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
-  dialog.onclose = () => { if (opener && !location.hash.endsWith('ask')) opener.focus({preventScroll:true}); };
+  dialog.onclose = () => opener?.focus({ preventScroll: true });
 
   const form = find('form');
   const kinds = [...form.querySelectorAll('.kinds button')];
@@ -89,10 +89,14 @@
   kinds.forEach((button, i) => button.onclick = () => choose(i));
   document.querySelectorAll('[data-kind]').forEach(link => link.onclick = () =>
     choose(kinds.findIndex(button => button.textContent === link.dataset.kind)));
-  find('productAction').addEventListener('click', () => {
+  find('productAction').addEventListener('click', event => {
+    event.preventDefault();
+    opener = null;
     dialog.close();
     if (!find('m').value.trim()) find('m').value = find('dName').textContent + ' 작품 주문 문의';
-    find('c').focus();
+    if (location.hash !== '#ask') history.pushState(null, '', '#ask');
+    find('ask').scrollIntoView();
+    find('c').focus({ preventScroll: true });
   });
   form.addEventListener('submit', event => {
     if (form.hasAttribute('data-terrarium-preview')) event.preventDefault();
