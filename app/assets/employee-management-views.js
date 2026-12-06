@@ -59,6 +59,10 @@
     return '';
   }
 
+  const workerPositions = new Set(['staff', 'general_worker']);
+  const workShifts = ['오전반', '오후반', '근무반 미지정'];
+  const workShift = employee => workShifts.includes(employee.work_shift) ? employee.work_shift : '근무반 미지정';
+
   function sortEmployees(employees, positions, sort = 'position') {
     const ranks = positionRanks(positions);
     const byId = (a, b) => compareText(a.employee_id, b.employee_id) || compareText(a.id, b.id);
@@ -75,8 +79,10 @@
       if (sort === 'employee_asc') return byId(a, b);
       if (positionIssue(a, ranks) || positionIssue(b, ranks)) return byId(a, b);
       const ap = ranks.get(a.position_id), bp = ranks.get(b.position_id);
-      return Number(ap?.code === 'general_worker') - Number(bp?.code === 'general_worker')
-        || (ap?.rank ?? Infinity) - (bp?.rank ?? Infinity) || byId(a, b);
+      const aWorker = workerPositions.has(ap.code), bWorker = workerPositions.has(bp.code);
+      if (aWorker !== bWorker) return Number(aWorker) - Number(bWorker);
+      if (aWorker) return workShifts.indexOf(workShift(a)) - workShifts.indexOf(workShift(b)) || byId(a, b);
+      return ap.rank - bp.rank || byId(a, b);
     });
   }
 
@@ -116,7 +122,7 @@
       const account = select([{ id:'', name:'전체' }, { id:'linked', name:'앱 연결' }, { id:'unlinked', name:'앱 미연결' }, { id:'review', name:'연결 확인 필요' }], listState.account);
       const photo = select([{ id:'', name:'전체' }, { id:'yes', name:'사진 있음' }, { id:'no', name:'사진 없음' }], listState.photo);
       const sort = select([
-        { id:'position', name:'직책 높은 순 (기본)' }, { id:'employee_asc', name:'직원번호 오름차순' },
+        { id:'position', name:'직책·근무반 순 (기본)' }, { id:'employee_asc', name:'직원번호 오름차순' },
         { id:'employee_desc', name:'직원번호 내림차순' }, { id:'name', name:'이름 가나다순' },
         { id:'department', name:'부서별' }, { id:'hired', name:'입사일 최신순' }
       ], listState.sort || 'position');
@@ -132,14 +138,22 @@
         let rows = null;
         const ordered = sortEmployees(filtered, context.positions, listState.sort);
         const ranks = positionRanks(context.positions);
-        ordered.forEach((employee, index) => {
+        let previousGroup = '';
+        ordered.forEach(employee => {
           const departed = employee.employment_status === 'departed';
           const issue = positionIssue(employee, ranks);
-          const previousIssue = ordered[index - 1] && positionIssue(ordered[index - 1], ranks);
-          if (!rows || departed !== (ordered[index - 1]?.employment_status === 'departed') || Boolean(issue) !== Boolean(previousIssue)) {
+          const worker = workerPositions.has(ranks.get(employee.position_id)?.code);
+          const groupByShift = (listState.sort || 'position') === 'position';
+          const shiftGroup = groupByShift && !issue && worker ? `일반 근로자 · ${workShift(employee)}` : '';
+          const title = [departed ? '퇴직 직원' : !listState.employment ? '재직 직원' : '',
+            issue ? '직책 확인 필요' : shiftGroup].filter(Boolean).join(' · ');
+          const groupKey = [departed, Boolean(issue), shiftGroup].join('|');
+          if (!rows || previousGroup !== groupKey) {
             const group = el('section', null, departed ? 'employee-list-departed' : 'employee-list-employed');
-            if (!listState.employment || issue) group.append(el('h3', `${departed ? '퇴직 직원' : '재직 직원'}${issue ? ' · 직책 확인 필요' : ''}`, 'employee-list-group-title'));
+            if (shiftGroup) group.classList.add('employee-list-shift');
+            if (title) group.append(el('h3', title, 'employee-list-group-title'));
             rows = el('div'); rows.setAttribute('role', 'list'); group.append(rows); list.append(group);
+            previousGroup = groupKey;
           }
           const item = el('div'); item.setAttribute('role', 'listitem');
           const row = button('', () => selectEmployee(employee.id)); row.className = 'employee-list-row'; row.dataset.employeeId = employee.id;

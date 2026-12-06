@@ -1186,38 +1186,65 @@
         return;
       }
       if (!visible()) return;
-      feedback.textContent = info.revision ? '등록된 장애정보입니다.' : '등록된 장애정보가 없습니다.';
       const form = el('form', null, 'employee-form employee-disability-form app-authoring');
+      const status = el('fieldset', null, 'employee-disability-choice');
+      status.append(el('legend', '장애 여부'));
+      const statusLabel = value => value === true ? '장애인' : '비장애인';
+      const radios = [true,false].map(value => {
+        const option = el('input');
+        option.type = 'radio';
+        option.name = 'employee-disability-status';
+        option.value = String(value);
+        option.required = true;
+        option.checked = info.is_disabled === value;
+        const label = el('label');
+        label.append(option, el('span', statusLabel(value)));
+        status.append(label);
+        return option;
+      });
+      feedback.textContent = info.is_disabled === true ? '등록된 장애정보입니다.'
+        : info.is_disabled === false ? '비장애인으로 등록되어 있습니다.' : '장애 여부가 미등록 상태입니다.';
       const degree = select([{id:'',name:'장애 정도 선택'}, {id:'severe',name:'중증'}, {id:'mild',name:'경증'}], info.degree);
       const type = select([{id:'',name:'장애 유형 선택'}, ...info.types.map(name => ({id:name,name}))], info.disability_type);
-      degree.required = type.required = true;
       const save = button('장애정보 저장', () => {});
       save.type = 'submit';
       const fields = el('div', null, 'employee-form-grid');
       fields.append(field('장애 정도', degree), field('장애 유형', type));
+      const showDetails = () => {
+        const needsDetails = radios[0].checked;
+        fields.hidden = !needsDetails;
+        degree.required = type.required = needsDetails;
+        degree.disabled = type.disabled = !needsDetails;
+      };
+      status.addEventListener('change', showDetails);
+      showDetails();
       const actions = el('div', null, 'quick-links');
       actions.append(feedback, save);
-      form.append(fields, actions);
+      form.append(status, fields, actions);
       body.append(form);
       form.addEventListener('submit', async event => {
         event.preventDefault();
         if (save.disabled || !visible()) return;
-        save.disabled = degree.disabled = type.disabled = true;
+        const isDisabled = radios[0].checked;
+        save.disabled = status.disabled = degree.disabled = type.disabled = true;
         feedback.textContent = '저장 중입니다.';
         try {
-          const saved = await app().rpc('save_employee_disability_info', {
-            p_employee_uuid: employee.id, p_degree: degree.value,
-            p_disability_type: type.value, p_expected_revision: info.revision
+          const saved = await app().rpc('save_employee_disability_status', {
+            p_employee_uuid: employee.id, p_is_disabled: isDisabled, p_degree: isDisabled ? degree.value : null,
+            p_disability_type: isDisabled ? type.value : null, p_expected_revision: info.revision
           });
           if (!visible()) return;
           info.revision = saved.revision;
+          degree.value = saved.degree ?? '';
+          type.value = saved.disability_type ?? '';
           feedback.textContent = '장애정보를 저장했습니다.';
         } catch (error) {
           if (visible()) feedback.textContent = error?.code === '40001'
             ? '최신 정보가 바뀌었습니다. 이 항목을 닫았다 다시 열어 확인해 주세요.'
             : '장애정보를 저장하지 못했습니다. 입력을 확인하고 다시 시도해 주세요.';
         } finally {
-          save.disabled = degree.disabled = type.disabled = false;
+          save.disabled = status.disabled = false;
+          showDetails();
         }
       });
     });

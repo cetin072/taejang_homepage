@@ -66,15 +66,15 @@ window.TaejangApp={getRoute:()=>fixtureRoute,getSession:()=>({access_token:fixtu
   if(name==='save_employee_basic_remote_address') return {address:args.p_address,approved:args.p_enabled,revision:'fixture-updated-revision'};
   if(name==='get_employee_welfare_info')return welfareInfo.get(args.p_employee_uuid)||{revision:0,basic_recipient:null,near_poverty:null};
   if(name==='get_employee_disability_info')return {
-    types:['지체','뇌병변','지적'],revision:0,...disabilityInfo.get(args.p_employee_uuid)
+    types:['지체','뇌병변','지적'],revision:0,is_disabled:null,...disabilityInfo.get(args.p_employee_uuid)
   };
   if(fail==='db')throw Error('합성 DB 실패');
   if(name==='save_employee_welfare_info'){
     const saved={basic_recipient:args.p_basic_recipient,near_poverty:args.p_near_poverty,revision:args.p_expected_revision+1};
     welfareInfo.set(args.p_employee_uuid,saved);return saved;
   }
-  if(name==='save_employee_disability_info'){
-    const saved={degree:args.p_degree,disability_type:args.p_disability_type,revision:args.p_expected_revision+1};
+  if(name==='save_employee_disability_status'){
+    const saved={is_disabled:args.p_is_disabled,degree:args.p_degree,disability_type:args.p_disability_type,revision:args.p_expected_revision+1};
     disabilityInfo.set(args.p_employee_uuid,saved);
     return saved;
   }
