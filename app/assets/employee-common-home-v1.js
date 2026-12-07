@@ -172,6 +172,32 @@
     actions.prepend(button);
   }
 
+  function openOrganization(home) {
+    if (home.querySelector('dialog.org-home-dialog')) return;
+    const dialog = node('dialog', null, 'org-home-dialog');
+    dialog.setAttribute('aria-label', '조직도');
+    const chart = node('section', null, 'employee-organization');
+    dialog.append(chart);
+    home.append(dialog);
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      const url = new URL(location.href);
+      if (url.searchParams.get('view') === 'employee.organization') {
+        url.searchParams.delete('view');
+        history.replaceState(history.state, '', url);
+      }
+      home.querySelector('[data-org-home]')?.focus();
+    }, {once:true});
+    dialog.showModal();
+    if (window.TaejangEmployeeOrganization) {
+      void window.TaejangEmployeeOrganization.open(chart, () => dialog.close(), '직원 홈으로');
+    } else {
+      const close = node('button', '닫기', 'button');
+      close.onclick = () => dialog.close();
+      chart.append(node('p', '조직도를 불러오지 못했습니다. 새로고침해 주세요.'), close);
+    }
+  }
+
   function buildHome() {
     let home = document.getElementById('employee-common-home');
     if (home) return home;
@@ -184,6 +210,11 @@
       node('p', new Intl.DateTimeFormat('ko-KR', { dateStyle: 'full', timeZone: 'Asia/Seoul' }).format(new Date()), 'employee-date'),
       node('h1', `${context().display_name || '직원'}님, 안녕하세요`)
     );
+    const organization = node('button', '조직도', 'button button-quiet');
+    organization.type = 'button';
+    organization.dataset.orgHome = '1';
+    organization.onclick = () => openOrganization(home);
+    if (context().can_view_org_chart === true) hero.append(organization);
     home.append(hero);
 
     const simulationCard = makeSimulationCard();
@@ -564,6 +595,7 @@
     const shell = document.getElementById('desktop-app-shell');
     if (shell) shell.hidden = true;
     home.hidden = false;
+    if (currentRoute === 'general_worker' && context().can_view_org_chart === true && new URLSearchParams(location.search).get('view') === 'employee.organization') openOrganization(home);
     if (currentRoute !== 'general_worker') installDashboardReturn();
     await Promise.all([loadAttendance(), loadNotices()]);
   }

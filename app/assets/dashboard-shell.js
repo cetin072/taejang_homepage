@@ -244,6 +244,15 @@
         capabilities: ['employee.view_all', 'employee.view_scoped']
       },
       {
+        key: 'employee.organization', label: '조직도',
+        run: () => {
+          if (featureUnavailable('employee-organization', '조직도')) return;
+          const root = text('section', '', 'dashboard-section employee-organization');
+          el('dashboard-main').replaceChildren(root);
+          return window.TaejangEmployeeOrganization.open(root, () => openView('dashboard', 'push'), '대시보드로');
+        }
+      },
+      {
         key: 'leave.manage', label: '연차 관리',
         run: () => { if (!featureUnavailable('employee-leave', '연차 관리 기능')) window.TaejangEmployeeLeave?.open(); },
         capabilities: ['leave.manage']
@@ -409,7 +418,7 @@
         run: () => openSupport('mywork'),
         capabilities: ['support_radar.assigned_work']
       },
-    ];
+    ].filter(item => item.key !== 'employee.organization' || window.TaejangApp?.getContext?.()?.can_view_org_chart === true);
   }
 
   let activeView = null, openingView = false, pendingView = null, activeViewAddress = null, viewDirty = false, dashboardRender = null;
@@ -417,7 +426,7 @@
     const action = document.querySelector('[data-platform-settings-action]');
     if (action) action.disabled = openingView;
   }
-  const viewMenuKey = key => ['erp_sales.contracts','erp_sales.quotation'].includes(key) ? 'erp_sales.manage' : key;
+  const viewMenuKey = key => ['erp_sales.contracts','erp_sales.quotation'].includes(key) ? 'erp_sales.manage' : (window.TaejangPlatformNavigationRegistry?.byKey(key)?.authorityKey || key);
   function viewUrl(key, serviceDocument) {
     const url = new URL(location.href);
     url.searchParams.set('view', key);
@@ -748,5 +757,5 @@
     if (window.TaejangEmployeeCalendar?.hasUnsavedChanges?.()) return;
     dashboardRender = render();
   });
-  window.TaejangDashboard = { render, dashboardData, classifyFailure };
+  window.TaejangDashboard = { render, dashboardData, classifyFailure, openMenu: key => openView(key, 'push') };
 })();
