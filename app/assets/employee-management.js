@@ -291,20 +291,30 @@
       { id: 'active', name: '재직' }, { id: 'leave', name: '휴직' }, { id: 'departed', name: '퇴사' }
     ], employee?.employment_status || 'active');
     const departed = input('date', employee?.departed_on || '');
+    const departureDateHelp = '재직상태를 퇴사로 변경하면 퇴사일을 입력해 주세요.';
+    const syncDepartureDate = () => { departed.required = !status.disabled && status.value === 'departed'; };
     const attendance = input('checkbox'); attendance.checked = employee ? !!employee.attendance_required : true;
     if (teamRequest && !leadDirectEdit) department.disabled = true;
     if (!employee) { status.value = 'active'; status.disabled = true; departed.disabled = true; }
     if (leadDirectEdit) { status.disabled = true; departed.disabled = true; }
     if (!positionItems.length) position.disabled = true;
+    status.addEventListener('change', syncDepartureDate);
+    syncDepartureDate();
 
     const grid = el('div', null, 'employee-form-grid app-compact-fields');
+    const departureDateField = field('퇴사일', departed, !status.disabled ? departureDateHelp : null);
+    const departureDateHint = departureDateField.querySelector('.field-help');
+    if (departureDateHint) {
+      departureDateHint.id = 'employee-departure-date-help';
+      departed.setAttribute('aria-describedby', departureDateHint.id);
+    }
     grid.append(
       field('이름', name),
       field('입사일', hired),
       field('부서', department),
       field('직책', position, !employee && teamRequest ? '본인 직책보다 낮은 직책만 요청할 수 있습니다.' : null),
       field('재직상태', status),
-      field('퇴사일', departed),
+      departureDateField,
       field('근태 대상', attendance, '체크하면 출퇴근 관리 대상입니다.')
     );
     const actions = el('div', null, 'quick-links');
@@ -442,7 +452,8 @@
           ? '다른 곳에서 직원 또는 계정 정보가 바뀌었습니다. 입력은 유지했습니다. 변경 내용을 따로 보관한 뒤 취소하고 다시 열어 최신 정보를 확인해 주세요.'
           : /EMPLOYEE_ROLE_UPDATE_FORBIDDEN|POSITION_ROLE_REQUIRES_SEPARATE_REVIEW/.test(error?.message || '')
             ? '이 역할은 여기서 함께 저장할 수 없습니다. 권한 있는 운영총괄이 기존 운영 역할 관리에서 확인해야 합니다.' : null;
-        window.alert(saved ? '저장은 처리됐으나 최신 정보를 불러오지 못했습니다. 다시 불러오기를 눌러 확인해 주세요.' : roleError || app().friendlyError?.(error) || error.message || '직원정보를 저장하지 못했습니다.');
+        const editError = error?.message === 'DEPARTED_ON_REQUIRED' ? departureDateHelp : roleError;
+        window.alert(saved ? '저장은 처리됐으나 최신 정보를 불러오지 못했습니다. 다시 불러오기를 눌러 확인해 주세요.' : editError || app().friendlyError?.(error) || error.message || '직원정보를 저장하지 못했습니다.');
         controls.forEach((control, index) => { control.disabled = saved ? true : disabled[index]; });
         submit.disabled = false;
         if (saved) submit.textContent = '최신 정보 다시 불러오기';
@@ -1506,10 +1517,14 @@
   function syncNavigation() {
     // Compatibility no-op. Sidebar ownership belongs to dashboard-shell.
   }
-  function loadEmployeeContext() {
+  async function loadEmployeeContext() {
     const registrationOnly = activeEmployeeMenu === 'employee.new'
       && window.TaejangMenuAuthority?.delegated?.('employee.new');
-    return app().rpc(registrationOnly ? 'get_employee_registration_context' : 'get_employee_management_context');
+    const context = await app().rpc(registrationOnly ? 'get_employee_registration_context' : 'get_employee_management_context');
+    if (!Array.isArray(context?.employees)) return context;
+    // Payroll uses the same account name to identify the Google Play review account.
+    const employees = context.employees.filter(employee => !/^\[PLAY-REVIEW\]\s+Google Play Reviewer$/i.test(employee.full_name?.trim() || ''));
+    return { ...context, employees };
   }
   document.addEventListener('taejang-menu-authority-changed', () => {
     if (window.TaejangMenuAuthority?.allowed(activeEmployeeMenu, true) !== false) return;
