@@ -97,6 +97,11 @@ try {
     assert.match(await page.locator('[data-employee-id="fixture-4"]').innerText(),/계정 비활성/);
     assert.match(await page.locator('[data-employee-id="fixture-0"]').innerText(),/연결 확인 필요/);
     const search=page.getByLabel('직원 검색');
+    for (const query of ['TJ-990043', 'Google Play Reviewer']) {
+      await search.fill(query);
+      await count(0);
+      await page.getByRole('heading', {name:'직원 목록 · 0명 / 전체 50명',exact:true}).waitFor();
+    }
     await search.fill('TJ-000050'); await count(1); await fits(); await open(49); await fits();
     assert.match(await page.locator('[data-employee-profile]').innerText(),/가상 매우 긴/);
     await page.screenshot({path:path.join(output,device+'-long-profile.png'),fullPage:true});
@@ -273,6 +278,19 @@ try {
     assert.equal(await page.evaluate(()=>calls.some(call=>call.name==='update_employee_basic_with_remote')),false);
     await page.getByRole('button',{name:'수정',exact:true}).click();
     await page.getByLabel('이름',{exact:true}).fill('수정한 가상 직원');
+    const employmentStatus=basic.getByLabel('재직상태',{exact:true});
+    const departureDate=basic.getByLabel('퇴사일',{exact:true});
+    const saveBasic=basic.getByRole('button',{name:'직원정보 저장',exact:true});
+    assert.equal(await departureDate.evaluate(input=>input.required),false);
+    await employmentStatus.selectOption('departed');
+    await basic.getByText('재직상태를 퇴사로 변경하면 퇴사일을 입력해 주세요.',{exact:true}).waitFor();
+    await saveBasic.click();
+    assert.equal(await departureDate.evaluate(input=>input.validity.valueMissing),true);
+    assert.equal(await page.evaluate(()=>calls.some(call=>call.name==='update_employee_basic_with_remote')),false);
+    await departureDate.fill('2026-11-30');
+    assert.equal(await departureDate.evaluate(input=>input.validity.valid),true);
+    await employmentStatus.selectOption('active');
+    assert.equal(await departureDate.evaluate(input=>input.required),false);
     await setFail('db'); await page.getByRole('button',{name:'직원정보 저장',exact:true}).click();
     await page.waitForFunction(()=>alerts.length>0);
     assert.equal(await page.getByLabel('이름',{exact:true}).inputValue(),'수정한 가상 직원');
@@ -325,6 +343,13 @@ try {
     assert.equal(await page.getByRole('button',{name:'변경 이력',exact:true}).count(),1);
     assert.equal(await page.getByRole('button',{name:'직원 삭제',exact:true}).count(),1);
     assert.equal(await page.evaluate(()=>calls.some(call=>call.name==='archive_employee')),false);
+
+    await basic.getByRole('button',{name:'수정',exact:true}).click();
+    await employmentStatus.selectOption('departed');
+    await departureDate.fill('2026-11-30');
+    await saveBasic.click();
+    await valueFor('퇴사일').getByText('2026-11-30',{exact:true}).waitFor();
+    await valueFor('재직상태').getByText('퇴사',{exact:true}).waitFor();
 
     await load();
     await page.getByRole('button',{name:'+ 직원 등록',exact:true}).click();
