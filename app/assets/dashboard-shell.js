@@ -418,7 +418,7 @@
         run: () => openSupport('mywork'),
         capabilities: ['support_radar.assigned_work']
       },
-    ];
+    ].filter(item => item.key !== 'employee.organization' || window.TaejangApp?.getContext?.()?.can_view_org_chart === true);
   }
 
   let activeView = null, openingView = false, pendingView = null, activeViewAddress = null, viewDirty = false, dashboardRender = null;

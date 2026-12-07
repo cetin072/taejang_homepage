@@ -214,7 +214,7 @@
     organization.type = 'button';
     organization.dataset.orgHome = '1';
     organization.onclick = () => openOrganization(home);
-    hero.append(organization);
+    if (context().can_view_org_chart === true) hero.append(organization);
     home.append(hero);
 
     const simulationCard = makeSimulationCard();
@@ -595,7 +595,7 @@
     const shell = document.getElementById('desktop-app-shell');
     if (shell) shell.hidden = true;
     home.hidden = false;
-    if (currentRoute === 'general_worker' && new URLSearchParams(location.search).get('view') === 'employee.organization') openOrganization(home);
+    if (currentRoute === 'general_worker' && context().can_view_org_chart === true && new URLSearchParams(location.search).get('view') === 'employee.organization') openOrganization(home);
     if (currentRoute !== 'general_worker') installDashboardReturn();
     await Promise.all([loadAttendance(), loadNotices()]);
   }

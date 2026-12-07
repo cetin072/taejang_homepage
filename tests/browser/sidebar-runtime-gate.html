@@ -78,7 +78,7 @@
     };
     window.TaejangApp = {
       getRoute: () => currentRoute,
-      getContext: () => ({ display_name: '사이드바 QA', roles: [{ code: currentRoute }] }),
+      getContext: () => ({ display_name: '사이드바 QA', can_view_org_chart: currentRoute !== 'external_guide', roles: [{ code: currentRoute }] }),
       getEffectiveRoles: () => [currentRoute],
       hasCapabilityContract: () => true,
       can: capability => roleCapabilities[currentRoute]?.has(capability) || false,
