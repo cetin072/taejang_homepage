@@ -314,6 +314,7 @@ const server = createServer(async (request, response) => {
       });
     }
 
+    if (request.method === 'POST' && url.pathname === '/rest/v1/rpc/can_view_employee_org_chart') return json(response, 200, true);
     if (request.method === 'POST' && url.pathname === '/rest/v1/rpc/get_my_access_context') {
       return json(response, 200, accessContext);
     }
