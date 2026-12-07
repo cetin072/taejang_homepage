@@ -93,6 +93,7 @@ async function makeDashboard(route) {
       { id: 'blog', label: '공식 블로그', href: 'https://blog.naver.com/taejang-official' },
       { id: 'youtube', label: '공식 유튜브', href: 'https://youtube.com/@taejangofficial' }
     ] },
+    TaejangEmployeeOrganization: { open: () => employeeViews.push('organization') },
     TaejangEmployeeManagement: { openEmployeeManagement: view => employeeViews.push(view || 'existing') },
     TaejangAccountApproval: { openAccountApproval: () => { approvalOpens += 1; } },
     TaejangFeatureHealth: { hasFailed: () => false, showFailure() {} },

@@ -245,8 +245,12 @@
       },
       {
         key: 'employee.organization', label: '조직도',
-        run: () => openEmployee('organization'),
-        capabilities: ['employee.view_all', 'employee.view_scoped']
+        run: () => {
+          if (featureUnavailable('employee-organization', '조직도')) return;
+          const root = text('section', '', 'dashboard-section employee-organization');
+          el('dashboard-main').replaceChildren(root);
+          return window.TaejangEmployeeOrganization.open(root, () => openView('dashboard', 'push'), '대시보드로');
+        }
       },
       {
         key: 'leave.manage', label: '연차 관리',

@@ -38,13 +38,14 @@
     wrapper.append(box, document.createTextNode(label));
     return { box, wrapper };
   }
-  async function open(root, returnToList) {
+  async function open(root, returnToList, backLabel = '← 직원 목록') {
     const rpc = (name, args) => window.TaejangApp.rpc(name, args);
     let chart, site, editing = false, pending = false;
     const errorText = e => e?.message || '조직도를 불러오지 못했습니다.';
     async function refresh() {
       chart = await rpc('get_employee_org_chart');
       if (site === undefined) site = chart.sites.length === 1 ? chart.sites[0].id : '';
+      if (!chart.can_edit) editing = false;
       if (root.isConnected) draw();
     }
     function formDialog(title, build, operation) {
@@ -146,8 +147,8 @@
       heading.tabIndex=-1;
       heading.dataset.employeeOrganizationHeading='1';
       const controls=node('div',null,'org-actions');
-      if(chart.can_edit) controls.append(action(editing?'편집 마치기':'조직도 편집',()=>{ editing=!editing;draw(); }));
-      controls.append(action('← 직원 목록',returnToList));
+      if (chart.can_edit) controls.append(action(editing?'편집 마치기':'조직도 편집',()=>{ editing=!editing;draw(); }));
+      controls.append(action(backLabel,returnToList));
       bar.append(heading,controls);
       const filter = select([{id:'',name:'전체 근무지'},...chart.sites],site);
       filter.onchange=()=>{site=filter.value;draw();root.querySelector('select')?.focus();};
@@ -168,7 +169,7 @@
       if (!visible.length) root.append(node('p','표시할 배치가 없습니다.','org-empty'));
     }
     function showLoadError(message) {
-      root.replaceChildren(node('p',message,'message error'),action('다시 불러오기',load),action('← 직원 목록',returnToList));
+      root.replaceChildren(node('p',message,'message error'),action('다시 불러오기',load),action(backLabel,returnToList));
     }
     async function load(){
       root.replaceChildren(node('p','조직도를 불러오고 있습니다.','message'));

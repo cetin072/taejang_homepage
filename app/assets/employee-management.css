@@ -287,3 +287,6 @@
 .org-leadership .org-person:first-child strong { font-size:1.25rem; }
 .org-teams:not(:empty) { padding-top:14px; border-top:1px solid var(--org-line); }
 .org-unit .org-row-actions .button { min-height:32px; padding:4px 9px; font-size:.83rem; }
+
+.org-home-dialog { box-sizing:border-box; width:min(1000px,calc(100% - 24px)); max-height:90dvh; overflow:auto; padding:clamp(12px,3vw,28px); border:1px solid var(--app-border); border-radius:8px; color:var(--app-text); background:var(--app-background,#fff); }
+.org-home-dialog::backdrop { background:#17233370; }
