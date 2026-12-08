@@ -12,6 +12,12 @@ export type PatchNoteEntry = {
 // mobile/src/features/settings/patch-notes.ts. No runtime dependency on that app.
 export const MOBILE_PATCH_NOTES: readonly PatchNoteEntry[] = [
   {
+    id: '2026-12-08-attendance-corrected-clock-in', date: '2026-12-08',
+    title: '관리자가 출근을 보정한 날에도 직접 퇴근',
+    summary: '관리자가 누락된 출근을 보정하면 직원이 앱에서 직접 퇴근을 기록할 수 있습니다.',
+    items: ['퇴근할 때 근무지의 기존 위치 확인 기준이 적용됩니다.'],
+  },
+  {
     id: '2026-12-02-play-update-on-reopen', date: '2026-12-02',
     title: '앱을 다시 열면 업데이트 안내',
     summary: 'Play 스토어에서 설치할 수 있는 새 버전이 있으면 앱을 열 때마다 안내합니다.',
