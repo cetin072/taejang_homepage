@@ -3,7 +3,8 @@
 .dwl-fields,.dwl-actions,.dwl-shifts{display:flex;flex-wrap:wrap;gap:.7rem 1rem;align-items:end}
 .dwl-field{display:flex;flex-direction:column;gap:.3rem;font-weight:600;margin-block:.55rem}
 .dwl-panel > .dwl-field + .dwl-field{border-block-start:1px solid #dce2ea;margin-block-start:.85rem;padding-block-start:.85rem}
-.dwl-field input:not([type=checkbox]),.dwl-field textarea{display:block;padding:.55rem;border:1px solid #a8b3c1;border-radius:.25rem;min-width:0;font:inherit;font-weight:400}
+.dwl-field input:not([type=checkbox]),.dwl-field textarea,.dwl-field select{display:block;padding:.55rem;border:1px solid #a8b3c1;border-radius:.25rem;min-width:0;font:inherit;font-weight:400}
+.dwl-print-size{margin-block:0}
 .dwl-field textarea{resize:vertical;width:100%;box-sizing:border-box}
 .dwl-shifts{padding:.3rem .6rem;border:1px solid #dce2ea}.dwl-shifts legend{font-size:.85rem}
 .dwl-shifts .dwl-field{flex-direction:row;align-items:center;margin:0}
@@ -18,14 +19,14 @@
 @media print{
  @page dailyWorkReport{size:A4;margin:16mm}
  body:has(#daily-work-print)>:not(#daily-work-print){display:none!important}
- #daily-work-print{display:block!important;color:#111;page:dailyWorkReport}
- #daily-work-print h1{text-align:center;margin:0 0 1.1rem;font-size:22pt}
- #daily-work-print h2{font-size:13pt;margin:.55rem 0;break-after:avoid}
- #daily-work-print p{font-size:11pt;line-height:1.55}
+ #daily-work-print{--dwl-print-font-size:13pt;display:block!important;color:#111;page:dailyWorkReport}
+ #daily-work-print h1{text-align:center;margin:0 0 1.1rem;font-size:calc(var(--dwl-print-font-size) + 10pt)}
+ #daily-work-print h2{font-size:calc(var(--dwl-print-font-size) + 2pt);margin:.55rem 0;break-after:avoid}
+ #daily-work-print p{font-size:var(--dwl-print-font-size);line-height:1.55}
  #daily-work-print .dwl-ref{text-align:right}
  #daily-work-print .dwl-meta{border-bottom:1px solid #9ba4af;padding-bottom:.55rem}
  #daily-work-print .dwl-approval{border-collapse:collapse;margin:.55rem 0 1rem auto;break-inside:avoid}
- #daily-work-print .dwl-approval th,#daily-work-print .dwl-approval td{border:1px solid #9ba4af;width:4em;text-align:center;height:1.55em;font-size:10pt;padding:.2em}
+ #daily-work-print .dwl-approval th,#daily-work-print .dwl-approval td{border:1px solid #9ba4af;width:4em;text-align:center;height:1.55em;font-size:calc(var(--dwl-print-font-size) - 1pt);padding:.2em;overflow-wrap:anywhere}
  #daily-work-print .dwl-text{white-space:pre-wrap;overflow-wrap:anywhere}
  #daily-work-print .dwl-safety{border-top:1px solid #9ba4af;padding-top:.4rem}
 }
