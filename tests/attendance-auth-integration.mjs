@@ -134,6 +134,36 @@ const [officeId, officeLatText, officeLongText, officeRadiusText] = officeRaw.sp
 const [officeLat, officeLong, officeRadius] = [officeLatText, officeLongText, officeRadiusText].map(Number);
 check(Number.isFinite(officeLat) && Number.isFinite(officeLong), 'resolve attendance office coordinates');
 equal(officeRadius, 60, 'existing 60m attendance geofence remains unchanged');
+const workDate = sql("select (now() at time zone 'Asia/Seoul')::date::text");
+
+const correctClockIn = (employee, action = 'set_time') => rpc('create_attendance_correction', admin.token, {
+  p_employee_uuid: employee.employeeUuid, p_work_date: workDate,
+  p_event_type: 'clock_in', p_action: action,
+  p_corrected_event_at: action === 'set_time' ? `${workDate}T00:00:00+09:00` : null,
+  p_reason: '가상 출근 누락 보정 검증',
+});
+
+const backfilledWorker = await createLinkedEmployee({
+  email: 'attendance-backfill-checkout@example.test', name: '관리자 보정 후 퇴근 검증',
+  role: 'general_worker', attendanceRequired: true,
+});
+const clockOut = (latitude = officeLat) => rpc('record_attendance_event', backfilledWorker.token, {
+  p_event_type: 'clock_out', p_latitude: latitude, p_longitude: officeLong, p_accuracy_m: 10,
+});
+equal((await clockOut()).data?.code, 'CLOCK_IN_REQUIRED', 'a worker with no effective clock-in still cannot clock out');
+equal((await correctClockIn(backfilledWorker)).data?.mode, 'manual_backfill', 'admin can backfill a missed clock-in');
+const correctedToday = await rpc('get_my_attendance_today', backfilledWorker.token);
+equal(correctedToday.data?.clock_in?.status, 'corrected', 'the app shows the administrator’s clock-in');
+equal((await clockOut(officeLat + 0.01)).data?.code, 'OUTSIDE_GEOFENCE', 'admin clock-in preserves the checkout geofence');
+equal((await correctClockIn(backfilledWorker, 'invalidate')).data?.effective?.status, 'correction_invalidated', 'admin can invalidate the backfill before checkout');
+equal((await clockOut()).data?.code, 'CLOCK_IN_REQUIRED', 'an invalidated clock-in cannot unlock checkout');
+equal((await correctClockIn(backfilledWorker)).data?.code, 'ATTENDANCE_CORRECTED', 'admin can restore the effective clock-in');
+equal((await clockOut()).data?.code, 'ATTENDANCE_RECORDED', 'worker can directly clock out after a corrected clock-in');
+equal((await clockOut()).data?.code, 'ALREADY_RECORDED', 'retrying checkout does not duplicate the entry');
+const checkedOutToday = await rpc('get_my_attendance_today', backfilledWorker.token);
+equal(checkedOutToday.data?.clock_in?.event_at, correctedToday.data?.clock_in?.event_at, 'clock-out leaves the corrected clock-in timestamp intact');
+equal(checkedOutToday.data?.clock_out?.status, 'recorded', 'direct checkout is shown as the employee’s own record');
+equal(sql(`select count(*) from public.attendance_events where profile_id='${backfilledWorker.id}'::uuid and event_type='clock_in'`), '0', 'the server does not manufacture a raw clock-in');
 
 const lead = await createLinkedEmployee({
   email: 'attendance-lead@example.test', name: '근태 테스트 운영팀장', role: 'promotion_lead', attendanceRequired: true,
@@ -141,23 +171,13 @@ const lead = await createLinkedEmployee({
 const leadToday = await rpc('get_my_attendance_today', lead.token, {});
 equal(leadToday.data?.attendance_required, true, 'attendance-required promotion lead is an attendance subject regardless of role');
 
-// The server-authoritative 06:00 clock-in opening rule is intentionally left
-// untouched. Seed the prerequisite valid clock-in in this isolated database so
-// the exception-review path below is deterministic at every CI run time.
-const leadClockInFixtureId = sql(`insert into public.attendance_events (
-  profile_id, work_date, event_type, status, event_at, requested_at,
-  latitude, longitude, accuracy_m, distance_m, location_id
-) values (
-  '${lead.id}'::uuid, (now() at time zone 'Asia/Seoul')::date, 'clock_in', 'recorded', now(), now(),
-  ${officeLat}, ${officeLong}, 10, 0, '${officeId}'::uuid
-) returning id::text`);
-check(Boolean(leadClockInFixtureId), 'seed a valid clock-in prerequisite for the time-independent clock-out exception fixture');
+equal((await correctClockIn(lead)).data?.mode, 'manual_backfill', 'admin can backfill the attendance lead’s clock-in');
 
 const ownException = await rpc('request_attendance_exception', lead.token, {
   p_event_type: 'clock_out', p_failure_code: 'POSITION_UNAVAILABLE',
   p_latitude: null, p_longitude: null, p_accuracy_m: null,
 });
-equal(ownException.data?.code, 'EXCEPTION_REQUESTED', 'attendance subject can request a genuine GPS clock-out exception after a valid clock-in');
+equal(ownException.data?.code, 'EXCEPTION_REQUESTED', 'attendance subject can request a GPS clock-out exception after a corrected clock-in');
 const leadEventId = sql(`select id::text from public.attendance_events where profile_id='${lead.id}'::uuid and event_type='clock_out' order by created_at desc limit 1`);
 check(Boolean(leadEventId), 'resolve pending self-review event');
 
@@ -284,7 +304,6 @@ equal(
   'eligible Employee clock-in keeps the server-authoritative opening rule',
 );
 
-const workDate = sql("select (now() at time zone 'Asia/Seoul')::date::text");
 // Corrections below require one raw clock-in. When the production rule correctly
 // blocks a real clock-in before 06:00, create only this isolated DB fixture;
 // production clock-in behavior remains asserted above.
