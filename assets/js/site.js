@@ -109,12 +109,13 @@
   }
 
   function syncEmployeeEntry() {
+    const page = currentPageName();
     document.querySelectorAll('.desktop-nav, [data-mobile-nav]').forEach(nav => {
       const link = [...nav.querySelectorAll(':scope > a')].find(candidate => {
         return candidate.classList.contains('staff-nav') || normalizedHref(candidate) === 'staff/';
       });
       if (!link) {
-        console.warn('공개 메뉴 정적 링크 누락: 임직원 (staff/)');
+        if (page !== 'index.html') console.warn('공개 메뉴 정적 링크 누락: 임직원 (staff/)');
         return;
       }
       // HTML owns labels and order on both surfaces. This gate only controls
