@@ -38,13 +38,17 @@ async function exerciseHomePageJumps(page) {
     assert.ok(box && box.width >= 44 && box.height >= 44, 'page jump has a touch-sized target');
   }
   await down.click();
-  await page.waitForFunction(() => scrollY > 0 && Math.abs(scrollY + innerHeight - document.documentElement.scrollHeight) <= 2);
+  await page.waitForFunction(
+    () => scrollY > 0 && Math.abs(scrollY + innerHeight - document.documentElement.scrollHeight) <= 2,
+    null,
+    { polling: 100 }
+  );
   const staff = page.locator('footer').getByRole('link', { name: '임직원', exact: true });
   assert.equal(await staff.count(), 1);
   assert.equal(canonicalHref(await staff.getAttribute('href')), 'staff/');
   await staff.click({ trial: true });
   await up.press('Enter');
-  await page.waitForFunction(() => scrollY === 0);
+  await page.waitForFunction(() => scrollY === 0, null, { polling: 100 });
 }
 
 // Real local + exact-head hosted gate. Public navigation only; no login submission,
@@ -178,7 +182,7 @@ export async function exercisePublicHeaders(browser, base, root, output) {
     await context.close();
   }
   for(const width of[1440,390]){
-    const context=await newPhotoSafeContext(browser, {viewport:{width,height:900},javaScriptEnabled:false});
+    const context=await newPhotoSafeContext(browser, {viewport:{width,height:900},javaScriptEnabled:false,reducedMotion:'reduce'});
     const page=await context.newPage();await page.goto(base+'/index.html');
     for(const selector of['.desktop-nav','[data-mobile-nav]'])assert.deepEqual((await page.locator(selector).evaluate(hrefs)).map(canonicalHref),homeOrder,'no-JS authored order including pretty URLs');
     assert.ok(await page.locator(width===390?'[data-mobile-nav]':'.desktop-nav').isVisible(),'no-JS navigation remains visible');
