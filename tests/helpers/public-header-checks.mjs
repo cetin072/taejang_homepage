@@ -5,7 +5,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { gotoPublicDocument, gotoPublicReady } from './public-page-ready.mjs';
 
-const order = ['about.html','business.html','workplace.html','archive.html','partnership.html','library.html','resources.html','staff/'];
+const homeOrder = ['about.html','business.html','workplace.html','archive.html','partnership.html','library.html','resources.html'];
+const order = [...homeOrder, 'staff/'];
 const hrefs = nav => [...nav.querySelectorAll(':scope > a')].map(a => a.getAttribute('href'));
 const canonicalHref = href => {
   const relative = href.split('#')[0].replace(/^\//,'');
@@ -26,6 +27,28 @@ async function headerReady(page,url,diagnostics) {
     console.error('HEADER_ASSET_DIAGNOSTICS:'+url+'\n'+diagnostics.join('\n'));
     throw error;
   }
+}
+
+async function exerciseHomePageJumps(page) {
+  const jumps = page.getByRole('navigation', { name: '페이지 이동' });
+  const down = jumps.getByRole('link', { name: '맨 아래로' });
+  const up = jumps.getByRole('link', { name: '맨 위로' });
+  for (const link of [up, down]) {
+    const box = await link.boundingBox();
+    assert.ok(box && box.width >= 44 && box.height >= 44, 'page jump has a touch-sized target');
+  }
+  await down.click();
+  await page.waitForFunction(
+    () => scrollY > 0 && Math.abs(scrollY + innerHeight - document.documentElement.scrollHeight) <= 2,
+    null,
+    { polling: 100 }
+  );
+  const staff = page.locator('footer').getByRole('link', { name: '임직원', exact: true });
+  assert.equal(await staff.count(), 1);
+  assert.equal(canonicalHref(await staff.getAttribute('href')), 'staff/');
+  await staff.click({ trial: true });
+  await up.press('Enter');
+  await page.waitForFunction(() => scrollY === 0, null, { polling: 100 });
 }
 
 // Real local + exact-head hosted gate. Public navigation only; no login submission,
@@ -74,6 +97,7 @@ export async function exercisePublicHeaders(browser, base, root, output) {
       ? new Promise(resolve => setTimeout(resolve, 2500)) : Promise.resolve();
     for (const file of [...pages,...generated]) {
       await pacePreview();
+      const expectedOrder = file === 'index.html' ? homeOrder : order;
       // This new gate measures shared headers, not the unrelated live archive
       // feed. Keep the existing whole-landing readiness gate unchanged below.
       const route=file==='index.html' ? '/' : '/'+file.replace(/\.html$/, '');
@@ -81,16 +105,16 @@ export async function exercisePublicHeaders(browser, base, root, output) {
       const first = await page.evaluate(()=>window.__headerBefore);
       assert.deepEqual(await page.evaluate(()=>window.__menuBeforeSite),
         {ready:true,visible:false},file+': menu is closed before later site.js enhancement, without a first-paint flash');
-      assert.deepEqual(first.map(links=>links.map(canonicalHref)),[order,order],file+': first authored order on both surfaces, including Netlify pretty URLs');
+      assert.deepEqual(first.map(links=>links.map(canonicalHref)),[expectedOrder,expectedOrder],file+': first authored order on both surfaces, including Netlify pretty URLs');
       assert.ok(first.every(links => links.includes('/partnership')), file + ': authored contact links open the page top');
-      for (const selector of ['.desktop-nav','[data-mobile-nav]']) assert.deepEqual((await page.locator(selector).evaluate(hrefs)).map(canonicalHref),order,file+': runtime order');
+      for (const selector of ['.desktop-nav','[data-mobile-nav]']) assert.deepEqual((await page.locator(selector).evaluate(hrefs)).map(canonicalHref),expectedOrder,file+': runtime order');
       await page.waitForTimeout(120);
       assert.deepEqual(await page.evaluate(()=>window.__headerMutations),[],file+': no runtime header insertion/removal/reorder');
       if(width===390) {
         await page.locator('[data-menu-button]').click();
         const metrics=await page.locator('[data-mobile-nav]').evaluate(nav=>({
           links:[...nav.children].map(a=>({h:a.getBoundingClientRect().height,left:a.getBoundingClientRect().left})),
-          staff:nav.querySelector('.staff-nav').innerText,
+          staff:nav.querySelector('.staff-nav')?.innerText ?? null,
           app:nav.querySelector('.resources-nav').innerText,
           border:getComputedStyle(nav.querySelector('.resources-nav')).borderLeftWidth,
           indent:getComputedStyle(nav.querySelector('.resources-nav')).paddingLeft,
@@ -100,7 +124,7 @@ export async function exercisePublicHeaders(browser, base, root, output) {
         assert.equal(metrics.links.at(-1).left,metrics.links.at(-2).left);
         assert.equal(metrics.border,'0px');assert.equal(metrics.indent,'0px');
         assert.equal(await page.locator('[data-mobile-nav] a[href="/partnership"]').count(),1);
-        assert.equal(metrics.staff,'임직원 로그인');
+        assert.equal(metrics.staff,file === 'index.html' ? null : '임직원 로그인');
         assert.equal(metrics.app,'서비스·상품');
         assert.equal(metrics.contact,'rgba(0, 0, 0, 0)',file+': contact is a normal navigation link');
         await page.keyboard.press('Escape');
@@ -117,7 +141,11 @@ export async function exercisePublicHeaders(browser, base, root, output) {
     // First-paint sampling is complete. Follow the real menu across pages and
     // verify each actual navigation response without reloading the homepage.
     await page.unroute('**/assets/js/site.js');
-    await gotoPublicReady(page,base+'/',output);
+    const home = new URL('/', base);
+    // Hide Netlify's review drawer so the real bottom controls can be clicked.
+    if (base.startsWith('https://')) home.searchParams.set('ntl-drawer-state', 'hidden');
+    await gotoPublicReady(page, home.href, output);
+    await exerciseHomePageJumps(page);
     for (const target of order) {
       await pacePreview();
       if(width===390)await page.locator('[data-menu-button]').click();
@@ -157,11 +185,12 @@ export async function exercisePublicHeaders(browser, base, root, output) {
     await context.close();
   }
   for(const width of[1440,390]){
-    const context=await newPhotoSafeContext(browser, {viewport:{width,height:900},javaScriptEnabled:false});
+    const context=await newPhotoSafeContext(browser, {viewport:{width,height:900},javaScriptEnabled:false,reducedMotion:'reduce'});
     const page=await context.newPage();await page.goto(base+'/index.html');
-    for(const selector of['.desktop-nav','[data-mobile-nav]'])assert.deepEqual((await page.locator(selector).evaluate(hrefs)).map(canonicalHref),order,'no-JS authored order including pretty URLs');
+    for(const selector of['.desktop-nav','[data-mobile-nav]'])assert.deepEqual((await page.locator(selector).evaluate(hrefs)).map(canonicalHref),homeOrder,'no-JS authored order including pretty URLs');
     assert.ok(await page.locator(width===390?'[data-mobile-nav]':'.desktop-nav').isVisible(),'no-JS navigation remains visible');
     if(width===390)assert.equal(await page.locator('[data-menu-button]').isVisible(),false,'no-JS fallback has no inactive toggle');
+    await exerciseHomePageJumps(page);
     await context.close();
   }
   // The resource hub is authored HTML: pending materials are not dead links,

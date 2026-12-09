@@ -28,7 +28,7 @@ const publicPages = [
   'location.html'
 ];
 
-const headerHrefs = ['about.html', 'business.html', 'workplace.html', 'archive.html', '/partnership', '/library', 'resources.html', 'staff/'];
+const headerHrefs = ['about.html', 'business.html', 'workplace.html', 'archive.html', '/partnership', '/library', 'resources.html'];
 const footerHrefs = ['about.html', 'business.html', 'workplace.html', 'archive.html', 'partnership.html', 'library.html', 'resources.html', 'location.html'];
 const compactFooterPages = new Set(['resources.html', 'minhwa-gallery.html']);
 
@@ -77,7 +77,10 @@ for (const filename of publicPages) {
     assert.equal((html.match(/class="resources-nav" href="resources\.html" aria-current="page"/g) || []).length, 2,
       'the resources page marks its desktop/mobile current link before JavaScript');
   }
-  {
+  if (filename === 'index.html') {
+    assert.doesNotMatch(desktopNav + mobileNav, /class="staff-nav"|href="staff\/"/, '홈 헤더와 모바일 메뉴에는 로그인 링크를 두지 않습니다');
+    assert.match(html, /<footer\b[\s\S]*?<a href="staff\/" data-footer-staff-login aria-label="임직원">임직원<\/a>[\s\S]*?<\/footer>/, '홈 푸터 로그인은 HTML에서 바로 사용할 수 있습니다');
+  } else {
     assert.match(desktopNav, /<a class="staff-nav" href="staff\/">임직원 로그인<\/a>/, `${filename} 데스크톱 임직원 메뉴는 첫 페인트부터 정적으로 있어야 합니다`);
     assert.match(mobileNav, /<a class="staff-nav" href="staff\/">임직원 로그인<\/a>/, `${filename} 모바일 임직원 로그인 메뉴는 첫 페인트부터 정적으로 있어야 합니다`);
     assert.ok(desktopNav.indexOf('href="resources.html"') < desktopNav.indexOf('href="staff/"'), `${filename} 데스크톱 서비스·상품은 임직원 앞에 둡니다`);

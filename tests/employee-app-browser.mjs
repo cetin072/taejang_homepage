@@ -207,8 +207,12 @@ try {
       });
       assert.equal(mobileStyle.background, 'rgba(0, 0, 0, 0)', name + ': app guide has no button fill');
       assert.equal(mobileStyle.borderLeftWidth, '0px', name + ': app guide has no nested-menu divider');
-      const alignment = await mobileAppLink.evaluate(el => ({ app: el.getBoundingClientRect().left, staff: el.closest('nav').querySelector('.staff-nav').getBoundingClientRect().left, padding: getComputedStyle(el).paddingLeft }));
-      assert.equal(alignment.app, alignment.staff, name + ': independent utility links align');
+      const alignment = await mobileAppLink.evaluate(el => ({
+        app: el.getBoundingClientRect().left,
+        previous: el.previousElementSibling.getBoundingClientRect().left,
+        padding: getComputedStyle(el).paddingLeft
+      }));
+      assert.equal(alignment.app, alignment.previous, name + ': public menu links align');
       assert.equal(alignment.padding, '0px', name + ': no app indentation');
       assert.equal(mobileStyle.color, 'rgb(27, 67, 50)', name + ': app guide readable');
       assert.equal(mobileStyle.contact, 'rgba(0, 0, 0, 0)', name + ': contact uses the standard mobile link');
