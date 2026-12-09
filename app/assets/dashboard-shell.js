@@ -489,10 +489,12 @@
     const role = window.TaejangApp.getRoute();
     const legacyAllowed = item && window.TaejangPlatformNavigationRegistry?.visibleForRole(registryItem || item, role) !== false
       && (!item.capabilities?.length || (window.TaejangApp.hasCapabilityContract?.() && item.capabilities.some(code => window.TaejangApp.can?.(code) === true)));
+    const progress = el('menu-loading-status');
     let committed = false;
     openingView = true;
     syncSettingsActionAvailability();
     try {
+      if (progress) progress.textContent = '화면을 여는 중…';
       const allowed = item && (window.TaejangMenuAuthority
         ? await window.TaejangMenuAuthority.beforeOpen(viewMenuKey(key), legacyAllowed) : legacyAllowed);
       if (pendingView || role !== window.TaejangApp.getRoute()) return;
@@ -528,6 +530,7 @@
         el('dashboard-main').replaceChildren(text('p', committed ? '화면을 불러오지 못했습니다. 다시 열어 주세요.' : '권한을 확인하지 못했습니다. 다시 열어 주세요.', 'message error'));
       }
     } finally {
+      if (progress) progress.textContent = '';
       openingView = false;
       syncSettingsActionAvailability();
       const next = pendingView;

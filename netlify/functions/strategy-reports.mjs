@@ -99,10 +99,12 @@ export function createHandler({ env = process.env, fetchImpl = fetch, now = () =
       const range = monthRange(month);
       const searchAll = search && !params.has('month');
       const query = (table, values) => request(`/rest/v1/${table}?${new URLSearchParams(values)}`, 'STRATEGY_READ_FAILED', {}, true);
-      const spaces = await query('workspaces', { select: 'id,kind,owner_user_id', kind: 'eq.personal', owner_user_id: `eq.${actor.id}`, limit: '2' });
+      const spaces = await query('workspaces', { select: 'id,kind,owner_user_id,workspace_members(user_id,role)',
+        kind: 'eq.personal', owner_user_id: `eq.${actor.id}`, limit: '2',
+        'workspace_members.user_id': `eq.${actor.id}`, 'workspace_members.role': 'eq.owner', 'workspace_members.limit': '2' });
       if (!Array.isArray(spaces) || spaces.length !== 1 || !uuid(spaces[0].id) || spaces[0].kind !== 'personal' || spaces[0].owner_user_id !== actor.id) throw fail(403, 'PERSONAL_WORKSPACE_UNAVAILABLE');
       const workspace = spaces[0].id;
-      const members = await query('workspace_members', { select: 'user_id,role', workspace_id: `eq.${workspace}`, user_id: `eq.${actor.id}`, role: 'eq.owner', limit: '2' });
+      const members = spaces[0].workspace_members;
       if (!Array.isArray(members) || members.length !== 1 || members[0].user_id !== actor.id || members[0].role !== 'owner') throw fail(403, 'PERSONAL_WORKSPACE_UNAVAILABLE');
       const scope = { workspace_id: `eq.${workspace}`, action_kind: 'eq.note', institution: 'eq.태장', status: 'neq.cancelled', 'metadata->taejangStrategy->>schema': 'eq.v1' };
       const reportScope = { ...scope, created_by_user_id: 'is.null', 'metadata->taejangStrategy->>kind': 'eq.report', 'metadata->author->>kind': 'eq.chatgpt_automation' };

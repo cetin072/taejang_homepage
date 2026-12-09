@@ -54,11 +54,11 @@ document.getElementById('logout-button').addEventListener('click',()=>{actor=nul
 </script><script src="/app/assets/platform-navigation-registry.js"></script><script src="/app/assets/dashboard-shell.js"></script><script>document.dispatchEvent(new CustomEvent('taejang-app-ready',{detail:{route:role,label:'합성 역할'}}));</script></html>`;
 
 const browser = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}), args: ['--no-sandbox'] });
-async function fixture(width, { role = 'operations_manager', simulation = false } = {}) {
+async function fixture(width, { role = 'operations_manager', simulation = false, initialGetMode = 'success' } = {}) {
   const page = await browser.newPage({ viewport: { width, height: 1000 } });
   page.setDefaultTimeout(6000);
   await page.clock.setFixedTime(new Date('2027-01-02T10:30:00Z'));
-  const state = { gets: [], posts: [], errors: [], getMode: 'success', postMode: 'success', held: [], stored: new Map(), unsafeUrl: false };
+  const state = { gets: [], posts: [], errors: [], getMode: initialGetMode, postMode: 'success', held: [], stored: new Map(), unsafeUrl: false };
   page.on('pageerror', error => state.errors.push(error.message));
   function payload(month) {
     const eveningReportId = month === '2026-12' ? 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' : eveningId;
@@ -291,6 +291,19 @@ try {
     assert.deepEqual(state.errors, []);
     console.log(JSON.stringify({ width, synthetic: true, shell: true, reportItems: true, dateHistory: true, keywordSearch: true, plainText: true, overflow: false, draftPreservation: true, lostResponseRetry: true, crossMonthProcessing: true, errorEmptyStale: true, lateLogoutGet: true }));
     await page.close();
+  }
+
+  // A slow first report must not serialize later menu clicks behind its fetch.
+  {
+    const f = await fixture(980, { initialGetMode: 'hold' });
+    await assertEventually(() => f.state.held.length === 1, 'first GET is waiting');
+    await f.page.locator('#app-nav [data-menu-key="dashboard"]').click();
+    await f.page.waitForFunction(() => document.querySelector('.strategy-reports') === null);
+    await f.release();
+    await f.page.waitForTimeout(50);
+    assert.equal(await f.page.locator('.strategy-report-body').count(), 0);
+    assert.deepEqual(f.state.errors, []);
+    await f.page.close();
   }
 
   // A reply in flight can outlive its form: switching history must keep both

@@ -32,9 +32,13 @@ function fixture(options = {}) {
     if (options.schemaMissing) return Response.json({ message: 'private detail' }, { status: 406 });
     if (u.pathname.endsWith('/workspaces')) {
       assert.equal(u.searchParams.get('owner_user_id'), 'eq.' + actor); assert.equal(u.searchParams.get('kind'), 'eq.personal');
-      return Response.json(options.noSpace ? [] : [{ id: space, kind: options.shared ? 'team' : 'personal', owner_user_id: options.foreignOwner ? other : actor }]);
+      assert.match(u.searchParams.get('select'), /workspace_members\(user_id,role\)/);
+      assert.equal(u.searchParams.get('workspace_members.user_id'), 'eq.' + actor);
+      assert.equal(u.searchParams.get('workspace_members.role'), 'eq.owner');
+      const row = { id: space, kind: options.shared ? 'team' : 'personal', owner_user_id: options.foreignOwner ? other : actor,
+        workspace_members: options.noMember ? [] : [{ user_id: actor, role: options.member ? 'member' : 'owner' }] };
+      return Response.json(options.noSpace ? [] : options.multipleSpaces ? [row, row] : [row]);
     }
-    if (u.pathname.endsWith('/workspace_members')) return Response.json([{ user_id: actor, role: options.member ? 'member' : 'owner' }]);
     if (u.pathname.endsWith('/rpc/save_my_worklog_with_schedule')) {
       assert.equal(init.method, 'POST'); saved = JSON.parse(init.body);
       if (options.saveFailure) return Response.json({ message: 'private error' }, { status: 500 });
@@ -126,7 +130,7 @@ test('keyword search escapes text delimiters, supports an explicit month and pre
     assert.equal(invalid.calls.some(({ u }) => u.pathname.endsWith('/work_records')), false);
   }
 });
-for (const option of ['expired', 'anonymous', 'inactive', 'wrongActor', 'simulation', 'noSpace', 'shared', 'foreignOwner', 'member', 'disabled']) {
+for (const option of ['expired', 'anonymous', 'inactive', 'wrongActor', 'simulation', 'noSpace', 'shared', 'foreignOwner', 'member', 'noMember', 'multipleSpaces', 'disabled']) {
   test(`rejects ${option} before any report access`, async () => {
     const f = fixture({ [option]: true }); assert.ok((await f.run()).status >= 400);
     assert.equal(f.calls.some(c => c.u.pathname.endsWith('/work_records')), false);
