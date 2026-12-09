@@ -141,7 +141,10 @@ export async function exercisePublicHeaders(browser, base, root, output) {
     // First-paint sampling is complete. Follow the real menu across pages and
     // verify each actual navigation response without reloading the homepage.
     await page.unroute('**/assets/js/site.js');
-    await gotoPublicReady(page,base+'/',output);
+    const home = new URL('/', base);
+    // Hide Netlify's review drawer so the real bottom controls can be clicked.
+    if (base.startsWith('https://')) home.searchParams.set('ntl-drawer-state', 'hidden');
+    await gotoPublicReady(page, home.href, output);
     await exerciseHomePageJumps(page);
     for (const target of order) {
       await pacePreview();
