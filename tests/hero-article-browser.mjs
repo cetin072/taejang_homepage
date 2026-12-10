@@ -24,6 +24,15 @@ const server = http.createServer(async (req, res) => {
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const base = process.env.HERO_QA_BASE || `http://127.0.0.1:${server.address().port}`;
 const articleUrl = 'https://www.gyeongnam.go.kr/gonggam/index.gyeong?menuCd=DOM_000001514000000000&ggSeq=41900&gg_depth1=12&gg_depth2=02&ggVolumeAndNewOldStatus=163%3ANEW#snsClose';
+async function checkPlayIcon(poster) {
+  const icon = poster.locator('.hero-video-play');
+  assert.equal(await icon.textContent(), '', 'play badge contains no font glyph');
+  assert.match(await icon.evaluate(el => getComputedStyle(el, '::before').clipPath), /^polygon\(/, 'play triangle is drawn by CSS');
+  const [posterBox, badgeBox] = await Promise.all([poster.boundingBox(), icon.boundingBox()]);
+  assert.ok(badgeBox.width >= 44 && Math.abs(badgeBox.height - badgeBox.width) < 1, 'play badge is round');
+  assert.ok(Math.abs(badgeBox.x + badgeBox.width / 2 - posterBox.x - posterBox.width / 2) < 1, 'badge is horizontally centered');
+  assert.ok(Math.abs(badgeBox.y + badgeBox.height / 2 - posterBox.y - posterBox.height / 2) < 1, 'badge is vertically centered');
+}
 let browser;
 try {
   browser = await chromium.launch({ headless: true,
@@ -106,24 +115,36 @@ try {
       assert.equal(await active.isVisible(), true);
       assert.ok(Math.abs((await slider.boundingBox()).height - initialHeight) < 1, 'slide changes do not shift card height');
       const videoCaption = active.locator('.hero-video-caption');
+      const poster = active.locator('[data-youtube-play]');
       assert.equal(await videoCaption.isVisible(), true, 'video has a visible caption below its poster');
-      assert.equal(await active.locator('.hero-video-poster').evaluate(el => getComputedStyle(el, '::after').backgroundImage), 'none', 'featured thumbnail has no dark overlay');
-      const posterBox = await active.locator('.hero-video-poster').boundingBox();
+      assert.equal(await poster.evaluate(el => getComputedStyle(el, '::after').backgroundImage), 'none', 'featured thumbnail has no dark overlay');
+      const posterBox = await poster.boundingBox();
+      await checkPlayIcon(poster);
       const captionBox = await videoCaption.boundingBox();
       const indicatorBox = await slider.locator('.hero-video-indicators').boundingBox();
       assert.ok(posterBox.height >= 100 && captionBox.y >= posterBox.y + posterBox.height - 1, 'caption does not cover thumbnail or play button');
       const textBox = await videoCaption.locator(':scope > :last-child').boundingBox();
       assert.ok(textBox.y + textBox.height <= indicatorBox.y, 'caption text clears slide indicators');
       await page.screenshot({ path: path.join(output, `hero-video-${indicator}-${width}.png`), fullPage: false });
-      await active.locator('[data-youtube-play]').click();
+      if (indicator === 1) {
+        await slider.focus();
+        await page.keyboard.press('Tab');
+        assert.equal(await poster.evaluate(el => document.activeElement === el), true);
+        assert.equal(await poster.evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
+        await page.keyboard.press('Enter');
+      } else {
+        await poster.click();
+      }
       assert.equal(await videoCaption.isVisible(), true, 'caption persists during playback');
       const playerUrl = new URL(await active.locator('iframe').getAttribute('src'));
       assert.equal(playerUrl.pathname, `/embed/${id}`);
       assert.equal(playerUrl.searchParams.get('autoplay'), '1');
       await slider.locator('[data-hero-video-next]').click();
       assert.equal(await slider.locator('iframe').count(), 0, 'leaving video destroys player to stop playback');
-      assert.equal(await active.locator('[data-youtube-play]').count(), 1);
+      assert.equal(await poster.count(), 1);
       assert.equal(await videoCaption.count(), 1, 'restoring poster preserves exactly one caption');
+      await slider.locator(`[data-hero-video-indicator="${indicator}"]`).click();
+      await checkPlayIcon(poster);
     }
     await slider.locator('[data-hero-video-indicator="0"]').click();
     await article.focus();

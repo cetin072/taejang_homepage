@@ -60,7 +60,7 @@ try {
     console.log(`PASS ${width}px: ${pages.length} pages, compact targets, contrast, no clipping, focus and JS-off navigation`);
     await context.close();
   }
-  // Late font responses must not repaint the text a visitor is already reading.
+  // A loaded serif subset must not leave neighboring glyphs stuck in fallback.
   for (const width of [390, 1280]) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
     try {
@@ -72,29 +72,36 @@ try {
           await page.route('**/*', async route => {
             const url = route.request().url();
             if (!url.startsWith(base)) return route.abort();
-            if (url.endsWith('.woff2')) await holdFonts;
+            if (url.endsWith('.woff2') && !url.endsWith('/taejang-serif-headline.woff2')) await holdFonts;
             return route.continue();
           });
           await page.goto(`${base}/${file}`, { waitUntil: 'domcontentloaded' });
           if (width === 390) await page.locator('[data-menu-button]').click();
-          const selectors = [width === 390 ? '.mobile-nav a' : '.desktop-nav a', 'main h1', '.footer h3', '.footer-shortcuts a'];
+          const ui = [width === 390 ? '.mobile-nav a' : '.desktop-nav a', '.footer-shortcuts a'];
+          const serif = file === 'index.html'
+            ? ['main h1', '#about-title', '#business-title', '.about-principle-strip li:nth-child(2)',
+              '.business-card h3', '.business-card:nth-child(2) h3', '.footer h3']
+            : ['main h1', '.footer h3'];
           const client = await context.newCDPSession(page);
           await client.send('DOM.enable');
           await client.send('CSS.enable');
           const { root: { nodeId: documentId } } = await client.send('DOM.getDocument');
-          const textFonts = async () => Promise.all(selectors.map(async selector => {
+          const textFonts = async selectors => Promise.all(selectors.map(async selector => {
             const { nodeId } = await client.send('DOM.querySelector', { nodeId: documentId, selector });
-            const { fonts } = await client.send('CSS.getPlatformFontsForNode', { nodeId });
-            return fonts;
+            assert.ok(nodeId, selector);
+            return (await client.send('CSS.getPlatformFontsForNode', { nodeId })).fonts;
           }));
           await page.waitForTimeout(250);
-          const firstPaint = await textFonts();
+          const firstPaint = await textFonts(ui);
           assert.ok(firstPaint.every(fonts => fonts.length && fonts.every(font => !font.isCustomFont)));
-          const lateFont = page.waitForResponse(response => response.url().endsWith('.woff2') && response.ok());
+          assert.ok((await textFonts(serif)).some(fonts => fonts.some(font => !font.isCustomFont)), 'blocked serif subsets use fallback');
           releaseFonts();
-          await lateFont;
           await page.evaluate(() => document.fonts.ready);
-          assert.deepEqual(await textFonts(), firstPaint, `${file} ${width}px: text keeps its first-paint fonts`);
+          assert.deepEqual(await textFonts(ui), firstPaint, `${file} ${width}px: navigation and links keep their first-paint fonts`);
+          for (const [index, fonts] of (await textFonts(serif)).entries()) {
+            assert.ok(fonts.length && fonts.every(font => font.isCustomFont && /^Taejang Serif/.test(font.familyName)),
+              `${file} ${width}px ${serif[index]}: all glyphs use the site serif after loading (${JSON.stringify(fonts)})`);
+          }
         } finally {
           releaseFonts();
           await page.close();
@@ -102,7 +109,7 @@ try {
       }
     } finally { await context.close(); }
   }
-  console.log('PASS delayed fonts: heading, desktop/mobile menu and footer keep their first-paint typography');
+  console.log('PASS delayed fonts: serif headings converge on one family and navigation keeps its first-paint typography');
   // Capture the normal JS-enabled page, including lazy photos and the collapsed mobile menu.
   for (const width of [390, 1440]) {
     const context = await browser.newContext({ reducedMotion: 'reduce', viewport: { width, height: 900 } });
