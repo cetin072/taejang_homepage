@@ -5,6 +5,7 @@ import { createContext, type PropsWithChildren, useContext, useEffect, useMemo, 
 
 import { disableCurrentPushDevice } from '@/src/notifications/push-registration';
 import { clearNoticeCache } from '@/src/features/notices/notice-cache';
+import { watchAuthForeground } from '@/src/platform/auth-foreground';
 import { getApiBaseUrl, loadPublicPlatformConfig, type PublicPlatformConfig } from '@/src/platform/config';
 import { friendlyError } from '@/src/platform/friendly-error';
 import { createPlatformSupabaseClient, type PlatformSupabaseClient } from '@/src/platform/supabase';
@@ -73,17 +74,16 @@ export function PlatformProvider({ children }: PropsWithChildren) {
         authSubscription = authData.subscription;
 
         const refreshForegroundSession = async () => {
-          nextClient.auth.startAutoRefresh();
           const { data: current } = await nextClient.auth.getSession();
           if (!current.session) return;
           const { data: refreshed, error: refreshError } = await nextClient.auth.refreshSession();
           if (!refreshError && alive) setSession(refreshed.session);
         };
 
-        if (AppState.currentState === 'active') void refreshForegroundSession();
-        appStateSubscription = AppState.addEventListener('change', (nextState) => {
-          if (nextState === 'active') void refreshForegroundSession();
-          else nextClient.auth.stopAutoRefresh();
+        appStateSubscription = watchAuthForeground(AppState, {
+          start: () => nextClient.auth.startAutoRefresh(),
+          stop: () => nextClient.auth.stopAutoRefresh(),
+          refresh: () => { void refreshForegroundSession(); },
         });
       } catch (nextError) {
         if (!alive) return;
