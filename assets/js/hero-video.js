@@ -40,7 +40,6 @@
     thumbnail.loading = 'lazy';
     playIcon.className = 'hero-video-play';
     playIcon.setAttribute('aria-hidden', 'true');
-    playIcon.textContent = '▶';
     poster.append(thumbnail, playIcon);
 
     container.insertBefore(poster, iframe);
