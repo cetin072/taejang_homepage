@@ -24,6 +24,7 @@
     },
     "plugins": [
       "./plugins/with-release-upload-signing",
+      "./plugins/with-release-r8",
       "expo-router",
       [
         "expo-splash-screen",
