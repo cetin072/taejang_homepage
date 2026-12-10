@@ -224,10 +224,10 @@
   function ensureMonthlyDocumentModulesLoaded() {
     if (!monthlyDocumentsLoading) monthlyDocumentsLoading = (async () => {
       loadStyleOnce('assets/monthly-client-documents.css', 'monthly-client-documents');
-      for (const [source, key] of MONTHLY_DOCUMENT_MODULES) {
-        const result = await loadScriptOnce(source, key);
-        if (!result.ok) throw new Error(`${key} failed to load`);
-      }
+      // Ordered classic scripts download together and execute in insertion order.
+      const results = await Promise.all(MONTHLY_DOCUMENT_MODULES.map(([source, key]) => loadScriptOnce(source, key)));
+      const failed = results.find(result => !result.ok);
+      if (failed) throw new Error(`${failed.key} failed to load`);
       if (typeof window.MonthlyClientDocuments?.open !== 'function') throw new Error('monthly-client-documents API unavailable');
     })().catch(() => {
       monthlyDocumentsLoading = null;
