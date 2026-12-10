@@ -1,3 +1,6 @@
+/* Jump directly to the inquiry so loading the preceding content cannot interrupt a smooth scroll. */
+html:has(.partnership-contact:target, .partnership-contact > #contact:target) { scroll-behavior: auto; }
+.partnership-contact > #contact { scroll-margin-top: 0; }
 .inquiry-heading { margin-bottom: 22px; }
 .inquiry-heading .lead { margin: 8px 0 6px; }
 .inquiry-layout { display: grid; gap: 24px; }
