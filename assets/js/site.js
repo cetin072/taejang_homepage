@@ -10,7 +10,8 @@
   ];
 
   sharedStyleHrefs.forEach(href => {
-    if (document.querySelector(`link[href="${href}"]`)) return;
+    const file = href.split('/').pop();
+    if (document.querySelector(`link[href="${href}"], link[data-style-files~="${file}"]`)) return;
     const link = document.createElement('link');
     link.rel = 'stylesheet';
     link.href = href;
