@@ -188,10 +188,11 @@ button{cursor:pointer}
 .brand{display:flex;align-items:center;gap:12px;min-width:0}
 .brand img{height:46px;width:auto}
 .brand-mark{font:700 13px var(--myeongjo);letter-spacing:.18em;color:var(--ink-soft);border-left:1px solid var(--line);padding-left:12px}
-.desktop-nav{display:flex;align-items:center;align-self:stretch;gap:22px}
+.desktop-nav{display:flex;align-items:center;align-self:stretch;gap:clamp(20px,2.2vw,32px)}
 .desktop-nav a{font-size:14px}
 .desktop-nav > a:not(.staff-nav){
   position:relative;display:inline-flex;align-items:center;align-self:stretch;white-space:nowrap;
+  font-weight:700;word-spacing:.12em;
 }
 .desktop-nav > a:not(.staff-nav)::after{
   content:"";position:absolute;inset-inline:0;bottom:-1px;height:2px;border-radius:2px;
@@ -200,7 +201,6 @@ button{cursor:pointer}
 }
 .desktop-nav > a:not(.staff-nav):is(:focus-visible,[aria-current="page"]){color:var(--green)}
 .desktop-nav > a:not(.staff-nav):is(:focus-visible,[aria-current="page"])::after{transform:scaleX(1);opacity:1}
-.desktop-nav > a:not(.staff-nav)[aria-current="page"]{font-weight:700}
 @media (forced-colors: none){
   .desktop-nav > a:not(.staff-nav):focus-visible:not([aria-current="page"]){outline:none}
 }
@@ -216,7 +216,6 @@ button{cursor:pointer}
 
 @media (min-width:1001px) and (max-width:1160px){
   .header-inner{gap:12px}
-  .desktop-nav{gap:13px}
 }
 .menu-btn{display:none;border:0;background:transparent;font-size:25px;color:var(--green-deep)}
 .mobile-nav{display:none;border-top:1px solid var(--line);padding:18px 24px 26px;background:#fff}
