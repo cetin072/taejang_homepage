@@ -325,14 +325,10 @@
     target.replaceChildren(el('p', '신입 가입 요청을 불러오고 있습니다.', 'message'));
 
     try {
-      const [requests, options, existingEmployees, worksites] = await Promise.all([
+      const [requests, options, existingEmployees] = await Promise.all([
         app().rpc('list_employee_signup_requests'),
         app().rpc('get_employee_signup_approval_options'),
-        app().rpc('list_existing_employee_signup_candidates'),
-        route() === 'operations_manager' ? app().rpc('get_employee_registration_worksites').catch(error => {
-          if (error?.code === 'PGRST202' || error?.code === '42501') return [];
-          throw error;
-        }) : []
+        app().rpc('list_existing_employee_signup_candidates')
       ]);
 
       const intro = el('header', null, 'dashboard-intro');
@@ -345,7 +341,7 @@
       const grid = el('section', null, 'phase-c-signup-approval-grid');
       const rows = Array.isArray(requests) ? requests : [];
       if (!rows.length) grid.append(el('p', '현재 승인할 신입 가입 요청이 없습니다.', 'empty'));
-      rows.forEach(profile => grid.append(requestCard(profile, { ...(options || {}), worksites, existing_employees: existingEmployees || [] })));
+      rows.forEach(profile => grid.append(requestCard(profile, { ...(options || {}), existing_employees: existingEmployees || [] })));
       target.replaceChildren(intro, grid);
     } catch (error) {
       target.replaceChildren(el('p', app().friendlyError?.(error) || '가입 요청을 불러오지 못했습니다.', 'message error'));

@@ -87,12 +87,12 @@ function fixture({
       }
       if (name === 'get_employee_signup_approval_options') {
         return {
+          worksites,
           departments: [{ id: departmentId, code: 'production', name: '생산' }],
           positions: [{ id: positionId, code: 'general_worker', name: '일반 근로자' }],
           roles: [{ id: roleId, code: 'general_worker', name: '일반 근로자' }]
         };
       }
-      if (name === 'get_employee_registration_worksites') return worksites;
       if (name === 'list_existing_employee_signup_candidates') {
         return existingCandidates ?? [{ employee_uuid: employeeUuid, employee_id: 'TJ-274001', full_name: employeeName,
           department_name: '생산', position_name: '일반 근로자', hired_on: employeeHiredOn }];

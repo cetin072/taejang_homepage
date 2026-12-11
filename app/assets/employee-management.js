@@ -1542,11 +1542,6 @@
     const registrationOnly = activeEmployeeMenu === 'employee.new'
       && window.TaejangMenuAuthority?.delegated?.('employee.new');
     const context = await app().rpc(registrationOnly ? 'get_employee_registration_context' : 'get_employee_management_context');
-    try {
-      context.worksites = await app().rpc('get_employee_registration_worksites');
-    } catch (error) {
-      if (error?.code !== 'PGRST202' && error?.code !== '42501') throw error;
-    }
     if (!Array.isArray(context?.employees)) return context;
     // Payroll uses the same account name to identify the Google Play review account.
     const employees = context.employees.filter(employee => !/^\[PLAY-REVIEW\]\s+Google Play Reviewer$/i.test(employee.full_name?.trim() || ''));

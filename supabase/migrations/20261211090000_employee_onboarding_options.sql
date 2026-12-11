@@ -31,6 +31,40 @@ on conflict (name) do nothing;
 
 alter table public.employees add column worksite_id uuid references private.org_chart_sites(id);
 
+create function private.employee_worksite_options()
+returns jsonb language sql stable set search_path='' as $$
+ select coalesce(jsonb_agg(jsonb_build_object('id',s.id,'name',
+  case when s.name='창원본사' then '창원 본사' else s.name end)
+  order by (replace(s.name,' ','')='창원본사') desc,s.name),'[]'::jsonb)
+ from private.org_chart_sites s;
+$$;
+revoke all on function private.employee_worksite_options() from public,anon,authenticated;
+
+alter function public.get_employee_registration_context() rename to private_employee_registration_before_worksites;
+revoke all on function public.private_employee_registration_before_worksites() from public,anon,authenticated;
+create function public.get_employee_registration_context()
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare context jsonb:=public.private_employee_registration_before_worksites();
+begin
+ return context || jsonb_build_object('worksites',private.employee_worksite_options());
+end $$;
+revoke all on function public.get_employee_registration_context() from public,anon,authenticated;
+grant execute on function public.get_employee_registration_context() to authenticated;
+
+alter function public.get_employee_signup_approval_options() rename to private_signup_options_before_worksites;
+revoke all on function public.private_signup_options_before_worksites() from public,anon,authenticated;
+create function public.get_employee_signup_approval_options()
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare context jsonb:=public.private_signup_options_before_worksites();
+begin
+ if public.current_user_has_role('operations_manager') then
+  return context || jsonb_build_object('worksites',private.employee_worksite_options());
+ end if;
+ return context;
+end $$;
+revoke all on function public.get_employee_signup_approval_options() from public,anon,authenticated;
+grant execute on function public.get_employee_signup_approval_options() to authenticated;
+
 alter function public.get_employee_management_context() rename to private_employee_context_before_worksites;
 revoke all on function public.private_employee_context_before_worksites() from public,anon,authenticated;
 
@@ -38,7 +72,7 @@ create function public.get_employee_management_context()
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare context jsonb:=public.private_employee_context_before_worksites();
 begin
- return jsonb_set(context,'{employees}',(
+ return jsonb_set(context || jsonb_build_object('worksites',private.employee_worksite_options()),'{employees}',(
   select coalesce(jsonb_agg(row_data || jsonb_build_object('worksite_name',
    case when s.name='창원본사' then '창원 본사' else s.name end) order by ord),'[]'::jsonb)
   from jsonb_array_elements(coalesce(context->'employees','[]'::jsonb)) with ordinality as rows(row_data,ord)
@@ -67,21 +101,6 @@ begin
 end $$;
 revoke all on function public.get_employee_org_chart() from public,anon,authenticated;
 grant execute on function public.get_employee_org_chart() to authenticated;
-
-create function public.get_employee_registration_worksites()
-returns jsonb language plpgsql stable security definer set search_path='' as $$
-begin
- if auth.uid() is null or not coalesce(public.current_profile_is_active() and
-   ((not public.private_menu_denied('employee.manage') and
-     (public.private_actor_can('employee.create') or public.private_actor_can('employee.request_change')))
-    or (public.private_menu_operations('employee.new') and public.private_actor_can('employee.create'))),false) then
-  raise exception using errcode='42501',message='EMPLOYEE_WORKSITE_FORBIDDEN';
- end if;
- return (select coalesce(jsonb_agg(jsonb_build_object('id',s.id,'name',
-  case when s.name='창원본사' then '창원 본사' else s.name end)
-  order by (replace(s.name,' ','')='창원본사') desc,s.name),'[]'::jsonb)
-  from private.org_chart_sites s);
-end $$;
 
 create function public.create_employee_at_worksite(
  p_full_name text,p_hired_on date,p_department_id uuid,p_position_id uuid,
@@ -152,12 +171,10 @@ begin
  return result;
 end $$;
 
-revoke all on function public.get_employee_registration_worksites(),
- public.create_employee_at_worksite(text,date,uuid,uuid,boolean,uuid,boolean),
+revoke all on function public.create_employee_at_worksite(text,date,uuid,uuid,boolean,uuid,boolean),
  public.approve_signup_at_worksite(uuid,uuid,uuid,text,boolean,text,uuid),
  public.request_employee_at_worksite(jsonb,uuid) from public,anon,authenticated;
-grant execute on function public.get_employee_registration_worksites(),
- public.create_employee_at_worksite(text,date,uuid,uuid,boolean,uuid,boolean),
+grant execute on function public.create_employee_at_worksite(text,date,uuid,uuid,boolean,uuid,boolean),
  public.approve_signup_at_worksite(uuid,uuid,uuid,text,boolean,text,uuid),
  public.request_employee_at_worksite(jsonb,uuid) to authenticated;
 commit;
