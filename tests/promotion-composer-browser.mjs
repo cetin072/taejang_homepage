@@ -31,6 +31,7 @@ try{
    window.testRole='promotion_staff';window.testItems=[];window.testFailSave=false;window.testFailSubmit=false;window.testCalls=[];window.testAlerts=[];
    window.alert=m=>testAlerts.push(m);const original=TaejangApp.rpc;
    TaejangApp.getRoute=()=>testRole;
+   TaejangApp.getActualRoles=()=>[testRole];
    TaejangApp.can=c=>c==='promotion.edit_any_unpublished'?testRole==='operations_manager':['promotion.write','promotion.edit_own','promotion.review_lead','promotion.queue_publication'].includes(c);
    TaejangApp.rpc=async(name,args)=>{testCalls.push({name,args:structuredClone(args)});
     if(name==='get_my_promotion_workspace')return {role:testRole,my_items:testItems,review_items:window.testReviewItem?[window.testReviewItem]:[],publication_items:[]};
@@ -44,6 +45,7 @@ try{
     }
     if(name==='save_promotion_draft'||name==='save_operations_promotion_draft'){if(testFailSave)throw Error('SYNTHETIC_SAVE_FAILED');return original('save_promotion_draft',args);}
     if(name==='submit_promotion_revision'){if(testFailSubmit)throw Error('SYNTHETIC_SUBMIT_FAILED');}
+    if(name==='publish_promotion_lead_owned_draft')return {ok:true,lifecycle:args.p_scheduled_for?'scheduled':'published'};
     if(name==='publish_official_blog_link'){
      if(window.testFailBlogPublication)throw Error('PROMOTION_BLOG_DUPLICATE');
      return {ok:true,lifecycle:'published'};
@@ -125,8 +127,7 @@ try{
    assert.equal(layout.mode,'writing-first','project operations layout for '+role);
    const sharedOrder=[layout.title,layout.body,layout.photo,layout.preview,layout.options,layout.link,layout.actions];
    assert.ok(sharedOrder.every((index,i)=>index>=0&&(i===0||index>sharedOrder[i-1])),'same title/body/photo/preview/options/link/actions order for '+role);
-   assert.equal(layout.schedule>=0,role==='operations_manager','operations-only reservation input');
-   if(role==='operations_manager')assert.ok(layout.options<layout.schedule&&layout.schedule<layout.link,'schedule grouped with optional settings before links');
+   assert.ok(layout.options<layout.schedule&&layout.schedule<layout.link,'schedule grouped with optional settings before links');
    const beforeWrites=await page.evaluate(()=>testCalls.filter(call=>call.name.startsWith('save_')).length);
    await title.fill(role+' 홍보 글쓰기');await body.fill(role+' 작성 미리보기 확인\n둘째 줄');
    assert.match(await live.innerText(),new RegExp(role+' 작성 미리보기 확인'));
@@ -138,9 +139,28 @@ try{
    assert.ok(await page.getByRole('button',{name:role==='promotion_lead'?'저장 후 운영총괄 승인 요청':'운영팀장 검토 요청',exact:true}).isVisible());
    if(role==='promotion_lead'){
     assert.ok(await page.getByRole('region',{name:'유튜브 영상 게시'}).isVisible(),'lead can find YouTube posting above the article composer');
-    assert.equal(await page.locator('.phase-c-schedule-field').count(),0,'lead cannot schedule operations-owned publication');
     assert.equal(await page.locator('.phase-c-composer-options').getByText('작성 명의',{exact:true}).count(),0,'lead cannot choose operations byline');
-    assert.equal(await page.getByRole('button',{name:'바로 공개',exact:true}).count(),0,'lead does not get operations publishing control');
+    const publish = page.getByRole('button',{name:'바로 공개',exact:true});
+    const schedule = page.getByRole('button',{name:'예약 공개',exact:true});
+    assert.equal(await publish.isVisible(),false,'press releases still require review');
+    await page.locator('.phase-c-composer-options select').first().selectOption('homepage_article');
+    const amounts = page.locator('.phase-c-composer-options select').nth(1);
+    await amounts.selectOption('yes');
+    assert.equal(await schedule.isVisible(),false,'material amounts still require review');
+    await amounts.selectOption('no');
+    assert.ok(await publish.isVisible());
+    const future = new Date(Date.now()+86400000*30).toISOString().slice(0,10);
+    await page.locator('.phase-c-schedule-field input').fill(future);
+    await schedule.press('Enter');
+    const call = await page.evaluate(()=>testCalls.findLast(entry=>entry.name==='publish_promotion_lead_owned_draft'));
+    assert.equal(new Date(call.args.p_scheduled_for).toISOString(),new Date(future+'T00:00:00+09:00').toISOString());
+    assert.equal(call.args.p_draft.p_title,role+' 홍보 글쓰기');
+    await page.evaluate(async()=>{TaejangApp.getActualRoles=()=>['operations_manager'];await TaejangPromotionWorkspaceV2Api.openPromotion('write');});
+    assert.equal(await publish.isVisible(),false,'simulated promotion lead cannot publish an own draft');
+    await page.evaluate(async()=>{TaejangApp.getActualRoles=()=>[testRole];await TaejangPromotionWorkspaceV2Api.openPromotion('write');});
+    await title.fill('바로 공개 검사'); await body.fill('홈페이지에 직접 작성한 소식');
+    await publish.press('Enter');
+    assert.equal(await page.evaluate(()=>testCalls.findLast(entry=>entry.name==='publish_promotion_lead_owned_draft').args.p_scheduled_for),null);
    }else{
     assert.equal(await page.getByRole('region',{name:'유튜브 영상 게시'}).count(),0,'operations role has no direct YouTube panel');
     const byline=page.locator('.phase-c-composer-options select').nth(2);

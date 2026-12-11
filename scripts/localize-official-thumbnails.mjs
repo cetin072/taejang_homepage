@@ -24,6 +24,18 @@ export function verifiedNaverThumbnail(value) {
   }
 }
 
+export function verifiedNaverBodyPhoto(value) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.hostname !== 'mblogthumb-phinf.pstatic.net'
+        || url.port || url.username || url.password || url.hash || value.length > 1100
+        || !/^\/(?:[A-Za-z0-9._%-]+\/){2}[A-Za-z0-9._%()-]+\.(?:jpe?g|png|webp)$/i.test(url.pathname)) return '';
+    return url.origin + url.pathname + '?type=w800';
+  } catch {
+    return '';
+  }
+}
+
 export function imageExtension(bytes) {
   if (bytes.length < 32) return '';
   if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'jpg';
@@ -47,7 +59,9 @@ export function parseOfficialArchiveJs(source) {
 }
 
 export async function fetchImage(url, request = fetch) {
-  const response = await request(url, {
+  const safeUrl = verifiedNaverThumbnail(url) || verifiedNaverBodyPhoto(url);
+  if (!safeUrl) throw new Error('Remote thumbnail rejected');
+  const response = await request(safeUrl, {
     redirect: 'error',
     headers: {
       'User-Agent': 'Mozilla/5.0 (compatible; TaejangOfficialArchive/1.0)',
@@ -56,7 +70,7 @@ export async function fetchImage(url, request = fetch) {
     },
     signal: AbortSignal.timeout(12_000)
   });
-  if (!response.ok || response.url && new URL(response.url).hostname !== 'blogthumb.pstatic.net') {
+  if (!response.ok || (response.url && response.url !== safeUrl)) {
     throw new Error('Remote thumbnail rejected');
   }
   const length = Number(response.headers.get('content-length') || 0);

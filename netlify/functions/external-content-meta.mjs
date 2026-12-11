@@ -1,6 +1,6 @@
 import dns from 'node:dns/promises';
 import net from 'node:net';
-import { verifiedNaverThumbnail, fetchImage } from '../../scripts/localize-official-thumbnails.mjs';
+import { verifiedNaverThumbnail, verifiedNaverBodyPhoto, fetchImage } from '../../scripts/localize-official-thumbnails.mjs';
 
 const JSON_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
@@ -220,6 +220,35 @@ export function extractNaverBlogText(html) {
     if (text.length >= 40) return text.slice(0, ARTICLE_TEXT_MAX);
   }
   return null;
+}
+
+function firstNaverBodyPhoto(html) {
+  const markup = html.replace(/<!--[^]*?-->|<(script|style|noscript|template)\b[^>]*>[^]*?<\/\1>/gi, '');
+  let depth = 0;
+  for (const [, tag, rawAttributes] of markup.matchAll(/<(\/?div|img)\b((?:[^"'<>]|"[^"]*"|'[^']*')*)>/gi)) {
+    const name = tag.toLowerCase();
+    if (name === '/div') {
+      if (depth && --depth === 0) break;
+      continue;
+    }
+    if (name === 'div' && depth) {
+      depth += 1;
+      continue;
+    }
+    const attributes = Object.fromEntries(Array.from(
+      rawAttributes.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g),
+      ([, key, doubleQuoted, singleQuoted]) => [key.toLowerCase(), doubleQuoted ?? singleQuoted]
+    ));
+    const classes = (attributes.class || '').split(/\s+/);
+    if (name === 'div' && classes.includes('se-main-container')) depth = 1;
+    if (name === 'img' && depth && classes.includes('se-image-resource')) {
+      for (const source of [attributes['data-lazy-src'], attributes['data-src'], attributes.src]) {
+        const photo = source && verifiedNaverBodyPhoto(decodeHtml(source));
+        if (photo) return photo;
+      }
+    }
+  }
+  return '';
 }
 
 function decodeEmbeddedUrl(value = '') {
@@ -478,11 +507,11 @@ export default async (request) => {
     let imageError = null;
     if (officialImage) {
       try {
-        // Only the official page's actual og:image; never accept an image URL from the client.
+        // Only the verified official post can supply an attachable photo.
         if (!naverTarget || naverTarget.blogId !== 'taejang-official'
             || !normalizeNaverBlogTarget(fetchedUrl.toString())
             || normalizeNaverBlogTarget(fetchedUrl.toString()).canonicalUrl !== naverTarget.canonicalUrl) throw new Error('OFFICIAL_PAGE_MISMATCH');
-        const safeImage = verifiedNaverThumbnail(image);
+        const safeImage = firstNaverBodyPhoto(html) || verifiedNaverThumbnail(image);
         if (!safeImage) throw new Error('UNSUPPORTED_OFFICIAL_IMAGE');
         await assertPublicHttps(safeImage);
         const { data, ext } = await fetchImage(safeImage);
