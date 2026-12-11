@@ -15,7 +15,8 @@ function fixture({
   applicantHiredOn = '2026-10-08',
   employeeName = '기존 직원',
   employeeHiredOn = '2026-10-08',
-  existingCandidates = null
+  existingCandidates = null,
+  worksites = []
 } = {}) {
   const calls = [];
   const alerts = [];
@@ -44,7 +45,8 @@ function fixture({
       checked: false,
       hidden: false,
       placeholder: '',
-      append(...children) { this.children.push(...children); },
+      insertBefore(child, reference) { this.children.splice(this.children.indexOf(reference), 0, child); },
+    append(...children) { this.children.push(...children); },
       replaceChildren(...children) { this.children = [...children]; },
       addEventListener(eventName, handler) { this.listeners[eventName] = handler; },
       setAttribute() {},
@@ -90,11 +92,12 @@ function fixture({
           roles: [{ id: roleId, code: 'general_worker', name: '일반 근로자' }]
         };
       }
+      if (name === 'get_employee_registration_worksites') return worksites;
       if (name === 'list_existing_employee_signup_candidates') {
         return existingCandidates ?? [{ employee_uuid: employeeUuid, employee_id: 'TJ-274001', full_name: employeeName,
           department_name: '생산', position_name: '일반 근로자', hired_on: employeeHiredOn }];
       }
-      if (name === 'approve_existing_employee_signup_request' || name === 'approve_employee_signup_request') {
+      if (name === 'approve_existing_employee_signup_request' || name === 'approve_employee_signup_request' || name === 'approve_signup_at_worksite') {
         return approvalResult;
       }
       throw Error('unexpected RPC ' + name);
@@ -113,7 +116,7 @@ function fixture({
       const selects = elements.filter(x => x.tagName === 'SELECT');
       const inputs = elements.filter(x => x.tagName === 'INPUT');
       const approveButton = elements.find(x => x.dataset.approveSignup === '1');
-      assert.equal(selects.length, 5, 'mode, existing, department, position, role');
+      assert.equal(selects.length, 5 + Number(worksites.length > 0));
       assert.ok(approveButton);
       return { selects, inputs, approveButton };
     },
@@ -212,6 +215,25 @@ test('operations manager new-hire flow still passes department/position UUIDs an
   assert.equal(approval.args.p_attendance_required, true);
   assert.ok(!ui.calls.some(x => x.name === 'approve_existing_employee_signup_request'));
   assert.equal(ui.confirms.length, 1);
+});
+
+test('new hire approval submits the chosen worksite with the employee details', async () => {
+  const ui = fixture({ role: 'operations_manager', worksites: [
+    { id:'hq', name:'창원 본사' }, { id:'farm', name:'창원 진전면 농장' }
+  ] });
+  const { selects, approveButton } = await ui.open();
+  const [mode, , department, position, worksite, role] = selects;
+  assert.equal(worksite.value, 'hq');
+  mode.value = 'new';
+  mode.listeners.change();
+  department.value = ui.departmentId;
+  position.value = ui.positionId;
+  worksite.value = 'farm';
+  role.value = 'general_worker';
+  await approveButton.listeners.click();
+  const approval = ui.calls.find(call => call.name === 'approve_signup_at_worksite');
+  assert.equal(approval.args.p_worksite_id, 'farm');
+  assert.equal(approval.args.p_role_code, 'general_worker');
 });
 
 test('signup UI explains invalid role without silently failing', async () => {

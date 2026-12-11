@@ -99,13 +99,14 @@
           p_identity_mismatch_confirmed: controls.identityConfirmed.checked,
           p_reason_summary: controls.reason.value.trim() || '기존 직원 신원 확인 후 앱 계정 연결'
         })
-        : await app().rpc('approve_employee_signup_request', {
+        : await app().rpc(controls.worksite ? 'approve_signup_at_worksite' : 'approve_employee_signup_request', {
           p_target_profile_id: profile.id,
           p_department_id: controls.department.value,
           p_position_id: controls.position.value,
           p_role_code: controls.role.value,
           p_attendance_required: controls.attendance.checked,
-          p_reason_summary: controls.reason.value.trim() || '신규 채용 확인 후 직원 생성 및 계정 승인'
+          p_reason_summary: controls.reason.value.trim() || '신규 채용 확인 후 직원 생성 및 계정 승인',
+          ...(controls.worksite ? {p_worksite_id: controls.worksite.value || null} : {})
         });
       if (!result?.ok) throw new Error(result?.code || 'APPROVAL_FAILED');
       await openAccountApproval();
@@ -202,7 +203,15 @@
       identityField
     );
 
-    const department = selectControl(options?.departments, '부서 선택');
+    const departments = (options?.departments || []).filter(dept =>
+      !/테스트|시험|test/i.test(dept.name || '') && !/(^|_)test(_|$)/i.test(dept.code || ''));
+    const department = selectControl(departments, '부서 선택');
+    const sites = options?.worksites;
+    const worksite = sites?.length ? selectControl(sites, '미배정') : null;
+    if (worksite) {
+      worksite.required = false;
+      worksite.value = sites.find(site => site.name === '창원 본사')?.id || '';
+    }
     const position = selectControl(options?.positions, '직책 선택');
     const attendance = document.createElement('input');
     attendance.type = 'checkbox';
@@ -211,6 +220,7 @@
     attendanceField.append(attendance, el('span', '근태 기록 대상'));
     const newFields = el('div', null, 'app-compact-fields');
     newFields.append(field('부서', department), field('직책', position), attendanceField);
+    if (worksite) newFields.insertBefore(field('근무지', worksite), attendanceField);
     newFields.hidden = true;
 
     const role = selectControl(options?.roles, '업무 권한 선택', 'code');
@@ -236,7 +246,7 @@
 
     const actions = el('div', null, 'quick-links app-authoring-inline');
     const controls = { mode, employee, employees, employeeInfo, identityConfirmed,
-      department, position, role, attendance, reason };
+      department, position, worksite, role, attendance, reason };
     const approveButton = button('기존 직원 연결 후 가입 승인', () => approve(profile, controls, card));
     approveButton.dataset.approveSignup = '1';
     approveButton.dataset.approveExistingSignup = '1';
@@ -315,10 +325,14 @@
     target.replaceChildren(el('p', '신입 가입 요청을 불러오고 있습니다.', 'message'));
 
     try {
-      const [requests, options, existingEmployees] = await Promise.all([
+      const [requests, options, existingEmployees, worksites] = await Promise.all([
         app().rpc('list_employee_signup_requests'),
         app().rpc('get_employee_signup_approval_options'),
-        app().rpc('list_existing_employee_signup_candidates')
+        app().rpc('list_existing_employee_signup_candidates'),
+        route() === 'operations_manager' ? app().rpc('get_employee_registration_worksites').catch(error => {
+          if (error?.code === 'PGRST202' || error?.code === '42501') return [];
+          throw error;
+        }) : []
       ]);
 
       const intro = el('header', null, 'dashboard-intro');
@@ -331,7 +345,7 @@
       const grid = el('section', null, 'phase-c-signup-approval-grid');
       const rows = Array.isArray(requests) ? requests : [];
       if (!rows.length) grid.append(el('p', '현재 승인할 신입 가입 요청이 없습니다.', 'empty'));
-      rows.forEach(profile => grid.append(requestCard(profile, { ...(options || {}), existing_employees: existingEmployees || [] })));
+      rows.forEach(profile => grid.append(requestCard(profile, { ...(options || {}), worksites, existing_employees: existingEmployees || [] })));
       target.replaceChildren(intro, grid);
     } catch (error) {
       target.replaceChildren(el('p', app().friendlyError?.(error) || '가입 요청을 불러오지 못했습니다.', 'message error'));
