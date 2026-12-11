@@ -89,8 +89,13 @@ function render(){if(!permitted()||!root?.isConnected)return;
   dismissReview();
  }
  walletDirty=false;tabs.querySelectorAll('button').forEach(b=>{const selected=b.dataset.tab===tab;b.classList.toggle('active',selected);b.setAttribute('aria-selected',String(selected));});content.replaceChildren();if(tab==='quote')renderQuote();else if(tab==='customers')renderCustomers();else if(tab==='history')renderHistory();else if(tab==='storage')renderStorage();else renderSettings();showRetry();}
+const protectionOption = 'accessory-protection';
+const protectionRate = 1000;
 function rowCost(id,value){root.querySelectorAll(`[data-amount="${id}"]`).forEach(node=>node.textContent=value);}
-function totals(){try{const t=confirmed&&quote.calculation?quote.calculation:C.calculate(quote);for(const line of t.lines)rowCost(line.key,money(line.amount));for(const key of ['workSubtotal','storageAmount','subtotal','supply','vat','platform','total'])rowCost(key,money(t[key]));
+function totals(){try{const t=confirmed&&quote.calculation?quote.calculation:C.calculate(quote);for(const line of t.lines){
+  rowCost(line.key,money(line.amount));
+  if(line.option===protectionOption&&Number(line.unitPrice)===0)rowCost('service-'+line.key,'할인 −'+money(protectionRate*line.quantity));
+ }for(const key of ['workSubtotal','storageAmount','subtotal','supply','vat','platform','total'])rowCost(key,money(t[key]));
  const selected=state.customers.find(c=>c.id===quote.customerId);rowCost('balance',selected?money(selected.balance):'고객 미선택');rowCost('remaining',selected?money(Number(selected.balance)-(isCharged()?0:t.total)):'—');
  const summary=root.querySelector('[data-wallet-summary]');if(summary)summary.replaceChildren(walletSummary(selected,t.total));
  const b=root.querySelector('[data-confirm]');if(b)b.disabled=!quote.customerId||!!pending;return t;
@@ -208,7 +213,16 @@ function renderQuote(target=content){
    name.append(remove);
   }
   tr.dataset.row=line.key;const free=line.kind==='free'||line.kind==='photo'&&Number(quote.photoMonth)===1;kind.textContent=line.kind==='free'?'무료 서비스':free?'첫 달 무료':line.kind==='extra'?'추가 비용':'작업비 / 자재';if(free)kind.className='lg-free';
-  if(line.kind==='free'){qty.textContent='—';price.textContent='무료';price.className+=' lg-free';}
+  const protection=line.kind==='extra'&&line.option===protectionOption;
+  if(protection){
+   const complimentary=Number(line.unitPrice)===0;
+   kind.textContent=complimentary?'무료 서비스':'작업비';
+   if(!confirmed)field(kind,'보호포장 청구 방식',complimentary?'free':'paid',v=>{line.unitPrice=v==='free'?0:protectionRate;dirty=true;render();},{options:[['paid','유료'],['free','이번 견적 무료']]});
+   price.textContent=money(protectionRate);
+   if(complimentary)kind.append(el('br'),out('service-'+line.key));
+   if(confirmed)qty.textContent=line.quantity;
+   else field(qty,'수량',line.quantity,v=>{line.quantity=v;quoteChange();},{type:'number'});
+  }else if(line.kind==='free'){qty.textContent='—';price.textContent='무료';price.className+=' lg-free';}
   else if(confirmed){qty.textContent=line.quantity;price.textContent=money(line.unitPrice);
    if(C.isInnerBox(line.key))kind.textContent=C.BOXES[line.option]||(line.option==='manual'?'직접 입력':kind.textContent);
   }
@@ -223,6 +237,18 @@ function renderQuote(target=content){
   }
   qty.querySelectorAll('label>span').forEach(n=>n.hidden=true);price.querySelectorAll('label>span').forEach(n=>n.hidden=true);amount.append(out(line.key));tr.append(no,name,kind,qty,price,amount);tbody.append(tr);
  });t.append(tbody);tw.append(t);work.append(tw);
+ if(!confirmed){
+  const addProtection=button('+ 부속품 개별 보호포장',()=>{
+   let line=quote.lines.find(item=>item.option===protectionOption);
+   if(!line){
+    if(quote.lines.filter(item=>item.kind==='extra').length>=40)return report('기타 항목은 최대 40개입니다.',true);
+    line={key:'extra-'+crypto.randomUUID(),stage:5,label:'부속품 개별 보호포장',kind:'extra',option:protectionOption,quantity:1,unitPrice:protectionRate};
+    quote.lines.push(line);dirty=true;render();
+   }
+   root.querySelector(`[data-row="${line.key}"] select`)?.focus();
+  });
+  addProtection.classList.add('lg-no-print');work.append(addProtection);
+ }
  if(!confirmed){const extra=button('+ 기타 항목 추가',()=>{if(quote.lines.filter(l=>l.kind==='extra').length>=40)return report('기타 항목은 최대 40개입니다.',true);quote.lines.push({key:'extra-'+crypto.randomUUID(),stage:5,label:'기타 비용',kind:'extra',quantity:1,unitPrice:0});dirty=true;render();});extra.classList.add('lg-no-print');work.append(extra);}
  const storage=section(sheet,'03','선반 보관료'),shelf=el('div','','lg-shelf');
  for(const [key,label,min] of [['shelves','사용 칸 수',0],['startMonth','시작 월차',1],['months','청구 개월',1],['rate','칸당 월 단가',0]])field(shelf,label,quote.storage[key],v=>{quote.storage[key]=v;quoteChange();},{type:'number',min});shelf.append(out('storageAmount'));storage.append(shelf,el('p','기본 1칸 최초 3개월 무료 · 추가 칸은 첫 달부터 과금','lg-help'));

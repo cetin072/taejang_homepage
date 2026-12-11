@@ -75,6 +75,17 @@ try{
   assert.equal(await p.getByRole('textbox',{name:'입고지',exact:true}).inputValue(),'창원');
   assert.equal(await p.getByRole('textbox',{name:'발송지',exact:true}).inputValue(),'인천');
   assert.equal(await p.locator('[data-amount="total"]').textContent(),'6,240원');
+  const addProtection=p.getByRole('button',{name:'+ 부속품 개별 보호포장',exact:true});
+  await addProtection.click();await addProtection.click();
+  const mode=p.getByLabel('보호포장 청구 방식');
+  assert.equal(await mode.count(),1);
+  assert.equal(await p.locator('[data-amount="total"]').textContent(),'7,240원');
+  await mode.selectOption('free');
+  const protection=mode.locator('xpath=ancestor::tr');
+  await protection.getByLabel('수량').fill('2');
+  assert.match(await protection.textContent(),/할인 −2,000원/);
+  assert.equal(await p.locator('[data-amount="total"]').textContent(),'6,240원');
+  await protection.getByRole('button',{name:'삭제'}).click();
   await vatMode.selectOption('exclusive');
   assert.equal(await p.locator('[data-amount="total"]').textContent(),'6,864원');
   await vatMode.selectOption('inclusive');
