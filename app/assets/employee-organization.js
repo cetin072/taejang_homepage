@@ -100,7 +100,13 @@
         if (!item) { person.add(new Option('직원을 선택하세요',''),0); person.value=''; }
         else person.disabled = true;
         const job = input(item?.title || '');
-        const worksite = select(chart.sites,item?.site_id || site || chart.sites.find(s=>s.name==='창원본사')?.id);
+        const defaultSite = site || chart.sites.find(s=>s.name.replace(/\s/g,'')==='창원본사')?.id || chart.sites[0]?.id;
+        const worksite = select(chart.sites,item?.site_id || defaultSite);
+        if (!item) person.addEventListener('change', () => {
+          const selected = chart.people.find(member => member.id === person.value);
+          job.value = selected?.position_name || '';
+          worksite.value = selected?.worksite_id || defaultSite || '';
+        });
         const lead = check('책임자·강사로 표시',item && item.sort_order<=10);
         const remote = check('재택근무',item?.remote_work);
         form.append(field('부서',team),field('구성원',person),field('직책',job),field('근무지',worksite),lead.wrapper,remote.wrapper);

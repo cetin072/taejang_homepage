@@ -59,7 +59,7 @@
     return '';
   }
 
-  const workerPositions = new Set(['staff', 'general_worker']);
+  const workerPositions = new Set(['staff', 'general_worker', 'intern']);
   const workShifts = ['오전반', '오후반', '근무반 미지정'];
   const workShift = employee => workShifts.includes(employee.work_shift) ? employee.work_shift : '근무반 미지정';
 
@@ -215,7 +215,7 @@
       const canShowWorkTerms = ['operations_manager', 'promotion_lead_global'].includes(context.access_level);
       const values = meta([
         ['이름', employee.full_name], ['직원번호', employee.employee_id], ['부서', employee.department_name || '미배정'], ['직책', employee.position_name],
-        ['입사일', employee.hired_on], ['퇴사일', employee.departed_on || '—'], ['재직상태', statusLabel(employee.employment_status)], ['근태대상', employee.attendance_required ? '대상' : '제외'],
+        ['근무지', employee.worksite_name || '미배정'], ['입사일', employee.hired_on], ['퇴사일', employee.departed_on || '—'], ['재직상태', statusLabel(employee.employment_status)], ['근태대상', employee.attendance_required ? '대상' : '제외'],
         ...(canShowEmail ? [['이메일', profile?.work_email || '미등록']] : [])
       ]); basic.append(values);
       if (canShowWorkTerms) {
