@@ -89,8 +89,13 @@ function render(){if(!permitted()||!root?.isConnected)return;
   dismissReview();
  }
  walletDirty=false;tabs.querySelectorAll('button').forEach(b=>{const selected=b.dataset.tab===tab;b.classList.toggle('active',selected);b.setAttribute('aria-selected',String(selected));});content.replaceChildren();if(tab==='quote')renderQuote();else if(tab==='customers')renderCustomers();else if(tab==='history')renderHistory();else if(tab==='storage')renderStorage();else renderSettings();showRetry();}
+const protectionOption = 'accessory-protection';
+const protectionRate = 1000;
 function rowCost(id,value){root.querySelectorAll(`[data-amount="${id}"]`).forEach(node=>node.textContent=value);}
-function totals(){try{const t=confirmed&&quote.calculation?quote.calculation:C.calculate(quote);for(const line of t.lines)rowCost(line.key,money(line.amount));for(const key of ['workSubtotal','storageAmount','subtotal','supply','vat','platform','total'])rowCost(key,money(t[key]));
+function totals(){try{const t=confirmed&&quote.calculation?quote.calculation:C.calculate(quote);for(const line of t.lines){
+  rowCost(line.key,money(line.amount));
+  if(line.option===protectionOption&&Number(line.unitPrice)===0)rowCost('service-'+line.key,'할인 −'+money(protectionRate*line.quantity));
+ }for(const key of ['workSubtotal','storageAmount','subtotal','supply','vat','platform','total'])rowCost(key,money(t[key]));
  const selected=state.customers.find(c=>c.id===quote.customerId);rowCost('balance',selected?money(selected.balance):'고객 미선택');rowCost('remaining',selected?money(Number(selected.balance)-(isCharged()?0:t.total)):'—');
  const summary=root.querySelector('[data-wallet-summary]');if(summary)summary.replaceChildren(walletSummary(selected,t.total));
  const b=root.querySelector('[data-confirm]');if(b)b.disabled=!quote.customerId||!!pending;return t;
@@ -178,10 +183,29 @@ function renderQuote(target=content){
  if(individualChecks)work.append(el('p','입고 상태를 받은 그대로 개별 촬영합니다. 제품 보호에 필요한 범위에서 포장 크기를 줄이고, 재포장한 박스마다 치수와 실중량을 기록합니다. 합배송 박스는 촬영·계측 대상에서 제외합니다.','lg-help'));
  if(individualChecks&&!confirmed)work.append(el('p','단가 설정의 기본값을 불러왔습니다. 이 견적의 단가는 별도로 바꿀 수 있습니다.','lg-help lg-no-print'));
  const tw=el('div','','lg-table-wrap'),t=el('table'),th=el('thead'),hr=el('tr');['No.','작업 항목','구분','수량','단가(원)','금액(원)'].forEach(x=>hr.append(el('th',x)));th.append(hr);t.append(th);const tbody=el('tbody');let stage=0;
- quote.lines.filter(line=>!individualChecks||line.key!=='photo').forEach((line,i)=>{
-  if(stage!==line.stage){stage=line.stage;const sr=el('tr','','lg-stage'),td=el('td',C.STAGES[stage-1]);td.colSpan=6;sr.append(td);tbody.append(sr);}
+ // Rebuild the display order from the operation, including saved extras whose
+ // server calculation uses the generic extra-cost stage.
+ const protectiveLines=quote.lines.filter(line=>line.option===protectionOption);
+ const visibleLines=quote.lines.filter(line=>line.option!==protectionOption&&(!individualChecks||line.key!=='photo'));
+ visibleLines.splice(visibleLines.findIndex(line=>line.key==='repack')+1,0,...protectiveLines);
+ visibleLines.forEach((line,i)=>{
+  const protection=line.option===protectionOption;
+  const lineStage=protection?2:line.stage;
+  if(stage!==lineStage){stage=lineStage;const sr=el('tr','','lg-stage'),td=el('td',C.STAGES[stage-1]);td.colSpan=6;sr.append(td);tbody.append(sr);}
   const tr=el('tr'),no=el('td',String(i+1).padStart(2,'0')),name=el('td','','lg-line-label'),kind=el('td'),qty=el('td','','lg-num lg-qty'),price=el('td','','lg-num lg-price'),amount=el('td','','lg-num');
-  if(line.kind==='extra'&&!confirmed){field(name,'항목명',line.label,v=>{line.label=v;quoteChange();});name.append(button('삭제',()=>{quote.lines=quote.lines.filter(l=>l!==line);dirty=true;render();}));}else name.textContent=line.label;
+  if(line.kind==='extra'&&!confirmed){if(protection)name.append(document.createTextNode(line.label),el('br'));else field(name,'항목명',line.label,v=>{line.label=v;quoteChange();});name.append(button('삭제',()=>{quote.lines=quote.lines.filter(l=>l!==line);dirty=true;render();}));}else name.textContent=line.label;
+ if(line.key==='repack'&&!confirmed){
+  const addProtection=button('+ 부속품 개별 보호포장',()=>{
+   let line=quote.lines.find(item=>item.option===protectionOption);
+   if(!line){
+    if(quote.lines.filter(item=>item.kind==='extra').length>=40)return report('기타 항목은 최대 40개입니다.',true);
+    line={key:'extra-'+crypto.randomUUID(),stage:2,label:'부속품 개별 보호포장',kind:'extra',option:protectionOption,quantity:1,unitPrice:protectionRate};
+    quote.lines.push(line);dirty=true;render();
+   }
+   root.querySelector(`[data-row="${line.key}"] select`)?.focus();
+  });
+  addProtection.classList.add('lg-no-print');name.append(el('br'),addProtection);
+ }
   if(line.key==='innerBox'&&addBox){
    const option='box-height-repack';
    const existing=quote.lines.find(item=>item.kind==='extra'&&item.option===option);
@@ -208,7 +232,16 @@ function renderQuote(target=content){
    name.append(remove);
   }
   tr.dataset.row=line.key;const free=line.kind==='free'||line.kind==='photo'&&Number(quote.photoMonth)===1;kind.textContent=line.kind==='free'?'무료 서비스':free?'첫 달 무료':line.kind==='extra'?'추가 비용':'작업비 / 자재';if(free)kind.className='lg-free';
-  if(line.kind==='free'){qty.textContent='—';price.textContent='무료';price.className+=' lg-free';}
+  if(protection){
+   const complimentary=Number(line.unitPrice)===0;
+   kind.textContent=confirmed?(complimentary?'무료 서비스':'작업비'):'';
+   kind.classList.toggle('lg-free',complimentary);
+   if(!confirmed)field(kind,'보호포장 청구 방식',complimentary?'free':'paid',v=>{line.unitPrice=v==='free'?0:protectionRate;dirty=true;render();},{options:[['paid','유료'],['free','이번 견적 무료']]});
+   price.textContent=money(protectionRate);
+   if(complimentary)kind.append(el('br'),out('service-'+line.key));
+   if(confirmed)qty.textContent=line.quantity;
+   else field(qty,'수량',line.quantity,v=>{line.quantity=v;quoteChange();},{type:'number'});
+  }else if(line.kind==='free'){qty.textContent='—';price.textContent='무료';price.className+=' lg-free';}
   else if(confirmed){qty.textContent=line.quantity;price.textContent=money(line.unitPrice);
    if(C.isInnerBox(line.key))kind.textContent=C.BOXES[line.option]||(line.option==='manual'?'직접 입력':kind.textContent);
   }
