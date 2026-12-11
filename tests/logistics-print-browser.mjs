@@ -69,6 +69,9 @@ try{
    return route.fulfill({contentType:u.pathname.endsWith('.css')?'text/css':'text/javascript',body:await readFile(new URL('..'+u.pathname,import.meta.url),'utf8')});
   });
   await p.goto('https://fixture.test/');
+  await p.getByRole('tab',{name:'단가 설정'}).click();
+  assert.equal(await p.getByLabel('부속품 개별 보호포장 (개당)').inputValue(),'500');
+  await p.getByRole('tab',{name:'견적 작성'}).click();
   const vatMode=p.getByRole('combobox',{name:'금액 기준'});
   await vatMode.waitFor();
   assert.equal(await vatMode.inputValue(),'inclusive');
@@ -79,7 +82,7 @@ try{
   await addProtection.click();await addProtection.click();
   const mode=p.getByLabel('보호포장 청구 방식');
   assert.equal(await mode.count(),1);
-  assert.equal(await p.locator('[data-amount="total"]').textContent(),'7,240원');
+  assert.equal(await p.locator('[data-amount="total"]').textContent(),'6,740원');
   await mode.selectOption('free');
   const protection=mode.locator('xpath=ancestor::tr');
   const orderedRows=p.locator('[data-quote-sheet] tr[data-row]');
@@ -88,7 +91,7 @@ try{
   assert.deepEqual(await orderedRows.locator('td:first-child').allTextContents(),rowKeys.map((_,i)=>String(i+1).padStart(2,'0')));
   assert.match(await protection.evaluate(row=>{while(!row.classList.contains('lg-stage'))row=row.previousElementSibling;return row.textContent;}),/2차 작업/);
   await protection.getByLabel('수량').fill('2');
-  assert.match(await protection.textContent(),/할인 −2,000원/);
+  assert.match(await protection.textContent(),/할인 −1,000원/);
   assert.equal(await p.locator('[data-amount="total"]').textContent(),'6,240원');
   await protection.getByRole('button',{name:'삭제'}).click();
   await vatMode.selectOption('exclusive');
