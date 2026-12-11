@@ -65,23 +65,88 @@ end $$;
 revoke all on function public.get_employee_signup_approval_options() from public,anon,authenticated;
 grant execute on function public.get_employee_signup_approval_options() to authenticated;
 
-alter function public.get_employee_management_context() rename to private_employee_context_before_worksites;
-revoke all on function public.private_employee_context_before_worksites() from public,anon,authenticated;
-
-create function public.get_employee_management_context()
-returns jsonb language plpgsql stable security definer set search_path='' as $$
-declare context jsonb:=public.private_employee_context_before_worksites();
+CREATE OR REPLACE FUNCTION public.get_employee_management_context()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  base_context jsonb;
+  contact_requests jsonb := '[]'::jsonb;
+  base_context_roster jsonb;
+  today date := (now() at time zone 'Asia/Seoul')::date;
 begin
- return jsonb_set(context || jsonb_build_object('worksites',private.employee_worksite_options()),'{employees}',(
-  select coalesce(jsonb_agg(row_data || jsonb_build_object('worksite_name',
-   case when s.name='창원본사' then '창원 본사' else s.name end) order by ord),'[]'::jsonb)
-  from jsonb_array_elements(coalesce(context->'employees','[]'::jsonb)) with ordinality as rows(row_data,ord)
-  left join public.employees e on e.id=(row_data->>'id')::uuid
-  left join private.org_chart_sites s on s.id=e.worksite_id
- ));
-end $$;
-revoke all on function public.get_employee_management_context() from public,anon,authenticated;
-grant execute on function public.get_employee_management_context() to authenticated;
+  perform public.private_assert_employee_menu();
+
+  -- Keep the capability wrapper explicit here as well as in the preserved
+  -- predecessor so future context extensions cannot accidentally bypass it.
+  if not (
+    public.private_actor_can('employee.view_all')
+    or public.private_actor_can('employee.view_scoped')
+    or public.private_actor_can('employee.create')
+  ) then
+    raise exception using errcode = '42501', message = 'EMPLOYEE_MANAGEMENT_FORBIDDEN';
+  end if;
+  base_context := public.private_get_employee_management_context_pre375();
+  if public.private_actor_can('employee.review_change_requests') then
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'id', request.id,
+      'kind', 'employee_contact',
+      'request_type', 'contact_update',
+      'proposed_phone', request.proposed_phone,
+      'requested_at', request.requested_at,
+      'status', request.status,
+      'decision_comment', request.decision_comment
+    ) order by request.requested_at desc), '[]'::jsonb)
+    into contact_requests
+    from public.employee_self_service_contact_requests request
+    join public.profiles profile on profile.id = request.profile_id
+    where request.status = 'pending'
+      and public.private_can_review_employee_contact(request.profile_id);
+  end if;
+
+  -- Do not grant the broad identity/insurance capability to the lead.
+  -- Only the registered/not-registered flag is sent with the roster; never raw RRN.
+  if public.current_user_has_role('promotion_lead')
+     and public.private_actor_can('employee.resident_number_manage') then
+    select coalesce(jsonb_agg(
+      entry.value || jsonb_build_object(
+        'resident_number_registered',exists(
+          select 1 from private.employee_sensitive_identity identity
+           where identity.employee_uuid=(entry.value->>'id')::uuid
+        )
+      ) order by entry.ordinality),'[]'::jsonb)
+    into base_context_roster
+    from jsonb_array_elements(coalesce(base_context->'employees','[]'::jsonb))
+      with ordinality as entry(value,ordinality);
+    base_context := jsonb_set(base_context,'{employees}',base_context_roster,true);
+  end if;
+
+  -- Add work shift and primary worksite only to the already authorized roster.
+  select coalesce(jsonb_agg(entry.value || jsonb_build_object(
+    'work_shift',private.employee_work_shift(e.id,e.person_id,today),
+    'worksite_name',case when site.name='창원본사' then '창원 본사' else site.name end
+  ) order by entry.ordinality),'[]'::jsonb)
+  into base_context_roster
+  from jsonb_array_elements(coalesce(base_context->'employees','[]'::jsonb))
+    with ordinality as entry(value,ordinality)
+  join public.employees e on e.id=(entry.value->>'id')::uuid
+  left join private.org_chart_sites site on site.id=e.worksite_id;
+  base_context := jsonb_set(base_context,'{employees}',base_context_roster,true);
+
+  return base_context || jsonb_build_object(
+    'self_service_contact_requests', contact_requests,
+    'worksites', private.employee_worksite_options(),
+    'can_manage_resident_number',
+       public.private_actor_can('employee.resident_number_manage')
+       and (
+         public.current_user_has_role('promotion_lead')
+         or public.private_menu_operations('employee.manage')
+       )
+  );
+end;
+$function$;
 
 alter function public.get_employee_org_chart() rename to private_employee_org_chart_before_worksites;
 revoke all on function public.private_employee_org_chart_before_worksites() from public,anon,authenticated;

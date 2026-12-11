@@ -13,8 +13,8 @@ select is((select count(*)::int from private.org_chart_sites where replace(name,
 select col_is_fk('public','employees','worksite_id','an employee can only reference a registered worksite');
 select ok(not has_function_privilege('anon','private.employee_worksite_options()', 'EXECUTE'),
  'anonymous callers cannot load registration options');
-select ok(not has_function_privilege('authenticated','public.private_employee_context_before_worksites()', 'EXECUTE'),
- 'the roster predecessor is internal');
+select ok(has_function_privilege('authenticated','public.get_employee_management_context()', 'EXECUTE'),
+ 'authenticated users can invoke the guarded roster');
 select ok(not has_function_privilege('authenticated','public.private_employee_org_chart_before_worksites()', 'EXECUTE'),
  'the chart predecessor is internal');
 
