@@ -82,6 +82,11 @@ try{
   assert.equal(await p.locator('[data-amount="total"]').textContent(),'7,240원');
   await mode.selectOption('free');
   const protection=mode.locator('xpath=ancestor::tr');
+  const orderedRows=p.locator('[data-quote-sheet] tr[data-row]');
+  const rowKeys=await orderedRows.evaluateAll(rows=>rows.map(row=>row.dataset.row));
+  assert.equal(rowKeys[rowKeys.indexOf('repack')+1],await protection.getAttribute('data-row'));
+  assert.deepEqual(await orderedRows.locator('td:first-child').allTextContents(),rowKeys.map((_,i)=>String(i+1).padStart(2,'0')));
+  assert.match(await protection.evaluate(row=>{while(!row.classList.contains('lg-stage'))row=row.previousElementSibling;return row.textContent;}),/2차 작업/);
   await protection.getByLabel('수량').fill('2');
   assert.match(await protection.textContent(),/할인 −2,000원/);
   assert.equal(await p.locator('[data-amount="total"]').textContent(),'6,240원');
