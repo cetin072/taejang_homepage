@@ -40,10 +40,6 @@
     ['location.html', '오시는 길']
   ];
 
-  // General public launch gate remains closed; the limited employee field pilot
-  // explicitly enables only the staff entry while the pilot is being evaluated.
-  const SHOW_EMPLOYEE_ENTRY = false;
-  const SHOW_EMPLOYEE_ENTRY_FOR_FIELD_PILOT = true;
   const PUBLIC_EMAIL = 'taejang2025@naver.com';
   // Legacy compatibility marker for an older regression assertion. It no longer
   // drives visibility; expired announcements are removed from static HTML instead.
@@ -52,10 +48,6 @@
     ['https://youtube.com/@taejangofficial', '태장 공식 유튜브'],
     ['https://blog.naver.com/taejang-official', '태장 공식 블로그']
   ];
-
-  function employeeEntryEnabled() {
-    return SHOW_EMPLOYEE_ENTRY || SHOW_EMPLOYEE_ENTRY_FOR_FIELD_PILOT;
-  }
 
   function currentPageName() {
     const path = window.location.pathname.split('/').filter(Boolean).pop() || 'index.html';
@@ -67,7 +59,6 @@
       .split(/[?#]/)[0]
       .replace(/^\.\//, '')
       .replace(/^\//, '');
-    if (normalized === 'staff') return 'staff/';
     return normalized && !normalized.includes('.') && !normalized.endsWith('/') ? normalized + '.html' : normalized;
   }
 
@@ -97,7 +88,6 @@
     document.querySelectorAll('.desktop-nav, [data-mobile-nav]').forEach(nav => {
       validateStaticLinks(nav, STATIC_HEADER_CONTRACT, '공개 메뉴');
       nav.querySelectorAll(':scope > a').forEach(link => {
-        if (link.classList.contains('staff-nav') || normalizedHref(link) === 'staff/') return;
         const href = link.getAttribute('href') || '';
         const targetPage = normalizedHref(link) || 'index.html';
         link.removeAttribute('aria-current');
@@ -108,25 +98,8 @@
     });
   }
 
-  function syncEmployeeEntry() {
-    const page = currentPageName();
-    document.querySelectorAll('.desktop-nav, [data-mobile-nav]').forEach(nav => {
-      const link = [...nav.querySelectorAll(':scope > a')].find(candidate => {
-        return candidate.classList.contains('staff-nav') || normalizedHref(candidate) === 'staff/';
-      });
-      if (!link) {
-        if (page !== 'index.html') console.warn('공개 메뉴 정적 링크 누락: 임직원 (staff/)');
-        return;
-      }
-      // HTML owns labels and order on both surfaces. This gate only controls
-      // optional pilot visibility; it is not an authentication boundary.
-      link.hidden = !employeeEntryEnabled();
-      link.removeAttribute('aria-current');
-    });
-  }
-
   // Footer shortcuts/contact details are also authored in HTML. Only optional
-  // official-channel/staff enhancements are added here without replacing them.
+  // official-channel enhancements are added here without replacing them.
   function enhanceFooter() {
     const page = currentPageName();
     document.querySelectorAll('.footer').forEach(footer => {
@@ -166,16 +139,6 @@
         });
         footerTop.appendChild(channels);
       }
-
-      const footerLegal = footer.querySelector('.footer-bottom > div:last-child');
-      if (footerLegal && !footerLegal.querySelector('[data-footer-staff-login]')) {
-        footerLegal.appendChild(document.createTextNode(' · '));
-        const staffLogin = document.createElement('a');
-        staffLogin.href = 'staff/';
-        staffLogin.textContent = '임직원';
-        staffLogin.dataset.footerStaffLogin = '';
-        footerLegal.appendChild(staffLogin);
-      }
     });
   }
 
@@ -193,7 +156,6 @@
   }
 
   markCurrentNavigation();
-  syncEmployeeEntry();
   enhanceFooter();
   loadHomepageLiveOverrides();
 
