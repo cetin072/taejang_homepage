@@ -5,8 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { gotoPublicDocument, gotoPublicReady } from './public-page-ready.mjs';
 
-const homeOrder = ['about.html','business.html','workplace.html','archive.html','partnership.html','library.html','resources.html'];
-const order = [...homeOrder, 'staff/'];
+const order = ['about.html','business.html','workplace.html','archive.html','partnership.html','library.html','resources.html'];
 const hrefs = nav => [...nav.querySelectorAll(':scope > a')].map(a => a.getAttribute('href'));
 const canonicalHref = href => {
   const relative = href.split('#')[0].replace(/^\//,'');
@@ -97,7 +96,6 @@ export async function exercisePublicHeaders(browser, base, root, output) {
       ? new Promise(resolve => setTimeout(resolve, 2500)) : Promise.resolve();
     for (const file of [...pages,...generated]) {
       await pacePreview();
-      const expectedOrder = file === 'index.html' ? homeOrder : order;
       // This new gate measures shared headers, not the unrelated live archive
       // feed. Keep the existing whole-landing readiness gate unchanged below.
       const route=file==='index.html' ? '/' : '/'+file.replace(/\.html$/, '');
@@ -105,16 +103,15 @@ export async function exercisePublicHeaders(browser, base, root, output) {
       const first = await page.evaluate(()=>window.__headerBefore);
       assert.deepEqual(await page.evaluate(()=>window.__menuBeforeSite),
         {ready:true,visible:false},file+': menu is closed before later site.js enhancement, without a first-paint flash');
-      assert.deepEqual(first.map(links=>links.map(canonicalHref)),[expectedOrder,expectedOrder],file+': first authored order on both surfaces, including Netlify pretty URLs');
+      assert.deepEqual(first.map(links=>links.map(canonicalHref)),[order,order],file+': first authored order on both surfaces, including Netlify pretty URLs');
       assert.ok(first.every(links => links.includes('/partnership')), file + ': authored contact links open the page top');
-      for (const selector of ['.desktop-nav','[data-mobile-nav]']) assert.deepEqual((await page.locator(selector).evaluate(hrefs)).map(canonicalHref),expectedOrder,file+': runtime order');
+      for (const selector of ['.desktop-nav','[data-mobile-nav]']) assert.deepEqual((await page.locator(selector).evaluate(hrefs)).map(canonicalHref),order,file+': runtime order');
       await page.waitForTimeout(120);
       assert.deepEqual(await page.evaluate(()=>window.__headerMutations),[],file+': no runtime header insertion/removal/reorder');
       if(width===390) {
         await page.locator('[data-menu-button]').click();
         const metrics=await page.locator('[data-mobile-nav]').evaluate(nav=>({
           links:[...nav.children].map(a=>({h:a.getBoundingClientRect().height,left:a.getBoundingClientRect().left})),
-          staff:nav.querySelector('.staff-nav')?.innerText ?? null,
           app:nav.querySelector('.resources-nav').innerText,
           border:getComputedStyle(nav.querySelector('.resources-nav')).borderLeftWidth,
           indent:getComputedStyle(nav.querySelector('.resources-nav')).paddingLeft,
@@ -124,7 +121,6 @@ export async function exercisePublicHeaders(browser, base, root, output) {
         assert.equal(metrics.links.at(-1).left,metrics.links.at(-2).left);
         assert.equal(metrics.border,'0px');assert.equal(metrics.indent,'0px');
         assert.equal(await page.locator('[data-mobile-nav] a[href="/partnership"]').count(),1);
-        assert.equal(metrics.staff,file === 'index.html' ? null : '임직원 로그인');
         assert.equal(metrics.app,'서비스·상품');
         assert.equal(metrics.contact,'rgba(0, 0, 0, 0)',file+': contact is a normal navigation link');
         await page.keyboard.press('Escape');
@@ -155,8 +151,7 @@ export async function exercisePublicHeaders(browser, base, root, output) {
         page.locator(selector+' > a').nth(order.indexOf(target)).click()
       ]);
       const pathname=new URL(page.url()).pathname;
-      assert.ok(pathname==='/'+target || pathname==='/'+target.replace(/\.html$/,'') ||
-        (target==='staff/' && /^\/staff\/?$/.test(pathname)), target+': correct destination');
+      assert.ok(pathname==='/'+target || pathname==='/'+target.replace(/\.html$/,''), target+': correct destination');
       assert.equal(response?.status(),200,target+': destination HTTP200');
     }
     // Actual menu under enlarged text, including utility subtitles and scroll reachability.
@@ -187,7 +182,7 @@ export async function exercisePublicHeaders(browser, base, root, output) {
   for(const width of[1440,390]){
     const context=await newPhotoSafeContext(browser, {viewport:{width,height:900},javaScriptEnabled:false,reducedMotion:'reduce'});
     const page=await context.newPage();await page.goto(base+'/index.html');
-    for(const selector of['.desktop-nav','[data-mobile-nav]'])assert.deepEqual((await page.locator(selector).evaluate(hrefs)).map(canonicalHref),homeOrder,'no-JS authored order including pretty URLs');
+    for(const selector of['.desktop-nav','[data-mobile-nav]'])assert.deepEqual((await page.locator(selector).evaluate(hrefs)).map(canonicalHref),order,'no-JS authored order including pretty URLs');
     assert.ok(await page.locator(width===390?'[data-mobile-nav]':'.desktop-nav').isVisible(),'no-JS navigation remains visible');
     if(width===390)assert.equal(await page.locator('[data-menu-button]').isVisible(),false,'no-JS fallback has no inactive toggle');
     await exerciseHomePageJumps(page);
