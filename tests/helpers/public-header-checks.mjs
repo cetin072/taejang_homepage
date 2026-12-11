@@ -147,13 +147,21 @@ export async function exercisePublicHeaders(browser, base, root, output) {
       if(width===390)await page.locator('[data-menu-button]').click();
       const selector=width===390?'[data-mobile-nav]':'.desktop-nav';
       const [response]=await Promise.all([
-        page.waitForNavigation({waitUntil:'domcontentloaded'}),
+        page.waitForNavigation({waitUntil:'load'}),
         page.locator(selector+' > a').nth(order.indexOf(target)).click()
       ]);
       const pathname=new URL(page.url()).pathname;
       assert.ok(pathname==='/'+target || pathname==='/'+target.replace(/\.html$/,''), target+': correct destination');
       assert.equal(response?.status(),200,target+': destination HTTP200');
     }
+    const footerLogin = page.locator('footer').getByRole('link', { name: '임직원', exact: true });
+    const [loginResponse] = await Promise.all([
+      page.waitForNavigation({ waitUntil: 'load' }),
+      footerLogin.click()
+    ]);
+    assert.equal(loginResponse?.status(), 200, 'footer login destination');
+    assert.match(new URL(page.url()).pathname, /^\/staff\/?$/, 'footer opens the staff login');
+    assert.equal(await page.locator('#login-title').textContent(), '임직원 로그인');
     // Actual menu under enlarged text, including utility subtitles and scroll reachability.
     await gotoPublicReady(page,base+'/',output);
     if(width===390){
