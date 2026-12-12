@@ -33,7 +33,12 @@ try{
  (gen_random_uuid(),'${b}','deposit','deposit',90000,'other','${staff}','2026-12-02'),
  ('${ref}','${a}','debit','manual',1000,'internal','${staff}','2026-12-01');
  insert into logistics_private.entries values(gen_random_uuid(),'${a}','deposit','reversal',1000,'internal',null,'${ref}','${staff}','2026-12-02');
- set role anon;`);
+ `);
+ await db.exec(readFileSync('supabase/migrations/20261213000200_logistics_minimum_deposit.sql','utf8'));
+ const deposit=amount=>db.query("insert into logistics_private.entries(id,customer_id,type,source,amount,memo,created_by) values(gen_random_uuid(),$1,'deposit','deposit',$2,'test',$3)",[b,amount,staff]);
+ await assert.rejects(deposit(99999),/logistics_minimum_deposit/);
+ await deposit(100000);
+ await db.exec('set role anon');
  await assert.rejects(manage('list'));
  await assert.rejects(gateway(submit,'wrong'));
  await assert.rejects(db.query('select * from logistics_web.access'));

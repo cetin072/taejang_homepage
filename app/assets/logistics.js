@@ -128,14 +128,14 @@ function totals(){try{const t=confirmed&&quote.calculation?quote.calculation:C.c
  const b=root.querySelector('[data-confirm]');if(b)b.disabled=!quote.customerId||!!pending;return t;
  }catch(e){rowCost('total','입력 확인');const b=root.querySelector('[data-confirm]');if(b)b.disabled=true;return null;}}
 function isCharged(){return !!(state.quotes.find(q=>q.id===confirmed?.id)?.charged||confirmed?.charged);}
-function lowBalance(c){return Number(c.balance)<=20000;}
+function lowBalance(c){return Number(c.balance)<=30000;}
 function balanceDisplay(c){const box=el('span',money(c.balance));if(lowBalance(c))box.append(el('span','충전 안내 필요','lg-low-balance'));return box;}
 function walletSummary(c,total){
  const box=el('div','','lg-wallet-summary');box.append(el('h3','고객 충전금'));
  if(!c){box.append(el('p','고객을 선택하세요.'));return box;}
  const row=(label,value)=>{const n=el('div','','lg-billrow');n.append(el('span',label),el('strong',value));box.append(n);};
  row('현재 충전 잔액',money(c.balance));
- if(lowBalance(c))box.append(el('p','충전 안내 필요 · 잔액 20,000원 이하','lg-low-balance lg-no-print'));
+ if(lowBalance(c))box.append(el('p','충전 안내 필요 · 잔액 30,000원 이하','lg-low-balance lg-no-print'));
  const latest=c.latest_debit;
  row('최근 차감',latest?money(latest.amount)+' · '+new Date(latest.created_at).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'}):c.latest_debit===null?'차감 내역 없음':'조회 정보 없음');
  row('이번 견적',money(total)+(isCharged()?' · 차감 기록 있음':' · 미차감'));
@@ -340,7 +340,7 @@ async function selectCustomer(id){
 function renderCustomers(){
  const panel=el('section','','lg-panel'),head=el('div','','lg-toolbar');head.append(el('h3','고객 관리'),button('+ 고객 등록',()=>customerEditor()));panel.append(head);
  const stats=el('div','','lg-fields');for(const [label,value] of [['등록 고객',state.customers.length+'명'],['충전금 잔액 합계',money(state.customers.reduce((s,c)=>s+Number(c.balance),0))]]){const box=el('div','','lg-card');box.append(el('span',label,'lg-muted'),el('div',value,'lg-stat'));stats.append(box);}panel.append(stats);
- const low=state.customers.filter(lowBalance).length;if(low)panel.append(el('p','충전 안내 필요 '+low+'명 · 잔액 20,000원 이하','lg-low-balance'));
+ const low=state.customers.filter(lowBalance).length;if(low)panel.append(el('p','충전 안내 필요 '+low+'명 · 잔액 30,000원 이하','lg-low-balance'));
  panel.append(el('p','고객 행을 누르면 충전·사용 내역을 볼 수 있습니다.','lg-help'));
  const search=el('input');search.type='search';search.placeholder='고객명 검색';search.setAttribute('aria-label','고객명 검색');search.className='lg-search';search.value=customerSearch;panel.append(search);
  const list=el('div');panel.append(list);
@@ -403,12 +403,13 @@ function walletEditor(c){
  const feedback=el('p','','lg-status');feedback.dataset.walletFeedback='1';feedback.setAttribute('role','status');feedback.hidden=true;
  function update(){
   const deposit=type==='deposit';
+  amountInput.min=deposit?'100000':'1';
   save.textContent=deposit?'충전금 저장':'작업비 차감 저장';
   const memoLabel=deposit?'메모 (선택)':'작업 내용 (필수)';
   memoInput.previousElementSibling.textContent=memoLabel;
   memoInput.setAttribute('aria-label',memoLabel);memoInput.required=!deposit;
   const value=Number(amount);
-  preview.textContent=Number.isSafeInteger(value)&&value>0
+  preview.textContent=deposit&&value<100000?'최소 충전금은 100,000원입니다.':Number.isSafeInteger(value)&&value>0
    ? `${deposit?'입금':'차감'} ${money(value)} · 저장 후 잔액 ${money(Number(c.balance)+(deposit?value:-value))}`
    : '실제 입금된 금액을 입력한 뒤 저장해 주세요.';
  }

@@ -22,7 +22,7 @@ window.TaejangApp={getAccessContext:()=>({id:'fixture',account_status:'active'})
  reads.push(args);if(slow)await new Promise(r=>setTimeout(r,150));if(fail)throw Error('Synthetic read failure');
  const id=args.p_customer_id;
  const entry=c=>({id:'entry-'+c,customer_id:c,customer_name:c==='a'?'변경된 고객 A':'고객 B',type:'debit',source:'quote',amount:savedTotal,memo:'사용 '+c,quote_id:'quote-'+c,created_at:'2026-11-16',actor:'검수',reversed:false});
- return {settings:{data:{...C.copy(C.DEFAULTS),repack:999999},revision:2},customers:[{id:'a',name:'변경된 고객 A',balance:20000,latest_debit:null},{id:'b',name:'고객 B',balance:20001,latest_debit:null}],entries:id?[entry(id),{...entry(id),id:'manual',quote_id:null,source:'manual',memo:'수기 사용'}]:[],quoteCount:id==='a'?51:0,entryCount:id?2:0,
+ return {settings:{data:{...C.copy(C.DEFAULTS),repack:999999},revision:2},customers:[{id:'a',name:'변경된 고객 A',balance:30000,latest_debit:null},{id:'b',name:'고객 B',balance:30001,latest_debit:null}],entries:id?[entry(id),{...entry(id),id:'manual',quote_id:null,source:'manual',memo:'수기 사용'}]:[],quoteCount:id==='a'?51:0,entryCount:id?2:0,
  quotes:id==='a'&&(args.p_page===1||args.p_query==='LQ-HISTORIC')&&!missing?[{id:'quote-a',number:'LQ-HISTORIC',customer_id:'a',snapshot:C.copy(snapshot),total:savedTotal,charged:true}]:[]};
 }};await import('/app/assets/logistics.js');await TaejangLogistics.open();</script>`;
 try{for(const width of [1440,390]){
@@ -42,9 +42,12 @@ try{for(const width of [1440,390]){
  const rowA=()=>p.locator('.lg-customer-row').filter({hasText:'변경된 고객 A'}),rowB=()=>p.locator('.lg-customer-row').filter({hasText:'고객 B'});
  await expect(rowA().locator('.lg-low-balance')).toHaveText('충전 안내 필요');
  await expect(rowB().locator('.lg-low-balance')).toHaveCount(0);
- await expect(p.getByText('충전 안내 필요 1명 · 잔액 20,000원 이하',{exact:true})).toBeVisible();
+ await expect(p.getByText('충전 안내 필요 1명 · 잔액 30,000원 이하',{exact:true})).toBeVisible();
  const heading=()=>p.locator('[data-wallet-heading]');
  await rowA().getByRole('cell').nth(2).click();await expect(heading()).toHaveText('변경된 고객 A · 충전금');await expect(heading()).toBeFocused();await expect(rowA()).toHaveClass(/is-selected/);await expect(p.getByRole('cell',{name:'사용 a',exact:true})).toBeVisible();
+ const payment=p.getByLabel('금액 (원)',{exact:true});
+ await payment.fill('99999');assert.equal(await payment.evaluate(n=>n.validity.rangeUnderflow),true);
+ await payment.fill('100000');assert.equal(await payment.evaluate(n=>n.validity.valid),true);
  // Selecting the already selected customer keeps typed input.
  await p.getByLabel('금액 (원)',{exact:true}).fill('123');await rowA().getByRole('button',{name:'충전·사용',exact:true}).click();await expect(p.getByLabel('금액 (원)',{exact:true})).toHaveValue('123');
  await p.getByRole('button',{name:'새로고침',exact:true}).click();
