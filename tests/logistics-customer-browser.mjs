@@ -12,6 +12,11 @@ const C=TaejangLogisticsCore;
 const snapshot=C.draft();Object.assign(snapshot,{customerId:'a',customerName:'확정 당시 고객',issueDate:'2026-11-15'});snapshot.calculation=C.calculate(snapshot);
 window.savedTotal=snapshot.calculation.total;window.reads=[];window.writes=0;window.fail=false;window.slow=false;window.missing=false;window.print=()=>{};
 window.TaejangApp={getAccessContext:()=>({id:'fixture',account_status:'active'}),getActualRoles:()=>['operations_manager'],getEffectiveRoles:()=>['operations_manager'],rpc:async(name,args)=>{
+ if(name==='logistics_site_staff'&&args.p_action==='topups')return {canEdit:true,bank:null,rows:[{id:'order',number:1,name:'고객 B',payer:'테스트',principal:200000,bonus:3000,status:window.paid?'approved':'reported',bank:{bank:'테스트',account:'12345678',holder:'예시'},created:'2026-12-13'}]};
+ if(name==='logistics_site_staff'&&args.p_action==='topup.approve'){
+  if(args.p_item!=='order'||args.p_proof!=='200000')throw Error('wrong transfer');
+  window.paid=true;return {ok:true};
+ }
  if(name==='logistics_site_staff'&&args.p_action==='members')return [{uid:'member-a',email:'a@example.test',company:'신청 상호',status:window.approved?'approved':'pending',customer_id:window.approved?'b':null}];
  if(name==='logistics_site_staff'&&args.p_action==='approve'){
   if(args.p_item!=='member-a'||args.p_proof!=='b')throw Error('incorrect match');
@@ -87,6 +92,13 @@ try{for(const width of [1440,390]){
  await p.getByLabel('연결할 ERP 고객').selectOption('b');
  accept=true;await p.getByRole('button',{name:'연결 승인'}).click();
  await expect(p.getByText('승인 · 고객 B',{exact:true})).toBeVisible();
+ await p.getByRole('tab',{name:'충전 관리'}).click();
+ await p.getByLabel('실제 입금액 (원)').fill('203000');
+ await p.getByRole('button',{name:'입금 확인 · 충전 승인'}).click();
+ await expect(p.getByText(/미처리 1건/)).toBeVisible();
+ await p.getByLabel('실제 입금액 (원)').fill('200000');
+ await p.getByRole('button',{name:'입금 확인 · 충전 승인'}).click();
+ await expect(p.getByText(/미처리 0건/)).toBeVisible();
  await p.getByRole('tab',{name:'홈페이지 문의'}).click();
  await expect(p.getByText('TEST-123')).toBeVisible();
  await p.getByRole('button',{name:'견적 초안 불러오기'}).click();

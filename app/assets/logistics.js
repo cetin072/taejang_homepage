@@ -1,6 +1,6 @@
 /* The ERP owns auth/navigation. Logistics owns only its workspace and document. */
 import './logistics-core.js';
-import {inbox,fromInquiry,members} from './logistics-site.mjs';
+import {inbox,fromInquiry,members,topups} from './logistics-site.mjs';
 import { printErpPdf } from './erp-pdf.mjs';
 const C=window.TaejangLogisticsCore;
 const money=n=>Number(n||0).toLocaleString('ko-KR')+'원';
@@ -19,7 +19,7 @@ function report(text,error=false,nearWallet=false){
  if(feedback&&feedback!==status){status.textContent='';status.hidden=true;}
  feedback.textContent=text;feedback.className='lg-status'+(error?' error':'');feedback.hidden=!text;
 }
-function message(error){const m=String(error?.message||error);const codes={LOGISTICS_FORBIDDEN:'이 메뉴는 부서팀장급 이상만 사용할 수 있습니다.',LOGISTICS_CONFLICT:'다른 직원이 변경했습니다. 입력은 보존했습니다. 새로고침 후 확인하세요.',LOGISTICS_FUNDS:'충전금이 부족합니다. 입금 확인 후 충전하세요.',LOGISTICS_DUPLICATE_CHARGE:'이미 차감한 견적입니다.',LOGISTICS_REVERSED:'이미 정정된 거래입니다.',LOGISTICS_REQUEST_REUSE:'저장 요청이 기존 기록과 다릅니다. 담당자에게 확인하세요.',LOGISTICS_CUSTOMER:'고객을 선택하거나 등록하세요.',LOGISTICS_INVALID:'입력값을 확인하세요.',LOGISTICS_DUPLICATE_CUSTOMER:'같은 이름의 고객이 이미 등록되어 있습니다.'};
+function message(error){const m=String(error?.message||error);const codes={TOPUP_PENDING:'진행 중인 홈페이지 충전 신청이 있습니다. 충전 관리에서 확인하세요.',LOGISTICS_FORBIDDEN:'이 메뉴는 부서팀장급 이상만 사용할 수 있습니다.',LOGISTICS_CONFLICT:'다른 직원이 변경했습니다. 입력은 보존했습니다. 새로고침 후 확인하세요.',LOGISTICS_FUNDS:'충전금이 부족합니다. 입금 확인 후 충전하세요.',LOGISTICS_DUPLICATE_CHARGE:'이미 차감한 견적입니다.',LOGISTICS_REVERSED:'이미 정정된 거래입니다.',LOGISTICS_REQUEST_REUSE:'저장 요청이 기존 기록과 다릅니다. 담당자에게 확인하세요.',LOGISTICS_CUSTOMER:'고객을 선택하거나 등록하세요.',LOGISTICS_INVALID:'입력값을 확인하세요.',LOGISTICS_DUPLICATE_CUSTOMER:'같은 이름의 고객이 이미 등록되어 있습니다.'};
  if(error?.code==='PGRST202'||/does not exist|Could not find the function/.test(m))return '물류 데이터 준비 전입니다. 운영 적용 후 사용할 수 있습니다.';
  return Object.entries(codes).find(([key])=>m.includes(key))?.[1]||'처리 결과를 확인하지 못했습니다. 입력은 보존했습니다.';
 }
@@ -103,7 +103,7 @@ function render(){if(!permitted()||!root?.isConnected)return;
   }
   dismissReview();
  }
- walletDirty=false;tabs.querySelectorAll('button').forEach(b=>{const selected=b.dataset.tab===tab;b.classList.toggle('active',selected);b.setAttribute('aria-selected',String(selected));});content.replaceChildren();if(tab==='quote')renderQuote();else if(tab==='customers')renderCustomers();else if(tab==='history')renderHistory();else if(tab==='storage')renderStorage();else if(tab==='members')void members(content,siteRpc,state.customers);else if(tab==='inbox')void inbox(content,siteRpc,loadInquiry,C);else renderSettings();showRetry();}
+ walletDirty=false;tabs.querySelectorAll('button').forEach(b=>{const selected=b.dataset.tab===tab;b.classList.toggle('active',selected);b.setAttribute('aria-selected',String(selected));});content.replaceChildren();if(tab==='quote')renderQuote();else if(tab==='customers')renderCustomers();else if(tab==='history')renderHistory();else if(tab==='storage')renderStorage();else if(tab==='topups')void topups(content,siteRpc);else if(tab==='members')void members(content,siteRpc,state.customers);else if(tab==='inbox')void inbox(content,siteRpc,loadInquiry,C);else renderSettings();showRetry();}
 const protectionPaid = 'protection-paid';
 const protectionFree = 'protection-free:';
 function protectionTerms(line){
@@ -649,7 +649,7 @@ for(const event of ['taejang-app-ready','taejang-capabilities-changed','taejang-
 window.addEventListener('storage',event=>{if(event.key==='taejang-staff-session-v1')revoke();});
 async function open(){
  if(!permitted())throw Error('LOGISTICS_FORBIDDEN');if(reviewDialog?.isConnected){tab=quoteReturn||'history';quoteReturn=null;}dismissReview();reviewOpener=null;if(sessionOwner!==actor()){state=null;quote=null;confirmed=null;dirty=false;pending=null;tab='quote';customer='';query='';page=0;customerSearch='';quoteReturn=null;resetStorage();}sessionOwner=actor();epoch++;root=el('section','','lg');const host=document.getElementById('dashboard-main');host.replaceChildren(root);
- const head=el('header','','lg-toolbar');head.append(el('h2','물류 관리'),button('새로고침',reload));tabs=el('nav','','lg-tabs');tabs.setAttribute('aria-label','물류 업무');tabs.setAttribute('role','tablist');for(const [key,label] of [['quote','견적 작성'],['customers','고객 관리'],['inbox','홈페이지 문의'],['members','회원 승인'],['history','거래 내역'],['storage','보관 관리'],['settings','단가 설정']]){const b=button(label,()=>changeTab(key));b.dataset.tab=key;b.setAttribute('role','tab');tabs.append(b);}status=el('p','','lg-status');status.setAttribute('role','status');content=el('div');root.append(head,tabs,status,content);
+ const head=el('header','','lg-toolbar');head.append(el('h2','물류 관리'),button('새로고침',reload));tabs=el('nav','','lg-tabs');tabs.setAttribute('aria-label','물류 업무');tabs.setAttribute('role','tablist');for(const [key,label] of [['quote','견적 작성'],['customers','고객 관리'],['inbox','홈페이지 문의'],['members','회원 승인'],['topups','충전 관리'],['history','거래 내역'],['storage','보관 관리'],['settings','단가 설정']]){const b=button(label,()=>changeTab(key));b.dataset.tab=key;b.setAttribute('role','tab');tabs.append(b);}status=el('p','','lg-status');status.setAttribute('role','status');content=el('div');root.append(head,tabs,status,content);
  if(!document.querySelector('[data-logistics-style]')){const link=document.createElement('link');link.rel='stylesheet';link.href=new URL('./logistics.css',import.meta.url).href;link.dataset.logisticsStyle='1';document.head.append(link);}
  try{const saved=sessionStorage.getItem(pendingKey());pending=saved?JSON.parse(saved):null;}catch{pending=null;}
  report('불러오는 중');try{await read();if(!quote)quote=C.draft(state.settings.data);if(tab==='storage'){await loadStorage();return;}render();report(pending?'미확인 저장 요청이 있습니다. 처리 결과를 확인하세요.':'');showRetry();}catch(e){report(message(e),true);}

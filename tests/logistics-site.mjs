@@ -35,6 +35,7 @@ try{
  insert into logistics_private.entries values(gen_random_uuid(),'${a}','deposit','reversal',1000,'internal',null,'${ref}','${staff}','2026-12-02');
  `);
  await db.exec(readFileSync('supabase/migrations/20261213000200_logistics_minimum_deposit.sql','utf8'));
+ await db.exec(readFileSync('supabase/migrations/20261213000300_logistics_topups.sql','utf8'));
  const deposit=amount=>db.query("insert into logistics_private.entries(id,customer_id,type,source,amount,memo,created_by) values(gen_random_uuid(),$1,'deposit','deposit',$2,'test',$3)",[b,amount,staff]);
  await assert.rejects(deposit(99999),/logistics_minimum_deposit/);
  await deposit(100000);
@@ -72,7 +73,58 @@ try{
  assert.equal(result.balance,39200);assert.equal(result.used,10800);assert.equal(result.entries.length,3);
  assert.equal(result.entries[0].number,'Q1');assert.ok(result.entries[0].lines.length);
  assert.doesNotMatch(JSON.stringify(result),/internal|other|90000/);
+ const web=(cmd,params={})=>gateway({...read,month:'topup',operation:{cmd,...params}});
+ assert.equal((await web('list')).enabled,false);
+ await db.exec('set role authenticated');
+ await manage('topup.bank',null,JSON.stringify({bank:'Test',holder:'Example',account:'12345678'}));
+ await db.exec('set role anon');
+ const create=amount=>web('create',{amount,payer:'A',id:randomUUID(),bonus:900000});
+ assert.equal(await create(110000),null);
+ const other=randomUUID();
+ const otherAccount={...read,uid:other,email:'other@example.test',month:'topup'};
+ assert.deepEqual(await gateway({...otherAccount,operation:{cmd:'list'}}),{status:'pending'});
+ await db.exec('set role authenticated');await manage('approve',other,b);await db.exec('set role anon');
+ const cancel=(await create(100000)).requests[0];
+ for(const cmd of ['list','report','cancel']){
+  const attempt=await gateway({...otherAccount,operation:{cmd,id:cancel.id,customerId:a}});
+  assert.deepEqual(attempt.requests,[]);
+ }
+ assert.equal((await web('list')).requests[0].status,'waiting');
+ assert.equal((await web('cancel',{id:cancel.id})).requests[0].status,'cancelled');
+ await db.exec('set role authenticated');
+ await assert.rejects(manage('topup.approve',cancel.id,'100000'),/STALE/);
+ await db.exec('set role anon');
+ let balance=39200;
+ for(const [amount,bonus] of [[100000,1000],[200000,3000],[500000,10000]]){
+  const req=(await create(amount)).requests[0];
+  assert.equal(req.bonus,bonus);
+  assert.equal((await create(amount)).requests[0].id,req.id);
+  assert.equal((await web('report',{id:req.id})).balance,balance);
+  assert.equal((await web('cancel',{id:req.id})).requests[0].status,'reported');
+  await assert.rejects(manage('topup.approve',req.id,String(amount)));
+  await db.exec('set role authenticated');
+  assert.equal((await manage('topups')).rows[0].id,req.id);
+  await assert.rejects(manage('topup.approve',req.id,'1'),/AMOUNT_MISMATCH/);
+  await assert.rejects(sql("select public.mutate_logistics_workspace($1,'wallet.deposit',$2) as value",[randomUUID(),JSON.stringify({customerId:a,amount,memo:'dup'})]),/TOPUP_PENDING/);
+  await manage('topup.approve',req.id,String(amount));
+  await manage('topup.approve',req.id,String(amount));
+  await db.exec('set role anon');
+  balance+=amount+bonus;
+  assert.equal((await web('list')).balance,balance);
+  assert.equal((await gateway(read)).balance,balance);
+ }
+ const latest=(await web('list')).requests[0];
+ const month=(new Date(Date.parse(latest.created)+9*3600000)).toISOString().slice(0,7);
+ const credited=await gateway({...read,month});
+ assert.ok(credited.entries.some(e=>e.delta===510000&&e.bonus===10000));
+ await db.exec('set role authenticated');
+ await sql("select public.mutate_logistics_workspace($1,'wallet.reverse',$2) as value",[randomUUID(),JSON.stringify({entryId:latest.id,reason:'test'})]);
+ await db.exec('set role anon');
+ const corrected=await web('list');
+ assert.equal(corrected.balance,balance-510000);assert.equal(corrected.requests[0].status,'reversed');
  await db.exec('set role authenticated');await manage('block',uid);
  await db.exec('set role anon');assert.deepEqual(await gateway(read),{status:'blocked'});
+ assert.deepEqual(await web('list'),{status:'blocked'});
+ console.log('PASS topups: tenant isolation, cancellation, three bonuses, reuse, reversal');
  console.log('PASS inquiry, ERP draft, permissions, customer isolation, KST, reversals, quote details, revocation');
 } catch(e){console.error(e.message,e.position,e.where);process.exitCode=1;} finally{await db.close();}

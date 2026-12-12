@@ -36,6 +36,9 @@ create function logistics_web.staff(action text, item uuid, proof text) returns 
 language plpgsql security definer set search_path='' as $$
 declare staff_id uuid:=logistics_private.assert_access(); target uuid;
 begin
+ if action='topups' or action like 'topup.%' then
+  return logistics_web.staff_topup(action,item,proof);
+ end if;
  if action='list' then
   return coalesce((select jsonb_agg(to_jsonb(i) order by created_at desc) from
    (select id,created_at,request from logistics_web.inquiries where closed_by is null order by created_at desc limit 100) i),'[]');
@@ -92,16 +95,19 @@ begin
  end if;
  if payload->>'action'='statement' and exists(select 1 from logistics_web.config
     where statement_enabled and auth_origin=payload->>'issuer')
-    and (payload->>'month'='latest' or payload->>'month' ~ '^20[0-9]{2}-(0[1-9]|1[0-2])$') then
+    and (payload->>'month' in ('latest','topup') or payload->>'month' ~ '^20[0-9]{2}-(0[1-9]|1[0-2])$') then
   if coalesce(length(payload->>'email'),0) not between 3 and 320 or
      coalesce(length(btrim(payload->>'company')),0) not between 1 and 60 then return null;end if;
   insert into logistics_web.members(uid,email,company)
     values((payload->>'uid')::uuid,payload->>'email',btrim(payload->>'company')) on conflict(uid) do nothing;
   select customer_id into cid from logistics_web.members
-    where uid=(payload->>'uid')::uuid and email=payload->>'email' and status='approved';
+    where uid=(payload->>'uid')::uuid and email=payload->>'email' and status='approved' for share;
   if cid is null then
    return jsonb_build_object('status',case when exists(select 1 from logistics_web.members
     where uid=(payload->>'uid')::uuid and email=payload->>'email' and status='pending') then 'pending' else 'blocked' end);
+  end if;
+  if payload->>'month'='topup' then
+   return logistics_web.customer_topup(cid,(payload->>'uid')::uuid,payload->'operation');
   end if;
   if payload->>'month'<>'latest' then month_start:=((payload->>'month')||'-01 00:00:00+09')::timestamptz;end if;
   return (with ledger as (
@@ -133,6 +139,7 @@ begin
     'used',coalesce((select sum(-delta) from period where source in ('manual','quote') or (source='reversal' and type='deposit')),0),
     'entries',coalesce((select jsonb_agg(jsonb_build_object(
      'at',created_at,'source',source,'delta',delta,'number',number,
+     'bonus',(select t.bonus from logistics_web.topups t where t.entry_id=period.id and t.customer_id=cid),
      'lines',(select coalesce(jsonb_agg(jsonb_build_object(
        'kind',case when v->>'key' like 'extra-%' then 'extra' when v->>'key' like 'innerBox%' then 'innerBox' else v->>'key' end,
        'qty',v->'quantity','amount',v->'amount')),'[]') from jsonb_array_elements(snapshot->'lines') v where (v->>'quantity')::numeric>0),

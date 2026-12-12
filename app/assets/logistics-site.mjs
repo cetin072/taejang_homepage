@@ -84,3 +84,61 @@ export async function members(host,rpc,customers){
   }
  }catch{panel.append(node('p','신청 목록을 불러오지 못했습니다.'));}
 }
+
+const won=n=>n.toLocaleString('ko-KR')+'원';
+const bankText=b=>[b.bank,b.account,b.holder].join(' · ');
+export async function topups(host,rpc){
+ const panel=node('section','');panel.className='lg-panel';host.append(panel);
+ const refresh=async()=>{
+  if(panel.isConnected){panel.remove();await topups(host,rpc);}
+ };
+ try{
+  const {rows,bank,canEdit}=await rpc('topups');
+  const pending=rows.filter(r=>['waiting','reported','review'].includes(r.status));
+  panel.append(node('h3','충전 관리 · 미처리 '+pending.length+'건'),
+   node('p','입금 예정 합계 '+won(pending.reduce((sum,r)=>sum+r.principal,0))+' · 보너스 제외'),
+   node('p','신청 당시 계좌에서 입금자와 실제 입금액을 대조한 뒤 승인하세요. 같은 송금을 수동 충전과 중복 처리하지 마세요.'));
+  const settings=node('details','');
+  settings.append(node('summary',bank?'현재 입금계좌 · '+bankText(bank):'입금계좌 미등록 · 고객 신청 중지'));
+  if(canEdit){
+   const fields={};
+   for(const [key,label] of [['bank','은행'],['account','계좌번호 (숫자만)'],['holder','예금주']]){
+    const wrap=node('label',label),input=node('input','');
+    input.value=bank?.[key]||'';fields[key]=input;wrap.append(input);settings.append(wrap);
+   }
+   action(settings,'입금계좌 저장',async()=>{
+    const next=Object.fromEntries(Object.entries(fields).map(([k,i])=>[k,i.value.trim()]));
+    if(!next.bank||!next.holder||!/^[0-9]{6,24}$/.test(next.account)){alert('은행, 계좌번호와 예금주를 확인하세요.');return;}
+    if(!confirm(bankText(next)+'\n신규 신청부터 이 계좌를 안내할까요? 기존 신청의 계좌는 유지됩니다.'))return;
+    await rpc('topup.bank',null,JSON.stringify(next));await refresh();
+   });
+  }
+  panel.append(settings);
+  const history=node('details','');history.append(node('summary','처리 내역 '+(rows.length-pending.length)+'건'));
+  const states={reported:'입금 확인 요청',waiting:'입금 대기',review:'확인 필요',approved:'충전 완료',cancelled:'취소',reversed:'충전 정정'};
+  for(const r of rows){
+   const card=node('article','');card.className='lg-card';
+   card.append(node('h4','#'+r.number+' · '+r.name+' · '+states[r.status]),
+    node('p',new Date(r.created).toLocaleString('ko-KR')+' · 입금자 '+r.payer+' · '+bankText(r.bank)),
+    node('strong','입금 '+won(r.principal)+' + 보너스 '+won(r.bonus)+' = '+won(r.principal+r.bonus)));
+   if(r.reviewed)card.append(node('p',r.reviewer+' · '+new Date(r.reviewed).toLocaleString('ko-KR')));
+   if(!pending.includes(r)){history.append(card);continue;}
+   const field=node('label','실제 입금액 (원)'),input=node('input','');
+   input.inputMode='numeric';field.append(input);card.append(field);
+   async function decide(cmd,message){
+    if(!confirm(message))return;
+    card.inert=true;
+    try{await rpc('topup.'+cmd,r.id,cmd==='approve'?input.value:null);await refresh();}
+    finally{card.inert=false;}
+   }
+   action(card,'입금 확인 · 충전 승인',async()=>{
+    if(input.value!==String(r.principal)){alert('실제 입금액이 신청액과 일치해야 합니다.');input.focus();return;}
+    await decide('approve',r.name+' · '+r.payer+' 입금 '+won(r.principal)+' 확인\n보너스 포함 '+won(r.principal+r.bonus)+'을 충전할까요?');
+   });
+   if(r.status!=='review')action(card,'확인 필요',()=>decide('review','입금 정보 확인이 필요한 신청으로 표시할까요?'));
+   action(card,'신청 취소',()=>decide('cancel','실제 입금 여부를 확인하셨나요? 신청 취소는 계좌 환불을 처리하지 않습니다.'));
+   panel.append(card);
+  }
+  panel.append(history);
+ }catch{panel.append(node('p','충전 관리 정보를 불러올 수 없습니다. 새로고침해 주세요.'));}
+}
