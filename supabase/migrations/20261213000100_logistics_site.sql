@@ -1,4 +1,4 @@
--- Draft only. No credentials, public table access or changes to existing ledgers.
+-- Keep the gateway disabled until customer authentication has been configured.
 begin;
 create schema logistics_web;
 revoke all on schema logistics_web from public,anon,authenticated;

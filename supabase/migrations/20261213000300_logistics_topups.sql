@@ -1,8 +1,13 @@
--- Additive, requires the unpublished logistics_site and minimum_deposit migrations.
+-- Additive, requires the logistics_site and minimum_deposit migrations.
 begin;
 create table logistics_web.bank (
  singleton boolean primary key default true check(singleton),
- details jsonb not null, updated_by uuid not null references public.profiles(id),
+ details jsonb not null check (jsonb_typeof(details)='object' and details ?& array['bank','account','holder']
+   and coalesce(length(btrim(details->>'bank')),0) between 1 and 40
+   and coalesce(length(btrim(details->>'holder')),0) between 1 and 60
+   and coalesce(details->>'account','') ~ '^[0-9]{6,24}$'),
+ -- NULL is reserved for initial provisioning by the DB owner. ERP changes always record the actor.
+ updated_by uuid references public.profiles(id),
  updated_at timestamptz not null default now()
 );
 create table logistics_web.topups (
@@ -27,7 +32,7 @@ revoke all on logistics_web.bank,logistics_web.topups from public,anon,authentic
 -- Called only after the verified membership lookup. Do not accept a customer ID from the browser.
 create function logistics_web.customer_topup(cid uuid,uid_arg uuid,op jsonb)
 returns jsonb language plpgsql set search_path='' as $$
-declare account jsonb; ref uuid; cmd text:=op->>'cmd'; 
+declare account jsonb; ref uuid; cmd text:=op->>'cmd';
 begin
  perform 1 from logistics_private.customers where id=cid for update;
  select details into account from logistics_web.bank;
