@@ -11,6 +11,9 @@ import '/app/assets/logistics-core.js';
 const C=TaejangLogisticsCore;
 const snapshot=C.draft();Object.assign(snapshot,{customerId:'a',customerName:'확정 당시 고객',issueDate:'2026-11-15'});snapshot.calculation=C.calculate(snapshot);
 window.savedTotal=snapshot.calculation.total;window.reads=[];window.writes=0;window.fail=false;window.slow=false;window.missing=false;window.print=()=>{};
+window.customers=[{id:'a',name:'변경된 고객 A',balance:30000,latest_debit:null},{id:'b',name:'고객 B',balance:30001,latest_debit:null}];
+window.member={uid:'member-a',email:'a@example.test',company:'신청 상호',status:'pending',customer_id:null,applied_at:'2026-12-13T16:00:00Z'};
+window.approvals=[];
 window.TaejangApp={getAccessContext:()=>({id:'fixture',account_status:'active'}),getActualRoles:()=>['operations_manager'],getEffectiveRoles:()=>['operations_manager'],rpc:async(name,args)=>{
  if(name==='logistics_site_staff'&&args.p_action==='topup.bank'){
   window.bank=JSON.parse(args.p_proof);return {ok:true};
@@ -20,17 +23,24 @@ window.TaejangApp={getAccessContext:()=>({id:'fixture',account_status:'active'})
   if(args.p_item!=='order'||args.p_proof!=='200000')throw Error('wrong transfer');
   window.paid=true;return {ok:true};
  }
- if(name==='logistics_site_staff'&&args.p_action==='members')return [{uid:'member-a',email:'a@example.test',company:'신청 상호',status:window.approved?'approved':'pending',customer_id:window.approved?'b':null}];
- if(name==='logistics_site_staff'&&args.p_action==='approve'){
-  if(args.p_item!=='member-a'||args.p_proof!=='b')throw Error('incorrect match');
-  window.approved=true;return {ok:true};
+ if(name==='logistics_site_staff'&&args.p_action==='members')return [C.copy(member)];
+ if(name==='logistics_site_staff'&&['approve','approve_new'].includes(args.p_action)){
+  approvals.push([args.p_action,args.p_item,args.p_proof]);
+  if(args.p_item!==member.uid||member.status!=='pending')throw Error('wrong applicant');
+  if(args.p_action==='approve_new'){
+   if(window.duplicate)throw Error('LOGISTICS_DUPLICATE_CUSTOMER');
+   await new Promise(r=>setTimeout(r,100));
+   customers.push({id:'new',name:args.p_proof,balance:0,latest_debit:null});
+  }
+  Object.assign(member,{status:'approved',customer_id:args.p_action==='approve_new'?'new':args.p_proof});
+  return {ok:true};
  }
  if(name==='logistics_site_staff'&&args.p_action==='list')return [{id:'TEST-123',created_at:'2026-12-11',request:{mode:'local',qty:2,box:'basic',ship:0,repack:true,height:false,label:true}}];
  if(name!=='get_logistics_workspace'){writes++;throw Error('Read-only scenario must not mutate');}
  reads.push(args);if(slow)await new Promise(r=>setTimeout(r,150));if(fail)throw Error('Synthetic read failure');
  const id=args.p_customer_id;
  const entry=c=>({id:'entry-'+c,customer_id:c,customer_name:c==='a'?'변경된 고객 A':'고객 B',type:'debit',source:'quote',amount:savedTotal,memo:'사용 '+c,quote_id:'quote-'+c,created_at:'2026-11-16',actor:'검수',reversed:false});
- return {settings:{data:{...C.copy(C.DEFAULTS),repack:999999},revision:2},customers:[{id:'a',name:'변경된 고객 A',balance:30000,latest_debit:null},{id:'b',name:'고객 B',balance:30001,latest_debit:null}],entries:id?[entry(id),{...entry(id),id:'manual',quote_id:null,source:'manual',memo:'수기 사용'}]:[],quoteCount:id==='a'?51:0,entryCount:id?2:0,
+ return {settings:{data:{...C.copy(C.DEFAULTS),repack:999999},revision:2},customers:C.copy(customers),entries:id?[entry(id),{...entry(id),id:'manual',quote_id:null,source:'manual',memo:'수기 사용'}]:[],quoteCount:id==='a'?51:0,entryCount:id?2:0,
  quotes:id==='a'&&(args.p_page===1||args.p_query==='LQ-HISTORIC')&&!missing?[{id:'quote-a',number:'LQ-HISTORIC',customer_id:'a',snapshot:C.copy(snapshot),total:savedTotal,charged:true}]:[]};
 }};await import('/app/assets/logistics.js');await TaejangLogistics.open();</script>`;
 try{for(const width of [1440,390]){
@@ -91,10 +101,63 @@ try{for(const width of [1440,390]){
  await expect(p.locator('[data-quote-sheet]')).toContainText('원본 PDF 파일이 아닌');await p.getByRole('button',{name:'견적서 인쇄 / PDF 저장',exact:true}).click();await expect(p.locator('#logistics-print')).toContainText('확정 당시 고객');await p.pdf({path:output+'/historic-'+width+'.pdf',preferCSSPageSize:true});await p.evaluate(()=>dispatchEvent(new Event('afterprint')));
  await p.getByRole('button',{name:'복사해 새 견적',exact:true}).click();accept=false;await p.getByRole('button',{name:'거래 목록으로 돌아가기',exact:true}).click();await expect(p.locator('[data-quote-sheet]')).toBeVisible();accept=true;await p.getByRole('button',{name:'거래 목록으로 돌아가기',exact:true}).click();await expect(heading()).toHaveText('변경된 고객 A · 충전금');await expect(p.getByText('수기 사용 · 연결 견적 없음',{exact:true})).toBeVisible();
  await p.evaluate(()=>missing=true);await p.getByRole('button',{name:'확정 견적 / PDF',exact:true}).click();await expect(p.locator('[data-wallet-feedback]')).toContainText('복원할 수 없습니다');assert.equal(await p.evaluate(()=>writes),writesBefore);assert.deepEqual(errors,[]);
- await p.getByRole('tab',{name:'회원 승인'}).click();
+ const membersTab=p.getByRole('tab',{name:'회원 승인'});
+ await membersTab.click();
+ const link=p.getByRole('button',{name:'연결 승인',exact:true});
+ await expect(p.getByText(/2026-12-14 01:00/)).toBeVisible();
+ await expect(p.getByText(/신청 상호/)).toBeVisible();
+ await expect(p.getByText(/a@example\.test/)).toBeVisible();
+ await link.click();
+ await expect(p.getByText(/연결할 거래처를 선택하세요/)).toBeVisible();
+ assert.deepEqual(await p.evaluate(()=>approvals),[]);
  await p.getByLabel('연결할 ERP 고객').selectOption('b');
- accept=true;await p.getByRole('button',{name:'연결 승인'}).click();
+ accept=true;await link.click();
  await expect(p.getByText('승인 · 고객 B',{exact:true})).toBeVisible();
+ assert.deepEqual(await p.evaluate(()=>approvals),[['approve','member-a','b']]);
+ await customerTab.click();
+ await expect(rowB()).toContainText('신청 상호');
+ await expect(rowB()).toContainText('a@example.test');
+ await expect(rowA()).not.toContainText('a@example.test');
+
+ // The first signup must be approvable even before any ERP customer exists.
+ await p.evaluate(empty=>{
+  if(empty)customers.length=0;
+  Object.assign(member,{uid:'member-c',company:'신규 상호',email:'c@example.test',status:'pending',customer_id:null});
+  approvals.length=0;
+ },width===390);
+ await membersTab.click();
+ if(width===390)await expect(p.getByRole('button',{name:'기존 고객',exact:true})).toBeDisabled();
+ else await p.getByRole('button',{name:'신규 고객',exact:true}).click();
+ const newName=p.getByLabel('신규 고객명',{exact:true}),register=p.getByRole('button',{name:'등록 및 승인',exact:true});
+ await expect(newName).toHaveValue('신규 상호');
+ await newName.fill('  ');await register.click();
+ await expect(p.getByText(/고객명을 입력하세요/)).toBeVisible();
+ accept=false;await newName.fill('신규 고객 C');
+ const confirmation=p.waitForEvent('dialog');
+ await register.click();
+ const prompt=(await confirmation).message();
+ for(const value of ['신규 고객 C','c@example.test','0원'])assert.ok(prompt.includes(value),prompt);
+ assert.deepEqual(await p.evaluate(()=>approvals),[]);
+ accept=true;
+ if(width===1440){
+  await p.evaluate(()=>window.duplicate=true);
+  await newName.fill('동시 등록 고객');await register.click();
+  await expect(p.getByText(/같은 이름의 고객/)).toBeVisible();
+  await expect(newName).toHaveValue('동시 등록 고객');
+  assert.deepEqual(await p.evaluate(()=>approvals),[['approve_new','member-c','동시 등록 고객']]);
+  await p.evaluate(()=>{duplicate=false;approvals.length=0;});
+ }
+ await newName.fill(' 신규 고객 C ');
+ await register.evaluate(b=>{b.click();b.click();});
+ await expect(p.getByText('승인 · 신규 고객 C',{exact:true})).toBeVisible();
+ assert.deepEqual(await p.evaluate(()=>approvals),[['approve_new','member-c','신규 고객 C']]);
+ await customerTab.click();
+ const rowC=p.locator('.lg-customer-row').filter({hasText:'신규 고객 C'});
+ await expect(rowC).toContainText('c@example.test');
+ await expect(rowC).toContainText('신규 상호');
+ await expect(rowC.getByRole('cell').nth(2)).toContainText('0원');
+ assert.deepEqual(errors,[]);
+ console.log('PASS '+width+'px: member profile, matching, first registration, cancel, duplicate protection and customer refresh');
  await p.getByRole('tab',{name:'충전 관리'}).click();
  await p.getByText('입금계좌 미등록 · 고객 신청 중지').click();
  await p.getByLabel('은행',{exact:true}).fill('신한은행');

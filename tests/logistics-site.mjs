@@ -36,6 +36,7 @@ try{
  `);
  await db.exec(readFileSync('supabase/migrations/20261213000200_logistics_minimum_deposit.sql','utf8'));
  await db.exec(readFileSync('supabase/migrations/20261213000300_logistics_topups.sql','utf8'));
+ await db.exec(readFileSync('supabase/migrations/20261214000100_logistics_approve_new.sql','utf8'));
  const deposit=amount=>db.query("insert into logistics_private.entries(id,customer_id,type,source,amount,memo,created_by) values(gen_random_uuid(),$1,'deposit','deposit',$2,'test',$3)",[b,amount,staff]);
  await assert.rejects(deposit(99999),/logistics_minimum_deposit/);
  await deposit(100000);
@@ -140,6 +141,42 @@ try{
  await db.exec('set role authenticated');await manage('block',uid);
  await db.exec('set role anon');assert.deepEqual(await gateway(read),{status:'blocked'});
  assert.deepEqual(await web('list'),{status:'blocked'});
+
+ const fresh={...read,uid:randomUUID(),email:'new@example.test',company:'Shop',month:'latest'};
+ assert.deepEqual(await gateway(fresh),{status:'pending'});
+ await assert.rejects(manage('approve_new',fresh.uid,'Shop'),/permission denied/);
+ await db.exec(`reset role; insert into public.role_simulation_modes values ('${staff}',now()+interval '1 hour');set role authenticated`);
+ await assert.rejects(manage('approve_new',fresh.uid,'Shop'),/LOGISTICS_FORBIDDEN/);
+ await db.exec('reset role;delete from public.role_simulation_modes;set role authenticated');
+ await assert.rejects(manage('approve_new',uid,'Blocked'),/STALE/);
+ await assert.rejects(manage('approve_new',fresh.uid,' a '),/LOGISTICS_DUPLICATE_CUSTOMER/);
+ for(const invalid of [null,'   ','x'.repeat(61)])
+  await assert.rejects(manage('approve_new',fresh.uid,invalid),/LOGISTICS_INVALID/);
+ // Force the decision write to fail after customer.save and verify full rollback.
+ await db.exec(`reset role;alter table logistics_web.decisions add constraint reject_new
+  check (uid <> '${fresh.uid}');set role authenticated`);
+ await assert.rejects(manage('approve_new',fresh.uid,'Shop'),/reject_new/);
+ await db.exec('reset role;alter table logistics_web.decisions drop constraint reject_new');
+ assert.equal(await sql('select count(*)::int as value from logistics_private.customers'),2);
+ assert.equal(await sql("select count(*)::int as value from logistics_private.audit where action='customer.save'"),0);
+ await db.exec('set role anon');
+ assert.deepEqual(await gateway(fresh),{status:'pending'});
+ await db.exec('set role authenticated');
+ const created=await manage('approve_new',fresh.uid,' Shop ');
+ assert.equal(created.ok,true);assert.equal(created.customer.name,'Shop');
+ await assert.rejects(manage('approve_new',fresh.uid,'Second'),/STALE/);
+ await assert.rejects(manage('approve',fresh.uid,a),/STALE/);
+ await db.exec('reset role');
+ assert.equal(await sql('select count(*)::int as value from logistics_private.customers'),3);
+ assert.equal(await sql(`select count(*)::int as value from logistics_web.decisions d
+  join logistics_private.audit a on a.request_id=d.customer_id and a.actor_id=d.actor
+  where d.uid=$1 and d.customer_id=$2 and d.action='approve' and d.actor=$3 and a.action='customer.save'`,
+  [fresh.uid,created.customer.id,staff]),1);
+ await db.exec('set role anon');
+ const empty=await gateway(fresh);
+ assert.equal(empty.status,'approved');assert.equal(empty.balance,0);
+ assert.deepEqual(empty.quotes,[]);assert.deepEqual(empty.entries,[]);
+ console.log('PASS atomic new customer approval, staff access, rollback, duplicates, audit, zero balance');
  console.log('PASS bank: controlled setup, snapshot, pending-only disclosure, redaction');
  console.log('PASS topups: tenant isolation, cancellation, three bonuses, reuse, reversal');
  console.log('PASS inquiry, ERP draft, permissions, customer isolation, KST, reversals, quote details, revocation');

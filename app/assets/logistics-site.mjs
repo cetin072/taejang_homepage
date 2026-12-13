@@ -22,12 +22,14 @@ function node(tag,text){
 function action(parent,label,run){
  const b=node('button',label);b.type='button';b.className='lg-btn';
  b.onclick=async()=>{
+  if(b.disabled)return;
   b.disabled=true;
   try{await run();}
   catch{if(parent.isConnected)parent.append(node('p','처리 여부를 확인해 주세요. 연결 상태나 권한을 확인한 후 다시 시도하세요.'));}
   finally{b.disabled=false;}
  };
  parent.append(b);
+ return b;
 }
 export async function inbox(host,rpc,load,C){
  const panel=node('section','');panel.className='lg-panel';host.append(panel);
@@ -49,34 +51,79 @@ export async function inbox(host,rpc,load,C){
  }catch{panel.append(node('p','문의함을 불러오지 못했습니다. 연결과 권한을 확인하세요.'));}
 }
 
-export async function members(host,rpc,customers){
+const appliedTime=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+export async function members(host,rpc,customers,read){
  const panel=node('section','');panel.className='lg-panel';host.append(panel);
- panel.append(node('h3','회원 승인'),node('p','신청 상호는 고객이 입력한 값입니다. 기존 거래처 연락처로 본인을 확인한 뒤 연결하세요. 승인하면 지난 거래와 확정 견적도 공개됩니다.'));
+ panel.append(node('h3','회원 승인'),node('p','신청자 본인을 먼저 확인하세요. 기존 고객은 등록된 연락처로 확인하세요.'));
  try{
   const rows=await rpc('members');
   if(!rows.length)panel.append(node('p','신청한 회원이 없습니다.'));
   for(const row of rows){
-   const card=node('article','');card.className='lg-card';
+   const card=node('article','');card.className='lg-card lg-member';
    const current=customers.find(c=>c.id===row.customer_id);
-   card.append(node('h4',row.company+' · '+row.email),node('p',({approved:'승인 · '+(current?.name||'연결됨'),blocked:'거절 또는 중지',pending:'승인 대기'})[row.status]));
-   async function decide(action,id){
-    card.inert=true;
+   const applied=Date.parse(row.applied_at);
+   const status=node('strong',({approved:'승인 · '+(current?.name||'연결됨'),blocked:'거절 또는 중지',pending:'승인 대기'})[row.status]);
+   const head=node('div','');head.className='lg-toolbar';
+   head.append(node('h4','신청 상호명 / 이름 · '+row.company),status);
+   card.append(head,node('p','이메일 · '+row.email),node('p','신청일 · '+(Number.isFinite(applied)?appliedTime.format(applied)+' (한국시간)':'—')));
+   const feedback=node('p','');feedback.setAttribute('role','status');feedback.className='lg-status error';feedback.hidden=true;
+   function warn(message){feedback.textContent=message;feedback.hidden=false;}
+   async function decide(cmd,proof){
+    if(panel.inert)return;
+    panel.inert=true;
     try{
-     await rpc(action,row.uid,id);
-     if(panel.isConnected){panel.remove();await members(host,rpc,customers);}
-    }finally{card.inert=false;}
+     await rpc(cmd,row.uid,proof);
+    }catch(error){
+     const reason=String(error?.message||error);
+     if(reason.includes('LOGISTICS_DUPLICATE_CUSTOMER'))warn('같은 이름의 고객이 이미 있습니다. 기존 고객을 확인하세요.');
+     else if(reason.includes('LOGISTICS_INVALID'))warn('고객명을 1~60자로 입력하세요.');
+     else if(reason.includes('STALE'))warn('이미 처리된 신청입니다. 새로고침해 주세요.');
+     else warn('처리 결과를 확인하지 못했습니다. 새로고침 후 승인 상태를 확인하세요.');
+     panel.inert=false;
+     return;
+    }
+    if(!panel.isConnected)return;
+    try{
+     if(cmd==='approve_new')customers=(await read()).customers;
+     if(panel.isConnected){panel.remove();await members(host,rpc,customers,read);}
+    }catch{
+     panel.inert=false;
+     panel.replaceChildren(node('p','승인 완료 · 고객 목록은 새로고침해 주세요.'));
+    }
    }
    if(!current&&row.status!=='approved'){
+    const existing=node('div','');existing.className='lg-member-fields';
     const select=node('select','');select.setAttribute('aria-label','연결할 ERP 고객');
     select.add(new Option('거래처를 직접 선택하세요',''));
     for(const c of customers)select.add(new Option(c.name,c.id));
-    card.append(select);
-    action(card,'연결 승인',async()=>{
+    existing.append(select);
+    action(existing,'연결 승인',async()=>{
      const c=customers.find(c=>c.id===select.value);
-     if(!c){select.focus();return;}
+     if(!c){warn('연결할 거래처를 선택하세요.');select.focus();return;}
      if(confirm(row.email+' 회원에게 '+c.name+' 거래처의 전체 이용 내역과 견적서를 공개할까요?'))await decide('approve',c.id);
-    });
+    }).classList.add('lg-primary');
+    if(row.status==='pending'){
+     const choices=node('div','');choices.className='lg-actions';
+     const fresh=node('div','');fresh.className='lg-member-fields';
+     const label=node('label','신규 고객명'),input=node('input','');
+     input.value=row.company;label.append(input);fresh.append(label);
+     action(fresh,'등록 및 승인',async()=>{
+      const name=input.value.trim();
+      if(!name||[...name].length>60){warn(name?'고객명은 60자까지 입력하세요.':'고객명을 입력하세요.');input.focus();return;}
+      if(confirm('신청자 본인을 확인하셨나요?\n'+row.email+'\n신규 고객 ‘'+name+'’ · 잔액 0원으로 등록하고 승인할까요?'))await decide('approve_new',name);
+     }).classList.add('lg-primary');
+     function choose(create){
+      feedback.hidden=true;fresh.hidden=!create;existing.hidden=create;
+      linked.setAttribute('aria-pressed',String(!create));added.setAttribute('aria-pressed',String(create));
+     }
+     const linked=action(choices,'기존 고객',()=>choose(false));
+     const added=action(choices,'신규 고객',()=>choose(true));
+     linked.disabled=!customers.length;choose(!customers.length);
+     card.append(choices,fresh);
+    }
+    card.append(existing);
    }
+   card.append(feedback);
    if(row.status!=='blocked')action(card,row.status==='approved'?'조회 중지':'가입 거절',async()=>{
     if(confirm(row.email+' 회원의 접근을 막을까요?'))await decide('block',null);
    });
