@@ -411,31 +411,54 @@ function customerEditor(c={}){
  panel.append(title,grid,feedback,actions);dialog.append(panel);content.append(dialog);dialog.showModal();
 }
 function walletEditor(c){
- const panel=el('section','','lg-panel');
- const heading=el('h3',c.name+' · 충전금');heading.tabIndex=-1;heading.dataset.walletHeading='1';const amountDisplay=balanceDisplay(c);amountDisplay.classList.add('lg-stat');panel.append(heading,amountDisplay);
+ const panel=el('section','','lg-panel lg-wallet-editor');
+ const head=el('div','','lg-wallet-head');
+ const heading=el('h3',c.name+' · 충전금');heading.tabIndex=-1;heading.dataset.walletHeading='1';
+ const amountDisplay=balanceDisplay(c);amountDisplay.classList.add('lg-stat');
+ head.append(heading,amountDisplay);panel.append(head);
  const form=el('form'),fields=el('div','','lg-fields');form.addEventListener('input',()=>walletDirty=true);form.addEventListener('change',()=>walletDirty=true);
- let type='deposit',amount='',memo='';
- field(fields,'거래 종류',type,value=>{type=value;update();},{options:[['deposit','입금 확인 · 충전'],['manual','건별 작업비 차감']]});
- const amountInput=field(fields,'금액 (원)',amount,value=>{amount=value;update();},{type:'number',min:1,max:1000000000000});
- amountInput.required=true;
+ let type='deposit',amount='',memo='',preset='';
+ field(fields,'거래 종류',type,value=>{
+  type=value;amountInput.value=amount=preset='';update();
+ },{options:[['deposit','입금 확인 · 충전'],['manual','건별 작업비 차감']]});
+ const amountGroup=el('div','','lg-wallet-amount');fields.append(amountGroup);
+ const amountInput=field(amountGroup,'금액 (원)',amount,value=>{amount=value;preset='';update();},{type:'number',min:1,max:1000000000000});
+ amountInput.required=true;amountInput.inputMode='numeric';
+ const presets=el('div','','lg-wallet-presets');
+ presets.setAttribute('role','group');presets.setAttribute('aria-label','충전 금액 선택');
+ for(const value of ['100000','200000','500000','']){
+  const choice=button(value?Number(value)/10000+'만원':'직접 입력',()=>{
+   if(value||preset){
+    amountInput.value=amount=preset=value;walletDirty=true;update();
+   }
+   if(!value)amountInput.focus();
+  });
+  choice.value=value;presets.append(choice);
+ }
+ amountGroup.append(presets);
  const memoInput=field(fields,'메모 (선택)',memo,value=>memo=value);
  memoInput.maxLength=500;
- const preview=el('p','','lg-help');
+ const preview=el('p','','lg-wallet-preview');preview.setAttribute('aria-live','polite');
  const save=button('충전금 저장',()=>{},true);
  save.type='submit';
- const actions=el('div','','lg-actions');actions.append(save);
+ const actions=el('div','','lg-wallet-actions');actions.append(preview,save);
  const feedback=el('p','','lg-status');feedback.dataset.walletFeedback='1';feedback.setAttribute('role','status');feedback.hidden=true;
  function update(){
   const deposit=type==='deposit';
+  presets.hidden=!deposit;
+  for(const choice of presets.children)choice.setAttribute('aria-pressed',String(choice.value===preset));
   amountInput.min=deposit?'100000':'1';
   save.textContent=deposit?'충전금 저장':'작업비 차감 저장';
   const memoLabel=deposit?'메모 (선택)':'작업 내용 (필수)';
   memoInput.previousElementSibling.textContent=memoLabel;
   memoInput.setAttribute('aria-label',memoLabel);memoInput.required=!deposit;
   const value=Number(amount);
-  preview.textContent=deposit&&value<100000?'최소 충전금은 100,000원입니다.':Number.isSafeInteger(value)&&value>0
-   ? `${deposit?'입금':'차감'} ${money(value)} · 저장 후 잔액 ${money(Number(c.balance)+(deposit?value:-value))}`
-   : '실제 입금된 금액을 입력한 뒤 저장해 주세요.';
+  if(deposit&&value<100000)preview.textContent='최소 충전금은 100,000원입니다.';
+  else if(!amountInput.validity.valid||!Number.isSafeInteger(value)||value<=0)preview.textContent=deposit?'입금액을 입력하세요.':'차감액을 입력하세요.';
+  else {
+   const after=Number(c.balance)+(deposit?value:-value);
+   preview.replaceChildren(el('span',(deposit?'입금 ':'차감 ')+money(value)),el('strong','저장 후 잔액 '+money(after),after<0?'lg-shortfall':''));
+  }
  }
  form.addEventListener('submit',event=>{
   event.preventDefault();
@@ -445,7 +468,7 @@ function walletEditor(c){
   if(confirm(`${c.name}\n${type==='deposit'?'입금 확인 · 충전':'작업비 차감'} ${money(amount)}\n저장할까요?`))
    void mutate(type==='deposit'?'wallet.deposit':'wallet.manual',{customerId:c.id,amount:Number(amount),memo:note});
  });
- update();form.append(fields,preview,actions,feedback);panel.append(form);content.append(panel);renderEntries(panel);pager(panel);
+ update();form.append(fields,actions,feedback);panel.append(form);content.append(panel);renderEntries(panel);pager(panel);
 }
 
 function dismissReview(){
