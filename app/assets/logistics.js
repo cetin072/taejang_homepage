@@ -12,6 +12,7 @@ const actor=()=>app()?.getAccessContext?.()?.id||'';
 const pendingKey=()=>`taejang-logistics-pending-v1:${actor()}`;
 const clone=C.copy;
 let cancelPrint, reviewDialog, reviewOpener, reviewListStale;
+let balanceStale=false;
 let storageData, storageDraft, storageDirty=false, storageView={released:false,page:0};
 function report(text,error=false,nearWallet=false){
  if(!root?.isConnected)return;
@@ -32,7 +33,7 @@ function field(parent,label,value,onchange,{type='text',options=null,min=0,max=n
 }
 function section(parent,no,title){const n=el('section','','lg-section');const h=el('h3');h.append(el('span',no,'lg-no'),document.createTextNode(title));n.append(h);parent.append(n);return n;}
 function table(headers,rows){const wrap=el('div','','lg-table-wrap'),t=el('table'),thead=el('thead'),h=el('tr'),body=el('tbody');headers.forEach(x=>h.append(el('th',x)));thead.append(h);rows.forEach(row=>{const tr=el('tr');row.forEach(x=>{const td=el('td');td.append(x instanceof Node?x:document.createTextNode(String(x??'—')));tr.append(td);});body.append(tr);});t.append(thead,body);wrap.append(t);return wrap;}
-async function read({selectedCustomer=customer,search=query,pageIndex=page}={}){const generation=epoch,owner=actor();if(!permitted())throw Error('LOGISTICS_FORBIDDEN');const data=await app().rpc('get_logistics_workspace',{p_customer_id:selectedCustomer||null,p_query:search,p_page:pageIndex});if(generation!==epoch||owner!==actor()||!permitted()||!root?.isConnected)throw Error('LOGISTICS_FORBIDDEN');state=data;return data;}
+async function read({selectedCustomer=customer,search=query,pageIndex=page}={}){const generation=epoch,owner=actor();if(!permitted())throw Error('LOGISTICS_FORBIDDEN');const data=await app().rpc('get_logistics_workspace',{p_customer_id:selectedCustomer||null,p_query:search,p_page:pageIndex});if(generation!==epoch||owner!==actor()||!permitted()||!root?.isConnected)throw Error('LOGISTICS_FORBIDDEN');state=data;balanceStale=false;return data;}
 function persistPending(){if(pending)sessionStorage.setItem(pendingKey(),JSON.stringify(pending));else sessionStorage.removeItem(pendingKey());}
 function applyResult(action,result){
  if(action==='quote.confirm'){confirmed=result.quote;quote=clone(result.quote.snapshot);dirty=false;tab='quote';customer=result.quote.customer_id;}
@@ -70,7 +71,8 @@ async function changeTab(next){
  if(busy||next===tab)return;
  if(tab==='customers'&&!leaveCustomerInputs())return;
  if(tab==='settings'&&settingsDirty&&!confirm('저장하지 않은 단가 변경을 버릴까요?'))return;
- if(next==='customers'||next==='members'||next==='history'){
+ // A quote can also be opened directly from a website inquiry. Refresh balances on both paths.
+ if(['customers','members','history'].includes(next)||(balanceStale&&['quote','inbox'].includes(next))){
   busy=true;content.inert=true;
   try{await read(next==='customers'?{search:'',pageIndex:0}:undefined);}
   catch(error){report(message(error),true);return;}
@@ -84,9 +86,15 @@ async function changeTab(next){
 async function siteRpc(action,item=null,proof=null){
  const owner=actor();
  if(!permitted())throw Error('LOGISTICS_FORBIDDEN');
- const result=await app().rpc('logistics_site_staff',{p_action:action,p_item:item,p_proof:proof});
- if(owner!==actor()||!permitted())throw Error('LOGISTICS_FORBIDDEN');
- return result;
+ const approving=action==='topup.approve'?root:null;
+ if(approving)approving.inert=true;
+ try{
+  const result=await app().rpc('logistics_site_staff',{p_action:action,p_item:item,p_proof:proof});
+  if(owner!==actor()||!permitted())throw Error('LOGISTICS_FORBIDDEN');
+  return result;
+ }finally{
+  if(approving){balanceStale=true;approving.inert=false;}
+ }
 }
 function loadInquiry(request){
  if(pending||busy||!permitted())return;

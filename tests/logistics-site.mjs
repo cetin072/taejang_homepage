@@ -13,7 +13,7 @@ const uid=randomUUID();
 const sql=async(s,args=[])=> (await db.query(s,args)).rows[0]?.value;
 const request={mode:'export',qty:2,box:'basic',ship:0,repack:true,height:true,label:true};
 const submit={action:'submit',id:ref,request};
-const gateway=(p,token=secret)=>sql('select public.logistics_site_gateway($1,$2,$3) as value',[token,hash('fixture'),JSON.stringify(p)]);
+const gateway=(p,token=secret,client='fixture')=>sql('select public.logistics_site_gateway($1,$2,$3) as value',[token,hash(client),JSON.stringify(p)]);
 const manage=(action,item=null,proof=null)=>sql('select public.logistics_site_staff($1,$2,$3) as value',[action,item,proof]);
 try{
  await db.exec(`create role anon; create role authenticated; create schema auth;
@@ -24,7 +24,8 @@ try{
  create function public.current_profile_is_active() returns boolean language sql as $$select true$$;
  create function public.private_actual_role_codes() returns text[] language sql as $$select array['operations_manager']$$;
  create function public.private_effective_role_codes() returns text[] language sql as $$select array['operations_manager']$$;`);
- for(const name of ['20261114120219_logistics_workspace','20261213000100_logistics_site'])
+ for(const name of ['20261114120219_logistics_workspace','20261117152728_logistics_wallet_summary',
+  '20261124070445_logistics_split_inner_boxes','20261202051711_logistics_storage','20261213000100_logistics_site'])
   await db.exec(readFileSync('supabase/migrations/'+name+'.sql','utf8'));
  await db.exec(`insert into logistics_web.config values(true,false,decode('${hash(secret)}','hex'),'https://fixture.test');
  insert into logistics_private.customers(id,name,created_by,updated_by) values ('${a}','A','${staff}','${staff}'),('${b}','B','${staff}','${staff}');
@@ -177,6 +178,70 @@ try{
  assert.equal(empty.status,'approved');assert.equal(empty.balance,0);
  assert.deepEqual(empty.quotes,[]);assert.deepEqual(empty.entries,[]);
  console.log('PASS atomic new customer approval, staff access, rollback, duplicates, audit, zero balance');
+
+ // Follow the same newly approved customer through both public APIs, using a separate browser fixture.
+ const customerId=created.customer.id;
+ const statement=(month='latest',operation)=>gateway({...fresh,month,operation},secret,'new-browser');
+ const workspace=()=>sql('select public.get_logistics_workspace($1,null,0) as value',[customerId]);
+ const mutate=(action,data,id=randomUUID())=>sql('select public.mutate_logistics_workspace($1,$2,$3) as value',[id,action,JSON.stringify(data)]);
+ const topup={cmd:'create',id:randomUUID(),amount:100000,payer:'Shop'};
+ const pending=await statement('topup',topup);
+ assert.equal(pending.balance,0);
+ assert.equal(pending.requests[0].bonus,1000);
+ assert.equal((await statement('topup',topup)).requests.length,1);
+ const topupId=pending.requests[0].id;
+ const reported=await statement('topup',{cmd:'report',id:topupId});
+ assert.equal(reported.requests[0].status,'reported');assert.equal(reported.balance,0);
+ await db.exec('set role authenticated');
+ const before=await workspace();
+ const existing=data=>data.customers.filter(c=>c.id!==customerId);
+ const account=data=>data.customers.find(c=>c.id===customerId);
+ assert.equal(account(before).balance,0);
+ assert.equal((await manage('topups')).rows.find(t=>t.id===topupId).name,'Shop');
+ await manage('topup.approve',topupId,'100000');
+ await manage('topup.approve',topupId,'100000');
+ assert.equal(account(await workspace()).balance,101000);
+ const stockId=randomUUID();
+ await sql("select public.mutate_logistics_storage($1,'storage.save',$2) as value",
+  [stockId,JSON.stringify({customerId,itemName:'Box',quantity:2,shelf:'A1',startedOn:'2026-12-01'})]);
+ const storage=released=>sql('select public.get_logistics_storage($1) as value',[released]);
+ assert.equal((await storage(false)).items[0].customer_id,customerId);
+ await sql("select public.mutate_logistics_storage($1,'storage.release',$2) as value",
+  [randomUUID(),JSON.stringify({id:stockId,revision:1})]);
+ assert.equal((await storage(true)).items[0].id,stockId);
+ const {quote}=await mutate('quote.confirm',{quote:{...draft,customerId}});
+ assert.equal(quote.total,10800);
+ await db.exec('set role anon');
+ const confirmed=await statement();
+ assert.equal(confirmed.balance,101000);assert.equal(confirmed.quotes[0].state,'confirmed');
+ await db.exec('set role authenticated');
+ const chargeId=randomUUID(),charge=id=>mutate('wallet.charge',{quoteId:quote.id},id);
+ await charge(chargeId);await charge(chargeId);
+ await assert.rejects(charge(),/LOGISTICS_DUPLICATE_CHARGE/);
+ const after=await workspace();
+ assert.deepEqual(existing(after),existing(before));
+ assert.equal(account(after).balance,90200);assert.equal(account(after).latest_debit.amount,10800);
+ assert.equal(after.entryCount,2);assert.equal(after.quoteCount,1);
+ assert.equal(after.quotes[0].charged,true);
+ await db.exec('set role anon');
+ const summary=await statement();
+ assert.equal(summary.balance,90200);assert.deepEqual(summary.entries,[]);
+ assert.deepEqual(summary.quotes.map(q=>[q.customer,q.number,q.state,q.total]),[['Shop',quote.number,'charged',10800]]);
+ assert.ok(summary.quotes[0].lines.length);
+ const period=(new Date(Date.parse(quote.created_at)+9*3600000)).toISOString().slice(0,7);
+ const history=await statement(period);
+ assert.equal(history.balance,90200);assert.equal(history.used,10800);
+ assert.deepEqual(history.quotes,summary.quotes);
+ assert.equal(history.entries.find(e=>e.number===quote.number).delta,-10800);
+ const depositMonth=(new Date(Date.parse(pending.requests[0].created)+9*3600000)).toISOString().slice(0,7);
+ const credit=(await statement(depositMonth)).entries.find(e=>e.source==='deposit');
+ assert.equal(credit.delta,101000);assert.equal(credit.bonus,1000);
+ assert.deepEqual((await gateway({...otherAccount,month:'latest'})).quotes,[]);
+ await db.exec('set role authenticated');await manage('block',fresh.uid);
+ await db.exec('set role anon');
+ assert.deepEqual(await statement(),{status:'blocked'});
+ assert.deepEqual(await statement('topup',{cmd:'list'}),{status:'blocked'});
+ console.log('PASS new member: topup, bonus, storage, quote, charge, ERP and website history, isolation, revocation');
  console.log('PASS bank: controlled setup, snapshot, pending-only disclosure, redaction');
  console.log('PASS topups: tenant isolation, cancellation, three bonuses, reuse, reversal');
  console.log('PASS inquiry, ERP draft, permissions, customer isolation, KST, reversals, quote details, revocation');

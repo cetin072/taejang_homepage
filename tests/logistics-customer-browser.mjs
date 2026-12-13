@@ -18,12 +18,13 @@ window.TaejangApp={getAccessContext:()=>({id:'fixture',account_status:'active'})
  if(name==='logistics_site_staff'&&args.p_action==='topup.bank'){
   window.bank=JSON.parse(args.p_proof);return {ok:true};
  }
- if(name==='logistics_site_staff'&&args.p_action==='topups')return {canEdit:true,bank:window.bank||null,rows:[{id:'order',number:1,name:'고객 B',payer:'테스트',principal:200000,bonus:3000,status:window.paid?'approved':'reported',bank:{bank:'테스트',account:'12345678',holder:'예시'},created:'2026-12-13'}]};
+ if(name==='logistics_site_staff'&&args.p_action==='topups')return {canEdit:true,bank:window.bank||null,rows:[{id:'order',number:1,name:'신규 고객 C',payer:'테스트',principal:200000,bonus:3000,status:window.paid?'approved':'reported',bank:{bank:'테스트',account:'12345678',holder:'예시'},created:'2026-12-13'}]};
  if(name==='logistics_site_staff'&&args.p_action==='topup.approve'){
   if(args.p_item!=='order'||args.p_proof!=='200000')throw Error('wrong transfer');
+  customers.find(c=>c.id==='new').balance+=203000;
   window.paid=true;return {ok:true};
  }
- if(name==='logistics_site_staff'&&args.p_action==='members')return [C.copy(member)];
+ if(name==='logistics_site_staff'&&args.p_action==='members')return C.copy(window.previousMember?[previousMember,member]:[member]);
  if(name==='logistics_site_staff'&&['approve','approve_new'].includes(args.p_action)){
   approvals.push([args.p_action,args.p_item,args.p_proof]);
   if(args.p_item!==member.uid||member.status!=='pending')throw Error('wrong applicant');
@@ -36,11 +37,13 @@ window.TaejangApp={getAccessContext:()=>({id:'fixture',account_status:'active'})
   return {ok:true};
  }
  if(name==='logistics_site_staff'&&args.p_action==='list')return [{id:'TEST-123',created_at:'2026-12-11',request:{mode:'local',qty:2,box:'basic',ship:0,repack:true,height:false,label:true}}];
+ if(name==='get_logistics_storage')return {items:[],more:false};
  if(name!=='get_logistics_workspace'){writes++;throw Error('Read-only scenario must not mutate');}
  reads.push(args);if(slow)await new Promise(r=>setTimeout(r,150));if(fail)throw Error('Synthetic read failure');
  const id=args.p_customer_id;
+ const hasEntries=id==='a'||id==='b';
  const entry=c=>({id:'entry-'+c,customer_id:c,customer_name:c==='a'?'변경된 고객 A':'고객 B',type:'debit',source:'quote',amount:savedTotal,memo:'사용 '+c,quote_id:'quote-'+c,created_at:'2026-11-16',actor:'검수',reversed:false});
- return {settings:{data:{...C.copy(C.DEFAULTS),repack:999999},revision:2},customers:C.copy(customers),entries:id?[entry(id),{...entry(id),id:'manual',quote_id:null,source:'manual',memo:'수기 사용'}]:[],quoteCount:id==='a'?51:0,entryCount:id?2:0,
+ return {settings:{data:{...C.copy(C.DEFAULTS),repack:999999},revision:2},customers:C.copy(customers),entries:hasEntries?[entry(id),{...entry(id),id:'manual',quote_id:null,source:'manual',memo:'수기 사용'}]:[],quoteCount:id==='a'?51:0,entryCount:hasEntries?2:0,
  quotes:id==='a'&&(args.p_page===1||args.p_query==='LQ-HISTORIC')&&!missing?[{id:'quote-a',number:'LQ-HISTORIC',customer_id:'a',snapshot:C.copy(snapshot),total:savedTotal,charged:true}]:[]};
 }};await import('/app/assets/logistics.js');await TaejangLogistics.open();</script>`;
 try{for(const width of [1440,390]){
@@ -122,6 +125,7 @@ try{for(const width of [1440,390]){
  // The first signup must be approvable even before any ERP customer exists.
  await p.evaluate(empty=>{
   if(empty)customers.length=0;
+  else window.previousMember={...member};
   Object.assign(member,{uid:'member-c',company:'신규 상호',email:'c@example.test',status:'pending',customer_id:null});
   approvals.length=0;
  },width===390);
@@ -156,6 +160,20 @@ try{for(const width of [1440,390]){
  await expect(rowC).toContainText('c@example.test');
  await expect(rowC).toContainText('신규 상호');
  await expect(rowC.getByRole('cell').nth(2)).toContainText('0원');
+ await expect(rowC).not.toContainText('a@example.test');
+ if(width===1440){
+  await expect(rowB()).toContainText('a@example.test');
+  await expect(rowB()).not.toContainText('c@example.test');
+ }
+ await rowC.getByRole('button',{name:'충전·사용',exact:true}).click();
+ await expect(heading()).toHaveText('신규 고객 C · 충전금');
+ await expect(p.locator('.lg-entry-row')).toHaveCount(0);
+ await rowC.getByRole('button',{name:'새 견적',exact:true}).click();
+ const quoteCustomer=p.getByLabel('고객명',{exact:true});
+ await expect(quoteCustomer).toHaveValue('new');
+ const currentBalance=p.locator('[data-wallet-summary] .lg-billrow').first().locator('strong');
+ await expect(currentBalance).toHaveText('0원');
+ await expect(p.locator('[data-quote-sheet]')).not.toContainText('@example.test');
  assert.deepEqual(errors,[]);
  console.log('PASS '+width+'px: member profile, matching, first registration, cancel, duplicate protection and customer refresh');
  await p.getByRole('tab',{name:'충전 관리'}).click();
@@ -171,11 +189,46 @@ try{for(const width of [1440,390]){
  await p.getByLabel('실제 입금액 (원)').fill('200000');
  await p.getByRole('button',{name:'입금 확인 · 충전 승인'}).click();
  await expect(p.getByText(/미처리 0건/)).toBeVisible();
+ if(width===1440){
+  await p.evaluate(()=>fail=true);
+  await p.getByRole('tab',{name:'견적 작성'}).click();
+  await expect(p.locator('.lg-status.error')).toBeVisible();
+  await expect(p.getByRole('tab',{name:'충전 관리'})).toHaveAttribute('aria-selected','true');
+  await p.getByRole('tab',{name:'단가 설정'}).click();
+  await expect(p.getByLabel('재포장',{exact:true})).toHaveValue('999999');
+  await p.evaluate(()=>fail=false);
+  await p.getByRole('tab',{name:'충전 관리'}).click();
+  await expect(p.getByText(/미처리 0건/)).toBeVisible();
+  await p.getByRole('tab',{name:'견적 작성'}).click();
+  await expect(currentBalance).toHaveText('203,000원');
+ }
  await p.getByRole('tab',{name:'홈페이지 문의'}).click();
  await expect(p.getByText('TEST-123')).toBeVisible();
  await p.getByRole('button',{name:'견적 초안 불러오기'}).click();
  await expect(p.locator('[data-amount=total]')).toHaveText('2,006,798원');
  await expect(p.getByRole('tab',{name:'견적 작성'})).toHaveAttribute('aria-selected','true');
+ await expect(quoteCustomer).toHaveValue('');
+ await quoteCustomer.selectOption({label:'신규 고객 C'});
+ await expect(currentBalance).toHaveText('203,000원');
+ await p.getByLabel('발송지',{exact:true}).fill('신규 배송지');
+ await p.getByRole('tab',{name:'거래 내역'}).click();
+ await expect(p.getByLabel('고객',{exact:true})).toHaveValue('new');
+ assert.equal(await p.evaluate(()=>reads.at(-1).p_customer_id),'new');
+ await expect(p.locator('.lg-panel tbody tr')).toHaveCount(0);
+ await p.getByRole('tab',{name:'보관 관리'}).click();
+ await p.getByRole('button',{name:'+ 보관 등록'}).click();
+ const storageCustomer=p.getByLabel('고객',{exact:true});
+ await storageCustomer.selectOption({label:'신규 고객 C'});
+ await expect(storageCustomer).toHaveValue('new');
+ await p.getByRole('button',{name:'취소',exact:true}).click();
+ await p.getByRole('tab',{name:'단가 설정'}).click();
+ await expect(p.getByLabel('재포장',{exact:true})).toHaveValue('999999');
+ await p.getByRole('tab',{name:'견적 작성'}).click();
+ await expect(quoteCustomer).toHaveValue('new');
+ await expect(p.getByLabel('발송지',{exact:true})).toHaveValue('신규 배송지');
+ await expect(p.locator('[data-amount=total]')).toHaveText('2,006,798원');
+ assert.deepEqual(errors,[]);
+ console.log('PASS '+width+'px: new customer wallet, quote, inquiry, empty history, storage, rates and restored draft');
  assert.equal(await p.evaluate(()=>writes),writesBefore);
  console.log('PASS '+width+'px: pointer/Enter/Space, nested edit, cancel, same/rapid selection, failure, customer history, paginated frozen quote/PDF, no writes');await p.close();
 }}finally{await browser.close();}
