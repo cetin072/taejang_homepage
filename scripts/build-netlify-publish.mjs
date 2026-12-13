@@ -8,6 +8,7 @@ import { localizeOfficialThumbnails } from './localize-official-thumbnails.mjs';
 import { generateArchiveSnapshot } from './generate-archive-snapshot.mjs';
 import { renderPublicLibrary } from './render-public-library.mjs';
 import { inlinePublicNavigation } from './inline-public-navigation.mjs';
+import { bundleHomeStyles } from './bundle-home-styles.mjs';
 
 const repoRoot = process.cwd();
 import { preparePublicInquiry } from './prepare-public-inquiry.mjs';
@@ -117,6 +118,7 @@ for (const file of PUBLIC_ROOT_FILES) await copyRequiredFile(file);
 for (const directory of PUBLIC_DIRECTORIES) await copyRequiredDirectory(directory);
 for (const file of REQUIRED_BINARY_FILES) await copyRequiredFile(file);
 
+await bundleHomeStyles(outputRoot);
 await renderPublicLibrary(outputRoot);
 const generated = await generatePublicArticles({ repoRoot, outputRoot });
 const navigationPages = await inlinePublicNavigation(outputRoot);
