@@ -78,20 +78,26 @@ try{
   await debit(100000,'Synthetic insufficient');await expect(wallet.locator('[data-wallet-feedback]')).toContainText('충전금이 부족');await expect(wallet.getByLabel('금액 (원)',{exact:true})).toHaveValue('100000');assert.equal(entries().length,2);
   await debit(30000,'Synthetic second work');await saved();await balance(50000);
   await wallet.getByRole('row').filter({hasText:'Synthetic work'}).getByRole('button',{name:'정정',exact:true}).click();await saved();await balance(70000);assert.equal(entries().length,4,'reversal preserves original');
-  loseResponse=true;await wallet.getByLabel('금액 (원)',{exact:true}).fill('5000');await wallet.getByRole('button',{name:'충전금 저장',exact:true}).click();
-  await expect(wallet.locator('[data-wallet-feedback]')).toContainText('처리 결과를 확인하지 못했습니다');await expect(wallet.getByLabel('금액 (원)',{exact:true})).toHaveValue('5000');
-  await p.getByRole('button',{name:'저장 결과 확인 / 같은 요청 재시도',exact:true}).click();await saved();await balance(75000);assert.equal(entries().length,5,'lost-response retry does not duplicate deposit');
+  const depositAmount=wallet.getByLabel('금액 (원)',{exact:true});
+  await depositAmount.fill('99999');
+  await expect(wallet).toContainText('최소 충전금은 100,000원입니다.');
+  assert.ok(await depositAmount.evaluate(input=>input.validity.rangeUnderflow));
+  await wallet.getByRole('button',{name:'충전금 저장',exact:true}).click();
+  await balance(70000);assert.equal(entries().length,4,'below-minimum deposit blocked');
+  loseResponse=true;await depositAmount.fill('100000');await wallet.getByRole('button',{name:'충전금 저장',exact:true}).click();
+  await expect(wallet.locator('[data-wallet-feedback]')).toContainText('처리 결과를 확인하지 못했습니다');await expect(wallet.getByLabel('금액 (원)',{exact:true})).toHaveValue('100000');
+  await p.getByRole('button',{name:'저장 결과 확인 / 같은 요청 재시도',exact:true}).click();await saved();await balance(170000);assert.equal(entries().length,5,'lost-response retry does not duplicate deposit');
   await wallet.screenshot({path:`${output}/wallet-${width}.png`});
   await p.getByRole('row').filter({hasText:name}).getByRole('button',{name:'새 견적',exact:true}).click();
   await expect(p.getByRole('combobox',{name:'금액 기준'})).toHaveValue('inclusive');
   await expect(p.locator('[data-amount="total"]')).toHaveText('6,240원');
   await p.getByRole('button',{name:'금액 확정하기',exact:true}).click();await expect(p.getByRole('button',{name:'충전금에서 차감',exact:true})).toBeVisible();
-  assert.equal(Number(rpc('get_logistics_workspace',{}).customers.find(c=>c.id===id).balance),75000,'quote confirmation does not charge');
+  assert.equal(Number(rpc('get_logistics_workspace',{}).customers.find(c=>c.id===id).balance),170000,'quote confirmation does not charge');
   await p.getByRole('button',{name:'충전금에서 차감',exact:true}).click();await expect(p.getByRole('button',{name:'차감 기록 있음',exact:true})).toBeDisabled();
   await p.reload();await p.getByRole('tab',{name:'거래 내역',exact:true}).click();await p.getByLabel('고객',{exact:true}).selectOption(id);
   await expect(p.getByRole('cell',{name:'차감 기록 있음',exact:true})).toHaveCount(1);
   await expect(p.getByRole('row').filter({hasText:name}).getByRole('cell',{name:'차감 기록 있음',exact:true})).toBeVisible();
-  assert.equal(Number(rpc('get_logistics_workspace',{}).customers.find(c=>c.id===id).balance),68760);assert.equal(entries().length,6);
+  assert.equal(Number(rpc('get_logistics_workspace',{}).customers.find(c=>c.id===id).balance),163760);assert.equal(entries().length,6);
   assert.deepEqual(errors,[]);console.log(`PASS ${width}px: register → 100,000 deposit → reload → debit → insufficient → reverse → response-loss retry → quote → charge → history (PG17)`);await p.close();
  }
 }finally{await browser?.close();db.stop();}
