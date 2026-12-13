@@ -67,6 +67,46 @@ try{for(const width of [1440,390]){
  const heading=()=>p.locator('[data-wallet-heading]');
  await rowA().getByRole('cell').nth(2).click();await expect(heading()).toHaveText('변경된 고객 A · 충전금');await expect(heading()).toBeFocused();await expect(rowA()).toHaveClass(/is-selected/);await expect(p.getByRole('cell',{name:'사용 a',exact:true})).toBeVisible();
  const payment=p.getByLabel('금액 (원)',{exact:true});
+ const wallet=p.locator('.lg-wallet-editor');
+ const walletForm=wallet.locator('form');
+ const transaction=wallet.getByLabel('거래 종류',{exact:true});
+ const preset=name=>wallet.getByRole('button',{name,exact:true});
+ const direct=preset('직접 입력');
+ const checkWallet=async(mode,label,after)=>{
+  await expect(walletForm).toContainText('저장 후 잔액 '+after);
+  const action=await preset(label).boundingBox(),history=await wallet.locator('table').boundingBox();
+  assert.ok(action && history && history.y-action.y-action.height>=12,mode+' 저장 버튼과 내역 사이 간격');
+  assert.ok(await walletForm.evaluate(form=>form.scrollWidth<=form.clientWidth),mode+' 입력 영역 넘침');
+  await wallet.screenshot({path:output+'/wallet-'+mode+'-'+width+'.png'});
+ };
+ await walletForm.evaluate(form=>{window.walletSubmits=0;form.addEventListener('submit',()=>window.walletSubmits++);});
+ await expect(direct).toHaveAttribute('aria-pressed','true');
+ for(const units of [10,20,50]){
+  const choice=preset(units+'만원');
+  await choice.click();
+  await expect(choice).toHaveAttribute('aria-pressed','true');
+  await expect(payment).toHaveValue(String(units*10000));
+ }
+ await checkWallet('deposit','충전금 저장','530,000원');
+ await direct.click();await expect(payment).toHaveValue('');
+ await payment.fill('175000');
+ await expect(walletForm).toContainText('저장 후 잔액 205,000원');
+ await preset('20만원').click();await payment.fill('150000');
+ await expect(direct).toHaveAttribute('aria-pressed','true');
+ await preset('20만원').click();
+ await transaction.selectOption('manual');
+ await expect(payment).toHaveValue('');
+ await expect(direct).toBeHidden();await expect(preset('20만원')).toBeHidden();
+ await payment.fill('3600');
+ const memo=wallet.getByLabel('작업 내용 (필수)',{exact:true});
+ await memo.fill('포장 작업');
+ await checkWallet('debit','작업비 차감 저장','26,400원');
+ await memo.clear();await transaction.selectOption('deposit');
+ await expect(payment).toHaveValue('');
+ await expect(direct).toHaveAttribute('aria-pressed','true');
+ assert.equal(await p.evaluate(()=>window.walletSubmits),0);
+ assert.equal(await p.evaluate(()=>writes),0);
+ console.log('PASS '+width+'px: wallet presets, custom amount, safe type changes, transaction preview and spacing');
  await payment.fill('99999');assert.equal(await payment.evaluate(n=>n.validity.rangeUnderflow),true);
  await payment.fill('100000');assert.equal(await payment.evaluate(n=>n.validity.valid),true);
  // Selecting the already selected customer keeps typed input.
