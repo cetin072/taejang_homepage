@@ -24,7 +24,7 @@
 
 ## 로컬 검사
 
-ERP 폴더에서 npm install --no-save --package-lock=false --ignore-scripts @electric-sql/pglite@0.6.3 후 node tests/logistics-site.mjs, node tests/logistics-customer-browser.mjs를 실행한다. 홈페이지 폴더에서 npm test, node tests/browser.mjs, node tests/account.mjs, node tests/gateway.mjs를 실행한다. 모의 인증 테스트는 실제 메일 도착을 검증하지 않는다.
+ERP 폴더에서 npm ci 후 node tests/logistics-site.mjs, node tests/logistics-customer-browser.mjs를 실행한다. 홈페이지 폴더에서 npm test, node tests/browser.mjs, node tests/account.mjs, node tests/gateway.mjs를 실행한다. 모의 인증 테스트는 실제 메일 도착을 검증하지 않는다.
 
 ## 고객 마이페이지와 충전금 관리 · 2026-12-13 추가 결정
 기존 홈페이지와 ERP 계획을 아래 내용으로 구체화했다. 로컬 검토본이며 운영 고객에게 적용하기 전이다.

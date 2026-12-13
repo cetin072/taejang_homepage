@@ -15,6 +15,7 @@
     "test:article-editor": "node --test tests/promotion-document.test.mjs && node tests/promotion-visual-editor-browser.mjs"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
     "@tiptap/core": "3.34.0",
     "@tiptap/extension-image": "3.34.0",
     "@tiptap/starter-kit": "3.34.0",
