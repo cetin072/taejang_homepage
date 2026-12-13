@@ -12,6 +12,7 @@ const actor=()=>app()?.getAccessContext?.()?.id||'';
 const pendingKey=()=>`taejang-logistics-pending-v1:${actor()}`;
 const clone=C.copy;
 let cancelPrint, reviewDialog, reviewOpener, reviewListStale;
+let balanceStale=false;
 let storageData, storageDraft, storageDirty=false, storageView={released:false,page:0};
 function report(text,error=false,nearWallet=false){
  if(!root?.isConnected)return;
@@ -32,7 +33,7 @@ function field(parent,label,value,onchange,{type='text',options=null,min=0,max=n
 }
 function section(parent,no,title){const n=el('section','','lg-section');const h=el('h3');h.append(el('span',no,'lg-no'),document.createTextNode(title));n.append(h);parent.append(n);return n;}
 function table(headers,rows){const wrap=el('div','','lg-table-wrap'),t=el('table'),thead=el('thead'),h=el('tr'),body=el('tbody');headers.forEach(x=>h.append(el('th',x)));thead.append(h);rows.forEach(row=>{const tr=el('tr');row.forEach(x=>{const td=el('td');td.append(x instanceof Node?x:document.createTextNode(String(x??'—')));tr.append(td);});body.append(tr);});t.append(thead,body);wrap.append(t);return wrap;}
-async function read({selectedCustomer=customer,search=query,pageIndex=page}={}){const generation=epoch,owner=actor();if(!permitted())throw Error('LOGISTICS_FORBIDDEN');const data=await app().rpc('get_logistics_workspace',{p_customer_id:selectedCustomer||null,p_query:search,p_page:pageIndex});if(generation!==epoch||owner!==actor()||!permitted()||!root?.isConnected)throw Error('LOGISTICS_FORBIDDEN');state=data;return data;}
+async function read({selectedCustomer=customer,search=query,pageIndex=page}={}){const generation=epoch,owner=actor();if(!permitted())throw Error('LOGISTICS_FORBIDDEN');const data=await app().rpc('get_logistics_workspace',{p_customer_id:selectedCustomer||null,p_query:search,p_page:pageIndex});if(generation!==epoch||owner!==actor()||!permitted()||!root?.isConnected)throw Error('LOGISTICS_FORBIDDEN');state=data;balanceStale=false;return data;}
 function persistPending(){if(pending)sessionStorage.setItem(pendingKey(),JSON.stringify(pending));else sessionStorage.removeItem(pendingKey());}
 function applyResult(action,result){
  if(action==='quote.confirm'){confirmed=result.quote;quote=clone(result.quote.snapshot);dirty=false;tab='quote';customer=result.quote.customer_id;}
@@ -70,7 +71,8 @@ async function changeTab(next){
  if(busy||next===tab)return;
  if(tab==='customers'&&!leaveCustomerInputs())return;
  if(tab==='settings'&&settingsDirty&&!confirm('저장하지 않은 단가 변경을 버릴까요?'))return;
- if(next==='customers'||next==='members'||next==='history'){
+ // A quote can also be opened directly from a website inquiry. Refresh balances on both paths.
+ if(['customers','members','history'].includes(next)||(balanceStale&&['quote','inbox'].includes(next))){
   busy=true;content.inert=true;
   try{await read(next==='customers'?{search:'',pageIndex:0}:undefined);}
   catch(error){report(message(error),true);return;}
@@ -84,9 +86,15 @@ async function changeTab(next){
 async function siteRpc(action,item=null,proof=null){
  const owner=actor();
  if(!permitted())throw Error('LOGISTICS_FORBIDDEN');
- const result=await app().rpc('logistics_site_staff',{p_action:action,p_item:item,p_proof:proof});
- if(owner!==actor()||!permitted())throw Error('LOGISTICS_FORBIDDEN');
- return result;
+ const approving=action==='topup.approve'?root:null;
+ if(approving)approving.inert=true;
+ try{
+  const result=await app().rpc('logistics_site_staff',{p_action:action,p_item:item,p_proof:proof});
+  if(owner!==actor()||!permitted())throw Error('LOGISTICS_FORBIDDEN');
+  return result;
+ }finally{
+  if(approving){balanceStale=true;approving.inert=false;}
+ }
 }
 function loadInquiry(request){
  if(pending||busy||!permitted())return;
@@ -103,7 +111,7 @@ function render(){if(!permitted()||!root?.isConnected)return;
   }
   dismissReview();
  }
- walletDirty=false;tabs.querySelectorAll('button').forEach(b=>{const selected=b.dataset.tab===tab;b.classList.toggle('active',selected);b.setAttribute('aria-selected',String(selected));});content.replaceChildren();if(tab==='quote')renderQuote();else if(tab==='customers')renderCustomers();else if(tab==='history')renderHistory();else if(tab==='storage')renderStorage();else if(tab==='topups')void topups(content,siteRpc);else if(tab==='members')void members(content,siteRpc,state.customers);else if(tab==='inbox')void inbox(content,siteRpc,loadInquiry,C);else renderSettings();showRetry();}
+ walletDirty=false;tabs.querySelectorAll('button').forEach(b=>{const selected=b.dataset.tab===tab;b.classList.toggle('active',selected);b.setAttribute('aria-selected',String(selected));});content.replaceChildren();if(tab==='quote')renderQuote();else if(tab==='customers')renderCustomers();else if(tab==='history')renderHistory();else if(tab==='storage')renderStorage();else if(tab==='topups')void topups(content,siteRpc);else if(tab==='members')void members(content,siteRpc,state.customers,read);else if(tab==='inbox')void inbox(content,siteRpc,loadInquiry,C);else renderSettings();showRetry();}
 const protectionPaid = 'protection-paid';
 const protectionFree = 'protection-free:';
 function protectionTerms(line){
@@ -344,6 +352,12 @@ function renderCustomers(){
  panel.append(el('p','고객 행을 누르면 충전·사용 내역을 볼 수 있습니다.','lg-help'));
  const search=el('input');search.type='search';search.placeholder='고객명 검색';search.setAttribute('aria-label','고객명 검색');search.className='lg-search';search.value=customerSearch;panel.append(search);
  const list=el('div');panel.append(list);
+ const profiles=new Map();
+ function showProfiles(){
+  for(const item of list.querySelectorAll('[data-member-customer]')){
+   item.replaceChildren(...(profiles.get(item.dataset.memberCustomer)||[]));
+  }
+ }
  const draw=()=>{
   const customers=state.customers.filter(c=>c.name.includes(search.value));
   const grid=table(['고객명','연락처','충전 잔액','관리'],customers.map(c=>{
@@ -354,10 +368,20 @@ function renderCustomers(){
   grid.querySelectorAll('tbody tr').forEach((row,i)=>{
    const c=customers[i];row.classList.add('lg-customer-row');row.classList.toggle('is-selected',c.id===customer);
    if(c.id===customer)row.cells[0].append(el('span','선택됨','lg-selected-label'));
+   const profile=el('div','','lg-member-profile');profile.dataset.memberCustomer=c.id;row.cells[0].append(profile);
    row.addEventListener('click',event=>{if(event.target.closest('button,a,input,select,textarea,label,[role="button"]'))return;void selectCustomer(c.id);});
-  });list.replaceChildren(grid);
+  });list.replaceChildren(grid);showProfiles();
  };
  search.addEventListener('input',()=>{customerSearch=search.value;draw();});draw();content.append(panel);
+ void siteRpc('members').then(rows=>{
+  if(!panel.isConnected)return;
+  for(const member of rows){
+   if(member.status!=='approved'||!member.customer_id)continue;
+   if(!profiles.has(member.customer_id))profiles.set(member.customer_id,[]);
+   profiles.get(member.customer_id).push(el('div','홈페이지 · '+member.company+' · '+member.email));
+  }
+  showProfiles();
+ }).catch(()=>{if(panel.isConnected)panel.append(el('p','홈페이지 회원 정보 조회 실패 · 새로고침해 주세요.','lg-help'));});
  if(customer){const c=state.customers.find(x=>x.id===customer);if(c)walletEditor(c);}
 }
 function customerEditor(c={}){

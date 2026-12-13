@@ -12,6 +12,7 @@ on:
       - 'supabase/migrations/*logistics_site.sql'
       - 'supabase/migrations/*logistics_minimum_deposit.sql'
       - 'supabase/migrations/*logistics_topups.sql'
+      - 'supabase/migrations/*logistics_approve_new.sql'
       - 'tests/logistics*'
       - '.github/workflows/logistics-workspace-checks.yml'
   workflow_dispatch:
