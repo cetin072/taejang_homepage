@@ -16,9 +16,9 @@
 
 ## 연결과 검수
 
-- 고객용 Supabase Auth 프로젝트를 직원용과 분리한다. 고객 가입과 이메일 확인을 켜고 가입 확인 및 비밀번호 복구 메일 템플릿에 {{ .Token }} 인증번호를 사용한다. 실발송 설정, 발신 도메인, 발송 제한, 비밀번호 정책과 계정 보호 설정을 점검한다. 직원 프로젝트의 회원가입을 개방하지 않는다.
-- 바로물류 Cloudflare Pages Functions에서 CUSTOMER_AUTH_URL, CUSTOMER_PUBLIC_KEY(고객용 sb_publishable_ 키), ERP_URL, ERP_PUBLIC_KEY(익명용 공개 키), LOGISTICS_SECRET(전용 무작위 32바이트 이상을 64자리 16진 문자열로 표현)를 설정한다. URL에는 끝 슬래시를 넣지 않는다. 비밀값은 서버에만 둔다. 서비스 역할 키를 쓰지 않는다.
-- 새 검증 환경에서는 아래 SQL 세 파일을 함께 적용한다. logistics_web.config 한 행의 gateway_hash에는 비밀 문자열 UTF-8 바이트의 SHA-256을 bytea로 넣고 auth_origin은 고객 인증 URL과 일치시킨다. statement_enabled 기본값은 false다. 고객 인증 프로젝트를 바꾸면 기존 회원 매핑을 재검토한다.
+- 고객 로그인은 직원 프로젝트와 분리한 Firebase Authentication 이메일·비밀번호 방식이다. 무료 Spark 요금제만 사용한다. 가입 인증과 비밀번호 재설정은 Firebase가 보내는 링크를 사용한다. 이메일 인증 후 첫 로그인 시 ERP에 가입 신청이 등록된다. 직원 프로젝트의 회원가입은 개방하지 않는다.
+- 바로물류 Cloudflare Pages에서 SITE_ORIGIN(공개 HTTPS 주소), FIREBASE_PROJECT_ID, FIREBASE_WEB_API_KEY(고객용 웹 앱의 API 키), ERP_URL, ERP_PUBLIC_KEY(익명용 공개 키), LOGISTICS_SECRET(전용 무작위 32바이트 이상을 64자리 16진 문자열로 표현)를 설정한다. URL에는 끝 슬래시를 넣지 않는다. 비밀값은 서버에만 둔다. 서비스 역할 키를 쓰지 않는다.
+- 새 검증 환경에서는 아래 SQL 세 파일을 함께 적용한다. logistics_web.config 한 행의 gateway_hash에는 비밀 문자열 UTF-8 바이트의 SHA-256을 bytea로 넣고 auth_origin은 https://<Firebase 프로젝트 ID>.firebaseapp.com 으로 설정한다. Firebase가 토큰을 검증한 뒤 서버는 프로젝트 ID와 UID에서 고정 UUID를 만들어 기존 ERP 회원 키로 쓴다. 이메일만으로 기존 거래처에 자동 연결하지 않는다. statement_enabled 기본값은 false다. 고객 인증 프로젝트를 바꾸면 기존 회원 매핑을 재검토한다.
 - 고객 인증 환경과 ERP 테스트 환경을 연결한 후 가입 확인, 승인 대기, 거절, 승인, 타 고객 분리, 취소와 복원, 인쇄, 암호 재설정, 조회 중지를 가상 계정으로 검수한다. 로그에 인증 헤더와 본문을 남기지 않는다. 운영 반영은 별도 승인 후 진행한다.
 - 중단 시 statement_enabled를 false로 변경해 회원 조회를 차단한다. 문의까지 중단할 때는 서버 쪽 전용 비밀 설정을 비활성화한다. 기존 ERP 장부를 삭제하거나 수정하지 않는다.
 
