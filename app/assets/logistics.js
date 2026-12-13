@@ -1,5 +1,6 @@
 /* The ERP owns auth/navigation. Logistics owns only its workspace and document. */
 import './logistics-core.js';
+import {inbox,fromInquiry,members,topups} from './logistics-site.mjs';
 import { printErpPdf } from './erp-pdf.mjs';
 const C=window.TaejangLogisticsCore;
 const money=n=>Number(n||0).toLocaleString('ko-KR')+'원';
@@ -18,7 +19,7 @@ function report(text,error=false,nearWallet=false){
  if(feedback&&feedback!==status){status.textContent='';status.hidden=true;}
  feedback.textContent=text;feedback.className='lg-status'+(error?' error':'');feedback.hidden=!text;
 }
-function message(error){const m=String(error?.message||error);const codes={LOGISTICS_FORBIDDEN:'이 메뉴는 부서팀장급 이상만 사용할 수 있습니다.',LOGISTICS_CONFLICT:'다른 직원이 변경했습니다. 입력은 보존했습니다. 새로고침 후 확인하세요.',LOGISTICS_FUNDS:'충전금이 부족합니다. 입금 확인 후 충전하세요.',LOGISTICS_DUPLICATE_CHARGE:'이미 차감한 견적입니다.',LOGISTICS_REVERSED:'이미 정정된 거래입니다.',LOGISTICS_REQUEST_REUSE:'저장 요청이 기존 기록과 다릅니다. 담당자에게 확인하세요.',LOGISTICS_CUSTOMER:'고객을 선택하거나 등록하세요.',LOGISTICS_INVALID:'입력값을 확인하세요.',LOGISTICS_DUPLICATE_CUSTOMER:'같은 이름의 고객이 이미 등록되어 있습니다.'};
+function message(error){const m=String(error?.message||error);const codes={TOPUP_PENDING:'진행 중인 홈페이지 충전 신청이 있습니다. 충전 관리에서 확인하세요.',LOGISTICS_FORBIDDEN:'이 메뉴는 부서팀장급 이상만 사용할 수 있습니다.',LOGISTICS_CONFLICT:'다른 직원이 변경했습니다. 입력은 보존했습니다. 새로고침 후 확인하세요.',LOGISTICS_FUNDS:'충전금이 부족합니다. 입금 확인 후 충전하세요.',LOGISTICS_DUPLICATE_CHARGE:'이미 차감한 견적입니다.',LOGISTICS_REVERSED:'이미 정정된 거래입니다.',LOGISTICS_REQUEST_REUSE:'저장 요청이 기존 기록과 다릅니다. 담당자에게 확인하세요.',LOGISTICS_CUSTOMER:'고객을 선택하거나 등록하세요.',LOGISTICS_INVALID:'입력값을 확인하세요.',LOGISTICS_DUPLICATE_CUSTOMER:'같은 이름의 고객이 이미 등록되어 있습니다.'};
  if(error?.code==='PGRST202'||/does not exist|Could not find the function/.test(m))return '물류 데이터 준비 전입니다. 운영 적용 후 사용할 수 있습니다.';
  return Object.entries(codes).find(([key])=>m.includes(key))?.[1]||'처리 결과를 확인하지 못했습니다. 입력은 보존했습니다.';
 }
@@ -69,7 +70,7 @@ async function changeTab(next){
  if(busy||next===tab)return;
  if(tab==='customers'&&!leaveCustomerInputs())return;
  if(tab==='settings'&&settingsDirty&&!confirm('저장하지 않은 단가 변경을 버릴까요?'))return;
- if(next==='customers'||next==='history'){
+ if(next==='customers'||next==='members'||next==='history'){
   busy=true;content.inert=true;
   try{await read(next==='customers'?{search:'',pageIndex:0}:undefined);}
   catch(error){report(message(error),true);return;}
@@ -80,6 +81,20 @@ async function changeTab(next){
  if(next==='storage'){await loadStorage();return;}
  render();report('');
 }
+async function siteRpc(action,item=null,proof=null){
+ const owner=actor();
+ if(!permitted())throw Error('LOGISTICS_FORBIDDEN');
+ const result=await app().rpc('logistics_site_staff',{p_action:action,p_item:item,p_proof:proof});
+ if(owner!==actor()||!permitted())throw Error('LOGISTICS_FORBIDDEN');
+ return result;
+}
+function loadInquiry(request){
+ if(pending||busy||!permitted())return;
+ if(dirty&&!confirm('작성 중인 견적을 버리고 문의를 불러올까요?'))return;
+ quote=fromInquiry(C,state.settings.data,request);
+ customer='';confirmed=null;quoteReturn=null;dirty=true;tab='quote';render();
+ report('현재 ERP 단가로 계산했습니다. 고객·발송지·수량·단가를 확인한 뒤 확정하세요.');
+}
 function render(){if(!permitted()||!root?.isConnected)return;
  if(reviewDialog?.isConnected){
   if(confirmed&&tab==='quote'){
@@ -88,7 +103,7 @@ function render(){if(!permitted()||!root?.isConnected)return;
   }
   dismissReview();
  }
- walletDirty=false;tabs.querySelectorAll('button').forEach(b=>{const selected=b.dataset.tab===tab;b.classList.toggle('active',selected);b.setAttribute('aria-selected',String(selected));});content.replaceChildren();if(tab==='quote')renderQuote();else if(tab==='customers')renderCustomers();else if(tab==='history')renderHistory();else if(tab==='storage')renderStorage();else renderSettings();showRetry();}
+ walletDirty=false;tabs.querySelectorAll('button').forEach(b=>{const selected=b.dataset.tab===tab;b.classList.toggle('active',selected);b.setAttribute('aria-selected',String(selected));});content.replaceChildren();if(tab==='quote')renderQuote();else if(tab==='customers')renderCustomers();else if(tab==='history')renderHistory();else if(tab==='storage')renderStorage();else if(tab==='topups')void topups(content,siteRpc);else if(tab==='members')void members(content,siteRpc,state.customers);else if(tab==='inbox')void inbox(content,siteRpc,loadInquiry,C);else renderSettings();showRetry();}
 const protectionPaid = 'protection-paid';
 const protectionFree = 'protection-free:';
 function protectionTerms(line){
@@ -113,14 +128,14 @@ function totals(){try{const t=confirmed&&quote.calculation?quote.calculation:C.c
  const b=root.querySelector('[data-confirm]');if(b)b.disabled=!quote.customerId||!!pending;return t;
  }catch(e){rowCost('total','입력 확인');const b=root.querySelector('[data-confirm]');if(b)b.disabled=true;return null;}}
 function isCharged(){return !!(state.quotes.find(q=>q.id===confirmed?.id)?.charged||confirmed?.charged);}
-function lowBalance(c){return Number(c.balance)<30000;}
+function lowBalance(c){return Number(c.balance)<=30000;}
 function balanceDisplay(c){const box=el('span',money(c.balance));if(lowBalance(c))box.append(el('span','충전 안내 필요','lg-low-balance'));return box;}
 function walletSummary(c,total){
  const box=el('div','','lg-wallet-summary');box.append(el('h3','고객 충전금'));
  if(!c){box.append(el('p','고객을 선택하세요.'));return box;}
  const row=(label,value)=>{const n=el('div','','lg-billrow');n.append(el('span',label),el('strong',value));box.append(n);};
  row('현재 충전 잔액',money(c.balance));
- if(lowBalance(c))box.append(el('p','충전 안내 필요 · 잔액 30,000원 미만','lg-low-balance lg-no-print'));
+ if(lowBalance(c))box.append(el('p','충전 안내 필요 · 잔액 30,000원 이하','lg-low-balance lg-no-print'));
  const latest=c.latest_debit;
  row('최근 차감',latest?money(latest.amount)+' · '+new Date(latest.created_at).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'}):c.latest_debit===null?'차감 내역 없음':'조회 정보 없음');
  row('이번 견적',money(total)+(isCharged()?' · 차감 기록 있음':' · 미차감'));
@@ -325,7 +340,7 @@ async function selectCustomer(id){
 function renderCustomers(){
  const panel=el('section','','lg-panel'),head=el('div','','lg-toolbar');head.append(el('h3','고객 관리'),button('+ 고객 등록',()=>customerEditor()));panel.append(head);
  const stats=el('div','','lg-fields');for(const [label,value] of [['등록 고객',state.customers.length+'명'],['충전금 잔액 합계',money(state.customers.reduce((s,c)=>s+Number(c.balance),0))]]){const box=el('div','','lg-card');box.append(el('span',label,'lg-muted'),el('div',value,'lg-stat'));stats.append(box);}panel.append(stats);
- const low=state.customers.filter(lowBalance).length;if(low)panel.append(el('p','충전 안내 필요 '+low+'명 · 잔액 30,000원 미만','lg-low-balance'));
+ const low=state.customers.filter(lowBalance).length;if(low)panel.append(el('p','충전 안내 필요 '+low+'명 · 잔액 30,000원 이하','lg-low-balance'));
  panel.append(el('p','고객 행을 누르면 충전·사용 내역을 볼 수 있습니다.','lg-help'));
  const search=el('input');search.type='search';search.placeholder='고객명 검색';search.setAttribute('aria-label','고객명 검색');search.className='lg-search';search.value=customerSearch;panel.append(search);
  const list=el('div');panel.append(list);
@@ -388,12 +403,13 @@ function walletEditor(c){
  const feedback=el('p','','lg-status');feedback.dataset.walletFeedback='1';feedback.setAttribute('role','status');feedback.hidden=true;
  function update(){
   const deposit=type==='deposit';
+  amountInput.min=deposit?'100000':'1';
   save.textContent=deposit?'충전금 저장':'작업비 차감 저장';
   const memoLabel=deposit?'메모 (선택)':'작업 내용 (필수)';
   memoInput.previousElementSibling.textContent=memoLabel;
   memoInput.setAttribute('aria-label',memoLabel);memoInput.required=!deposit;
   const value=Number(amount);
-  preview.textContent=Number.isSafeInteger(value)&&value>0
+  preview.textContent=deposit&&value<100000?'최소 충전금은 100,000원입니다.':Number.isSafeInteger(value)&&value>0
    ? `${deposit?'입금':'차감'} ${money(value)} · 저장 후 잔액 ${money(Number(c.balance)+(deposit?value:-value))}`
    : '실제 입금된 금액을 입력한 뒤 저장해 주세요.';
  }
@@ -633,7 +649,7 @@ for(const event of ['taejang-app-ready','taejang-capabilities-changed','taejang-
 window.addEventListener('storage',event=>{if(event.key==='taejang-staff-session-v1')revoke();});
 async function open(){
  if(!permitted())throw Error('LOGISTICS_FORBIDDEN');if(reviewDialog?.isConnected){tab=quoteReturn||'history';quoteReturn=null;}dismissReview();reviewOpener=null;if(sessionOwner!==actor()){state=null;quote=null;confirmed=null;dirty=false;pending=null;tab='quote';customer='';query='';page=0;customerSearch='';quoteReturn=null;resetStorage();}sessionOwner=actor();epoch++;root=el('section','','lg');const host=document.getElementById('dashboard-main');host.replaceChildren(root);
- const head=el('header','','lg-toolbar');head.append(el('h2','물류 관리'),button('새로고침',reload));tabs=el('nav','','lg-tabs');tabs.setAttribute('aria-label','물류 업무');tabs.setAttribute('role','tablist');for(const [key,label] of [['quote','견적 작성'],['customers','고객 관리'],['history','거래 내역'],['storage','보관 관리'],['settings','단가 설정']]){const b=button(label,()=>changeTab(key));b.dataset.tab=key;b.setAttribute('role','tab');tabs.append(b);}status=el('p','','lg-status');status.setAttribute('role','status');content=el('div');root.append(head,tabs,status,content);
+ const head=el('header','','lg-toolbar');head.append(el('h2','물류 관리'),button('새로고침',reload));tabs=el('nav','','lg-tabs');tabs.setAttribute('aria-label','물류 업무');tabs.setAttribute('role','tablist');for(const [key,label] of [['quote','견적 작성'],['customers','고객 관리'],['inbox','홈페이지 문의'],['members','회원 승인'],['topups','충전 관리'],['history','거래 내역'],['storage','보관 관리'],['settings','단가 설정']]){const b=button(label,()=>changeTab(key));b.dataset.tab=key;b.setAttribute('role','tab');tabs.append(b);}status=el('p','','lg-status');status.setAttribute('role','status');content=el('div');root.append(head,tabs,status,content);
  if(!document.querySelector('[data-logistics-style]')){const link=document.createElement('link');link.rel='stylesheet';link.href=new URL('./logistics.css',import.meta.url).href;link.dataset.logisticsStyle='1';document.head.append(link);}
  try{const saved=sessionStorage.getItem(pendingKey());pending=saved?JSON.parse(saved):null;}catch{pending=null;}
  report('불러오는 중');try{await read();if(!quote)quote=C.draft(state.settings.data);if(tab==='storage'){await loadStorage();return;}render();report(pending?'미확인 저장 요청이 있습니다. 처리 결과를 확인하세요.':'');showRetry();}catch(e){report(message(e),true);}

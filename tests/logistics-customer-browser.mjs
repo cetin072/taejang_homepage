@@ -12,17 +12,31 @@ const C=TaejangLogisticsCore;
 const snapshot=C.draft();Object.assign(snapshot,{customerId:'a',customerName:'확정 당시 고객',issueDate:'2026-11-15'});snapshot.calculation=C.calculate(snapshot);
 window.savedTotal=snapshot.calculation.total;window.reads=[];window.writes=0;window.fail=false;window.slow=false;window.missing=false;window.print=()=>{};
 window.TaejangApp={getAccessContext:()=>({id:'fixture',account_status:'active'}),getActualRoles:()=>['operations_manager'],getEffectiveRoles:()=>['operations_manager'],rpc:async(name,args)=>{
+ if(name==='logistics_site_staff'&&args.p_action==='topup.bank'){
+  window.bank=JSON.parse(args.p_proof);return {ok:true};
+ }
+ if(name==='logistics_site_staff'&&args.p_action==='topups')return {canEdit:true,bank:window.bank||null,rows:[{id:'order',number:1,name:'고객 B',payer:'테스트',principal:200000,bonus:3000,status:window.paid?'approved':'reported',bank:{bank:'테스트',account:'12345678',holder:'예시'},created:'2026-12-13'}]};
+ if(name==='logistics_site_staff'&&args.p_action==='topup.approve'){
+  if(args.p_item!=='order'||args.p_proof!=='200000')throw Error('wrong transfer');
+  window.paid=true;return {ok:true};
+ }
+ if(name==='logistics_site_staff'&&args.p_action==='members')return [{uid:'member-a',email:'a@example.test',company:'신청 상호',status:window.approved?'approved':'pending',customer_id:window.approved?'b':null}];
+ if(name==='logistics_site_staff'&&args.p_action==='approve'){
+  if(args.p_item!=='member-a'||args.p_proof!=='b')throw Error('incorrect match');
+  window.approved=true;return {ok:true};
+ }
+ if(name==='logistics_site_staff'&&args.p_action==='list')return [{id:'TEST-123',created_at:'2026-12-11',request:{mode:'local',qty:2,box:'basic',ship:0,repack:true,height:false,label:true}}];
  if(name!=='get_logistics_workspace'){writes++;throw Error('Read-only scenario must not mutate');}
  reads.push(args);if(slow)await new Promise(r=>setTimeout(r,150));if(fail)throw Error('Synthetic read failure');
  const id=args.p_customer_id;
  const entry=c=>({id:'entry-'+c,customer_id:c,customer_name:c==='a'?'변경된 고객 A':'고객 B',type:'debit',source:'quote',amount:savedTotal,memo:'사용 '+c,quote_id:'quote-'+c,created_at:'2026-11-16',actor:'검수',reversed:false});
- return {settings:{data:{...C.copy(C.DEFAULTS),repack:999999},revision:2},customers:[{id:'a',name:'변경된 고객 A',balance:29999,latest_debit:null},{id:'b',name:'고객 B',balance:30000,latest_debit:null}],entries:id?[entry(id),{...entry(id),id:'manual',quote_id:null,source:'manual',memo:'수기 사용'}]:[],quoteCount:id==='a'?51:0,entryCount:id?2:0,
+ return {settings:{data:{...C.copy(C.DEFAULTS),repack:999999},revision:2},customers:[{id:'a',name:'변경된 고객 A',balance:30000,latest_debit:null},{id:'b',name:'고객 B',balance:30001,latest_debit:null}],entries:id?[entry(id),{...entry(id),id:'manual',quote_id:null,source:'manual',memo:'수기 사용'}]:[],quoteCount:id==='a'?51:0,entryCount:id?2:0,
  quotes:id==='a'&&(args.p_page===1||args.p_query==='LQ-HISTORIC')&&!missing?[{id:'quote-a',number:'LQ-HISTORIC',customer_id:'a',snapshot:C.copy(snapshot),total:savedTotal,charged:true}]:[]};
 }};await import('/app/assets/logistics.js');await TaejangLogistics.open();</script>`;
 try{for(const width of [1440,390]){
  const p=await browser.newPage({viewport:{width,height:1000}}),errors=[];let accept=false;
  p.on('pageerror',e=>errors.push(e.message));p.on('dialog',d=>accept?d.accept():d.dismiss());
- await p.route('**/*',route=>{const u=new URL(route.request().url());if(u.origin!=='https://fixture.test')return route.abort();if(u.pathname==='/')return route.fulfill({contentType:'text/html',body:html});if(!['/staff/assets/staff.css','/app/assets/dashboard-shell.css','/app/assets/admin-authoring.css','/app/assets/logistics.js','/app/assets/logistics-core.js','/app/assets/erp-pdf.mjs','/app/assets/logistics.css'].includes(u.pathname))return route.abort();return route.fulfill({contentType:u.pathname.endsWith('.css')?'text/css':'text/javascript',body:readFileSync('.'+u.pathname,'utf8')});});
+ await p.route('**/*',route=>{const u=new URL(route.request().url());if(u.origin!=='https://fixture.test')return route.abort();if(u.pathname==='/')return route.fulfill({contentType:'text/html',body:html});if(!['/staff/assets/staff.css','/app/assets/dashboard-shell.css','/app/assets/admin-authoring.css','/app/assets/logistics.js','/app/assets/logistics-core.js','/app/assets/logistics-site.mjs','/app/assets/erp-pdf.mjs','/app/assets/logistics.css'].includes(u.pathname))return route.abort();return route.fulfill({contentType:u.pathname.endsWith('.css')?'text/css':'text/javascript',body:readFileSync('.'+u.pathname,'utf8')});});
  await p.goto('https://fixture.test/');
  const customerTab=p.getByRole('tab',{name:'고객 관리',exact:true});
  await expect(p.getByRole('tab',{name:'견적 작성',exact:true})).toHaveAttribute('aria-selected','true');
@@ -36,9 +50,12 @@ try{for(const width of [1440,390]){
  const rowA=()=>p.locator('.lg-customer-row').filter({hasText:'변경된 고객 A'}),rowB=()=>p.locator('.lg-customer-row').filter({hasText:'고객 B'});
  await expect(rowA().locator('.lg-low-balance')).toHaveText('충전 안내 필요');
  await expect(rowB().locator('.lg-low-balance')).toHaveCount(0);
- await expect(p.getByText('충전 안내 필요 1명 · 잔액 30,000원 미만',{exact:true})).toBeVisible();
+ await expect(p.getByText('충전 안내 필요 1명 · 잔액 30,000원 이하',{exact:true})).toBeVisible();
  const heading=()=>p.locator('[data-wallet-heading]');
  await rowA().getByRole('cell').nth(2).click();await expect(heading()).toHaveText('변경된 고객 A · 충전금');await expect(heading()).toBeFocused();await expect(rowA()).toHaveClass(/is-selected/);await expect(p.getByRole('cell',{name:'사용 a',exact:true})).toBeVisible();
+ const payment=p.getByLabel('금액 (원)',{exact:true});
+ await payment.fill('99999');assert.equal(await payment.evaluate(n=>n.validity.rangeUnderflow),true);
+ await payment.fill('100000');assert.equal(await payment.evaluate(n=>n.validity.valid),true);
  // Selecting the already selected customer keeps typed input.
  await p.getByLabel('금액 (원)',{exact:true}).fill('123');await rowA().getByRole('button',{name:'충전·사용',exact:true}).click();await expect(p.getByLabel('금액 (원)',{exact:true})).toHaveValue('123');
  await p.getByRole('button',{name:'새로고침',exact:true}).click();
@@ -74,5 +91,28 @@ try{for(const width of [1440,390]){
  await expect(p.locator('[data-quote-sheet]')).toContainText('원본 PDF 파일이 아닌');await p.getByRole('button',{name:'견적서 인쇄 / PDF 저장',exact:true}).click();await expect(p.locator('#logistics-print')).toContainText('확정 당시 고객');await p.pdf({path:output+'/historic-'+width+'.pdf',preferCSSPageSize:true});await p.evaluate(()=>dispatchEvent(new Event('afterprint')));
  await p.getByRole('button',{name:'복사해 새 견적',exact:true}).click();accept=false;await p.getByRole('button',{name:'거래 목록으로 돌아가기',exact:true}).click();await expect(p.locator('[data-quote-sheet]')).toBeVisible();accept=true;await p.getByRole('button',{name:'거래 목록으로 돌아가기',exact:true}).click();await expect(heading()).toHaveText('변경된 고객 A · 충전금');await expect(p.getByText('수기 사용 · 연결 견적 없음',{exact:true})).toBeVisible();
  await p.evaluate(()=>missing=true);await p.getByRole('button',{name:'확정 견적 / PDF',exact:true}).click();await expect(p.locator('[data-wallet-feedback]')).toContainText('복원할 수 없습니다');assert.equal(await p.evaluate(()=>writes),writesBefore);assert.deepEqual(errors,[]);
+ await p.getByRole('tab',{name:'회원 승인'}).click();
+ await p.getByLabel('연결할 ERP 고객').selectOption('b');
+ accept=true;await p.getByRole('button',{name:'연결 승인'}).click();
+ await expect(p.getByText('승인 · 고객 B',{exact:true})).toBeVisible();
+ await p.getByRole('tab',{name:'충전 관리'}).click();
+ await p.getByText('입금계좌 미등록 · 고객 신청 중지').click();
+ await p.getByLabel('은행',{exact:true}).fill('신한은행');
+ await p.getByLabel('계좌번호 (숫자만)').fill('123456789012');
+ await p.getByLabel('예금주',{exact:true}).fill('테스트');
+ await p.getByRole('button',{name:'입금계좌 저장'}).click();
+ await expect(p.getByText('현재 입금계좌 · 신한은행 · 123456789012 · 테스트')).toBeVisible();
+ await p.getByLabel('실제 입금액 (원)').fill('203000');
+ await p.getByRole('button',{name:'입금 확인 · 충전 승인'}).click();
+ await expect(p.getByText(/미처리 1건/)).toBeVisible();
+ await p.getByLabel('실제 입금액 (원)').fill('200000');
+ await p.getByRole('button',{name:'입금 확인 · 충전 승인'}).click();
+ await expect(p.getByText(/미처리 0건/)).toBeVisible();
+ await p.getByRole('tab',{name:'홈페이지 문의'}).click();
+ await expect(p.getByText('TEST-123')).toBeVisible();
+ await p.getByRole('button',{name:'견적 초안 불러오기'}).click();
+ await expect(p.locator('[data-amount=total]')).toHaveText('2,006,798원');
+ await expect(p.getByRole('tab',{name:'견적 작성'})).toHaveAttribute('aria-selected','true');
+ assert.equal(await p.evaluate(()=>writes),writesBefore);
  console.log('PASS '+width+'px: pointer/Enter/Space, nested edit, cancel, same/rapid selection, failure, customer history, paginated frozen quote/PDF, no writes');await p.close();
 }}finally{await browser.close();}
