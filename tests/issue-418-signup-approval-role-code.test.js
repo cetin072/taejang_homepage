@@ -221,18 +221,21 @@ test('new hire approval submits the chosen worksite with the employee details', 
   const ui = fixture({ role: 'operations_manager', worksites: [
     { id:'hq', name:'창원 본사' }, { id:'farm', name:'창원 진전면 농장' }
   ] });
-  const { selects, approveButton } = await ui.open();
+  const { selects, inputs, approveButton } = await ui.open();
   const [mode, , department, position, worksite, role] = selects;
   assert.equal(worksite.value, 'hq');
   mode.value = 'new';
   mode.listeners.change();
   department.value = ui.departmentId;
   position.value = ui.positionId;
+  position.listeners.change();
+  inputs.filter(item => item.type === 'checkbox').at(-1).checked = true;
   worksite.value = 'farm';
   role.value = 'general_worker';
   await approveButton.listeners.click();
   const approval = ui.calls.find(call => call.name === 'approve_signup_at_worksite');
   assert.equal(approval.args.p_worksite_id, 'farm');
+  assert.equal(approval.args.p_concurrent_work_assistant, true);
   assert.equal(approval.args.p_role_code, 'general_worker');
 });
 
