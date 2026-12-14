@@ -24,6 +24,8 @@ function fixture(pathname, items) {
       if (key === 'alt') return this.alt;
       return null;
     }
+    setAttribute(key, value) { this[key] = value; }
+    removeAttribute(key) { delete this[key]; }
     addEventListener(type, listener) { listeners.set(type, listener); }
     removeEventListener(type, listener) {
       if (listeners.get(type) === listener) listeners.delete(type);
@@ -40,8 +42,8 @@ function fixture(pathname, items) {
   const seen = [];
   const document = {
     querySelector(selector) {
-      if (selector === '[data-photo-slot="08"] > img') return image;
-      if (selector === '.greeting--about .greeting-copy') return text;
+      if (selector === '[data-erp-slot="about.greeting.photo"]') return image;
+      if (selector === '[data-erp-slot="about.greeting.body"]') return text;
       return null;
     },
     createElement: tag => ({ tag, textContent: '' }),
@@ -128,4 +130,23 @@ test('Operations recovery reuses the authenticated audited slot delete RPC and h
   assert.match(baseline, /create or replace function public\.delete_homepage_slot_override\(/);
   assert.match(baseline, /current_user_has_role\('operations_manager'\)/);
   assert.match(baseline, /homepage_live_override_deleted/);
+});
+
+test('each active ERP field is anchored exactly once on its registered page, independent of CSS', async () => {
+  const registry = await readFile(new URL('../supabase/migrations/20260908055000_issue_146_homepage_live_workflow.sql', import.meta.url), 'utf8');
+  const fields = [...registry.matchAll(/\('([\w.]+)',[^\n]*?,'(image|text)','([\w-]+\.html)'/g)]
+    .map(([, key, kind, file]) => [key, kind, file]);
+  fields.push(['about.greeting.photo', 'image', 'about.html']);
+  assert.equal(fields.length, 85);
+  const retired = ['business.development.title', 'community_esg.current.title', 'community_esg.current.body'];
+  const editor = await readFile(new URL('../app/assets/issue-146-end-to-end.js', import.meta.url), 'utf8');
+  for (const key of retired) assert.ok(editor.includes("'" + key + "'"));
+  for (const file of new Set(fields.map(field => field[2]))) {
+    const html = await readFile(new URL('../' + file, import.meta.url), 'utf8');
+    const actual = [...html.matchAll(/<([a-z0-9]+)\b[^>]*? data-erp-slot="([^"]+)"/g)]
+      .map(([, tag, key]) => [key, tag === 'img' ? 'image' : 'text']);
+    const expected = fields.filter(([key, , page]) => page === file && !retired.includes(key))
+      .map(([key, kind]) => [key, kind]);
+    assert.deepEqual(actual.sort(), expected.sort(), file);
+  }
 });

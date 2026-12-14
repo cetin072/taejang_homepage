@@ -514,6 +514,7 @@
   }
 
   function previewSetText(target, value) {
+    target.hidden = !value.trim();
     target.replaceChildren();
     String(value || '').split(/\r?\n/).forEach((part, index) => {
       if (index) target.append(document.createElement('br'));
@@ -534,7 +535,9 @@
         app().rpc('get_homepage_content_slots'),
         app().rpc('get_homepage_change_requests')
       ]);
-      const slotList = arr(slots);
+      // These sections no longer exist. Preserve their history without offering new edits.
+      const retired = new Set(['business.development.title', 'community_esg.current.title', 'community_esg.current.body']);
+      const slotList = arr(slots).filter(slot => !retired.has(slot.slot_key));
       const shell = el('section', null, 'issue146-shell');
       const intro = el('header', null, 'dashboard-intro');
       intro.append(
@@ -569,7 +572,9 @@
       let currentValue = '';
       let currentImageAlt = '';
       let activeSlot = null;
+      let previewNode = null;
       let previewOriginal = null;
+      let selection = 0;
       let draftMode = true;
       let resetButton = null;
 
@@ -582,30 +587,34 @@
         if (selectedSlotKey && slotsForPage().some(slot => slot.slot_key === selectedSlotKey)) slotSelect.value = selectedSlotKey;
         refreshActiveSlot();
       };
+      const hasTarget = () => previewNode && previewNode.ownerDocument === preview.contentDocument;
       const applyDraftToFrame = () => {
-        if (!activeSlot || !preview.contentDocument) return;
-        let node;
-        try { node = preview.contentDocument.querySelector(activeSlot.selector); } catch { return; }
-        if (!node) return;
-        if (!draftMode) {
-          if (activeSlot.slot_kind === 'text') previewSetText(node, currentValue);
-          else if (node instanceof preview.contentWindow.HTMLImageElement && previewOriginal) { node.src = previewOriginal.src; node.alt = previewOriginal.alt; }
+        if (!hasTarget()) return;
+        if (activeSlot.slot_kind === 'text') {
+          previewSetText(previewNode, draftMode ? textArea.value || currentValue : currentValue);
           return;
         }
-        if (activeSlot.slot_kind === 'text') previewSetText(node, textArea.value || currentValue);
-        else if (node instanceof preview.contentWindow.HTMLImageElement && uploadedImageUrl) { node.src = uploadedImageUrl; node.alt = imageAlt.value || currentImageAlt; }
+        const useDraft = draftMode && uploadedImageUrl;
+        for (const [name, value] of Object.entries(previewOriginal)) {
+          if (useDraft || !value) previewNode.removeAttribute(name);
+          else previewNode.setAttribute(name, value);
+        }
+        previewNode.src = useDraft || currentValue;
+        previewNode.alt = useDraft ? imageAlt.value || currentImageAlt : currentImageAlt;
       };
       const readCurrentFromFrame = () => {
-        if (!activeSlot || !preview.contentDocument) return;
-        let node;
-        try { node = preview.contentDocument.querySelector(activeSlot.selector); } catch { node = null; }
-        if (!node) {
-          currentValue = '';
+        if (!activeSlot) return;
+        const doc = preview.contentDocument;
+        const nodes = doc?.querySelectorAll(`[data-erp-slot="${CSS.escape(activeSlot.slot_key)}"]`);
+        const node = nodes?.length === 1 && nodes[0];
+        if (!node || (activeSlot.slot_kind === 'image') !== (node.tagName === 'IMG')) {
+          previewNode = null;
+          textArea.hidden = file.hidden = imageAlt.hidden = imageStatus.hidden = true;
           currentBox.textContent = '대상 요소를 찾지 못했습니다. 이 항목은 개발 검수가 필요합니다.';
           return;
         }
         if (activeSlot.slot_kind === 'text') {
-          currentValue = (node.innerText || node.textContent || '').trim();
+          currentValue = activeSlot.live_value || (node.innerText || node.textContent || '').trim();
           textArea.value = currentValue;
           currentBox.textContent = currentValue || '(빈 문구)';
           proposedBox.textContent = textArea.value || '(빈 문구)';
@@ -614,19 +623,35 @@
           // authenticated slot snapshot as the source of current applied data.
           currentValue = activeSlot.live_value || node.getAttribute('src') || '';
           currentImageAlt = activeSlot.live_image_alt || node.getAttribute('alt') || '';
-          previewOriginal = { src: currentValue, alt: currentImageAlt };
+          previewOriginal = {
+            sizes: !activeSlot.live_value && node.getAttribute('sizes'),
+            srcset: !activeSlot.live_value && node.getAttribute('srcset')
+          };
           currentBox.textContent = `${currentValue}\n대체텍스트: ${currentImageAlt || '(없음)'}`;
           proposedBox.textContent = uploadedImageUrl ? `${uploadedImageUrl}\n대체텍스트: ${imageAlt.value}` : '새 사진을 선택해 주세요.';
         }
-      };
-      const refreshActiveSlot = () => {
-        activeSlot = slotList.find(slot => slot.slot_key === slotSelect.value) || slotsForPage()[0] || null;
-        if (resetButton) resetButton.hidden = !activeSlot?.live_value;
-        if (!activeSlot) return;
+        // The authenticated snapshot owns this one field even if the public feed arrives later.
+        node.dataset.erpPreview = '';
+        previewNode = node;
         textArea.hidden = activeSlot.slot_kind !== 'text';
         file.hidden = activeSlot.slot_kind !== 'image';
         imageAlt.hidden = activeSlot.slot_kind !== 'image';
         imageStatus.hidden = activeSlot.slot_kind !== 'image';
+        file.disabled = false;
+        applyDraftToFrame();
+      };
+      const refreshActiveSlot = () => {
+        selection++;
+        previewNode = null;
+        draftMode = true;
+        currentValue = currentImageAlt = textArea.value = imageAlt.value = file.value = reason.value = '';
+        textArea.hidden = file.hidden = imageAlt.hidden = imageStatus.hidden = true;
+        retryUpload.hidden = true;
+        currentBox.textContent = '현재 공개 내용을 읽는 중입니다.';
+        proposedBox.textContent = '';
+        activeSlot = slotList.find(slot => slot.slot_key === slotSelect.value) || slotsForPage()[0] || null;
+        if (resetButton) resetButton.hidden = !activeSlot?.live_value;
+        if (!activeSlot) return;
         uploadedImageUrl = null;
         imageStatus.textContent = '';
         preview.src = `../${activeSlot.public_path}`;
@@ -641,18 +666,29 @@
       async function uploadSelected() {
         retryUpload.hidden = true;
         const selected = file.files?.[0]; if (!selected) return;
+        const started = selection;
+        uploadedImageUrl = null;
+        applyDraftToFrame();
+        proposedBox.textContent = '';
         imageStatus.textContent = '사진 업로드 중'; file.disabled = true;
         try {
-          uploadedImageUrl = await uploadHomepageImage(selected);
+          const url = await uploadHomepageImage(selected);
+          if (selection !== started) return;
+          uploadedImageUrl = url;
           imageAlt.value = selected.name.replace(/\.[^.]+$/, '');
           imageStatus.textContent = '사진 업로드 완료'; file.value = '';
           proposedBox.textContent = `${uploadedImageUrl}\n대체텍스트: ${imageAlt.value}`;
           draftMode = true; applyDraftToFrame();
-        } catch (error) { uploadedImageUrl = null; imageStatus.textContent = friendly(error, '사진 업로드 실패'); retryUpload.hidden = false; }
-        finally { file.disabled = false; }
+        } catch (error) {
+          if (selection !== started) return;
+          imageStatus.textContent = friendly(error, '사진 업로드 실패');
+          retryUpload.hidden = false;
+        } finally {
+          if (selection === started && hasTarget()) file.disabled = false;
+        }
       }
       file.addEventListener('change', uploadSelected);
-      preview.addEventListener('load', () => setTimeout(() => { readCurrentFromFrame(); applyDraftToFrame(); }, 350));
+      preview.addEventListener('load', readCurrentFromFrame);
       previewActions.append(
         button('PC Preview', () => preview.classList.remove('mobile'), true),
         button('Mobile Preview', () => preview.classList.add('mobile'), true),
@@ -665,12 +701,16 @@
       const slotLabel = document.createElement('label'); slotLabel.append(el('span', '수정 항목'), slotSelect);
       row.append(pageLabel, slotLabel);
       form.append(row, previewActions, preview, compare, textArea, file, imageAlt, imageStatus, retryUpload, reason);
+      const validateDraft = () => {
+        if (!hasTarget()) return window.alert('편집할 위치를 확인한 후 다시 시도해 주세요.');
+        if (activeSlot.slot_kind === 'text' && !textArea.value.trim()) return window.alert('새 문구를 입력해 주세요.');
+        if (activeSlot.slot_kind === 'image' && (!uploadedImageUrl || !imageAlt.value.trim())) return window.alert('새 사진과 사진 설명을 준비해 주세요.');
+        return true;
+      };
       const formActions = el('div', null, 'quick-links');
       formActions.append(button(currentRoute === 'operations_manager' ? '승인 요청으로 저장' : '운영총괄에게 상신', async () => {
-        if (!activeSlot) return;
+        if (!validateDraft()) return;
         if (!reason.value.trim()) { window.alert('수정 이유를 적어주세요.'); return; }
-        if (activeSlot.slot_kind === 'text' && !textArea.value.trim()) { window.alert('새 문구를 입력해 주세요.'); return; }
-        if (activeSlot.slot_kind === 'image' && (!uploadedImageUrl || !imageAlt.value.trim())) { window.alert('새 사진과 사진 설명을 준비해 주세요.'); return; }
         try {
           await app().rpc('create_homepage_slot_change_request', {
             p_slot_key: activeSlot.slot_key,
@@ -684,7 +724,7 @@
         } catch (error) { window.alert(friendly(error, '홈페이지 수정 요청을 저장하지 못했습니다.')); }
       }));
       if (currentRoute === 'operations_manager') formActions.append(button('운영총괄 직접 반영', async () => {
-        if (!activeSlot) return;
+        if (!validateDraft()) return;
         const directReason = reason.value.trim() || promptReason('직접 반영 사유를 입력해 주세요.');
         if (!directReason) return;
         if (!window.confirm('승인 요청 없이 이 안전 슬롯에 직접 반영하시겠습니까?')) return;

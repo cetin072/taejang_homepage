@@ -1,13 +1,24 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import {
   decodeText, isStaticArticle, promotionEntries, readRss, readSitemap, renderRss, rssUrl, siteOrigin
 } from '../netlify/edge-functions/_shared/public-rss.mjs';
 
 async function publicResponse(request, url) {
-  const response = await request(url, { signal: AbortSignal.timeout(12000) });
-  if (!response.ok) throw Error('RSS source HTTP ' + response.status + ': ' + url);
-  return response;
+  // These are read-only requests. Never publish a partial feed on failure.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const response = await request(url, { signal: AbortSignal.timeout(12000) });
+      if (!response.ok) throw Error('RSS source HTTP ' + response.status + ': ' + url);
+      return response;
+    } catch (error) {
+      const transient = error.name === 'TimeoutError' ||
+        ['EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT', 'ETIMEDOUT', 'ECONNRESET'].includes(error.cause?.code);
+      if (!transient || attempt >= 2) throw error;
+      await delay(500 * (attempt + 1));
+    }
+  }
 }
 
 function metadata(html) {

@@ -88,16 +88,16 @@ test('operations authoring RPCs are authenticated-only and internally authorize 
 test('public homepage applies overrides without arbitrary HTML injection', () => {
   assert.match(publicClient, /\.netlify\/functions\/public-homepage-overrides/);
   assert.match(publicClient, /document\.createTextNode/);
-  assert.match(publicClient, /home\.photo\.02/);
-  assert.match(publicClient, /home\.photo\.06/);
+  for (const n of ['02', '03', '04', '05', '06']) {
+    assert.ok(read('index.html').includes(`data-erp-slot="home.photo.${n}"`));
+  }
   assert.doesNotMatch(publicClient, /innerHTML|insertAdjacentHTML|outerHTML/);
 });
 
 test('live override loader runs after static photo-slot setup and keeps static fallback', () => {
-  const slotSetup = photoSlots.indexOf("document.querySelectorAll('[data-photo-slot]')");
-  const loader = photoSlots.indexOf("script.src = 'assets/js/homepage-live-overrides.js'");
-  assert.ok(slotSetup >= 0 && loader > slotSetup, 'live overrides must load after photo slots are prepared');
-  assert.match(photoSlots, /page === 'index\.html'/);
+  assert.match(read('index.html'), /photo-slots\.js[\s\S]*?src="assets\/js\/site\.js"/);
+  assert.doesNotMatch(photoSlots, /homepage-live-overrides/);
+  assert.match(read('assets/js/site.js'), /if \(!document\.querySelector\('\[data-erp-slot\]'\)\) return;[\s\S]*?script\.src = 'assets\/js\/homepage-live-overrides\.js'/);
   assert.match(publicClient, /Static homepage remains the fallback/);
 });
 

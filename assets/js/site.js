@@ -1,22 +1,6 @@
 (function () {
   'use strict';
 
-  const sharedStyleHrefs = [
-    'assets/css/site-polish.css',
-    'assets/css/mobile-layout-fixes.css',
-    'assets/css/listing-polish.css',
-    'assets/css/photo-mode.css',
-    'assets/css/engagement-polish.css'
-  ];
-
-  sharedStyleHrefs.forEach(href => {
-    if (document.querySelector(`link[href="${href}"]`)) return;
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = href;
-    document.head.append(link);
-  });
-
   // These contracts validate the static HTML only. They are never used to create
   // or rebuild the public navigation. Missing core links stay visible as a source
   // defect for tests/QA instead of being silently repaired at runtime.
@@ -142,11 +126,9 @@
     });
   }
 
-  // Approved homepage slots are an optional enhancement. Every public page keeps
-  // its authored static HTML when this script, Netlify Functions, or Supabase is
-  // unavailable. Avoid duplicate loading on index.html where photo-slots may have
-  // already requested the same module.
+  // Pages without editable content need neither the script nor its API call.
   function loadHomepageLiveOverrides() {
+    if (!document.querySelector('[data-erp-slot]')) return;
     if (document.querySelector('script[src$="homepage-live-overrides.js"]')) return;
     const script = document.createElement('script');
     script.src = 'assets/js/homepage-live-overrides.js';

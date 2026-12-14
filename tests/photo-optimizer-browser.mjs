@@ -11,7 +11,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const file = path.resolve(root, '.' + new URL(req.url, 'http://localhost').pathname);
     assert.ok(file.startsWith(root + path.sep));
-    const body = file === path.join(root, 'index.html') ? '<div data-photo-slot="04"><img alt="test"></div>' : await readFile(file);
+    const body = file === path.join(root, 'index.html') ? '<div data-photo-slot="04"><img data-erp-slot="home.photo.04" src="static.webp" srcset="small.webp 480w" sizes="50vw" alt="test"></div>' : await readFile(file);
     res.setHeader('Content-Type', /\.m?js$/.test(file) ? 'application/javascript' : /\.css$/.test(file) ? 'text/css' : /\.webp$/.test(file) ? 'image/webp' : 'text/html');
     res.end(body);
   } catch { res.writeHead(404); res.end(); }
@@ -175,12 +175,25 @@ try {
       check(captured.at(-1).options.body === prepared && uploaded.uploaded_size === prepared.size, 'notice optimized actual upload');
       TaejangApp.getRoute = () => 'operations_manager'; TaejangApp.can = () => true;
       TaejangApp.rpc = async name => name === 'get_homepage_content_slots' ? [{ slot_key: 'home.photo.04', page_key: 'home', slot_kind: 'image', public_path: 'index.html', selector: '[data-photo-slot="04"] > img' }] : [];
+      // Match the ERP page depth so the preview resolves ../index.html at the site root.
+      history.replaceState(null, '', '/app/index.html');
       await TaejangIssue146.openHomepageSlots();
+    });
+    await page.locator('.issue146-form input[type=file]').waitFor({ state: 'visible' });
+    await page.evaluate(() => {
       const input = document.querySelector('.issue146-form input[type=file]');
       const data = new DataTransfer(); data.items.add(largePhoto); input.files = data.files; input.dispatchEvent(new Event('change'));
     });
     await page.waitForFunction(() => !document.querySelector('.issue146-form input[type=file]').disabled);
     assert.match(await page.locator('.issue146-form').innerText(), /사진 업로드 완료/);
+    const preview = page.frameLocator('.issue146-preview').locator('[data-erp-slot="home.photo.04"]');
+    assert.equal(await preview.getAttribute('srcset'), null);
+    assert.match(await preview.getAttribute('src'), /promotion-media/);
+    await page.getByRole('button', { name: '현재 공개본 보기', exact: true }).click();
+    assert.equal(await preview.getAttribute('srcset'), 'small.webp 480w');
+    assert.equal(await preview.getAttribute('sizes'), '50vw');
+    await page.getByRole('button', { name: '수정 초안 보기', exact: true }).click();
+    assert.equal(await preview.getAttribute('srcset'), null);
     assert.equal(await page.evaluate(async () => captured.at(-1).options.body === await photoModule.optimizeForUpload(largePhoto)), true);
     await page.evaluate(async () => {
       await TaejangOperationsHomepageDirect.openEditor('image');
