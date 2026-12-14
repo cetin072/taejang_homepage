@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {chromium} from 'playwright';
 const b=await chromium.launch({executablePath:process.env.CHROME_PATH || ['/usr/bin/google-chrome','/usr/bin/chromium','/usr/bin/chromium-browser'].find(existsSync),args:['--no-sandbox']});
-const fixture=`<!doctype html><meta charset="utf-8"><div id="desktop-app-shell"><nav id="app-nav"></nav><button id="sidebar-toggle"></button><button id="logout-button"></button><div class="app-user-actions"><button id="desktop-logout-button"></button></div><span id="desktop-user-label"></span><span id="desktop-role-label"></span><h1 id="desktop-page-title"></h1><main id="dashboard-main"></main></div><script>
+const fixture=`<!doctype html><meta charset="utf-8"><div id="desktop-app-shell"><button id="sidebar-close"></button><input id="menu-search" type="search"><span id="menu-search-status"></span><nav id="app-nav"></nav><button id="sidebar-toggle"></button><button id="logout-button"></button><div class="app-user-actions"><button id="desktop-logout-button"></button></div><span id="desktop-user-label"></span><span id="desktop-role-label"></span><h1 id="desktop-page-title"></h1><main id="dashboard-main"></main></div><script>
 window.opens=[];window.allowed=true;window.role='operations_manager';
 const show=k=>{opens.push(k);document.getElementById('dashboard-main').innerHTML='<h2>'+k+'</h2><input aria-label="합성 입력">';};
 window.TaejangApp={getRoute:()=>role,getContext:()=>({display_name:'합성 사용자'}),hasCapabilityContract:()=>true,can:()=>allowed,rpc:async()=>[]};
@@ -23,6 +23,20 @@ for(const width of [1440,390]){
 const p=await b.newPage({viewport:{width,height:900}});p.on('pageerror',error=>console.error(error));await p.route('**/*',async r=>{const u=new URL(r.request().url());if(u.pathname.startsWith('/app/assets/'))return r.fulfill({contentType:'text/javascript',body:await fs.readFile(new URL('..'+u.pathname,import.meta.url),'utf8')});return r.fulfill({contentType:'text/html',body:fixture});});
 await p.goto('http://fixture.test/?view=employee.manage');await p.waitForFunction(()=>opens.length===1);assert.equal(await p.locator('main h2').innerText(),'employee.existing');
 await p.reload();await p.waitForFunction(()=>opens.length===1);
+const search=p.locator('#menu-search');
+await search.fill('직원관리');
+assert.equal(await p.locator('[data-menu-key="employee.manage"].menu-filtered').count(),0);
+assert.equal(await p.locator('[data-menu-key="notice.manage"].menu-filtered').count(),1);
+await search.fill('일치하지않는검색');
+assert.equal(await p.locator('#menu-search-status').innerText(),'일치하는 메뉴가 없습니다.');
+await search.press('Escape');
+assert.equal(await p.locator('.menu-filtered').count(),0);
+await p.locator('#sidebar-toggle').click();
+await p.locator('#sidebar-close').click();
+assert.equal(await p.locator('#sidebar-toggle').getAttribute('aria-label'),'메뉴 열기');
+await p.locator('[data-platform-settings-action]').click();
+assert.equal(await p.locator('#app-nav [aria-current]').count(),0);
+await search.fill('용역');
 await p.locator('[data-menu-key="monthly_client_documents.manage"]').click();await p.waitForFunction(()=>location.search.includes('monthly_client_documents.manage'));assert.equal(await p.locator('main h2').innerText(),'monthly_client_documents.manage');
 await p.goBack();await p.waitForFunction(()=>document.querySelector('main h2').textContent==='employee.existing');
 await p.goForward();await p.waitForFunction(()=>document.querySelector('main h2').textContent==='monthly_client_documents.manage');

@@ -336,7 +336,7 @@
     const roleEdit = employee && !teamRequest ? roleEditControls(employee, position, department) : null;
     form.append(grid); if (roleEdit) form.append(roleEdit.panel); form.append(actions);
     if (!employee && teamRequest && !positionItems.length) {
-      form.prepend(el('p', '현재 권한으로 등록 요청할 수 있는 하위 직책이 없습니다.', 'message'));
+      return el('p', '현재 권한으로 등록 요청할 수 있는 하위 직책이 없습니다.', 'message error');
     }
 
     let remote = null;
