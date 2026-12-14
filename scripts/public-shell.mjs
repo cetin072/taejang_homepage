@@ -13,8 +13,7 @@ const sections = {
   terrarium: 'business', farm: 'business', 'community-esg': 'business', 'community-esg-records': 'business',
   activities: 'archive', promotion: 'archive',
   'visit-request': 'library', 'joint-investment-consultation': 'library',
-  'minhwa-gallery': 'resources', 'new-zealand-salt': 'resources', 'why-minhwa': 'resources',
-  'employee-app': 'resources', worklog: 'resources'
+  'minhwa-gallery': 'resources', 'new-zealand-salt': 'resources', 'why-minhwa': 'resources'
 };
 const compact = ['resources', 'minhwa-gallery', 'new-zealand-salt'];
 const noFooter = ['404', 'account-deletion', 'employee-app-privacy', 'privacy', 'terms', 'thanks'];

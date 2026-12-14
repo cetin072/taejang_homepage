@@ -18,6 +18,7 @@ const publicPages = [
   'activities.html',
   'community-esg.html',
   'employee-app.html',
+  'worklog.html',
   'archive.html',
   'partnership.html',
   'resources.html',
@@ -72,6 +73,9 @@ for (const filename of publicPages) {
       `${filename} ${surface} must have exactly one visible resources menu entry`);
     assert.match(fragment, /<a class="resources-nav" href="resources\.html"(?: aria-current="page")?>서비스·상품<\/a>/,
       `${filename} ${surface} uses its authored accessible label`);
+  }
+  if (['employee-app.html', 'worklog.html'].includes(filename)) {
+    assert.doesNotMatch(html, /class="resources-nav" href="resources.html" aria-current/, 'Standalone app pages are not the catalog');
   }
   if (filename === 'resources.html') {
     assert.equal((html.match(/class="resources-nav" href="resources\.html" aria-current="page"/g) || []).length, 2,

@@ -7,7 +7,7 @@
 .community-esg-hero .title { color: #fff; }
 .community-esg-hero .lead { color: rgba(255,255,255,.9); }
 .community-esg-intro { display:grid; grid-template-columns:minmax(0,1fr) minmax(280px,.76fr); gap:64px; align-items:start; }
-.community-esg-intro-copy .title { word-break:keep-all; overflow-wrap:anywhere; }
+.community-esg-intro-copy .title, .community-esg-record-body h3 { word-break:keep-all; overflow-wrap:anywhere; }
 .community-esg-intro-copy p { margin:0; color:var(--ink-soft); font-size:16px; line-height:1.9; }
 .community-esg-field { margin: 0; }
 .community-esg-field img { display: block; width: 100%; height: auto; }
