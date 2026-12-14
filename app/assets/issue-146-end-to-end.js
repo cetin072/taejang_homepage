@@ -609,7 +609,7 @@
         const node = nodes?.length === 1 && nodes[0];
         if (!node || (activeSlot.slot_kind === 'image') !== (node.tagName === 'IMG')) {
           previewNode = null;
-          textArea.disabled = file.disabled = imageAlt.disabled = true;
+          textArea.hidden = file.hidden = imageAlt.hidden = imageStatus.hidden = true;
           currentBox.textContent = '대상 요소를 찾지 못했습니다. 이 항목은 개발 검수가 필요합니다.';
           return;
         }
@@ -633,7 +633,11 @@
         // The authenticated snapshot owns this one field even if the public feed arrives later.
         node.dataset.erpPreview = '';
         previewNode = node;
-        textArea.disabled = file.disabled = imageAlt.disabled = false;
+        textArea.hidden = activeSlot.slot_kind !== 'text';
+        file.hidden = activeSlot.slot_kind !== 'image';
+        imageAlt.hidden = activeSlot.slot_kind !== 'image';
+        imageStatus.hidden = activeSlot.slot_kind !== 'image';
+        file.disabled = false;
         applyDraftToFrame();
       };
       const refreshActiveSlot = () => {
@@ -641,17 +645,13 @@
         previewNode = null;
         draftMode = true;
         currentValue = currentImageAlt = textArea.value = imageAlt.value = file.value = reason.value = '';
-        textArea.disabled = file.disabled = imageAlt.disabled = true;
+        textArea.hidden = file.hidden = imageAlt.hidden = imageStatus.hidden = true;
         retryUpload.hidden = true;
         currentBox.textContent = '현재 공개 내용을 읽는 중입니다.';
         proposedBox.textContent = '';
         activeSlot = slotList.find(slot => slot.slot_key === slotSelect.value) || slotsForPage()[0] || null;
         if (resetButton) resetButton.hidden = !activeSlot?.live_value;
         if (!activeSlot) return;
-        textArea.hidden = activeSlot.slot_kind !== 'text';
-        file.hidden = activeSlot.slot_kind !== 'image';
-        imageAlt.hidden = activeSlot.slot_kind !== 'image';
-        imageStatus.hidden = activeSlot.slot_kind !== 'image';
         uploadedImageUrl = null;
         imageStatus.textContent = '';
         preview.src = `../${activeSlot.public_path}`;

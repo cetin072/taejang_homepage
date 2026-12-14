@@ -135,6 +135,7 @@ try {
   await preview.route('**/app/local-preview.html', route => route.fulfill({
     contentType: 'text/html; charset=utf-8', body: '<main id="dashboard-main"></main><script src="assets/issue-146-end-to-end.js"></script>'
   }));
+  await preview.route('**/.netlify/functions/public-homepage-overrides', route => route.fulfill({ json: { items: [] } }));
   await preview.goto(base + '/app/local-preview.html');
   await preview.evaluate(async slots => {
     window.TaejangApp = {
@@ -146,7 +147,7 @@ try {
       }
     };
     await window.TaejangIssue146.openHomepageSlots();
-  }, [{ ...intro, live_value: '사업 소개' }, photo, { ...intro, slot_key: 'home.missing' }].map(slot => ({ ...slot, label: slot.slot_key, page_key: 'home' })));
+  }, [{ ...intro, live_value: '사업 소개' }, { ...intro, slot_key: 'home.contact.intro' }, photo, { ...intro, slot_key: 'home.missing' }].map(slot => ({ ...slot, label: slot.slot_key, page_key: 'home' })));
   const draft = preview.locator('.issue146-form textarea').first();
   await preview.frameLocator('.issue146-preview').locator('[data-erp-preview]').waitFor({ state: 'attached' });
   assert.equal(await draft.inputValue(), '사업 소개');
@@ -154,9 +155,14 @@ try {
   const frame = preview.frameLocator('.issue146-preview');
   assert.equal(await frame.locator('[data-erp-slot="home.business.intro"]').innerText(), '초안 문구');
   const select = preview.locator('.issue146-form select').last();
+  await select.selectOption('home.contact.intro');
+  await frame.locator('[data-erp-slot="home.contact.intro"][data-erp-preview]').waitFor({ state: 'attached' });
+  assert.equal(await draft.inputValue(), '');
+  await draft.fill('새로운 문의 안내');
+  assert.equal(await frame.locator('[data-erp-slot="home.contact.intro"]').innerText(), '새로운 문의 안내');
   await select.selectOption('home.missing');
   await preview.getByText('대상 요소를 찾지 못했습니다.', { exact: false }).waitFor({ timeout: 5000 });
-  assert.ok(await draft.isDisabled());
+  assert.ok(await draft.isHidden());
   assert.equal(await draft.inputValue(), '');
   await preview.close();
   await context.close();
