@@ -136,7 +136,7 @@ assert.match(pages['greeting.html'], /<img src="images\/homepage\/photo-08\.webp
 assert.doesNotMatch(pages['greeting.html'], /대표이사 공식 사진이 들어갈 자리|대표 사진은 공식 상반신 또는 업무 공간 사진으로 교체합니다\./, '대표 인사말의 제작용 사진 안내를 공개하지 않습니다');
 assert.match(contentData, /id: "new-workplace-opening"[\s\S]*?title: "태장의 새로운 사업장이 문을 열었습니다"[\s\S]*?신규 사업장을 열었습니다\./, '개소식 게시물은 완료된 사실을 과거형으로 안내합니다');
 assert.match(contentData, /id: "new-workplace-opening"[\s\S]*?heading: "새로운 일터를 마련했습니다"/, '개소 준비 완료 시제를 일관되게 안내합니다');
-assert.match(pages['partnership.html'], /id="partnership-title">태장과 함께하는 두 가지 방법<\/h1>[\s\S]*?기업의 공동출자로 장애인 일자리를 운영하는 자회사형 장애인 표준사업장/, '두 협력 경로와 공동출자 설명을 제공합니다');
+assert.match(pages['partnership.html'], /id="partnership-title" data-erp-slot="partnership.hero.title">태장과 함께하는 두 가지 방법<\/h1>[\s\S]*?기업의 공동출자로 장애인 일자리를 운영하는 자회사형 장애인 표준사업장/, '두 협력 경로와 공동출자 설명을 제공합니다');
 assert.doesNotMatch(pages['partnership.html'], /<h2>모회사·예비 모회사<\/h2>/, '협력 카드에서 신규 모회사 모집 표현을 사용하지 않습니다');
 
 const index = pages['index.html'];
@@ -152,8 +152,8 @@ const location = issue46Pages['location.html'];
 assert.equal((index.match(/<section\b/g) || []).length, 8, '메인에 승인된 기업·기관 소개 흐름을 추가합니다');
 assert.doesNotMatch(index, /태장 공식 채널|channel-strip|channel-links/, '메인 본문에는 공식 채널 별도 블록을 두지 않습니다');
 for (const id of ['about', 'business', 'contact']) assert.match(index, new RegExp(`<section[^>]*id="${id}"`));
-assert.match(index, /<h1 id="hero-title">태장, 장애인과 함께<br>만드는 일터<\/h1>/);
-const heroIntro = index.match(/<h1 id="hero-title">[^\n]+<\/h1>\s*<p>([^<]+)<\/p>/)?.[1] || '';
+assert.match(index, /<h1 id="hero-title" data-erp-slot="home.hero.title">태장, 장애인과 함께<br>만드는 일터<\/h1>/);
+const heroIntro = index.match(/<h1 id="hero-title" data-erp-slot="home.hero.title">[^\n]+<\/h1>\s*<p data-erp-slot="home.hero.intro">([^<]+)<\/p>/)?.[1] || '';
 assert.ok(heroIntro.startsWith('태장은 자회사형 장애인 표준사업장입니다.'), '사업장 정체성을 첫 화면 본문에서 읽을 수 있습니다');
 for (const term of ['지역 환경정화부터', '기업 물품', '포장·검수', '민화·테라리움', '일할 자리']) assert.ok(heroIntro.includes(term), term);
 assert.match(index, /class="hero-facts"[^>]*><div><strong>자회사형 장애인 표준사업장<\/strong><span>인증 제2026-049호/);
@@ -200,8 +200,8 @@ const homeHero = index.match(/<section class="hero hero--neutral"[\s\S]*?<\/sect
 assert.equal((homeHero.match(/class="btn hero-/g) || []).length, 2, '첫 화면에 회사 소개와 협력 CTA를 한 개씩 제공합니다');
 assert.match(index, /2026\.08[\s\S]*신규 사업장 개소[\s\S]*2026\.07[\s\S]*자회사형 장애인 표준사업장 인증[\s\S]*2025\.06[\s\S]*법인 설립/);
 assert.match(index, /소식 전체 보기/);
-assert.match(index, /<h2 class="title" id="recent-activities-title">소식<\/h2>/);
-assert.match(index, /id="recent-activities-title">소식/);
+assert.match(index, /<h2 class="title" id="recent-activities-title" data-erp-slot="home.recent_activities.title">소식<\/h2>/);
+assert.match(index, /id="recent-activities-title" data-erp-slot="home.recent_activities.title">소식/);
 assert.ok(index.indexOf('data-recent-activities') < index.indexOf('id="partnership-title"'), '활동 기록을 협력 안내보다 먼저 보여줍니다');
 assert.match(index, /지역사회공헌·ESG 협력/);
 assert.match(index, /팔용근린공원에서 첫 환경정화 활동[\s\S]*?공원과 산책로를 정비하는 일은 기업·기관이 태장에 맡기는 정기 용역/);
@@ -283,7 +283,7 @@ assert.match(partnership, /공동출자 요건을 갖추면[\s\S]*출자비율 �
 assert.match(partnership, /실제 인정 인원과 의무 이행 범위는 기업별/);
 
 assert.doesNotMatch(companySection, /주주로 참여해 태장의 사업 기반을 함께 만듭니다/);
-assert.match(partnership, /id="partnership-faq-title">참여 안내<\/h2>/);
+assert.match(partnership, /id="partnership-faq-title" data-erp-slot="partnership.faq.title">참여 안내<\/h2>/);
 assert.doesNotMatch(partnership, /기업 담당자가 검토할 정보/);
 // Issue #544 supersedes the old four-illustration/ESG-detail layout.
 assert.equal((partnership.match(/<section\b/g) || []).length, 7);
@@ -317,7 +317,7 @@ assert.match(partnershipCompact, /:not\(\.partnership-enhanced\) \.faq-a\s*\{ di
 assert.match(partnershipCompact, /\.partnership-page figure img\s*\{[^}]*height: auto/, '실제 사진의 비율을 보존합니다');
 
 assert.doesNotMatch(archive, /TAEJANG ARCHIVE/);
-assert.match(archive, /<h1 class="title">전체 소식<\/h1>/);
+assert.match(archive, /<h1 class="title" data-erp-slot="archive.hero.title">전체 소식<\/h1>/);
 assert.match(archive, /최근 소식과 일터, 지역 활동의 기록을 날짜순으로 모았습니다/);
 assert.match(archive, /<details class="archive-filter-panel">/);
 assert.match(archive, /data-archive-reset hidden>전체 초기화/);
@@ -396,8 +396,15 @@ assert.equal((site.match(/\['partnership\.html', '협력·문의'/g) || []).leng
 assert.match(styles, /:focus-visible\{outline:3px solid var\(--green-deep\);outline-offset:3px\}/);
 assert.match(site, /\['about\.html', '태장 소개'\]/);
 assert.match(site, /\['business\.html', '하는 일'\]/);
-assert.match(site, /assets\/css\/site-polish\.css/, '공통 보정 stylesheet를 동적으로 로드합니다');
-assert.match(site, /assets\/css\/engagement-polish\.css/);
+assert.doesNotMatch(site, /sharedStyleHrefs|link\.rel = 'stylesheet'/);
+for (const file of fs.readdirSync(root).filter(name => name.endsWith('.html'))) {
+  const html = read(file);
+  if (!html.includes('assets/js/site.js')) continue;
+  const head = html.split('</head>')[0];
+  for (const style of ['site-polish', 'mobile-layout-fixes', 'photo-mode', 'engagement-polish']) {
+    assert.equal(head.split(`href="assets/css/${style}.css"`).length, 2, `${file}: load ${style} once before paint`);
+  }
+}
 assert.doesNotMatch(site, /data-hero-slider|hero-slide|photo-slots\.css/);
 assert.match(styles, /@media \(max-width:760px\)\{[\s\S]*?\.hero--neutral\{display:block;min-height:auto\}[\s\S]*?\.hero-facts\{position:static;left:auto;width:calc\(100% - 36px\);margin:0 auto 22px;grid-template-columns:1fr;transform:none;bottom:auto;border-bottom:1px solid rgba\(255,255,255,\.28\)\}[\s\S]*?\.hero-facts div\{padding:14px 16px 17px\}[\s\S]*?\.hero-facts span\{margin-top:3px;font-size:11px;line-height:1\.6\}/, '모바일 Hero는 block 흐름으로 쌓고 정보 패널의 내부 여백을 유지합니다');
 assert.doesNotMatch(styles, /\.hero-facts\{[^}]*bottom:20px/, '모바일 Hero 정보 패널은 bottom 위치 보정을 사용하지 않습니다');

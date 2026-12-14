@@ -103,6 +103,64 @@ try {
     } finally { await context.close(); }
   }
   console.log('PASS delayed fonts: heading, desktop/mobile menu and footer keep their first-paint typography');
+  // Serve an isolated ERP preview with local pages and synthetic read-only data.
+  const context = await browser.newContext({ viewport: { width: 390, height: 850 } });
+  await context.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
+  const preview = await context.newPage();
+  const photo = { slot_key: 'home.photo.03', slot_kind: 'image', public_path: 'index.html', registered: true };
+  const intro = { ...photo, slot_key: 'home.business.intro', slot_kind: 'text' };
+  const replacement = '/images/homepage/photo-02.webp';
+  const imageSelector = '[data-erp-slot="home.photo.03"]';
+  let broken = false;
+  await preview.route('**/.netlify/functions/public-homepage-overrides', route => route.fulfill({
+    json: { items: [
+      { slot_kind: 'link', slot_key: 'home.hero.primary_link', link_url: 'https://[', link_label: '오류' },
+      { ...intro, selector: '#hero-title', text_value: '사업 소개' },
+      { ...photo, image_url: broken ? '/unavailable.webp' : replacement, image_alt: '새 사진' }
+    ] }
+  }));
+  for (broken of [false, true]) {
+    await preview.goto(base + '/index.html');
+    const img = preview.locator(imageSelector);
+    await img.scrollIntoViewIfNeeded();
+    await preview.waitForFunction(({ selector, broken, replacement }) => {
+      const img = document.querySelector(selector);
+      return img.dataset.homepageLiveSlot && img.complete && img.naturalWidth &&
+        (broken ? img.currentSrc.includes('environment-cleanup-group') : img.currentSrc.endsWith(replacement));
+    }, { selector: imageSelector, broken, replacement }, { timeout: 5000 });
+    assert.equal(await img.evaluate(i => Boolean(i.srcset && i.sizes)), broken);
+    assert.equal(await preview.locator('[data-erp-slot="home.business.intro"]').innerText(), '사업 소개');
+    assert.notEqual(await preview.locator('#hero-title').innerText(), '사업 소개');
+  }
+  await preview.route('**/app/local-preview.html', route => route.fulfill({
+    contentType: 'text/html; charset=utf-8', body: '<main id="dashboard-main"></main><script src="assets/issue-146-end-to-end.js"></script>'
+  }));
+  await preview.goto(base + '/app/local-preview.html');
+  await preview.evaluate(async slots => {
+    window.TaejangApp = {
+      getRoute: () => 'operations_manager',
+      rpc: async name => {
+        if (name === 'get_homepage_content_slots') return slots;
+        if (name === 'get_homepage_change_requests') return [];
+        throw new Error('Unexpected write');
+      }
+    };
+    await window.TaejangIssue146.openHomepageSlots();
+  }, [{ ...intro, live_value: '사업 소개' }, photo, { ...intro, slot_key: 'home.missing' }].map(slot => ({ ...slot, label: slot.slot_key, page_key: 'home' })));
+  const draft = preview.locator('.issue146-form textarea').first();
+  await preview.frameLocator('.issue146-preview').locator('[data-erp-preview]').waitFor({ state: 'attached' });
+  assert.equal(await draft.inputValue(), '사업 소개');
+  await draft.fill('초안 문구');
+  const frame = preview.frameLocator('.issue146-preview');
+  assert.equal(await frame.locator('[data-erp-slot="home.business.intro"]').innerText(), '초안 문구');
+  const select = preview.locator('.issue146-form select').last();
+  await select.selectOption('home.missing');
+  await preview.getByText('대상 요소를 찾지 못했습니다.', { exact: false }).waitFor({ timeout: 5000 });
+  assert.ok(await draft.isDisabled());
+  assert.equal(await draft.inputValue(), '');
+  await preview.close();
+  await context.close();
+  console.log('PASS public live photo, fallback, isolated text, ERP preview and missing target');
   // Capture the normal JS-enabled page, including lazy photos and the collapsed mobile menu.
   for (const width of [390, 1440]) {
     const context = await browser.newContext({ reducedMotion: 'reduce', viewport: { width, height: 900 } });
@@ -116,6 +174,28 @@ try {
         await Promise.all(images.map(img => img.decode().catch(() => {})));
       });
       await page.screenshot({ path: path.join(output, `${name}-${width}.png`), fullPage: true });
+      if (name === 'terrarium') {
+        const work = page.locator('[data-photo-viewer] details').first();
+        assert.ok(await page.locator('.th-jumpnav .container').evaluate(nav => nav.scrollWidth <= nav.clientWidth));
+        await work.locator('summary').click();
+        const viewer = page.locator('dialog.certification-viewer');
+        for (const selector of ['.th-work-original a', 'a.staged-photo', 'a.th-text-link']) {
+          const link = work.locator(selector).first();
+          await link.click();
+          await viewer.waitFor({ state: 'visible', timeout: 3000 });
+          await viewer.locator('img').evaluate(img => img.decode());
+          assert.equal(await viewer.locator('img').getAttribute('src'), await link.evaluate(a => a.href));
+          assert.equal(page.url(), base + '/terrarium.html');
+          if (selector === '.th-work-original a') {
+            if (width === 390) assert.ok(await viewer.locator('img').evaluate(img => img.clientWidth >= 370));
+            await page.screenshot({ path: path.join(output, `viewer-${width}.png`) });
+            await viewer.locator('button').click();
+          } else if (selector === 'a.staged-photo') await page.keyboard.press('Escape');
+          else await page.mouse.click(3, 3);
+          await viewer.waitFor({ state: 'hidden', timeout: 3000 });
+          assert.ok(await link.evaluate(a => document.activeElement === a));
+        }
+      }
     }
     await context.close();
   }

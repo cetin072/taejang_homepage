@@ -133,7 +133,7 @@ assert.match(index, /class="business-card-link" href="community-esg\.html"[^>]*>
 assert.doesNotMatch(index, /href="activities\.html">태장의 활동 보기/);
 assert.match(index, /data-recent-activities[\s\S]*id="partnership-title"/);
 assert.match(index, /태장과 협력할 수 있는 분야[\s\S]*?협력 방식 자세히 보기/);
-assert.match(index, /<h2 class="title" id="contact-title">태장에 문의하기<\/h2>/);
+assert.match(index, /<h2 class="title" id="contact-title" data-erp-slot="home.contact.title">태장에 문의하기<\/h2>/);
 assert.match(index, /href="\/partnership#inquiry"/);
 assert.match(index, /지역사회공헌·ESG 협력/);
 

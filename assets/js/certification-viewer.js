@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const links = document.querySelectorAll('[data-certification-image]');
+  const links = document.querySelectorAll('[data-certification-image], [data-photo-viewer] a[href$=".webp"]');
   const dialog = document.createElement('dialog');
   if (!links.length || typeof dialog.showModal !== 'function') return;
   // Use the same native-dialog pattern as the existing public inquiry form.
@@ -28,8 +28,9 @@
   links.forEach(link => link.addEventListener('click', event => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const source = link.querySelector('img');
-    title.textContent = link.closest('figure').querySelector('figcaption strong').textContent;
-    image.alt = source.alt;
+    const caption = link.closest('figure')?.querySelector('figcaption strong')?.textContent;
+    title.textContent = caption || link.getAttribute('aria-label') || '사진 크게 보기';
+    image.alt = source?.alt || title.textContent;
     error.hidden = true;
     image.src = link.href;
     original.href = link.href;
