@@ -37,6 +37,7 @@ try{
  `);
  await db.exec(readFileSync('supabase/migrations/20261213000200_logistics_minimum_deposit.sql','utf8'));
  await db.exec(readFileSync('supabase/migrations/20261213000300_logistics_topups.sql','utf8'));
+ await db.exec(readFileSync('supabase/migrations/20261214000200_logistics_quote_print.sql','utf8'));
  await db.exec(readFileSync('supabase/migrations/20261214000100_logistics_approve_new.sql','utf8'));
  const deposit=amount=>db.query("insert into logistics_private.entries(id,customer_id,type,source,amount,memo,created_by) values(gen_random_uuid(),$1,'deposit','deposit',$2,'test',$3)",[b,amount,staff]);
  await assert.rejects(deposit(99999),/logistics_minimum_deposit/);
@@ -213,6 +214,17 @@ try{
  assert.equal(quote.total,10800);
  await db.exec('set role anon');
  const confirmed=await statement();
+ const print={...fresh,month:'latest',printNumber:quote.number,customerId:a};
+ const {document:doc}=await gateway(print);
+ assert.equal(doc.snapshot.calculation.total,10800);
+ assert.equal(doc.balance,101000);
+ assert.equal(doc.charged,false);
+ assert.equal(doc.latest_debit,null);
+ assert.ok(!JSON.stringify(doc).includes(customerId));
+ assert.equal((await gateway({...print,printNumber:'Q1'})).document,null);
+ assert.equal((await gateway({...print,month:'2026-12',printNumber:'Q1'})).document,null);
+ assert.equal((await gateway({...print,month:'2020-01'})).document,null);
+ assert.equal((await gateway({...print,month:new Date(Date.parse(quote.created_at)+9*3600000).toISOString().slice(0,7)})).document.number,quote.number);
  assert.equal(confirmed.balance,101000);assert.equal(confirmed.quotes[0].state,'confirmed');
  await db.exec('set role authenticated');
  const chargeId=randomUUID(),charge=id=>mutate('wallet.charge',{quoteId:quote.id},id);
@@ -225,6 +237,7 @@ try{
  assert.equal(after.quotes[0].charged,true);
  await db.exec('set role anon');
  const summary=await statement();
+ const chargedDoc=(await gateway(print)).document;assert.equal(chargedDoc.charged,true);assert.equal(chargedDoc.latest_debit.amount,10800);
  assert.equal(summary.balance,90200);assert.deepEqual(summary.entries,[]);
  assert.deepEqual(summary.quotes.map(q=>[q.customer,q.number,q.state,q.total]),[['Shop',quote.number,'charged',10800]]);
  assert.ok(summary.quotes[0].lines.length);
@@ -240,6 +253,7 @@ try{
  await db.exec('set role authenticated');await manage('block',fresh.uid);
  await db.exec('set role anon');
  assert.deepEqual(await statement(),{status:'blocked'});
+ assert.deepEqual(await gateway(print),{status:'blocked'});
  assert.deepEqual(await statement('topup',{cmd:'list'}),{status:'blocked'});
  console.log('PASS new member: topup, bonus, storage, quote, charge, ERP and website history, isolation, revocation');
  console.log('PASS bank: controlled setup, snapshot, pending-only disclosure, redaction');

@@ -679,6 +679,9 @@ async function printQuote(){
   state.quotes=state.quotes.map(q=>q.id===id?{...q,charged:current.charged}:q);totals();
  }catch{report('충전금 최신 정보를 확인하지 못해 인쇄를 중단했습니다. 다시 시도해 주세요.',true);return;}
  finally{busy=false;if(content)content.inert=false;}
+ printConfirmed();
+}
+function printConfirmed(onClose){
  cancelPrint?.();const printed=el('div','','lg');printed.id='logistics-print';const source=root.querySelector('[data-quote-sheet]'),sheet=source.cloneNode(true);
  // cloneNode does not preserve the live selection of a select element.
  const selections=source.querySelectorAll('select');sheet.querySelectorAll('select').forEach((n,i)=>{n.value=selections[i].value;});
@@ -687,7 +690,7 @@ async function printQuote(){
  summary.querySelectorAll('.lg-no-print').forEach(n=>n.remove());summary.append(el('p','조회: '+new Date().toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' (한국시간)','lg-help'));sheet.append(summary);
  printed.append(sheet);document.body.append(printed);document.body.classList.add('lg-printing');
  const {customerName,issueDate}=confirmed.snapshot;
- try{cancelPrint=printErpPdf(customerName||'물류 견적서',issueDate,clearPrint);}catch{report('인쇄창을 열지 못했습니다. 다시 눌러 주세요.',true);}
+ try{cancelPrint=printErpPdf(customerName||'물류 견적서',issueDate,()=>{clearPrint();onClose?.();});}catch(error){if(onClose)throw error;report('인쇄창을 열지 못했습니다. 다시 눌러 주세요.',true);}
 }
 function clearPrint(){cancelPrint=null;document.body.classList.remove('lg-printing');document.getElementById('logistics-print')?.remove();}
 function resetStorage(){storageData=null;storageDraft=null;storageDirty=false;storageView={released:false,page:0};}
@@ -702,3 +705,15 @@ async function open(){
  report('불러오는 중');try{await read();if(!quote)quote=C.draft(state.settings.data);if(tab==='storage'){await loadStorage();return;}render();report(pending?'미확인 저장 요청이 있습니다. 처리 결과를 확인하세요.':'');showRetry();}catch(e){report(message(e),true);}
 }
 window.TaejangLogistics={open,hasUnsavedChanges:()=>Boolean(root?.isConnected&&(dirty||settingsDirty||storageDirty||customerInputsDirty()||pending))};
+
+// The customer print frame has its own module instance, no ERP session or RPC.
+export function printCustomerQuote(doc,onClose){
+ if(window===parent||window.TaejangApp||root||!doc.snapshot?.calculation)throw Error('Invalid print context');
+ root=content=el('main');
+ quote={...doc.snapshot,customerId:'self'};
+ confirmed={id:'print',number:doc.number,snapshot:quote,charged:doc.charged};
+ state={quotes:[confirmed],customers:[{id:'self',name:quote.customerName,balance:doc.balance,latest_debit:doc.latest_debit}]};
+ renderQuote();
+ if(!totals())throw Error('Invalid quote');
+ printConfirmed(onClose);
+}
