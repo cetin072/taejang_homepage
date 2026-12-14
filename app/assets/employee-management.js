@@ -297,6 +297,16 @@
       : null;
     const positionItems = !employee && teamRequest ? arr(context.new_employee_positions) : arr(context.positions);
     const position = select(positionItems, employee?.position_id || positionItems?.[0]?.id || '');
+    const assistant = input('checkbox');
+    assistant.checked = !!employee?.concurrent_work_assistant;
+    const canSetAssistant = employee ? context.access_level === 'operations_manager' && typeof employee.concurrent_work_assistant === 'boolean' : !!worksite;
+    const assistantField = field('근로지원인 겸임', assistant, '주직책과 앱 권한은 그대로 유지됩니다.');
+    const syncAssistant = () => {
+      const primary = positionItems.find(item => item.id === position.value);
+      assistantField.hidden = !primary || primary.code === 'work_assistant' || primary.name === '근로지원인';
+    };
+    position.addEventListener('change', syncAssistant);
+    syncAssistant();
     const status = select([
       { id: 'active', name: '재직' }, { id: 'leave', name: '휴직' }, { id: 'departed', name: '퇴사' }
     ], employee?.employment_status || 'active');
@@ -323,6 +333,7 @@
       field('입사일', hired),
       field('부서', department),
       field('직책', position, !employee && teamRequest ? '본인 직책보다 낮은 직책만 요청할 수 있습니다.' : null),
+      ...(canSetAssistant ? [assistantField] : []),
       ...(worksite ? [field('근무지', worksite)] : []),
       field('재직상태', status),
       departureDateField,
@@ -381,10 +392,14 @@
           departed_on: status.value === 'departed' ? departed.value || null : null,
           attendance_required: attendance.checked
         };
+        const concurrent = canSetAssistant && !assistantField.hidden && assistant.checked;
+        const assistantChanged = employee && canSetAssistant && concurrent !== !!employee.concurrent_work_assistant;
+        const assistantArgs = concurrent ? { p_concurrent_work_assistant: true } : {};
         const remoteChanged = remote && (address.value.trim() !== (remote.address || '')
           || remoteEnabled.checked !== Boolean(remote.approved) || (remote.approved && !remote.remote_work && remoteToggled));
-        const remoteArgs = remote && {
-          p_employee_uuid: employee.id, p_values: core, p_revision: remote.revision || null,
+        const remoteArgs = (remote || assistantChanged) && {
+          p_employee_uuid: employee.id, p_values: assistantChanged ? { ...core, concurrent_work_assistant: concurrent } : core,
+          p_revision: remote?.revision || null,
           p_address: address.value.trim(), p_enabled: remoteEnabled.checked, p_update_remote: Boolean(remoteChanged)
         };
         if (!saved && roleEdit?.apply) {
@@ -394,7 +409,7 @@
             expected_updated_at: roleEdit.info.employee_updated_at, expected_profile_id: roleEdit.info.profile_id,
             expected_profile_updated_at: roleEdit.info.profile_updated_at, expected_role_codes: roleEdit.info.role_codes
           };
-          const result = remoteChanged
+          const result = remoteChanged || assistantChanged
             ? await app().rpc('update_employee_basic_with_remote', { ...remoteArgs, p_role_context: roleContext })
             : await app().rpc('update_employee_core_with_role', {
               p_employee_uuid: employee.id,
@@ -409,14 +424,14 @@
           };
           const result = worksite
             ? await app().rpc('create_employee_at_worksite', {
-              ...args, p_worksite_id: worksite.value || null, p_registration_only: Boolean(context.registration_only)
+              ...args, ...assistantArgs, p_worksite_id: worksite.value || null, p_registration_only: Boolean(context.registration_only)
             })
             : await app().rpc(context.registration_only ? 'create_employee_from_registration' : 'create_employee', args);
           if (!result?.ok) throw new Error(result?.code || '직원을 등록하지 못했습니다.');
         } else if (!saved && !employee && teamRequest) {
           const changes = { full_name: name.value.trim(), hired_on: hired.value, position_id: position.value, attendance_required: attendance.checked };
           const result = worksite
-            ? await app().rpc('request_employee_at_worksite', { p_requested_changes: changes, p_worksite_id: worksite.value || null })
+            ? await app().rpc('request_employee_at_worksite', { p_requested_changes: changes, ...assistantArgs, p_worksite_id: worksite.value || null })
             : await app().rpc('submit_employee_change_request', {
               p_request_type: 'new_employee', p_employee_uuid: null, p_requested_changes: changes
             });
@@ -1029,6 +1044,7 @@
     if (changes.full_name) bits.push(`이름: ${changes.full_name}`);
     if (changes.hired_on) bits.push(`입사일: ${changes.hired_on}`);
     if (changes.department_id) bits.push(`부서: ${optionName(context.departments, changes.department_id) || changes.department_id}`);
+    if (changes.concurrent_work_assistant) bits.push('근로지원인 겸임');
     if (changes.worksite_id) bits.push(`근무지: ${optionName(context.worksites, changes.worksite_id) || '지정됨'}`);
     if (changes.position_id) bits.push(`직책: ${optionName(context.positions, changes.position_id) || changes.position_id}`);
     if (changes.employment_status) bits.push(`재직: ${statusLabel(changes.employment_status)}`);

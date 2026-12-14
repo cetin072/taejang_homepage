@@ -97,10 +97,10 @@ export async function personalEmployeeAuth({fixture,rpc,sql,edge,api,check,ops,b
     check(!(await rpc('create_employee',actor.token,registrationInput)).ok,'registration grant cannot bypass employee-management endpoint denial');
     check(Number(sql(`select count(*) from public.audit_logs where target_id='${registered.data.employee_uuid}' and action='employee_created' and metadata->>'menu_key'='employee.new'`))===1,'registration retains durable audit');
     const placed=await rpc('create_employee_at_worksite',actor.token,{...registrationInput,p_full_name:'Registration worksite synthetic',
-      p_department_id:null,p_worksite_id:worksite.id,p_registration_only:true});
+      p_department_id:null,p_worksite_id:worksite.id,p_registration_only:true,p_concurrent_work_assistant:true});
     check(placed.ok&&placed.data.employee_uuid,'registration can assign a worksite without a department');
-    check(sql(`select worksite_id from public.employees where id='${placed.data.employee_uuid}' and department_id is null`)===worksite.id,
-      'new primary worksite is persisted with the employee');
+    check(sql(`select worksite_id from public.employees where id='${placed.data.employee_uuid}' and department_id is null and concurrent_work_assistant`)===worksite.id,
+      'new worksite and assistant designation are persisted with the employee');
     check((await registrationGrant(false)).ok,'registration grant revoked independently');
     check(!(await rpc('get_employee_registration_context',actor.token,{})).ok,'same JWT cannot reload registration metadata after revoke');
     check(!(await rpc('create_employee_from_registration',actor.token,registrationInput)).ok,'same JWT cannot register after revoke');

@@ -106,6 +106,7 @@
           p_role_code: controls.role.value,
           p_attendance_required: controls.attendance.checked,
           p_reason_summary: controls.reason.value.trim() || '신규 채용 확인 후 직원 생성 및 계정 승인',
+          ...(controls.assistant?.checked ? { p_concurrent_work_assistant: true } : {}),
           ...(controls.worksite ? {p_worksite_id: controls.worksite.value || null} : {})
         });
       if (!result?.ok) throw new Error(result?.code || 'APPROVAL_FAILED');
@@ -221,6 +222,20 @@
     const newFields = el('div', null, 'app-compact-fields');
     newFields.append(field('부서', department), field('직책', position), attendanceField);
     if (worksite) newFields.insertBefore(field('근무지', worksite), attendanceField);
+    const assistant = worksite ? document.createElement('input') : null;
+    if (assistant) {
+      assistant.type = 'checkbox';
+      const label = el('label', null, 'phase-c-signup-check');
+      label.append(assistant, el('span', '근로지원인 겸임 (앱 권한 별도)'));
+      newFields.append(label);
+      const syncAssistant = () => {
+        const primary = options.positions?.find(item => item.id === position.value);
+        label.hidden = !primary || primary.code === 'work_assistant' || primary.name === '근로지원인';
+        if (label.hidden) assistant.checked = false;
+      };
+      position.addEventListener('change', syncAssistant);
+      syncAssistant();
+    }
     newFields.hidden = true;
 
     const role = selectControl(options?.roles, '업무 권한 선택', 'code');
@@ -246,7 +261,7 @@
 
     const actions = el('div', null, 'quick-links app-authoring-inline');
     const controls = { mode, employee, employees, employeeInfo, identityConfirmed,
-      department, position, worksite, role, attendance, reason };
+      department, position, worksite, assistant, role, attendance, reason };
     const approveButton = button('기존 직원 연결 후 가입 승인', () => approve(profile, controls, card));
     approveButton.dataset.approveSignup = '1';
     approveButton.dataset.approveExistingSignup = '1';

@@ -198,14 +198,18 @@ for(const width of [320,390,786,1440]){
  assert.deepEqual(registrationCalls[0],registrationCalls[1],'uncertain result retries the same request ID and fields');
  await page.evaluate(()=>{window.rosterMissing=true;return window.TaejangEmployeeLeave.open();});await page.getByText('직원 재직·직급 정보의 서버 업데이트가 필요합니다.',{exact:false}).waitFor();assert.equal(await page.getByLabel('직원 선택').count(),0,'old server never silently shows all employees');
  // Actual dashboard card controller, shared styles and DOM; only RPC results are synthetic.
- await page.evaluate(()=>{document.querySelector('#dashboard-main').innerHTML='<div class="dashboard-grid"></div>';window.attentionRole='operations_manager';window.attentionAllowed=true;window.attentionResult={server_now:'2026-11-06T09:05:00+09:00',missing_clock_ins:[],pending_leaves:[],attendance_allowed:true,leave_allowed:true};window.TaejangApp={getRoute:()=>window.attentionRole,getSession:()=>({user:{id:'actor'}}),can:()=>window.attentionAllowed,rpc:async()=>window.attentionResult};window.TaejangMenuAuthority={allowed:()=>window.attentionAllowed};window.attendanceOpened=false;window.TaejangAttendanceAdmin={openAttendance:()=>{window.attendanceOpened=true;}};window.attentionOpened=false;window.TaejangEmployeeLeave={open:()=>{window.attentionOpened=true;}};});
+ await page.evaluate(()=>{document.querySelector('#dashboard-main').innerHTML='<div class="dashboard-grid"></div>';window.attentionRole='operations_manager';window.attentionAllowed=true;window.attentionResult={server_now:'2026-11-06T09:05:00+09:00',missing_clock_ins:[],pending_leaves:[],attendance_allowed:true,leave_allowed:true};window.TaejangApp={getRoute:()=>window.attentionRole,getSession:()=>({user:{id:'actor'}}),can:()=>window.attentionAllowed,rpc:async()=>window.attentionResult};window.TaejangMenuAuthority={allowed:()=>window.attentionAllowed};window.openedMenus=[];window.TaejangDashboard={openMenu:key=>window.openedMenus.push(key)};});
  await page.addScriptTag({content:fs.readFileSync(new URL('../app/assets/management-attention-cards.js',import.meta.url),'utf8')});
  for(const role of ['operations_manager','promotion_lead']){
-  await page.evaluate(role=>{window.attentionRole=role;window.TaejangManagementAttention.clear();window.TaejangManagementAttention.mount(document.querySelector('#dashboard-main'));},role);
+  await page.evaluate(role=>{window.openedMenus=[];window.attentionRole=role;window.TaejangManagementAttention.clear();window.TaejangManagementAttention.mount(document.querySelector('#dashboard-main'));},role);
   await page.waitForFunction(()=>document.querySelector('[data-management-attention]')?.hidden===true);
   await page.evaluate(()=>{window.attentionResult.missing_clock_ins=[{name:'검수 직원',starts_at:'2026-11-06T09:00:00+09:00'}];window.attentionResult.pending_leaves=[{name:'둘째 직원',work_date:'2026-11-20',kind:'application'}];return window.TaejangManagementAttention.refresh();});
   await page.getByRole('heading',{name:'출근 확인 필요 1명',exact:true}).waitFor();await page.getByRole('heading',{name:'연차 확인 대기 1건',exact:true}).waitFor();
-  assert.equal(await page.getByText('검수 직원 · 예정 09:00',{exact:true}).count(),1);await page.locator('[data-management-attention] article').nth(0).getByRole('button',{name:'확인하기'}).click();assert.equal(await page.evaluate(()=>window.attendanceOpened),true);await page.locator('[data-management-attention] article').nth(1).getByRole('button',{name:'확인하기'}).click();assert.equal(await page.evaluate(()=>window.attentionOpened),true);
+  assert.equal(await page.getByText('검수 직원 · 예정 09:00',{exact:true}).count(),1);
+  const cards=page.locator('[data-management-attention] article');
+  await cards.nth(0).getByRole('button',{name:'출근부 열기',exact:true}).click();
+  await cards.nth(1).getByRole('button',{name:'연차 관리 열기',exact:true}).click();
+  assert.deepEqual(await page.evaluate(()=>window.openedMenus),['attendance.view','leave.manage']);
   await page.locator('[data-management-attention]').screenshot({path:`leave-admin-qa-artifacts/management-attention-${role}-${width}.png`});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'management attention cards fit viewport');
   await page.evaluate(()=>{window.attentionResult.missing_clock_ins=[];window.attentionResult.pending_leaves=[];return window.TaejangManagementAttention.refresh();});
