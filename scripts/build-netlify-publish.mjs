@@ -63,6 +63,8 @@ const REQUIRED_BINARY_FILES = Object.freeze([
   'assets/downloads/joint-investment-consultation.docx',
   'assets/downloads/joint-investment-consultation.hwp',
   'assets/downloads/joint-investment-consultation.pdf',
+  'assets/downloads/taejang-classes.pdf',
+  'assets/downloads/taejang-print.pdf',
   'assets/downloads/taejang-visit-request.docx'
 ]);
 const ALLOWED_STATIC_EXTENSIONS = new Set([
