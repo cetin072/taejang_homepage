@@ -177,6 +177,27 @@ try {
     }
 
     await page.goto(base + '/terrarium.html', { waitUntil: 'domcontentloaded' });
+    const works = page.locator('.th-work summary');
+    const viewer = page.locator('#th-viewer:modal');
+    for (const n of [0, 1]) {
+      const work = works.nth(n);
+      await work.locator('img').click();
+      if (!javaScriptEnabled) {
+        assert.ok(await page.locator('.th-work-original a').nth(n).isVisible());
+        continue;
+      }
+      await viewer.waitFor();
+      assert.equal(await page.locator('.th-work[open]').count(), 0);
+      assert.equal(await viewer.locator('h2').textContent(), await work.locator('.th-work-title').textContent());
+      const photo = viewer.locator('.th-viewer-stage img');
+      assert.equal(await photo.evaluate(img => img.src), await work.locator('img').evaluate(img => img.src));
+      await viewer.getByLabel('다음 사진').click();
+      assert.equal(await viewer.locator('.th-viewer-strip button').nth(1).getAttribute('aria-current'), 'true');
+      if (n === 0) await page.keyboard.press('Escape');
+      else await viewer.getByLabel('사진 닫기').click();
+      await page.waitForFunction(() => document.activeElement.matches('.th-work summary'));
+      assert.ok(await work.evaluate(el => el === document.activeElement));
+    }
     await page.getByRole('link', { name:'DIY 키트 문의', exact:true }).click();
     const kitForm = page.locator('form[name="taejang-terrarium-inquiry"]');
     assert.ok(await kitForm.isVisible());

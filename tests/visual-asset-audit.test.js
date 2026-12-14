@@ -41,7 +41,9 @@ for (const [file, expected] of Object.entries({
   'terrarium.html': 40, 'minhwa-gallery.html': 7, 'business.html': 1, 'farm.html': 1, 'index.html': 1
 })) {
   const html = read(file);
-  const badges = html.match(/class="staged-photo-label">연출<\/(?:span|figcaption)>/g) || [];
+  const badges = file === 'terrarium.html'
+    ? html.match(/class="staged-photo-label">강사 작품<\/span>/g) || []
+    : html.match(/class="staged-photo-label">연출<\/(?:span|figcaption)>/g) || [];
   assert.equal(badges.length, expected, file + ' labels each staged image');
 }
 assert.match(business, /images\/homepage\/photo-05\.webp/);

@@ -202,3 +202,32 @@
   .terrarium-hub .th-intro{margin-top:12px}
   .th-work-grid{grid-template-columns:minmax(0,1fr);gap:24px}
 }
+
+/* Gallery viewer. Without showModal, the existing disclosure stays usable. */
+.th-work summary[aria-haspopup]{cursor:zoom-in;gap:10px}
+.th-work summary[aria-haspopup]::after{content:"↗";border:0;transform:none;width:auto;height:auto;bottom:20px}
+html:has(#th-viewer[open]){overflow:hidden}
+#th-viewer{margin:auto;padding:0;border:0;border-radius:14px;background:var(--th-paper);color:var(--th-forest);width:min(880px,94vw);max-height:96dvh;overscroll-behavior:contain}
+#th-viewer::backdrop{background:rgba(12,27,22,.78)}
+.th-viewer-panel{padding:0 clamp(10px,2vw,20px) 12px}
+.th-viewer-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0}
+.th-viewer-heading h2{font:700 clamp(18px,3vw,24px)/1.35 var(--myeongjo);word-break:keep-all}
+#th-viewer button{flex:none;width:44px;height:44px;padding:0;border:0;border-radius:50%;font:28px/1 sans-serif;color:inherit;background:white;cursor:pointer}
+#th-viewer button:focus-visible{outline:3px solid #99552a;outline-offset:2px}
+.th-viewer-stage{position:relative}
+.th-viewer-stage img{display:block;width:100%;height:min(63dvh,62vw,calc(96dvh - 182px));object-fit:contain;border-radius:8px;background:#ebe7dd}
+.th-viewer-stage button{position:absolute;top:50%;transform:translateY(-50%);box-shadow:0 2px 12px #102b2026}
+.th-viewer-stage button:first-of-type{left:8px}
+.th-viewer-stage button:last-of-type{right:8px}
+.th-viewer-strip{display:flex;gap:8px;overflow-x:auto;padding:6px;margin:6px auto 0;width:max-content;max-width:100%}
+#th-viewer .th-viewer-strip button{width:60px;height:48px;border-radius:5px}
+.th-viewer-strip img{display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.th-viewer-strip [aria-current=true]{outline:2px solid var(--th-forest);outline-offset:2px}
+#th-viewer p{text-align:center;font:600 13px/1.5 var(--gothic);font-variant-numeric:tabular-nums}
+@media(max-width:600px) and (min-height:480px){
+  .th-viewer-stage img{height:min(55dvh,76vw,calc(96dvh - 232px))}
+  .th-viewer-stage button{top:calc(100% + 22px)}
+  .th-viewer-stage{margin-bottom:48px}
+  .th-viewer-stage button:first-of-type{left:calc(50% - 54px)}
+  .th-viewer-stage button:last-of-type{right:calc(50% - 54px)}
+}
