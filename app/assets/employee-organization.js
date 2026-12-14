@@ -130,6 +130,7 @@
         const li = node('li',null,'org-person');
         const identity = node('div',null,'org-identity');
         identity.append(node('strong',m.full_name),node('span',m.title,'org-role'));
+        if (m.concurrent_work_assistant && !m.title.includes('근로지원인')) identity.append(node('span','근로지원인','org-tag'));
         if (m.remote_work) identity.append(node('span','재택','org-tag'));
         if (counts.get(m.person_id)>1) identity.append(node('span','겸직','org-tag'));
         if (chart.sites.length>1 && !site) identity.append(node('small',siteNames.get(m.site_id)));

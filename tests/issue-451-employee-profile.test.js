@@ -93,3 +93,15 @@ test('new view asset parses, is loaded, and optional recovery tools target the s
   assert.match(controls, /card\.dataset\.employeeProfile/);
   assert.doesNotMatch(controls, /\.employee-grid \.employee-card/);
 });
+
+test('근로지원인 검색은 전담과 겸임을 한 번씩 포함하고 원래 직책을 유지한다', () => {
+  const lead = { ...rows[0], position_name:'팀장', position_id:'lead', concurrent_work_assistant:true };
+  const primary = { ...rows[2], position_name:'근로지원인' };
+  const roster = [lead, primary, rows[4]];
+  const search = value => views.filterEmployees(roster, {search:value}, new Set());
+  assert.deepEqual(search('근로지원인'), [lead, primary]);
+  assert.deepEqual(search('팀장'), [lead]);
+  assert.equal(lead.position_id, 'lead');
+  lead.concurrent_work_assistant = false;
+  assert.deepEqual(search('근로지원인'), [primary]);
+});
