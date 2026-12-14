@@ -127,7 +127,12 @@
     window.TaejangFeatureHealth?.showFailure?.('지원사업 기능');
   }
   function button(label, action) { const node = text('button', label, 'button button-quiet'); node.type = 'button'; node.addEventListener('click', action); return node; }
-  function closeSidebar() { const shell = el('desktop-app-shell'); if (!shell) return; shell.classList.remove('sidebar-open'); el('sidebar-toggle')?.setAttribute('aria-expanded', 'false'); }
+  function closeSidebar() {
+    el('desktop-app-shell')?.classList.remove('sidebar-open');
+    const toggle = el('sidebar-toggle');
+    toggle?.setAttribute('aria-expanded', 'false');
+    toggle?.setAttribute('aria-label', '메뉴 열기');
+  }
   function card(title, body, { value, action, state } = {}) {
     const node = document.createElement('article'); node.className = 'dashboard-card';
     node.dataset.dashboardCardKey = DASHBOARD_CARD_KEYS[title] || `dashboard.${title}`;
@@ -453,6 +458,14 @@
     return !currentViewDirty() || window.confirm('저장하지 않은 입력이 있을 수 있습니다. 현재 화면을 떠날까요?');
   }
   function selectView(key, title) {
+    const search = el('menu-search');
+    if (search?.value) {
+      search.value = '';
+      search.dispatchEvent(new Event('input'));
+    }
+    const settings = document.querySelector('[data-platform-settings-action]');
+    if (key === 'settings') settings?.setAttribute('aria-current', 'page');
+    else settings?.removeAttribute('aria-current');
     document.querySelectorAll('#app-nav [data-menu-key]').forEach(node => {
       if (node.dataset.menuKey === key) node.setAttribute('aria-current', 'page');
       else node.removeAttribute('aria-current');
@@ -473,6 +486,7 @@
   }
   async function navigateView({ key, historyMode, serviceDocument, address }) {
     if (key === activeView && (!serviceDocument && historyMode !== 'pop' || address === activeViewAddress)) {
+      closeSidebar();
       if (historyMode === 'push' && activeViewAddress && currentAddress() !== activeViewAddress) {
         history.pushState({taejangMenuView:true}, '', activeViewAddress);
       }
@@ -525,7 +539,9 @@
         viewDirty = false;
         window.TaejangAppWorkspaceSurface?.showDashboard?.();
         selectView(null, '업무 접근 안내');
-        el('dashboard-main').replaceChildren(text('p', committed ? '화면을 불러오지 못했습니다. 다시 열어 주세요.' : '권한을 확인하지 못했습니다. 다시 열어 주세요.', 'message error'));
+        el('dashboard-main').replaceChildren(text('p', committed ? '화면을 불러오지 못했습니다. 다시 열어 주세요.' : '권한을 확인하지 못했습니다. 다시 열어 주세요.', 'message error'),
+          button('다시 열기', () => openView(key, historyMode, serviceDocument)),
+          button('대시보드로', () => openView('dashboard', 'push')));
       }
     } finally {
       openingView = false;
@@ -547,6 +563,50 @@
   });
   document.addEventListener('taejang-open-payroll', () => void openView('payroll.manage', 'push'));
   window.addEventListener('popstate', () => openView(new URL(location.href).searchParams.get('view') || 'dashboard', 'pop'));
+
+  function bindMenuSearch() {
+    const input = el('menu-search');
+    const nav = el('app-nav');
+    if (!input || !nav) return;
+    const normalize = value => value.replace(/[\s·]+/g, '').toLowerCase();
+    function filter() {
+      const query = normalize(input.value);
+      const sections = new Set();
+      let count = 0, folded = false;
+      for (const link of nav.querySelectorAll('[data-menu-key]')) {
+        const section = link.dataset.navSection;
+        const collapsed = link.dataset.sectionCollapsed === '1';
+        const available = (!link.hidden || collapsed) && !link.dataset.capabilityDenied
+          && link.dataset.roleHidden !== '1' && link.dataset.navSuppressed !== '1';
+        const match = available && normalize(link.textContent).includes(query);
+        link.classList.toggle('menu-filtered', Boolean(query && !match));
+        if (match) {
+          count++;
+          sections.add(section);
+          folded ||= collapsed;
+        }
+      }
+      for (const group of nav.querySelectorAll('[data-nav-section-toggle]')) {
+        group.classList.toggle('menu-filtered', Boolean(query && !sections.has(group.dataset.sectionKey)));
+      }
+      el('menu-search-status').textContent = !query ? '' : !count ? '일치하는 메뉴가 없습니다.'
+        : folded ? '접힌 항목을 펼쳐 확인하세요.' : '검색 결과 ' + count + '개';
+    }
+    input.addEventListener('input', filter);
+    input.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && input.value) {
+        event.preventDefault();
+        event.stopPropagation();
+        input.value = '';
+        filter();
+      }
+    });
+    // Use only existing links. Never change visibility permissions or saved collapse state.
+    new MutationObserver(() => { if (input.value) filter(); }).observe(nav, {
+      childList: true, subtree: true, attributes: true,
+      attributeFilter: ['hidden', 'data-section-collapsed', 'data-role-hidden', 'data-capability-denied']
+    });
+  }
 
   function menu(_route) {
     const nav = el('app-nav');
@@ -695,6 +755,7 @@
       activeViewAddress = null;
       viewDirty = false;
       closeSidebar();
+      selectView('settings', '설정');
       document.dispatchEvent(new CustomEvent('taejang-open-platform-settings'));
     });
     actions.insertBefore(node, actions.querySelector('[data-homepage-action]') || el('desktop-logout-button'));
@@ -723,6 +784,8 @@
     if (!shell.dataset.ready) {
       shell.dataset.ready = 'true';
       const toggle = el('sidebar-toggle'); toggle.addEventListener('click', () => { const open = shell.classList.toggle('sidebar-open'); toggle.setAttribute('aria-expanded', String(open)); toggle.setAttribute('aria-label', open ? '메뉴 닫기' : '메뉴 열기'); });
+      bindMenuSearch();
+      el('sidebar-close')?.addEventListener('click', () => { closeSidebar(); toggle.focus(); });
       el('desktop-logout-button').addEventListener('click', () => el('logout-button').click());
     }
     activeView = null; activeViewAddress = null; viewDirty = false;

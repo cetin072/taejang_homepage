@@ -1457,7 +1457,17 @@
       if (version !== requestVersion) return;
       const message = fieldWorkSaved ? '현장근무를 등록했습니다. 내역을 보려면 해당 근무일을 다시 조회해주세요.'
         : '출근부를 불러오지 못했습니다. 이전 조회와 입력 상태는 유지됩니다.';
-      target.prepend(el('p', message, 'message error'));
+      target.querySelector('[data-attendance-retry]')?.remove();
+      const recovery = el('div');
+      recovery.dataset.attendanceRetry = '1';
+      const retry = el('button', '출근부 다시 조회', 'button button-quiet');
+      retry.type = 'button';
+      retry.addEventListener('click', () => {
+        retry.disabled = true;
+        void openAttendance(workDate, { fieldWorkSaved });
+      });
+      recovery.append(el('p', message, 'message error'), retry);
+      target.prepend(recovery);
     }
   }
 
