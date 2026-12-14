@@ -893,7 +893,8 @@
         showMessage('공지를 조회할 권한이 없습니다. 운영총괄에게 권한을 확인해주세요.', true);
         return false;
       }
-      ui.element('notice-list-summary').textContent = '목록 조회 실패 — 이전 결과입니다. 검색 결과가 없다는 뜻이 아닙니다.';
+      ui.element('notice-list-summary').textContent = notices.length || preserveMessage
+        ? '목록 조회 실패 — 이전 결과입니다. 검색 결과가 없다는 뜻이 아닙니다.' : '';
       if (!preserveMessage) showMessage('공지 목록을 불러오지 못했습니다. 잠시 후 다시 시도하세요.', true);
       return false;
     } finally {

@@ -180,7 +180,7 @@
     async function load(){
       root.replaceChildren(node('p','조직도를 불러오고 있습니다.','message'));
       try { await refresh(); root.querySelector('h2')?.focus({preventScroll:true}); }
-      catch(e) { if (root.isConnected) showLoadError(errorText(e)); }
+      catch(e) { if (root.isConnected) showLoadError('조직도를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.'); }
     }
     await load();
   }
