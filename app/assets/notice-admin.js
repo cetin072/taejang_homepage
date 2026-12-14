@@ -267,12 +267,11 @@
   }
 
   function pendingMedia(file) {
-    const base = String(file.name || '공지 사진').replace(/\.[^.]+$/, '').trim().slice(0, 240) || '공지 사진';
     return {
       kind: 'pending',
       key: crypto.randomUUID(),
       file,
-      alt_text: base,
+      alt_text: '공지 사진',
       signed_url: URL.createObjectURL(file),
     };
   }
@@ -353,14 +352,15 @@
       }
 
       const label = document.createElement('label');
-      label.textContent = '사진 설명';
+      label.textContent = '대체 텍스트 (화면 낭독용)';
       const input = document.createElement('input');
       input.type = 'text';
       input.maxLength = 240;
-      input.required = true;
-      input.value = item.alt_text || '';
+      input.placeholder = '공지 사진';
+      input.value = item.alt_text === '공지 사진' ? '' : item.alt_text;
       input.addEventListener('input', () => {
-        item.alt_text = input.value;
+        item.alt_text = input.value.trim() || '공지 사진';
+        syncBodyEditor();
         void renderPreview();
       });
       label.append(input);
