@@ -202,6 +202,32 @@ try {
     });
     await page.waitForFunction(() => document.querySelector('.operations-homepage-form')?.textContent.includes('업로드 완료'));
     assert.equal(await page.evaluate(async () => captured.at(-1).options.body === await photoModule.optimizeForUpload(largePhoto)), true);
+    // A late upload must not attach itself to a different slot, even after switching back.
+    await page.evaluate(async () => {
+      const form = document.querySelector('.operations-homepage-form');
+      const select = form.querySelector('select');
+      const input = form.querySelector('input[type=file]');
+      const save = [...form.querySelectorAll('button')].find(b => b.textContent === '홈페이지에 바로 반영');
+      let finish;
+      const api = window.TaejangPromotionWorkspaceV2Api;
+      window.TaejangPromotionWorkspaceV2Api = { uploadImage: () => new Promise(resolve => { finish = resolve; }) };
+      try {
+        const data = new DataTransfer();
+        data.items.add(largePhoto);
+        input.files = data.files;
+        input.dispatchEvent(new Event('change'));
+        if (!save.disabled) throw Error('save enabled during upload');
+        for (const index of [1, 0]) {
+          select.selectedIndex = index;
+          select.dispatchEvent(new Event('change'));
+        }
+        finish('/stale.webp');
+        await Promise.resolve();
+        if (form.querySelector('.operations-homepage-preview img') || input.value || input.disabled || save.disabled) {
+          throw Error('previous image or upload state leaked into another selection');
+        }
+      } finally { window.TaejangPromotionWorkspaceV2Api = api; }
+    });
     console.log('PHOTO_OPTIMIZER_BROWSER_PASS:' + width + ':' + JSON.stringify(report));
     await context.close();
   }

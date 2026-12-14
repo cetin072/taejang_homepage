@@ -180,10 +180,10 @@ assert.doesNotMatch(site, /PUBLIC_NAV_LINKS/, '핵심 공개 메뉴를 JS 배열
 assert.doesNotMatch(site, /FOOTER_LINKS/, '핵심 푸터 바로가기를 JS 배열로 다시 생성하지 않습니다');
 assert.doesNotMatch(site, /nav\.replaceChildren\(\)/, '공개 헤더를 JS에서 비우고 재생성하지 않습니다');
 assert.doesNotMatch(site, /shortcuts\.querySelectorAll\('a'\)\.forEach\(link => link\.remove\(\)\)/, '푸터 바로가기를 삭제 후 재생성하지 않습니다');
-assert.match(site, /\['resources\.html', '서비스·상품'\]/, 'the public static menu contract includes resources');
-assert.match(site, /function markCurrentNavigation\(\)/, 'JS는 기존 정적 메뉴에 현재 페이지 상태만 보강합니다');
-assert.match(site, /function enhanceFooter\(\)/, 'JS는 기존 정적 푸터를 비파괴적으로 보강합니다');
-assert.match(site, /page === 'activities\.html' && targetPage === 'archive\.html'/);
+assert.doesNotMatch(site, /markCurrentNavigation|enhanceFooter|removeAttribute\('aria-current'\)/);
+for (const file of ['activities.html', 'archive.html', 'promotion.html']) {
+  assert.equal(read(file).split('href="archive.html" aria-current="page"').length - 1, 3);
+}
 const navigation = read('assets/js/public-navigation.js');
 assert.doesNotMatch(site, /js-nav-ready|function setMenu/, '공통 메뉴의 상태 소유자는 초기 navigation 코드 하나입니다');
 assert.ok(navigation.indexOf("document.addEventListener('click'") < navigation.indexOf("classList.add('js-nav-ready')"));

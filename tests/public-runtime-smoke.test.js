@@ -233,20 +233,15 @@ function runSiteRuntime(pathname = '/index.html', cleanResourcesHref = false) {
   const document = new MockDocument();
   const desktop = new MockElement('nav', { classes: ['desktop-nav'] });
   const mobile = new MockElement('nav', { dataset: { mobileNav: '' } });
-  const navItems = [
-    ['about.html', '태장 소개'],
-    ['business.html', '하는 일'],
-    ['workplace.html', '우리의 일터'],
-    ['archive.html', '소식'],
-    ['/partnership', '협력·문의'],
-    ['/library', '자료실'],
-    ['resources.html', '서비스·상품']
-  ];
-  navItems.forEach(([href, label]) => {
-    const target = cleanResourcesHref && href === 'resources.html' ? '/resources' : href;
-    desktop.appendChild(anchor(target, label));
-    mobile.appendChild(anchor(target, label));
-  });
+  const html = read(pathname === '/index.html' ? 'index.html' : pathname.slice(1) + '.html');
+  for (const [nav, name] of [[desktop, 'desktop-nav'], [mobile, 'mobile-nav']]) {
+    const markup = html.split('<nav class="' + name + '"')[1].split('</nav>')[0];
+    for (const [, href, active, label] of markup.matchAll(/href="([^"]+)"( aria-current="page")?>([^<]+)<\/a>/g)) {
+      const node = anchor(cleanResourcesHref && href === 'resources.html' ? '/resources' : href, label);
+      if (active) node.setAttribute('aria-current', 'page');
+      nav.appendChild(node);
+    }
+  }
 
   const menuButton = new MockElement('button', {
     dataset: { menuButton: '' },

@@ -211,8 +211,8 @@ assert.match(index, /소식 전체 보기[\s\S]*?data-home-preview="hub"/, '활�
 assert.doesNotMatch(index, /recent-activities-archive-cta|business-status|CURRENT OPERATIONS/, '메인의 중복 안내를 표시하지 않습니다');
 assert.match(index, /<strong>taejang2025@naver\.com<\/strong>/);
 assert.doesNotMatch(index, /info@taejang\.co\.kr/);
-assert.match(site, /\['location\.html', '오시는 길'\]/, '공통 footer 바로가기에 오시는 길을 유지합니다');
-assert.match(site, /FOOTER_CHANNEL_LINKS[\s\S]*?youtube\.com\/@taejangofficial[\s\S]*?blog\.naver\.com\/taejang-official/, '공통 footer는 검증된 공식 채널만 제공합니다');
+assert.match(index, /class="footer-shortcuts"[\s\S]*?href="location\.html">오시는 길/);
+assert.match(index, /data-footer-official-channels[\s\S]*?youtube\.com\/@taejangofficial[\s\S]*?blog\.naver\.com\/taejang-official/);
 assert.match(index, /external-content\.js[\s\S]*content-hub\.js[\s\S]*home-previews\.js[\s\S]*photo-slots\.js[\s\S]*hero-video\.js[\s\S]*site\.js/);
 assert.doesNotMatch(index, /data-photo-slot="01"/);
 assert.match(index, /data-youtube-video="FbEOcteBSJ4"/);
@@ -386,16 +386,9 @@ for (const [filename, html] of Object.entries(pages).concat([['privacy.html', pr
 
 assert.match(staff, /<h1 id="login-title">임직원 로그인<\/h1>/);
 assert.doesNotMatch(staff, /태장 업무앱|업무 플랫폼/);
-assert.match(site, /const PUBLIC_EMAIL = 'taejang2025@naver\.com'/);
-assert.doesNotMatch(site, /info@taejang\.co\.kr|LEGACY_PUBLIC_EMAIL/);
-assert.match(site, /emailLink\.href = `mailto:\$\{PUBLIC_EMAIL\}`/);
-assert.match(site, /emailLink\.textContent = PUBLIC_EMAIL/);
-assert.match(site, /const OPENING_HIDDEN_FROM = '2026-08-13'/);
-assert.equal((site.match(/\['archive\.html', '소식'\]/g) || []).length, 2);
-assert.equal((site.match(/\['partnership\.html', '협력·문의'/g) || []).length, 2);
+assert.match(index, /<a href="mailto:taejang2025@naver\.com">taejang2025@naver\.com<\/a>/);
+assert.doesNotMatch(site, /info@taejang\.co\.kr|LEGACY_PUBLIC_EMAIL|OPENING_HIDDEN_FROM/);
 assert.match(styles, /:focus-visible\{outline:3px solid var\(--green-deep\);outline-offset:3px\}/);
-assert.match(site, /\['about\.html', '태장 소개'\]/);
-assert.match(site, /\['business\.html', '하는 일'\]/);
 assert.doesNotMatch(site, /sharedStyleHrefs|link\.rel = 'stylesheet'/);
 for (const file of fs.readdirSync(root).filter(name => name.endsWith('.html'))) {
   const html = read(file);

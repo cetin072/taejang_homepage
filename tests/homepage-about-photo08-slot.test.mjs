@@ -150,3 +150,21 @@ test('each active ERP field is anchored exactly once on its registered page, ind
     assert.deepEqual(actual.sort(), expected.sort(), file);
   }
 });
+
+test('the direct editor and homepage agree on all text, link and responsive photo destinations', async () => {
+  const source = await readFile(new URL('../app/assets/operations-homepage-direct.js', import.meta.url), 'utf8');
+  const home = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  for (const kind of ['TEXT', 'LINK', 'IMAGE']) {
+    const block = source.split('const ' + kind + '_SLOTS = [')[1].split('];')[0];
+    const keys = [...block.matchAll(/\['(home\.[\w.]+)'/g)].map(match => match[1]);
+    assert.ok(keys.length);
+    assert.equal(new Set(keys).size, keys.length);
+    for (const key of keys) {
+      const attr = kind === 'LINK' ? 'data-erp-link' : 'data-erp-slot';
+      const marker = attr + '="' + key + '"';
+      assert.equal(home.split(marker).length, 2, key);
+      const tag = home.slice(0, home.indexOf(marker)).split('<').at(-1).split(' ')[0];
+      assert.ok(kind === 'IMAGE' ? tag === 'img' : kind === 'LINK' ? tag === 'a' : ['h1', 'h2', 'p'].includes(tag), key);
+    }
+  }
+});

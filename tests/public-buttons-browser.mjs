@@ -4,6 +4,53 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
 
+async function checkCatalog(page) {
+  await page.goto(base + '/resources.html');
+  const catalog = page.locator('#catalog-browser');
+  const tested = new Set();
+  for (const tab of ['classes', 'gifts', 'gallery', 'terrarium', 'minhwa', 'teams']) {
+    await catalog.locator(`a[href="#${tab}"]`).first().click();
+    await catalog.locator(`a[href="#${tab}"][aria-current="page"]`).first().waitFor();
+    const links = await catalog.locator('.grid a[href^="#"]').evaluateAll(nodes => nodes.map(a => a.hash));
+    assert.ok(links.length, 'missing cards for ' + tab);
+    for (const hash of links) {
+      if (tested.has(hash)) continue;
+      await catalog.locator(`.grid a[href="${hash}"]`).first().click();
+      const dialog = page.locator('.catalog dialog:modal');
+      await dialog.waitFor();
+      assert.ok((await dialog.locator('#catalog-title').innerText()).trim(), hash);
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'hidden' });
+      await page.waitForFunction(hash => location.hash === hash, '#' + tab);
+      tested.add(hash);
+    }
+  }
+  assert.ok(tested.size >= 25, 'missing catalog dialogs: ' + tested.size);
+  console.log('PASS catalog dialogs', tested.size, page.viewportSize().width);
+}
+
+async function checkPageActions(page, name) {
+  if (name === 'index') {
+    for (const id of ['page-bottom', 'page-top']) {
+      await page.locator(`a[href="#${id}"]`).click();
+      await page.waitForFunction(id => location.hash === '#' + id, id);
+    }
+  }
+  if (name === 'partnership') {
+    const questions = page.locator('[data-faq-button]');
+    assert.ok(await questions.count());
+    for (const question of await questions.all()) {
+      const answer = page.locator('#' + await question.getAttribute('aria-controls'));
+      await question.click();
+      await answer.waitFor();
+      assert.equal(await question.getAttribute('aria-expanded'), 'true');
+      assert.equal(await page.locator('[data-faq-button][aria-expanded="true"]').count(), 1);
+    }
+    await questions.last().click();
+    assert.equal(await questions.last().getAttribute('aria-expanded'), 'false');
+  }
+}
+
 const root = path.resolve('dist');
 const output = process.env.BUTTONS_QA_OUTPUT || '/tmp/public-buttons-qa';
 await fs.mkdir(output, { recursive: true });
@@ -180,12 +227,14 @@ try {
         await Promise.all(images.map(img => img.decode().catch(() => {})));
       });
       await page.screenshot({ path: path.join(output, `${name}-${width}.png`), fullPage: true });
+      await checkPageActions(page, name);
       if (name === 'terrarium') {
         const nav = page.locator('.th-jumpnav .container');
         assert.equal(await nav.locator('a').count(), 7);
         assert.ok(await nav.evaluate(n => n.scrollWidth <= n.clientWidth));
       }
     }
+    await checkCatalog(page);
     await context.close();
   }
 } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }

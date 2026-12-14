@@ -164,9 +164,12 @@
       let uploadedUrl = null;
       let imageStatus = null;
       let imagePreview = null;
+      let file, retryUpload;
+      let selection = 0;
 
       function current() { return overrides.get(slot.value) || null; }
       function updateCurrent() {
+        selection++;
         const item = current();
         currentBox.replaceChildren(statusBox(item));
         actions.replaceChildren();
@@ -182,6 +185,10 @@
           linkUrl.value = item?.link_url || '';
         }
         if (kind === 'image') {
+          file.disabled = false;
+          file.value = '';
+          retryUpload.hidden = true;
+          save.disabled = false;
           imageAlt.value = item?.image_alt || '';
           uploadedUrl = item?.image_url || null;
           imagePreview.replaceChildren();
@@ -204,31 +211,38 @@
         linkUrl = input('text'); linkUrl.maxLength = 2000; linkUrl.placeholder = '/about.html 또는 https://...';
         form.append(field('버튼 글자', linkLabel), field('이동 주소', linkUrl, '태장 내부 주소는 /about.html처럼, 외부 주소는 https://로 입력합니다.'));
       } else {
-        const file = input('file'); file.accept = 'image/jpeg,image/png,image/webp,image/gif';
+        file = input('file'); file.accept = 'image/jpeg,image/png,image/webp,image/gif';
         imageAlt = input(); imageAlt.maxLength = 300; imageAlt.placeholder = '사진에 무엇이 보이는지 짧게 설명';
         imageStatus = el('p', '', 'operations-homepage-meta');
         imagePreview = el('div', null, 'operations-homepage-preview');
-        const retryUpload = button('사진 다시 시도', () => uploadSelected());
+        retryUpload = button('사진 다시 시도', () => uploadSelected());
         retryUpload.hidden = true;
         async function uploadSelected() {
           retryUpload.hidden = true;
           const selected = file.files?.[0];
           if (!selected) return;
-          file.disabled = true;
+          const started = selection;
+          uploadedUrl = null;
+          file.disabled = save.disabled = true;
           imageStatus.textContent = '사진을 업로드하고 있습니다.';
           try {
             const uploader = window.TaejangPromotionWorkspaceV2Api?.uploadImage;
             if (!uploader) throw new Error('사진 업로드 기능을 불러오지 못했습니다.');
-            uploadedUrl = await uploader(selected);
+            const url = await uploader(selected);
+            if (started !== selection) return;
+            uploadedUrl = url;
             if (!imageAlt.value.trim()) imageAlt.value = selected.name.replace(/\.[^.]+$/, '');
             const image = document.createElement('img'); image.src = uploadedUrl; image.alt = imageAlt.value || '변경할 사진';
             imagePreview.replaceChildren(image);
             imageStatus.textContent = '업로드 완료 · 저장하면 홈페이지에 바로 반영됩니다.'; file.value = '';
           } catch (error) {
+            if (started !== selection) return;
             uploadedUrl = null;
             imageStatus.textContent = '사진 업로드 실패 · ' + error.message; retryUpload.hidden = false;
             window.alert(error.message || '사진을 업로드하지 못했습니다.');
-          } finally { file.disabled = false; }
+          } finally {
+            if (started === selection) file.disabled = save.disabled = false;
+          }
         }
         file.addEventListener('change', uploadSelected);
         form.append(field('새 사진', file, 'JPG, PNG, WEBP, GIF · 원본 15MB 이하 · 자동 압축 후 1MB 이하'), field('사진 설명', imageAlt, '접근성을 위해 사진 설명은 필수입니다.'), imageStatus, retryUpload, imagePreview);
@@ -237,7 +251,7 @@
       const save = button('홈페이지에 바로 반영', async () => {
         if (!window.confirm('이 변경을 홈페이지에 바로 반영할까요?')) return;
         try {
-          save.disabled = true;
+          slot.disabled = save.disabled = true;
           const payload = {
             p_slot_key: slot.value,
             p_text_value: kind === 'text' ? textValue.value.trim() : null,
@@ -253,7 +267,7 @@
           await renderEditor(kind);
         } catch (error) {
           window.alert(app().friendlyError?.(error) || error.message || '홈페이지에 반영하지 못했습니다.');
-        } finally { save.disabled = false; }
+        } finally { slot.disabled = save.disabled = false; }
       });
       form.append(save, currentBox, actions);
       slot.addEventListener('change', updateCurrent);
