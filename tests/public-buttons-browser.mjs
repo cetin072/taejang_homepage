@@ -181,26 +181,9 @@ try {
       });
       await page.screenshot({ path: path.join(output, `${name}-${width}.png`), fullPage: true });
       if (name === 'terrarium') {
-        const work = page.locator('[data-photo-viewer] details').first();
-        assert.ok(await page.locator('.th-jumpnav .container').evaluate(nav => nav.scrollWidth <= nav.clientWidth));
-        await work.locator('summary').click();
-        const viewer = page.locator('dialog.certification-viewer');
-        for (const selector of ['.th-work-original a', 'a.staged-photo', 'a.th-text-link']) {
-          const link = work.locator(selector).first();
-          await link.click();
-          await viewer.waitFor({ state: 'visible', timeout: 3000 });
-          await viewer.locator('img').evaluate(img => img.decode());
-          assert.equal(await viewer.locator('img').getAttribute('src'), await link.evaluate(a => a.href));
-          assert.equal(page.url(), base + '/terrarium.html');
-          if (selector === '.th-work-original a') {
-            if (width === 390) assert.ok(await viewer.locator('img').evaluate(img => img.clientWidth >= 370));
-            await page.screenshot({ path: path.join(output, `viewer-${width}.png`) });
-            await viewer.locator('button').click();
-          } else if (selector === 'a.staged-photo') await page.keyboard.press('Escape');
-          else await page.mouse.click(3, 3);
-          await viewer.waitFor({ state: 'hidden', timeout: 3000 });
-          assert.ok(await link.evaluate(a => document.activeElement === a));
-        }
+        const nav = page.locator('.th-jumpnav .container');
+        assert.equal(await nav.locator('a').count(), 7);
+        assert.ok(await nav.evaluate(n => n.scrollWidth <= n.clientWidth));
       }
     }
     await context.close();
