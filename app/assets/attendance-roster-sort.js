@@ -13,6 +13,7 @@
     'general_worker', 'work_assistant', 'external_guide'
   ];
   const knownRanks = new Map(positionCodes.map((code, index) => [code, (index + 1) * 10]));
+  knownRanks.set('intern', 95);
   const korean = new Intl.Collator('ko-KR', { numeric: true });
   const workGroups = [
     ['remote', '자택근무'], ['full_day', '종일근무'],

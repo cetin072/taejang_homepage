@@ -284,7 +284,17 @@
       && employee.can_edit_basic && employee.updated_at);
     const name = input('text', employee?.full_name || ''); name.required = true; name.maxLength = 80;
     const hired = input('date', employee?.hired_on || ''); hired.required = true;
-    const department = select(context.departments, employee?.department_id || context.department_id || context.departments?.[0]?.id || '');
+    const departments = employee ? arr(context.departments) : arr(context.departments).filter(dept =>
+      !/테스트|시험|test/i.test(dept.name || '') && !/(^|_)test(_|$)/i.test(dept.code || ''));
+    const assignedDepartment = employee?.department_id ?? (teamRequest ? context.department_id : null);
+    const currentDepartment = employee?.department_id && !departments.some(dept => dept.id === employee.department_id)
+      ? [{id:employee.department_id,name:employee.department_name || '현재 부서'}] : [];
+    const department = select([{id:'',name:'미배정'}, ...departments, ...currentDepartment], assignedDepartment || '');
+    if (!department.value) department.value = '';
+    const worksites = arr(context.worksites);
+    const worksite = !employee && worksites.length
+      ? select([{id:'',name:'미배정'}, ...worksites], worksites.find(site => site.name === '창원 본사')?.id)
+      : null;
     const positionItems = !employee && teamRequest ? arr(context.new_employee_positions) : arr(context.positions);
     const position = select(positionItems, employee?.position_id || positionItems?.[0]?.id || '');
     const status = select([
@@ -313,6 +323,7 @@
       field('입사일', hired),
       field('부서', department),
       field('직책', position, !employee && teamRequest ? '본인 직책보다 낮은 직책만 요청할 수 있습니다.' : null),
+      ...(worksite ? [field('근무지', worksite)] : []),
       field('재직상태', status),
       departureDateField,
       field('근태 대상', attendance, '체크하면 출퇴근 관리 대상입니다.')
@@ -365,7 +376,7 @@
         if (roleEdit) await roleEdit.ready;
         if (!form.isConnected || !allowedRoute()) return;
         const core = {
-          full_name: name.value.trim(), hired_on: hired.value, department_id: department.value,
+          full_name: name.value.trim(), hired_on: hired.value, department_id: department.value || null,
           position_id: position.value, employment_status: status.value,
           departed_on: status.value === 'departed' ? departed.value || null : null,
           attendance_required: attendance.checked
@@ -392,22 +403,31 @@
             });
           if (!result?.ok) throw new Error(result?.code || '직책·역할을 저장하지 못했습니다.');
         } else if (!saved && !employee && !teamRequest) {
-          await app().rpc(context.registration_only ? 'create_employee_from_registration' : 'create_employee', {
-            p_full_name: name.value.trim(), p_hired_on: hired.value, p_department_id: department.value,
+          const args = {
+            p_full_name: name.value.trim(), p_hired_on: hired.value, p_department_id: department.value || null,
             p_position_id: position.value, p_attendance_required: attendance.checked
-          });
+          };
+          const result = worksite
+            ? await app().rpc('create_employee_at_worksite', {
+              ...args, p_worksite_id: worksite.value || null, p_registration_only: Boolean(context.registration_only)
+            })
+            : await app().rpc(context.registration_only ? 'create_employee_from_registration' : 'create_employee', args);
+          if (!result?.ok) throw new Error(result?.code || '직원을 등록하지 못했습니다.');
         } else if (!saved && !employee && teamRequest) {
-          await app().rpc('submit_employee_change_request', {
-            p_request_type: 'new_employee', p_employee_uuid: null,
-            p_requested_changes: { full_name: name.value.trim(), hired_on: hired.value, position_id: position.value, attendance_required: attendance.checked }
-          });
+          const changes = { full_name: name.value.trim(), hired_on: hired.value, position_id: position.value, attendance_required: attendance.checked };
+          const result = worksite
+            ? await app().rpc('request_employee_at_worksite', { p_requested_changes: changes, p_worksite_id: worksite.value || null })
+            : await app().rpc('submit_employee_change_request', {
+              p_request_type: 'new_employee', p_employee_uuid: null, p_requested_changes: changes
+            });
+          if (!result?.ok) throw new Error(result?.code || '등록 요청을 보내지 못했습니다.');
         } else if (!saved && employee && leadDirectEdit) {
           await app().rpc('update_employee_field_audit_basic', {
             p_employee_uuid: employee.id,
             p_expected_updated_at: employee.updated_at,
             p_full_name: name.value.trim(),
             p_hired_on: hired.value,
-            p_department_id: department.value,
+            p_department_id: department.value || null,
             p_position_id: position.value,
             p_attendance_required: attendance.checked
           });
@@ -424,7 +444,7 @@
           await app().rpc('submit_employee_change_request', {
             p_request_type: 'employee_update', p_employee_uuid: employee.id,
             p_requested_changes: {
-              full_name: name.value.trim(), hired_on: hired.value, department_id: department.value,
+              full_name: name.value.trim(), hired_on: hired.value, department_id: department.value || null,
               position_id: position.value, employment_status: status.value,
               departed_on: status.value === 'departed' ? departed.value || null : null,
               attendance_required: attendance.checked
@@ -1009,6 +1029,7 @@
     if (changes.full_name) bits.push(`이름: ${changes.full_name}`);
     if (changes.hired_on) bits.push(`입사일: ${changes.hired_on}`);
     if (changes.department_id) bits.push(`부서: ${optionName(context.departments, changes.department_id) || changes.department_id}`);
+    if (changes.worksite_id) bits.push(`근무지: ${optionName(context.worksites, changes.worksite_id) || '지정됨'}`);
     if (changes.position_id) bits.push(`직책: ${optionName(context.positions, changes.position_id) || changes.position_id}`);
     if (changes.employment_status) bits.push(`재직: ${statusLabel(changes.employment_status)}`);
     if (changes.attendance_required !== undefined) bits.push(`근태대상: ${changes.attendance_required ? '예' : '아니오'}`);

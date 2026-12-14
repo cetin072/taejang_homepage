@@ -99,13 +99,14 @@
           p_identity_mismatch_confirmed: controls.identityConfirmed.checked,
           p_reason_summary: controls.reason.value.trim() || '기존 직원 신원 확인 후 앱 계정 연결'
         })
-        : await app().rpc('approve_employee_signup_request', {
+        : await app().rpc(controls.worksite ? 'approve_signup_at_worksite' : 'approve_employee_signup_request', {
           p_target_profile_id: profile.id,
           p_department_id: controls.department.value,
           p_position_id: controls.position.value,
           p_role_code: controls.role.value,
           p_attendance_required: controls.attendance.checked,
-          p_reason_summary: controls.reason.value.trim() || '신규 채용 확인 후 직원 생성 및 계정 승인'
+          p_reason_summary: controls.reason.value.trim() || '신규 채용 확인 후 직원 생성 및 계정 승인',
+          ...(controls.worksite ? {p_worksite_id: controls.worksite.value || null} : {})
         });
       if (!result?.ok) throw new Error(result?.code || 'APPROVAL_FAILED');
       await openAccountApproval();
@@ -202,7 +203,15 @@
       identityField
     );
 
-    const department = selectControl(options?.departments, '부서 선택');
+    const departments = (options?.departments || []).filter(dept =>
+      !/테스트|시험|test/i.test(dept.name || '') && !/(^|_)test(_|$)/i.test(dept.code || ''));
+    const department = selectControl(departments, '부서 선택');
+    const sites = options?.worksites;
+    const worksite = sites?.length ? selectControl(sites, '미배정') : null;
+    if (worksite) {
+      worksite.required = false;
+      worksite.value = sites.find(site => site.name === '창원 본사')?.id || '';
+    }
     const position = selectControl(options?.positions, '직책 선택');
     const attendance = document.createElement('input');
     attendance.type = 'checkbox';
@@ -211,6 +220,7 @@
     attendanceField.append(attendance, el('span', '근태 기록 대상'));
     const newFields = el('div', null, 'app-compact-fields');
     newFields.append(field('부서', department), field('직책', position), attendanceField);
+    if (worksite) newFields.insertBefore(field('근무지', worksite), attendanceField);
     newFields.hidden = true;
 
     const role = selectControl(options?.roles, '업무 권한 선택', 'code');
@@ -236,7 +246,7 @@
 
     const actions = el('div', null, 'quick-links app-authoring-inline');
     const controls = { mode, employee, employees, employeeInfo, identityConfirmed,
-      department, position, role, attendance, reason };
+      department, position, worksite, role, attendance, reason };
     const approveButton = button('기존 직원 연결 후 가입 승인', () => approve(profile, controls, card));
     approveButton.dataset.approveSignup = '1';
     approveButton.dataset.approveExistingSignup = '1';
