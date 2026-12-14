@@ -37,7 +37,10 @@ assert.equal(await p.locator('#sidebar-toggle').getAttribute('aria-label'),'메�
 await p.locator('[data-platform-settings-action]').click();
 assert.equal(await p.locator('#app-nav [aria-current]').count(),0);
 await search.fill('용역');
-await p.locator('[data-menu-key="monthly_client_documents.manage"]').click();await p.waitForFunction(()=>location.search.includes('monthly_client_documents.manage'));assert.equal(await p.locator('main h2').innerText(),'monthly_client_documents.manage');
+await search.press('Enter');
+assert.equal(await p.locator('[data-platform-settings-action]').getAttribute('aria-current'),'page');
+await search.fill('월간용역서류');
+await search.press('Enter');await p.waitForFunction(()=>location.search.includes('monthly_client_documents.manage'));assert.equal(await p.locator('main h2').innerText(),'monthly_client_documents.manage');
 await p.goBack();await p.waitForFunction(()=>document.querySelector('main h2').textContent==='employee.existing');
 await p.goForward();await p.waitForFunction(()=>document.querySelector('main h2').textContent==='monthly_client_documents.manage');
 const count=await p.evaluate(()=>opens.length);await p.locator('[data-menu-key="monthly_client_documents.manage"]').click();assert.equal(await p.evaluate(()=>opens.length),count);
@@ -47,6 +50,16 @@ await p.evaluate(()=>{allowed=false;});await p.locator('[data-menu-key="attendan
 await p.goto('http://fixture.test/?view=task.manage');await p.getByText('찾을 수 없는 업무 주소입니다.').waitFor();assert.equal(await p.locator('[data-menu-key="task.manage"]').count(),0);
 await p.goto('http://fixture.test/?view=bad-address');await p.getByText('찾을 수 없는 업무 주소입니다.').waitFor();
 await p.getByRole('button',{name:'대시보드로',exact:true}).click();await p.waitForFunction(()=>location.search.includes('dashboard'));
+// Unknown counts must not become a false zero. Only a positive queue gets a pending marker.
+await p.locator('.dashboard-grid').waitFor();
+for (const [payload, expected] of [[{},null],[{review_items:[]},'0건'],[{review_items:[{},{}]},'2건']]) {
+  await p.evaluate(async data=>{window.TaejangApp.rpc=async()=>data;await TaejangDashboard.render();},payload);
+  const card=p.locator('.dashboard-card').filter({hasText:'중요 홍보 승인'});
+  assert.equal(await card.evaluate(n=>n.querySelector('.dashboard-value')?.textContent??null),expected);
+  assert.equal(await card.getAttribute('data-pending'),expected==='2건'?'1':null);
+}
+await p.getByText('홍보 검토 열기',{exact:true}).click();
+await p.waitForFunction(()=>location.search.includes('promotion.review'));
 // Slow access check: menu clicks go through the real sidebar event handler.
 await p.goto('http://fixture.test/?view=employee.manage');
 await p.getByRole('heading',{name:'employee.existing',exact:true}).waitFor();
