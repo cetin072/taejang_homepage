@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" href="images/favicon.png">
 <link rel="apple-touch-icon" href="images/favicon.png">
 <link rel="stylesheet" href="assets/css/styles.css">
-<meta name="description" content="태장이 소개하는 상품과 문화 활동, 업무용 앱을 한곳에서 찾아보세요. 뉴질랜드 천일염 납품, 테라리움과 민화, 태장 출근앱과 업무수첩 가운데 필요한 안내로 바로 이동할 수 있습니다.">
+<meta name="description" content="창원 테라리움·민화 원데이 및 정규 클래스, DIY 키트, 작품 구매와 기업 출강을 상담하세요. 뉴질랜드 천일염 납품, 테라리움과 민화, 태장 출근앱과 업무수첩 가운데 필요한 안내로 바로 이동할 수 있습니다.">
 <link rel="canonical" href="https://taejang.co.kr/resources.html">
 <link rel="stylesheet" href="assets/css/resources.css">
 <title>서비스·상품 | 농업회사법인 태장 주식회사</title>
@@ -29,12 +29,34 @@
   <div class="container">
     <header class="resources-intro">
       <h1 id="resources-title">서비스·상품</h1>
-      <p>천일염 납품, 테라리움과 민화, 업무용 앱 안내를 모았습니다.</p>
       <nav class="resources-jumps" aria-label="서비스·상품 바로가기">
-        <a href="#resources-list-title">상품·문화 활동</a>
+        <a href="new-zealand-salt.html">뉴질랜드 천일염</a>
+        <a href="#resources-list-title">상품 소개</a>
+        <a href="#class-leaflet">수업 안내 PDF</a>
         <a href="#resources-apps-title">업무용 앱</a>
       </nav>
     </header>
+
+    <section class="catalog" aria-label="태장 카탈로그">
+      <div id="catalog-browser" hidden>
+        <nav class="tabs" aria-label="카탈로그 분야"></nav>
+        <div id="intro" aria-live="polite"></div>
+        <div id="filters"></div>
+        <div class="grid"></div>
+        <div id="more"></div>
+      </div>
+      <div class="leaflet" id="class-leaflet">
+        <div><h2>테라리움·민화 수업 안내</h2><p>원데이와 정규 클래스 네 가지를 한눈에 비교해 보세요.</p></div>
+        <div class="actions">
+          <a class="solid" href="/assets/downloads/taejang-classes.pdf" download="태장_클래스_안내.pdf">모바일용 PDF ↓</a>
+          <a class="ghost" href="/assets/downloads/taejang-print.pdf" download="태장_클래스_A4양면_인쇄용.pdf">인쇄소용 PDF ↓</a>
+        </div>
+      </div>
+      <dialog aria-labelledby="catalog-title">
+        <button class="close" type="button" aria-label="닫기">×</button>
+        <div id="detail"></div>
+      </dialog>
+    </section>
 
     <section class="resources-section" aria-labelledby="resources-list-title">
       <h2 class="resources-heading" id="resources-list-title">상품·문화 활동</h2>
@@ -54,7 +76,7 @@
           </figure>
           <h3 id="resource-terrarium-title">태장 테라리움</h3>
           <p class="resource-status" id="resource-terrarium-status">활동 소개</p>
-          <p id="resource-terrarium-description">유리 용기 속 정원 작품과 제작 교육을 소개합니다. 주문제작과 DIY 키트는 준비 중입니다.</p>
+          <p id="resource-terrarium-description">유리 용기 속 정원과 제작 과정을 소개합니다. 수업과 주문 제작은 태장에 문의해 주세요.</p>
           <span class="resource-action" id="resource-terrarium-action">작품·활동 보기</span>
         </a>
         <a class="resource-card resource-card--link" href="minhwa-gallery.html" aria-labelledby="resource-minhwa-title resource-minhwa-action" aria-describedby="resource-minhwa-status resource-minhwa-description">
@@ -96,5 +118,6 @@
   </div>
 </footer>
 <script src="assets/js/site.js"></script>
+<script src="assets/js/resources-catalog.js"></script>
 </body>
 </html>

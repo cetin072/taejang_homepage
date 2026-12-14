@@ -216,7 +216,23 @@ export async function exercisePublicHeaders(browser, base, root, output) {
     assert.equal(await page.getByText('태장 업무수첩', {exact:true}).count(),1);
     assert.equal(await page.locator('.resource-card--pending a, .resource-card--pending button, .resource-card--pending [tabindex]').count(),0,'unpublished cards are not interactive');
     assert.equal(await page.locator('a[href="#"]').count(), 0);
-    assert.equal(await page.locator('main a[download]').count(), 0);
+    assert.deepEqual(await page.locator('main a[download]').evaluateAll(links => links.map(a => a.getAttribute('href'))),
+      ['/assets/downloads/taejang-classes.pdf', '/assets/downloads/taejang-print.pdf']);
+    if (javaScriptEnabled) {
+      const catalog = page.locator('.catalog');
+      assert.equal(await catalog.locator('.course-card').count(), 4);
+      await catalog.getByRole('link', {name:/테라리움 원데이/}).click();
+      const dialog = catalog.getByRole('dialog');
+      await dialog.waitFor();
+      await dialog.getByLabel('인원').fill('2');
+      assert.match(await dialog.locator('.total').innerText(), /146,000원/);
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({state:'hidden'});
+      await catalog.getByRole('link', {name:'기업·기관 상담'}).click();
+      await catalog.getByRole('link', {name:/규격·견적 문의/}).click();
+      await dialog.getByRole('heading', {name:'뉴질랜드 천일염',exact:true}).waitFor({state:'visible'});
+      await dialog.getByRole('button', {name:'닫기'}).click();
+    }
     await page.locator('footer').getByRole('link', {name:'자료실', exact:true}).click();
     assert.equal(await page.locator('h1').innerText(), '자료실');
     assert.equal(await page.getByText('회사소개서', {exact:false}).count(), 0);

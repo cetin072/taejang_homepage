@@ -52,6 +52,8 @@ test('Netlify publish build keeps public homepage and internal app entry points'
       'assets/downloads/joint-investment-consultation.docx',
       'assets/downloads/joint-investment-consultation.hwp',
       'assets/downloads/joint-investment-consultation.pdf',
+      'assets/downloads/taejang-classes.pdf',
+      'assets/downloads/taejang-print.pdf',
       'assets/downloads/taejang-visit-request.docx',
       'images/logo.png',
       'app/index.html',
