@@ -9,6 +9,10 @@ on:
       - 'supabase/migrations/*logistics_wallet_summary.sql'
       - 'supabase/migrations/*logistics_split_inner_boxes.sql'
       - 'supabase/migrations/*logistics_storage.sql'
+      - 'supabase/migrations/*logistics_site.sql'
+      - 'supabase/migrations/*logistics_minimum_deposit.sql'
+      - 'supabase/migrations/*logistics_topups.sql'
+      - 'supabase/migrations/*logistics_approve_new.sql'
       - 'tests/logistics*'
       - '.github/workflows/logistics-workspace-checks.yml'
   workflow_dispatch:
@@ -26,6 +30,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node --test tests/logistics-core.test.cjs
+      - run: node tests/logistics-site.mjs
+      - run: node tests/logistics-alimtalk-dry-run.mjs
       - run: node tests/logistics-isolated.mjs
       - name: Prepare Korean print rendering
         run: |

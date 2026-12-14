@@ -77,16 +77,6 @@ for (const filename of publicPages) {
     assert.equal((html.match(/class="resources-nav" href="resources\.html" aria-current="page"/g) || []).length, 2,
       'the resources page marks its desktop/mobile current link before JavaScript');
   }
-  if (filename === 'index.html') {
-    assert.doesNotMatch(desktopNav + mobileNav, /class="staff-nav"|href="staff\/"/, '홈 헤더와 모바일 메뉴에는 로그인 링크를 두지 않습니다');
-    assert.match(html, /<footer\b[\s\S]*?<a href="staff\/" data-footer-staff-login aria-label="임직원">임직원<\/a>[\s\S]*?<\/footer>/, '홈 푸터 로그인은 HTML에서 바로 사용할 수 있습니다');
-  } else {
-    assert.match(desktopNav, /<a class="staff-nav" href="staff\/">임직원 로그인<\/a>/, `${filename} 데스크톱 임직원 메뉴는 첫 페인트부터 정적으로 있어야 합니다`);
-    assert.match(mobileNav, /<a class="staff-nav" href="staff\/">임직원 로그인<\/a>/, `${filename} 모바일 임직원 로그인 메뉴는 첫 페인트부터 정적으로 있어야 합니다`);
-    assert.ok(desktopNav.indexOf('href="resources.html"') < desktopNav.indexOf('href="staff/"'), `${filename} 데스크톱 서비스·상품은 임직원 앞에 둡니다`);
-    assert.ok(mobileNav.indexOf('href="staff/"') > mobileNav.indexOf('href="/partnership"'), `${filename} 모바일 직원용 메뉴는 공개 메뉴 아래에 분리합니다`);
-    assert.ok(mobileNav.indexOf('href="resources.html"') < mobileNav.indexOf('href="staff/"'), `${filename} 모바일 서비스·상품은 임직원 로그인 위에 둡니다`);
-  }
 
   assert.match(
     html,
@@ -130,7 +120,7 @@ for (const filename of publicPages) {
   }
 }
 
-// Promotion detail shares the public header but retains its compact employee entry.
+// Promotion detail shares the public header.
 const promotion = read('promotion.html');
 for (const selector of [/\<nav class="desktop-nav"[^>]*>[\s\S]*?<\/nav>/, /\<nav class="mobile-nav"[^>]*>[\s\S]*?<\/nav>/]) {
   const nav = promotion.match(selector)?.[0] || '';
@@ -172,7 +162,7 @@ assert.match(activities, /소식 전체 보기/);
 
 const styles = read('assets/css/styles.css');
 assert.doesNotMatch(styles, /\.(?:desktop|mobile)-nav \.resources-nav/, 'service links share the regular public link styles');
-assert.match(styles, /\.desktop-nav > a:not\(\.staff-nav\)::after/, 'public links share the desktop indicator');
+assert.match(styles, /\.desktop-nav > a::after/, 'public links share the desktop indicator');
 const mobileLayout = read('assets/css/mobile-layout-fixes.css');
 assert.match(
   styles,

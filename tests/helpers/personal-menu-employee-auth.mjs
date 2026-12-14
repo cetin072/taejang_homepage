@@ -87,16 +87,25 @@ export async function personalEmployeeAuth({fixture,rpc,sql,edge,api,check,ops,b
     check((await registrationGrant(true)).ok,'registration can be granted while employee management stays denied');
     const registration=await rpc('get_employee_registration_context',actor.token,{});
     check(registration.ok&&registration.data.registration_only&&registration.data.positions.length>0,'registration-only metadata loads');
-    check(Object.keys(registration.data).sort().join(',')==='access_level,departments,positions,registration_only','registration context has no employee or account information');
+    check(Object.keys(registration.data).sort().join(',')==='access_level,departments,positions,registration_only,worksites','registration context has no employee or account information');
+    const worksite=registration.data.worksites.find(site=>site.name==='창원 진전면 농장');
+    check(worksite&&Object.keys(worksite).sort().join(',')==='id,name','worksites expose only selectable metadata');
     const registrationInput={p_full_name:'Registration-only synthetic',p_hired_on:'2026-01-01',p_department_id:department,p_position_id:position,p_attendance_required:true};
     const registered=await rpc('create_employee_from_registration',actor.token,registrationInput);
     check(registered.ok&&registered.data.employee_uuid,'registration-only grant creates employee through shared validated insert');
     check(!(await rpc('get_employee_management_context',actor.token,{})).ok,'shared employee.create capability never restores employee roster');
     check(!(await rpc('create_employee',actor.token,registrationInput)).ok,'registration grant cannot bypass employee-management endpoint denial');
     check(Number(sql(`select count(*) from public.audit_logs where target_id='${registered.data.employee_uuid}' and action='employee_created' and metadata->>'menu_key'='employee.new'`))===1,'registration retains durable audit');
+    const placed=await rpc('create_employee_at_worksite',actor.token,{...registrationInput,p_full_name:'Registration worksite synthetic',
+      p_department_id:null,p_worksite_id:worksite.id,p_registration_only:true});
+    check(placed.ok&&placed.data.employee_uuid,'registration can assign a worksite without a department');
+    check(sql(`select worksite_id from public.employees where id='${placed.data.employee_uuid}' and department_id is null`)===worksite.id,
+      'new primary worksite is persisted with the employee');
     check((await registrationGrant(false)).ok,'registration grant revoked independently');
     check(!(await rpc('get_employee_registration_context',actor.token,{})).ok,'same JWT cannot reload registration metadata after revoke');
     check(!(await rpc('create_employee_from_registration',actor.token,registrationInput)).ok,'same JWT cannot register after revoke');
+    check(!(await rpc('create_employee_at_worksite',actor.token,{...registrationInput,p_worksite_id:worksite.id,
+      p_registration_only:true})).ok,'same JWT cannot register at a worksite after revoke');
     check(roleSnapshot()===originalRoles,'registration does not modify actual roles');
     console.log('PERSONAL_MENU_REGISTRATION_AUTH_PASS');
   } finally {

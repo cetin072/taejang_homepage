@@ -90,13 +90,6 @@ for (const [filename, html] of Object.entries(pages)) {
   assert.match(html, /taejang2025@naver\.com/, `${filename} 공개 연락처는 새 이메일을 사용합니다`);
   assert.doesNotMatch(html, /info@taejang\.co\.kr/, `${filename} 공개 화면에 이전 이메일을 남기지 않습니다`);
   assert.doesNotMatch(html, /콘텐츠 소식|사업과 역량/, `${filename} 원본에 이전 메뉴명을 남기지 않습니다`);
-  if (filename === 'index.html') {
-    assert.doesNotMatch(html, /class="staff-nav"/, '홈의 임직원 진입은 푸터에 둡니다');
-    assert.equal((html.match(/data-footer-staff-login/g) || []).length, 1, '푸터 임직원 링크는 HTML에 한 번만 둡니다');
-  } else {
-    assert.match(html, /<a class="staff-nav" href="staff\/">임직원 로그인<\/a>/, `${filename} 원본에 임직원 진입을 정적으로 제공해 첫 페인트 레이아웃 이동을 막습니다`);
-    assert.equal((html.match(/class="staff-nav"/g) || []).length, 2, `${filename} 임직원 진입은 데스크톱·모바일에 각각 한 번만 있어야 합니다`);
-  }
   assert.match(html, /href="resources\.html"/, `${filename} 공개 메뉴에서 서비스·상품을 제공합니다`);
   assert.match(html, /태장 소개/, `${filename} 공개 메뉴는 태장 소개를 제공합니다`);
   assert.match(html, /하는 일/, `${filename} 공개 메뉴는 하는 일 명칭을 사용합니다`);
@@ -349,7 +342,6 @@ assert.doesNotMatch(archiveStyles, /@media \(max-width: 620px\)[\s\S]*?\.content
 
 assert.match(resources, /name="robots" content="index,follow"/);
 assert.doesNotMatch(resources, /콘텐츠 소식|사업과 역량|기업 협력/);
-assert.equal((resources.match(/class="staff-nav"/g) || []).length, 2, 'resources shares the authored public header without runtime insertion');
 for (const page of [privacy, terms]) {
   assert.equal((page.match(/<meta name="robots"/g) || []).length, 1);
   assert.match(page, /name="robots" content="index, follow"/);
@@ -394,7 +386,6 @@ for (const [filename, html] of Object.entries(pages).concat([['privacy.html', pr
 
 assert.match(staff, /<h1 id="login-title">임직원 로그인<\/h1>/);
 assert.doesNotMatch(staff, /태장 업무앱|업무 플랫폼/);
-assert.match(site, /const SHOW_EMPLOYEE_ENTRY = false/);
 assert.match(site, /const PUBLIC_EMAIL = 'taejang2025@naver\.com'/);
 assert.doesNotMatch(site, /info@taejang\.co\.kr|LEGACY_PUBLIC_EMAIL/);
 assert.match(site, /emailLink\.href = `mailto:\$\{PUBLIC_EMAIL\}`/);

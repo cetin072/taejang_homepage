@@ -189,29 +189,27 @@ button{cursor:pointer}
 .brand-mark{font:700 13px var(--myeongjo);letter-spacing:.18em;color:var(--ink-soft);border-left:1px solid var(--line);padding-left:12px}
 .desktop-nav{display:flex;align-items:center;align-self:stretch;gap:22px}
 .desktop-nav a{font-size:14px}
-.desktop-nav > a:not(.staff-nav){
+.desktop-nav > a{
   position:relative;display:inline-flex;align-items:center;align-self:stretch;white-space:nowrap;
 }
-.desktop-nav > a:not(.staff-nav)::after{
+.desktop-nav > a::after{
   content:"";position:absolute;inset-inline:0;bottom:-1px;height:2px;border-radius:2px;
   background:var(--green);transform:scaleX(.5);opacity:0;pointer-events:none;
   transition:transform .16s ease,opacity .16s ease;
 }
-.desktop-nav > a:not(.staff-nav):is(:focus-visible,[aria-current="page"]){color:var(--green)}
-.desktop-nav > a:not(.staff-nav):is(:focus-visible,[aria-current="page"])::after{transform:scaleX(1);opacity:1}
-.desktop-nav > a:not(.staff-nav)[aria-current="page"]{font-weight:700}
+.desktop-nav > a:is(:focus-visible,[aria-current="page"]){color:var(--green)}
+.desktop-nav > a:is(:focus-visible,[aria-current="page"])::after{transform:scaleX(1);opacity:1}
+.desktop-nav > a[aria-current="page"]{font-weight:700}
 @media (forced-colors: none){
-  .desktop-nav > a:not(.staff-nav):focus-visible:not([aria-current="page"]){outline:none}
+  .desktop-nav > a:focus-visible:not([aria-current="page"]){outline:none}
 }
 @media (hover: hover) and (pointer: fine){
-  .desktop-nav > a:not(.staff-nav):hover{color:var(--green)}
-  .desktop-nav > a:not(.staff-nav):hover::after{transform:scaleX(1);opacity:1}
+  .desktop-nav > a:hover{color:var(--green)}
+  .desktop-nav > a:hover::after{transform:scaleX(1);opacity:1}
 }
 @media (prefers-reduced-motion: reduce){
-  .desktop-nav > a:not(.staff-nav)::after{transition:none}
+  .desktop-nav > a::after{transition:none}
 }
-.desktop-nav .staff-nav{display:inline-flex;align-items:center;min-height:44px;font-size:14px;color:var(--ink-soft);padding:6px 8px 6px 18px;border-left:1px solid var(--line);white-space:nowrap}
-.desktop-nav .staff-nav:hover{color:var(--green-deep)}
 
 @media (min-width:1001px) and (max-width:1160px){
   .header-inner{gap:12px}
@@ -222,16 +220,6 @@ button{cursor:pointer}
 .mobile-nav.open{display:grid}
 .mobile-nav a{padding:13px 0;border-bottom:1px solid var(--line);font-weight:700;color:var(--green-deep)}
 .mobile-nav a:is(:hover,:focus-visible,[aria-current="page"]){color:var(--green);text-decoration:underline;text-underline-offset:4px}
-
-/* Resources and staff are independent, aligned mobile links. */
-@media (max-width:1000px){
-  .mobile-nav .staff-nav{
-    display:flex;align-items:center;min-height:48px;
-    margin:0;padding:12px 0;
-    border:0;border-radius:0;
-    background:transparent;color:var(--green-deep);font-size:16px;font-weight:700;
-  }
-}
 
 .resources-breadcrumb{padding-top:24px;font-size:14px;color:var(--ink-soft)}
 .resources-breadcrumb a{text-decoration:underline;text-underline-offset:4px}
