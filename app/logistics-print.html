@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>태장 물류 견적서</title>
+<link rel="stylesheet" href="/staff/assets/staff.css">
+<link rel="stylesheet" href="/app/assets/dashboard-shell.css">
+<link rel="stylesheet" href="/app/assets/dashboard-accent-theme.css">
+<link rel="stylesheet" href="/app/assets/logistics.css">
+</head><body>
+<script type="module">
+import {printCustomerQuote} from './assets/logistics.js';
+function receive(event){
+ if(parent===window||event.source!==parent||!/^https:\/\/(?:[a-z0-9-]+\.)?baromulryu\.pages\.dev$/.test(event.origin)||event.data?.type!=='quote-print')return;
+ window.removeEventListener('message',receive);
+ const reply=type=>parent.postMessage({type},event.origin);
+ try{
+  reply('quote-start');
+  printCustomerQuote(event.data.document,()=>reply('quote-end'));
+ }catch{reply('quote-error');}
+}
+window.addEventListener('message',receive);
+</script>
+</body></html>
