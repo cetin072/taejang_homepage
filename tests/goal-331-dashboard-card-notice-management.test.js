@@ -99,7 +99,7 @@ for (const editing of [true, false]) test(editing
   const vm = require('node:vm');
   let calls = 0;
   const grid = { dataset: { layoutEditing: editing ? '1' : '0' }, isConnected: true, children: [], querySelector: () => null };
-  const target = { dataset: {}, querySelector: selector => selector === '.dashboard-grid' ? grid : { textContent: '대시보드' } };
+  const target = { dataset: {}, querySelector: selector => selector === '.dashboard-grid' ? grid : selector === '.dashboard-pending-links' ? null : { textContent: '대시보드' } };
   const window = {
     TaejangApp: { getRoute: () => 'operations_manager', rpc: async () => { calls++; return []; } },
     TaejangPlatformUiSettings: { isDashboardEditing: () => editing, isDashboardCustomized: () => true, getDashboardOrder: () => [] },

@@ -60,7 +60,9 @@
     const node = el('article', null, 'dashboard-card');
     node.dataset.priorityDashboardCard = title;
     node.dataset.dashboardCardKey = PRIORITY_CARD_KEYS[title] || `dashboard.${title}`;
-    node.append(el('span', '현재 정보', 'status-label'), el('h3', title));
+    const pending = title === '직원관리 요청' || title === '홈페이지 수정 승인';
+    if (pending) node.dataset.pending = '1';
+    node.append(el('span', pending ? '확인 필요' : title === '근태·급여관리' ? '월말 업무' : '바로가기', 'status-label'), el('h3', title));
     if (value) node.append(el('p', value, 'dashboard-value'));
     node.append(el('p', body));
     if (action) node.append(button(action.label, action.run));
@@ -112,6 +114,10 @@
   function openNavigationKey(key) {
     const node = navigationNodeForKey(key);
     if (!node) return;
+    if (node.dataset.dashboardView === '1') {
+      node.click();
+      return;
+    }
     if (node.tagName === 'A') {
       if (node.target === '_blank') window.open(node.href, '_blank', 'noopener,noreferrer');
       else window.location.href = node.href;
@@ -191,7 +197,7 @@
     grid.append(card(
       '근태·급여관리',
       '초안 작성, 세무 회신 대조, 직원 명세서 교부를 진행합니다.',
-      '월말 급여 업무',
+      undefined,
       {
         label: '근태·급여관리 열기',
         run: () => document.dispatchEvent(new CustomEvent('taejang-open-payroll'))
@@ -280,6 +286,10 @@
     const customized = currentRoute === 'operations_manager' && Boolean(settings?.isDashboardCustomized?.());
     const order = customized ? personal : (personal.length ? mergeSavedOrder(personal, master) : master);
     const desired = [...children].sort((a, b) => {
+      if (!customized && !personal.length) {
+        const priority = Number(b.dataset.pending === '1') - Number(a.dataset.pending === '1');
+        if (priority) return priority;
+      }
       const ai = order.indexOf(cardKey(a));
       const bi = order.indexOf(cardKey(b));
       const ap = ai < 0 ? 9000 : ai;
@@ -290,6 +300,34 @@
     const fragment = document.createDocumentFragment();
     desired.forEach(node => fragment.append(node));
     grid.append(fragment);
+  }
+
+  // Mirror only the visible waiting cards, after personal ordering and permission filters.
+  function showPendingLinks(target, grid) {
+    const heading = target.querySelector('.dashboard-home-heading');
+    if (!heading) return;
+    const items = [...grid.children]
+      .filter(node => node.dataset.pending === '1' && !node.hidden && node.getClientRects().length)
+      .map(node => ({
+        key: PRIORITY_CARD_KEYS[titleOf(node)] || cardKey(node),
+        label: titleOf(node) + ' ' + node.querySelector('.dashboard-value').textContent
+      }))
+      .filter(({key}) => {
+        const link = navigationNodeForKey(key);
+        return link && !link.dataset.capabilityDenied && link.dataset.roleHidden !== '1' && link.dataset.navSuppressed !== '1';
+      });
+    let links = target.querySelector('.dashboard-pending-links');
+    if (!items.length) { links?.remove(); return; }
+    const signature = JSON.stringify(items);
+    if (links?.dataset.items === signature) return;
+    if (!links) {
+      links = el('nav', null, 'dashboard-pending-links');
+      links.setAttribute('aria-label', '대기 업무 바로가기');
+      heading.append(links);
+    }
+    links.dataset.items = signature;
+    links.replaceChildren(...items.map(({key, label}) =>
+      button(label, () => window.TaejangDashboard.openMenu(key))));
   }
 
   async function sync() {
@@ -313,6 +351,7 @@
         removeLowPriorityOperationsCards(currentRoute, grid);
         syncCustomizedOperationsCards(currentRoute, grid);
         reorderCards(currentRoute, grid);
+        showPendingLinks(target, grid);
       }
     } finally { rendering = false; }
   }

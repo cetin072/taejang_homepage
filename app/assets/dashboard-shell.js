@@ -137,7 +137,10 @@
     const node = document.createElement('article'); node.className = 'dashboard-card';
     node.dataset.dashboardCardKey = DASHBOARD_CARD_KEYS[title] || `dashboard.${title}`;
     if (state) node.dataset.state = state;
-    node.append(text('span', state === 'error' || state === 'forbidden' ? '확인 필요' : '현재 정보', 'status-label'), text('h3', title));
+    const failed = state === 'error' || state === 'forbidden';
+    const pending = value && value !== '0건';
+    if (pending) node.dataset.pending = '1';
+    node.append(text('span', failed ? '확인 필요' : pending ? '처리 대기' : value ? '대기 없음' : '바로가기', 'status-label'), text('h3', title));
     if (value) node.append(text('p', value, 'dashboard-value'));
     node.append(text('p', body)); if (action) node.append(button(action.label, action.run)); return node;
   }
@@ -572,7 +575,7 @@
     function filter() {
       const query = normalize(input.value);
       const sections = new Set();
-      let count = 0, folded = false;
+      let count = 0, folded = false, result;
       for (const link of nav.querySelectorAll('[data-menu-key]')) {
         const section = link.dataset.navSection;
         const collapsed = link.dataset.sectionCollapsed === '1';
@@ -582,6 +585,7 @@
         link.classList.toggle('menu-filtered', Boolean(query && !match));
         if (match) {
           count++;
+          result = link;
           sections.add(section);
           folded ||= collapsed;
         }
@@ -589,11 +593,18 @@
       for (const group of nav.querySelectorAll('[data-nav-section-toggle]')) {
         group.classList.toggle('menu-filtered', Boolean(query && !sections.has(group.dataset.sectionKey)));
       }
+      const single = query && count === 1 && !folded && result.dataset.dashboardView === '1' && !result.hidden
+        && result.getAttribute('aria-disabled') !== 'true' && result.getClientRects().length;
       el('menu-search-status').textContent = !query ? '' : !count ? '일치하는 메뉴가 없습니다.'
-        : folded ? '접힌 항목을 펼쳐 확인하세요.' : '검색 결과 ' + count + '개';
+        : folded ? '접힌 항목을 펼쳐 확인하세요.' : single ? 'Enter로 열기' : '검색 결과 ' + count + '개';
+      return single ? result : null;
     }
     input.addEventListener('input', filter);
     input.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.isComposing && !event.repeat) {
+        event.preventDefault();
+        filter()?.click();
+      }
       if (event.key === 'Escape' && input.value) {
         event.preventDefault();
         event.stopPropagation();
@@ -669,8 +680,8 @@
     const [heading, copy] = routeCopy[route] || ['대시보드', '현재 사용할 수 있는 업무 정보를 확인하세요.'];
     setDashboardTopbar(route);
     main.replaceChildren();
-    const intro = document.createElement('header'); intro.className = 'dashboard-intro';
-    intro.append(text('p', new Intl.DateTimeFormat('ko-KR', { dateStyle: 'full', timeZone: 'Asia/Seoul' }).format(new Date()), 'eyebrow'), text('h2', heading), text('p', copy));
+    const intro = document.createElement('header'); intro.className = 'dashboard-intro dashboard-home-heading';
+    intro.append(text('p', new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short', timeZone: 'Asia/Seoul' }).format(new Date()).replace(/ ([월화수목금토일])$/, ' ($1)'), 'eyebrow'), text('h2', heading), text('p', copy));
     main.append(intro);
     // Optional personal reader has its own failure boundary; operations remain usable.
     const personal = document.createElement('section');
@@ -679,37 +690,41 @@
     catch { personal.replaceChildren(text('p', '개인 캘린더를 다시 확인해 주세요.', 'message')); }
     const grid = document.createElement('section'); grid.className = 'dashboard-grid'; grid.setAttribute('aria-label', '현재 업무 요약');
 
-    if (route === 'promotion_lead') {
-      if (promotion.status === 'success') {
-        const reviewCount = array(promotion.value?.review_items).length;
-        grid.append(card('홍보 검토 대기', reviewCount ? '새로 올라온 글이 있습니다.' : '현재 검토 대기 안건이 없습니다.', {
-          value: reviewCount ? `${reviewCount}건` : undefined,
-          action: { label: '홍보 검토 열기', run: () => openPromotion('review') }
+    if (['operations_manager', 'ceo', 'promotion_lead'].includes(route)) {
+      const title = route === 'operations_manager' ? '중요 홍보 승인' : route === 'ceo' ? '홍보 상신 검토' : '홍보 검토 대기';
+      const items = promotion.value?.review_items;
+      if (promotion.status === 'success' && Array.isArray(items)) {
+        grid.append(card(title, items.length ? '새로 올라온 글이 있습니다.' : '현재 검토 대기 안건이 없습니다.', {
+          value: `${items.length}건`,
+          action: { label: '홍보 검토 열기', run: () => openView('promotion.review', 'push') }
         }));
       } else {
-        grid.append(card('홍보 검토 대기', failureCopy(promotion.status, '홍보 검토 정보'), { state: promotion.status, action: { label: '다시 불러오기', run: goDashboard } }));
+        grid.append(card(title, '검토 건수를 확인하지 못했습니다.', {
+          state: promotion.status === 'success' ? 'error' : promotion.status,
+          action: { label: '홍보 검토 열기', run: () => openView('promotion.review', 'push') }
+        }));
       }
-      grid.append(card('홍보자료 작성', '홍보 글을 작성합니다.', { action: { label: '홍보 작성 열기', run: () => openPromotion('write') } }));
+    }
+    if (route === 'promotion_lead') {
+      grid.append(card('홍보자료 작성', '홍보 글을 작성합니다.', { action: { label: '홍보 작성 열기', run: () => openView('promotion.write', 'push') } }));
     }
     if (route === 'promotion_staff') {
-      if (promotion.status === 'success') {
+      if (promotion.status === 'success' && Array.isArray(promotion.value?.my_items)) {
         const mine = array(promotion.value?.my_items);
         const revisionCount = mine.filter(item => item.lifecycle === 'needs_revision').length;
         grid.append(card(
           '보완 요청받은 글',
           revisionCount ? '운영팀장 검토에서 돌아온 글이 있습니다. 내용을 확인하고 수정한 뒤 다시 승인 요청하세요.' : '현재 보완 요청받은 글이 없습니다.',
           {
-            value: revisionCount ? `${revisionCount}건` : undefined,
+            value: `${revisionCount}건`,
             action: { label: '보완 글 확인', run: () => openPromotion('revision') }
           }
         ));
       } else {
-        grid.append(card('보완 요청받은 글', failureCopy(promotion.status, '보완 요청받은 글 정보'), { state: promotion.status, action: { label: '다시 불러오기', run: goDashboard } }));
+        grid.append(card('보완 요청받은 글', failureCopy(promotion.status, '보완 요청받은 글 정보'), { state: promotion.status === 'success' ? 'error' : promotion.status, action: { label: '다시 불러오기', run: goDashboard } }));
       }
       grid.append(card('홍보자료 작성', '태장 소식을 작성해 운영팀장에게 승인 요청합니다.', { action: { label: '새 태장 소식 작성', run: () => openPromotion('write') } }));
     }
-    if (route === 'operations_manager') grid.append(card('중요 홍보 승인', '중요 콘텐츠와 대표이사 상신이 필요한 안건을 우선 확인합니다.', { action: { label: '홍보 검토 열기', run: () => openPromotion('review') } }));
-    if (route === 'ceo') grid.append(card('홍보 상신 검토', '운영총괄이 올린 승인 요청을 확인합니다.', { action: { label: '홍보 검토 열기', run: () => openPromotion('review') } }));
     if (route === 'super_admin') {
       if (pending.status === 'success') {
         grid.append(card('계정 승인 확인', pending.value.length ? '보호된 계정 승인 화면에서 확인하세요.' : '현재 승인 대기 항목이 없습니다.', { value: pending.value.length ? `${pending.value.length}건` : undefined, action: { label: '계정 승인 열기', run: () => { window.location.href = '../staff/?admin=1'; } } }));

@@ -348,9 +348,8 @@
 
       const intro = el('header', null, 'dashboard-intro');
       intro.append(
-        el('p', '직원앱 계정 연결', 'eyebrow'),
-        el('h2', '직원앱 가입 승인'),
-        el('p', '기존 직원 목록에서 연결할 직원을 선택하고 신원을 확인해 승인합니다. 직원번호와 근태·급여 기록은 변경하지 않습니다. 신규 직원 생성은 운영총괄만 별도로 선택합니다.')
+        el('h2', '직원 계정 연결'),
+        el('p', '신원을 확인한 뒤 기존 직원과 연결하세요. 직원번호와 근태·급여 기록은 유지됩니다. 신규 직원 생성은 운영총괄만 가능합니다.')
       );
 
       const grid = el('section', null, 'phase-c-signup-approval-grid');
@@ -378,9 +377,10 @@
       if (!rows.length || !grid.isConnected || !canOnboard()) return;
       const card = el('article', null, 'dashboard-card');
       card.dataset.phaseCAccountApprovalCard = '1';
+      card.dataset.pending = '1';
       card.dataset.dashboardCardKey = 'account.signup-requests';
       card.append(el('span', '승인 필요', 'status-label'), el('h3', '신입 가입 승인'));
-      card.append(el('p', rows.length + '건의 가입 요청을 확인해야 합니다.', 'dashboard-value'));
+      card.append(el('p', rows.length + '건', 'dashboard-value'));
       card.append(el('p', '기존 직원번호와 신청 정보를 대조하고, 직원 기록 중복 없이 앱 계정을 연결합니다.'));
       card.append(button('가입 승인 열기', openAccountApproval, true));
       grid.prepend(card);
