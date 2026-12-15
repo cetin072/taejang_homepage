@@ -731,3 +731,5 @@
 @media (max-width: 480px) {
   :is(#schedule-admin-panel, #guidance-admin-panel) > .section-heading { flex-wrap: wrap; }
 }
+
+.employee-calendar .td-month-toggle { display:none; }

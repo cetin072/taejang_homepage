@@ -102,7 +102,10 @@ async function browserPass(){
      await (await import('/app/assets/team-desk.mjs')).mountDesk(document.querySelector('header'));
     },id);
    }
-   const click=name=>page.getByRole('button',{name,exact:true}).first().click();
+   const click=async name=>{
+    const active=page.locator('dialog[open]');
+    await (await active.count()?active:page).getByRole('button',{name,exact:true}).first().click();
+   };
    const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&
      [...document.querySelectorAll('dialog[open]')].every(d=>d.scrollWidth<=d.clientWidth+1)));
    await mount(office);
@@ -110,10 +113,12 @@ async function browserPass(){
    await page.fill('[name=title]','홍보 준비');
    await page.fill('[name=goal]','결과물 확인');
    await click('등록');await page.getByText('저장했습니다.').waitFor();
-   await click('닫기');await click('업무 보기');await fits();await click('인수');
+   await click('닫기');await fits();
+   await page.locator('[data-kind=mine]').click();
+   await click('인수');
    await page.fill('[name=note]','시안 제작');await click('인수');
    await page.getByText('저장했습니다.').waitFor();
-   await click('닫기');await click('업무 보기');await click('결과 제출');
+   await click('닫기');await click('전체 이력');await click('결과 제출');
    await page.fill('[name=note]','결과물 제출');await click('결과 제출');
    await page.getByText('저장했습니다.').waitFor();await click('닫기');
    await page.evaluate(async()=>{const {mountDailyWork}=await import('/app/assets/daily-work-log.mjs');mountDailyWork(document.querySelector('main'))});
@@ -125,7 +130,12 @@ async function browserPass(){
     await page.selectOption('[name='+key+']',{index:1});
    for(const key of ['place','body','wish','work'])await page.fill('[name='+key+']','synthetic');
    await click('확인 후 제출');await page.getByText('저장했습니다.').waitFor();
-   await mount(director);await click('면담 원문');
+   await mount(director);
+   await page.selectOption('select[aria-label="담당 팀"]','office');
+   await page.locator('[data-kind=mine]').click();
+   await click('완료 확인');await click('완료 확인');
+   await page.getByText('저장했습니다.').waitFor();await click('닫기');
+   await click('면담 원문');
    await click('최근 두 면담 비교');await fits();await click('목록');
    await page.getByText(/미확인/).first().click();await fits();await click('원문 확인 기록');
    await page.getByText('원문 확인 기록').waitFor({state:'detached'});
