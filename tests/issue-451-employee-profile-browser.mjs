@@ -106,6 +106,42 @@ try {
         [mode==='late-read'?1:0,[mode==='direct'?'update_employee_field_audit_basic':'submit_employee_change_request']]);
     }
     console.log('EMPLOYEE_EDIT_RECOVERY_PASS:'+device);
+    // Opening multiple employee records must not refetch the entire directory.
+    await load();
+    const directoryReads=()=>page.evaluate(()=>calls.filter(c=>c.name==='get_employee_management_context').length);
+    const initialReads=await directoryReads();
+    for (const i of [0,1,0]) {
+      await open(i);
+      await page.locator('[data-ops-employee-tools]').waitFor({state:'attached'});
+      await page.locator('.employee-section-record > summary').click();
+      await page.getByText('기존 변경 이력·직원 관리 도구',{exact:true}).click();
+      if (i===1) {
+        const actions=page.locator('[data-employee-record-actions]');
+        assert.deepEqual(await actions.locator('button').allTextContents(),['변경 이력','직원 삭제']);
+        await actions.evaluate(el=>el.scrollIntoView({block:'center'}));
+        const remove=actions.locator('[data-ops-delete-employee]');
+        await remove.hover();
+        assert.equal(await remove.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(156, 47, 47)','hover keeps the warning color');
+        await fits();
+        await page.screenshot({path:path.join(output,device+'-history-tools.png')});
+      }
+      await page.getByRole('button',{name:'변경 이력',exact:true}).click();
+      assert.equal(await page.evaluate(()=>calls.filter(c=>c.name==='get_target_audit_trail').at(-1).args.p_target_id),'fixture-'+i);
+      await page.getByRole('button',{name:'← 직원 목록',exact:true}).click();
+    }
+    assert.equal(await directoryReads(),initialReads,'history tools reuse the displayed record');
+    await open(0);
+    await page.locator('.employee-section-record > summary').click();
+    await page.getByText('기존 변경 이력·직원 관리 도구',{exact:true}).click();
+    await page.evaluate(()=>{
+      fixtureContext.employees[0].protected=true;
+      window.confirm=()=>{window.confirmedProtected=true;return false;};
+    });
+    await page.getByRole('button',{name:'직원 삭제',exact:true}).click();
+    assert.equal(await directoryReads(),initialReads+1,'delete rechecks the latest protection status');
+    assert.equal(await page.evaluate(()=>!!window.confirmedProtected || calls.some(c=>c.name==='archive_employee')),false);
+    await page.getByRole('button',{name:'← 직원 목록',exact:true}).click();
+    console.log('EMPLOYEE_DIRECTORY_REUSE_PASS:'+device);
     await load(); await count(49); await fits();
     const employeeContextCalls = await page.evaluate(() => calls.filter(call => call.name === 'get_employee_management_context').length);
     await page.getByRole('button', {name:'조직도 보기',exact:true}).click();

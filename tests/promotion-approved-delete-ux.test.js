@@ -19,9 +19,9 @@ test('issue 181 promotion hardening is loaded after the live workspace and targe
   assert.match(workspace, /phase-c-v2-grid/);
   assert.match(workspace, /phase-c-v2-card/);
   assert.match(workspace, /quick-links/);
-  assert.match(live, /:scope > \.phase-c-v2-grid/);
-  assert.match(live, /\.phase-c-v2-card/);
-  assert.match(live, /\.quick-links/);
+  assert.match(workspace, /attachReviewDelete\?\.\(actions, item, handoff\)/);
+  assert.match(live, /function attachReviewDelete\(actions, item, handoff\)/);
+  assert.doesNotMatch(live, /get_my_promotion_workspace|get_promotion_review_handoff|cards\[index\]/);
   assert.doesNotMatch(live, /data-pilot-review-section|pilot-review-card|pilot-review-actions/);
 });
 
@@ -44,7 +44,7 @@ test('canonical review renderer keeps approval separate from publication managem
   assert.match(workspace, /승인·대표이사 검토/);
   assert.match(workspace, /detail\.required_stage === 'lead'[\s\S]*운영총괄 상신/);
   assert.match(workspace, /requiredStage !== 'ceo'[\s\S]*대표이사 상신/);
-  assert.match(live, /공개와 예약은 별도 발행 관리/);
+  assert.match(workspace, /공개와 예약은 별도 발행 관리/);
   assert.doesNotMatch(live, /승인·공개|승인·예약|홈페이지에 즉시 공개/);
 });
 

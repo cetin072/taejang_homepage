@@ -146,6 +146,22 @@
 .dashboard-section h2 { margin: 0 0 14px; font-size: 1.25rem; }
 .quick-links { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .quick-links .button { min-height: 44px; }
+/* Keep record deletion distinct even when a touch device retains :hover. */
+.quick-links > .button-danger:is([data-ops-delete-employee], [data-issue181-review-delete]) {
+  margin-inline-start: auto;
+  background: #fff;
+  color: var(--app-danger);
+  border: 1px solid currentColor;
+  min-width: 88px;
+  width: auto;
+}
+.quick-links > .button-danger:is([data-ops-delete-employee], [data-issue181-review-delete]):is(:hover, :focus-visible) {
+  background: var(--app-danger);
+  color: #fff;
+}
+@media (max-width: 400px) {
+  .quick-links > .button-danger:is([data-ops-delete-employee], [data-issue181-review-delete]) { margin-top: 10px; }
+}
 
 .promotion-composer { padding: 22px; border: 1px solid var(--app-border); border-radius: var(--app-radius); background: var(--app-card); }
 .promotion-form { display: grid; gap: 14px; }
