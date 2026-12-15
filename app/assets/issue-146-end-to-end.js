@@ -273,6 +273,10 @@
       ? { employee, profile } : null;
   }
 
+  // Keep selections only for the lifetime of this panel and its own post-save read.
+  // Never persist identity data, reasons or write requests in browser storage.
+  const accountEdits = new WeakMap();
+
   // All writes on this page replace the same view. Only a confirmed save may reload it.
   function accountAction(label, prepare, quiet = false) {
     const owner = app();
@@ -302,7 +306,12 @@
             : '저장 결과를 확인할 수 없습니다. 다시 저장하기 전에 계정 정보를 확인해 주세요.');
           return;
         }
-        await openOperationsSafety(departure);
+        const pending = new Map();
+        for (const control of controls) {
+          const edit = accountEdits.get(control);
+          if (control !== save && edit?.values) pending.set(edit.key, edit);
+        }
+        await openOperationsSafety(departure, { pending, focus: accountEdits.get(save)?.key });
       } catch (error) {
         if (current()) window.alert(friendly(error, '저장 결과를 확인하지 못했습니다. 다시 저장하기 전에 계정 정보를 확인해 주세요.'));
       } finally {
@@ -345,7 +354,7 @@
     return select;
   }
 
-  async function openOperationsSafety(departure = null) {
+  async function openOperationsSafety(departure = null, refresh = null) {
     closeSidebar();
     if (!employeeSafetyAllowed()) return;
     const sequence = ++safetySequence;
@@ -363,6 +372,9 @@
         owner.rpc('get_operations_account_management')
       ]);
       if (!current()) return;
+      if (!Array.isArray(accountData?.employees) || !Array.isArray(accountData?.profiles)) {
+        throw new Error('계정 목록을 확인할 수 없습니다.');
+      }
       const shell = el('section', null, 'issue146-shell');
       shell.dataset.employeeSafety = '1';
       if (departure) {
@@ -386,6 +398,41 @@
         back.focus();
         return;
       }
+      const pending = new Map(refresh?.pending);
+      let focus;
+      function track(save, identity, fields) {
+        const key = JSON.stringify(identity);
+        if (refresh?.focus === key) focus = save;
+        const read = () => fields.map(field => field.type === 'checkbox' ? field.checked : field.value);
+        const initial = JSON.stringify(read());
+        const edit = { key, initial };
+        accountEdits.set(save, edit);
+        const label = save.textContent;
+        const update = () => {
+          const values = read();
+          edit.values = JSON.stringify(values) === initial ? null : values;
+          save.textContent = edit.values ? label + ' · 미저장' : label;
+          if (edit.values) save.setAttribute('aria-description', '저장하지 않은 선택이 있습니다.');
+          else save.removeAttribute('aria-description');
+        };
+        save.setAttribute('aria-label', label);
+        fields.forEach(field => field.addEventListener('change', update));
+
+        // Discard the whole group if the server changed it or an option disappeared.
+        const draft = pending.get(key);
+        if (draft && draft.initial === initial && fields.every((field, i) =>
+          !field.disabled && (field.type === 'checkbox' ||
+            Array.from(field.options).some(option => !option.disabled && option.value === draft.values[i])))) {
+          fields.forEach((field, i) => {
+            if (field.type === 'checkbox') field.checked = draft.values[i];
+            else field.value = draft.values[i];
+          });
+          pending.delete(key);
+          update();
+        }
+        return save;
+      }
+
       const canManageRoles = accountData?.can_manage_roles ?? (route() === 'operations_manager');
       const intro = el('header', null, 'dashboard-intro');
       intro.append(
@@ -445,12 +492,13 @@
             option.textContent = `${profile.display_name || '이름 없음'}${profile.work_email ? ` · ${profile.work_email}` : ''} · ${profile.account_status}`;
             select.append(option);
           });
-          card.append(select, accountAction('이 계정과 연결', () => {
+          const link = accountAction('이 계정과 연결', () => {
             if (!select.value) { window.alert('연결할 계정을 선택해 주세요.'); return; }
             const reason = promptReason('계정 연결 사유를 입력해 주세요.', '직원 계정 연결');
             if (!reason) return;
             return { name: 'link_employee_account', args: { p_employee_uuid: employee.id, p_profile_id: select.value, p_reason: reason } };
-          }));
+          });
+          card.append(select, track(link, ['link', employee.id, employee.employment_status], [select]));
         }
         linkGrid.append(card);
       });
@@ -490,8 +538,9 @@
         if (technicalRoles.length) card.append(el('p', '기술 최고관리자 역할은 이 화면에서 변경하지 않습니다.', 'issue146-muted'));
 
         const actions = el('div', null, 'quick-links');
-        if (!status.disabled) actions.append(accountStatusButton(profile, status));
-        actions.append(accountAction('소속·직책 저장', () => {
+        const account = [profile.id, profile.linked_employee_uuid, profile.account_status];
+        if (!status.disabled) actions.append(track(accountStatusButton(profile, status), ['status', ...account], [status]));
+        const saveOrg = accountAction('소속·직책 저장', () => {
           if (!department.selectedOptions[0] || department.selectedOptions[0].disabled || !position.value || position.selectedOptions[0].disabled) {
             window.alert('부서와 직책을 확인하고 직접 선택해 주세요.');
             return;
@@ -501,14 +550,19 @@
             p_target_profile_id: profile.id, p_department_id: department.value || null,
             p_position_id: position.value, p_reason_summary: reason
           } };
-        }, true));
-        if (canManageRoles) actions.append(accountAction('운영 역할 저장', () => {
-          const reason = promptReason(`${profile.display_name} · 역할 변경 사유를 입력해 주세요.`);
-          if (reason) return { name: 'set_profile_roles', args: {
-            p_target_profile_id: profile.id, p_role_codes: [...roles.querySelectorAll('input:checked')].map(node => node.value),
-            p_reason_summary: reason
-          } };
-        }));
+        }, true);
+        actions.append(track(saveOrg, ['org', ...account], [department, position]));
+        if (canManageRoles) {
+          const options = [...roles.querySelectorAll('input')].sort((a,b) => a.value.localeCompare(b.value));
+          const saveRoles = accountAction('운영 역할 저장', () => {
+            const reason = promptReason(`${profile.display_name} · 역할 변경 사유를 입력해 주세요.`);
+            if (reason) return { name: 'set_profile_roles', args: {
+              p_target_profile_id: profile.id, p_role_codes: [...roles.querySelectorAll('input:checked')].map(node => node.value),
+              p_reason_summary: reason
+            } };
+          });
+          actions.append(track(saveRoles, ['roles', ...account, options.map(option => option.value)], options));
+        }
         card.append(el('p', '계정 상태', 'issue146-muted'), status, el('p', '부서 · 직책', 'issue146-muted'), department, position);
         if (canManageRoles) card.append(el('p', '일반 운영 역할', 'issue146-muted'), roles);
         card.append(actions);
@@ -517,9 +571,19 @@
       accounts.append(accountGrid);
       shell.append(accounts);
       target.replaceChildren(shell);
+      focus?.focus();
+      if (pending.size) window.alert('계정 정보나 선택지가 달라져 미저장 항목 ' + pending.size + '건을 복원하지 못했습니다. 최신 정보를 확인해 주세요.');
     } catch (error) {
       if (!current()) return;
-      target.replaceChildren(back, el('p', friendly(error, '복원·계정 정보를 불러오지 못했습니다.'), 'message error'));
+      const message = refresh ? '저장은 완료됐지만 목록을 다시 불러오지 못했습니다.'
+        : friendly(error, '복원·계정 정보를 불러오지 못했습니다.');
+      const retry = button('목록 다시 불러오기', () => {
+        if (retry.isConnected && owner === app() && employeeSafetyAllowed()) openOperationsSafety(departure, refresh);
+      });
+      const panel = el('section', null, 'issue146-shell');
+      panel.dataset.employeeSafety = '1';
+      panel.append(el('p', message, 'message error'), retry, back);
+      target.replaceChildren(panel);
     }
   }
 
