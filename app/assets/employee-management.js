@@ -244,7 +244,7 @@
     return panel;
   }
 
-  function roleEditControls(employee, position, department) {
+  function roleEditControls(employee, position, department, employment) {
     const panel = el('div', null, 'employee-role-summary');
     const status = el('p', '실제 시스템 역할을 불러오는 중입니다.', 'help'); status.setAttribute('role', 'status');
     const apply = input('checkbox'); apply.disabled = true;
@@ -258,9 +258,12 @@
       if (!info) return;
       const recommended = arr(info.recommendations).find(item => item.position_id === position.value);
       status.textContent = `현재 역할: ${arr(info.role_names).join(' · ') || '없음'}`;
-      const eligible = Boolean(info.profile_id && info.can_manage && recommended);
+      const departing = employment.value === 'departed';
+      const eligible = !stale && !departing && Boolean(info.profile_id && info.can_manage && recommended);
       apply.disabled = !eligible; choice.hidden = !eligible;
-      summary.textContent = !info.profile_id ? '연결 계정이 없어 직원정보만 저장합니다.'
+      summary.textContent = stale ? '직원정보가 변경되었습니다. 취소한 뒤 직원 목록을 다시 불러와 최신 정보로 수정해 주세요.'
+        : departing ? '퇴사 처리 시 추천 역할은 적용되지 않습니다.'
+        : !info.profile_id ? '연결 계정이 없어 직원정보만 저장합니다.'
         : !info.can_manage ? '직원정보만 저장합니다. 권한 변경은 운영총괄에게 확인을 요청해 주세요. 요청이 자동 전송되지는 않습니다.'
         : !recommended ? '이 직책은 자동 역할 추천 대상이 아닙니다. 권한 재위임이 필요한 역할은 기존 운영 역할 관리에서 별도로 확인합니다.'
         : `추천: ${recommended.role_name}. 선택하면 로그인 계정의 소속·직책도 함께 맞춥니다. 기존 겸직 역할은 모두 유지하며, 선택하지 않으면 직원정보만 저장합니다.`;
@@ -272,10 +275,9 @@
       stale = !info.employee_basic || keys.some(key => (employee[key] ?? null) !== (info.employee_basic[key] ?? null))
         || Boolean(employee.updated_at && employee.updated_at !== info.employee_updated_at);
       update();
-      if (stale) { apply.disabled = true; choice.hidden = true; summary.textContent = '직원정보가 변경되었습니다. 취소한 뒤 직원 목록을 다시 불러와 최신 정보로 수정해 주세요.'; }
     }).catch(() => { status.textContent = '역할 조회 실패: 이번 저장은 직원정보만 변경합니다. 시스템 역할은 변경하지 않습니다.'; }).finally(() => { loading = false; });
-    position.addEventListener('change', update); department.addEventListener('change', update);
-    return { panel, ready, get loading() { return loading; }, get stale() { return stale; }, get info() { return info; }, get apply() { return apply.checked; } };
+    for (const control of [position, department, employment]) control.addEventListener('change', update);
+    return { panel, ready, get loading() { return loading; }, get stale() { return stale; }, get info() { return info; }, get apply() { return apply.checked && !choice.hidden && employment.value !== 'departed'; } };
   }
 
   function makeEmployeeForm(context, employee = null, teamRequest = false) {
@@ -300,7 +302,7 @@
     const assistant = input('checkbox');
     assistant.checked = !!employee?.concurrent_work_assistant;
     const canSetAssistant = employee ? context.access_level === 'operations_manager' && typeof employee.concurrent_work_assistant === 'boolean' : !!worksite;
-    const assistantField = field('근로지원인 겸임', assistant, '주직책과 앱 권한은 그대로 유지됩니다.');
+    const assistantField = field('근로지원인 겸임', assistant, '겸임만으로 주직책이 바뀌거나 앱 권한이 추가되지 않습니다.');
     const syncAssistant = () => {
       const primary = positionItems.find(item => item.id === position.value);
       assistantField.hidden = !primary || primary.code === 'work_assistant' || primary.name === '근로지원인';
@@ -312,14 +314,11 @@
     ], employee?.employment_status || 'active');
     const departed = input('date', employee?.departed_on || '');
     const departureDateHelp = '재직상태를 퇴사로 변경하면 퇴사일을 입력해 주세요.';
-    const syncDepartureDate = () => { departed.required = !status.disabled && status.value === 'departed'; };
     const attendance = input('checkbox'); attendance.checked = employee ? !!employee.attendance_required : true;
     if (teamRequest && !leadDirectEdit) department.disabled = true;
     if (!employee) { status.value = 'active'; status.disabled = true; departed.disabled = true; }
     if (leadDirectEdit) { status.disabled = true; departed.disabled = true; }
     if (!positionItems.length) position.disabled = true;
-    status.addEventListener('change', syncDepartureDate);
-    syncDepartureDate();
 
     const grid = el('div', null, 'employee-form-grid app-compact-fields');
     const departureDateField = field('퇴사일', departed, !status.disabled ? departureDateHelp : null);
@@ -344,8 +343,24 @@
     submit.type = 'submit';
     if (!positionItems.length) submit.disabled = true;
     actions.append(submit);
-    const roleEdit = employee && !teamRequest ? roleEditControls(employee, position, department) : null;
-    form.append(grid); if (roleEdit) form.append(roleEdit.panel); form.append(actions);
+    const roleEdit = employee && !teamRequest ? roleEditControls(employee, position, department, status) : null;
+    const defaultLabel = submit.textContent;
+    const departureHelp = el('p', '', 'employee-protected-note');
+    departureHelp.setAttribute('role', 'status');
+    const syncDepartureDate = () => {
+      departed.required = !status.disabled && status.value === 'departed';
+      departureHelp.hidden = !departed.required;
+      submit.textContent = !departed.required ? defaultLabel : teamRequest ? '퇴사 요청 보내기' : '퇴사 처리 저장';
+      if (!departed.required) return;
+      const when = teamRequest ? '운영총괄이 요청을 승인하면' : '퇴사를 저장하면';
+      departureHelp.textContent = employee.full_name + ' 님의 ' + (teamRequest ? '퇴사 요청입니다. ' : '퇴사 처리입니다. ')
+        + when + ' 연결 계정의 ERP·출근앱 접근과 기존 로그인 세션이 즉시 종료됩니다.';
+    };
+    status.addEventListener('change', syncDepartureDate);
+    syncDepartureDate();
+    form.append(grid);
+    if (roleEdit) form.append(roleEdit.panel);
+    form.append(departureHelp, actions);
     if (!employee && teamRequest && !positionItems.length) {
       return el('p', '현재 권한으로 등록 요청할 수 있는 하위 직책이 없습니다.', 'message error');
     }
@@ -386,6 +401,9 @@
       try {
         if (roleEdit) await roleEdit.ready;
         if (!form.isConnected || !allowedRoute()) return;
+        if (!saved && departed.required && !departed.value) {
+          throw new Error('DEPARTED_ON_REQUIRED');
+        }
         const core = {
           full_name: name.value.trim(), hired_on: hired.value, department_id: department.value || null,
           position_id: position.value, employment_status: status.value,
@@ -488,7 +506,9 @@
           : /EMPLOYEE_ROLE_UPDATE_FORBIDDEN|POSITION_ROLE_REQUIRES_SEPARATE_REVIEW/.test(error?.message || '')
             ? '이 역할은 여기서 함께 저장할 수 없습니다. 권한 있는 운영총괄이 기존 운영 역할 관리에서 확인해야 합니다.' : null;
         const editError = error?.message === 'DEPARTED_ON_REQUIRED' ? departureDateHelp : roleError;
-        window.alert(saved ? '저장은 처리됐으나 최신 정보를 불러오지 못했습니다. 다시 불러오기를 눌러 확인해 주세요.' : editError || app().friendlyError?.(error) || error.message || '직원정보를 저장하지 못했습니다.');
+        const departureError = /EMPLOYEE_DEPARTURE_ACCOUNT_BLOCK_FAILED|MENU_AUTHORITY_PROTECTED_ACCOUNT/.test(error?.message || '')
+          ? '연결 계정을 차단할 수 없어 퇴사 처리를 저장하지 못했습니다. 운영총괄에서 계정 권한을 확인해 주세요.' : null;
+        window.alert(saved ? '저장은 처리됐으나 최신 정보를 불러오지 못했습니다. 다시 불러오기를 눌러 확인해 주세요.' : editError || departureError || app().friendlyError?.(error) || error.message || '직원정보를 저장하지 못했습니다.');
         controls.forEach((control, index) => { control.disabled = saved ? true : disabled[index]; });
         submit.disabled = false;
         if (saved) submit.textContent = '최신 정보 다시 불러오기';

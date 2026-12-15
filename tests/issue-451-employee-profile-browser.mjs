@@ -113,7 +113,8 @@ try {
     await page.getByLabel('재직 상태',{exact:true}).selectOption('');
     await page.getByLabel('앱 계정',{exact:true}).selectOption('linked'); await count(25);
     await page.getByLabel('앱 계정',{exact:true}).selectOption('unlinked'); await count(25);
-    await page.getByLabel('앱 계정',{exact:true}).selectOption('review'); await count(3);
+    await page.getByLabel('앱 계정',{exact:true}).selectOption('review'); await count(4);
+    await page.locator('[data-employee-id="fixture-48"]').getByText('퇴사 · 계정 활성',{exact:true}).waitFor();
     await page.getByLabel('앱 계정',{exact:true}).selectOption('');
     await page.getByLabel('업무용 사진',{exact:true}).selectOption('yes'); await count(1);
     await page.locator('.employee-list-row').focus(); await page.keyboard.press('Enter');
@@ -280,7 +281,7 @@ try {
     await page.getByLabel('이름',{exact:true}).fill('수정한 가상 직원');
     const employmentStatus=basic.getByLabel('재직상태',{exact:true});
     const departureDate=basic.getByLabel('퇴사일',{exact:true});
-    const saveBasic=basic.getByRole('button',{name:'직원정보 저장',exact:true});
+    const saveBasic=basic.getByRole('button',{name:'퇴사 처리 저장',exact:true});
     assert.equal(await departureDate.evaluate(input=>input.required),false);
     await employmentStatus.selectOption('departed');
     await basic.getByText('재직상태를 퇴사로 변경하면 퇴사일을 입력해 주세요.',{exact:true}).waitFor();

@@ -125,7 +125,8 @@ try {
   await caption.fill('');
   await previewCaption.waitFor({state:'detached'});
   await caption.fill('현장 <교육> & 안내');
-  await body.press('End');
+  // End alone targets the current line, which can precede the image after caption editing.
+  await body.press('Control+End');
   await body.press('Enter');
   await page.evaluate(() => { window.prompt = () => 'https://example.org/class'; });
   await page.getByRole('button',{name:'링크',exact:true}).click();
