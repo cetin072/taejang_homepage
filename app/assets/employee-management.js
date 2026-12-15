@@ -213,7 +213,7 @@
   }
 
   function requestLabel(type) {
-    return ({ new_employee: '신규 직원 등록', employee_update: '직원정보 수정', id_photo_update: '증명사진 변경' })[type] || type;
+    return ({ new_employee: '신규 직원 등록', employee_update: '직원정보 수정', contact_update: '연락처 변경', id_photo_update: '증명사진 변경' })[type] || type;
   }
 
   function optionName(items, id) {
@@ -1094,19 +1094,48 @@
 
   function reviewRequestCard(context, request) {
     const card = el('article', null, 'dashboard-card');
-    card.append(el('span', '승인 대기', 'status-label'), el('h3', requestLabel(request.request_type)), el('p', requestSummary(context, request)));
+    const status = el('span', '승인 대기', 'status-label');
+    status.setAttribute('role', 'status');
+    card.append(status, el('h3', requestLabel(request.request_type)), el('p', requestSummary(context, request)));
     const actions = el('div', null, 'quick-links');
     const act = async action => {
+      const owner = app();
+      const current = () => card.isConnected && app() === owner && allowedRoute();
+      if (!current() || actions.hasAttribute('aria-busy')) return;
       let comment = '';
       if (action !== 'approve') comment = window.prompt(action === 'changes_requested' ? '보완할 내용을 적어주세요.' : '반려 이유를 적어주세요.', '') || '';
       if (action !== 'approve' && !comment.trim()) return;
+      const label = { approve: '승인', changes_requested: '보완 요청', reject: '반려' }[action];
+      const controls = actions.querySelectorAll('button:enabled');
+      actions.setAttribute('aria-busy', 'true');
+      controls.forEach(control => { control.disabled = true; });
+      status.textContent = label + ' 중…';
       try {
-        await app().rpc(
+        const result = await owner.rpc(
           request.kind === 'employee_contact' ? 'review_employee_contact_change_request' : 'review_employee_change_request',
           { p_request_id: request.id, p_action: action, p_comment: comment.trim() || null }
         );
-        await refreshEmployeeManagement();
-      } catch (error) { window.alert(app().friendlyError?.(error) || '요청을 처리하지 못했습니다.'); }
+        if (result?.ok !== true) throw new Error('EMPLOYEE_REVIEW_UNCONFIRMED');
+      } catch (error) {
+        if (current()) {
+          status.textContent = '승인 대기';
+          controls.forEach(control => { control.disabled = false; });
+          window.alert(owner.friendlyError?.(error) || '처리 결과를 확인하지 못했습니다. 요청 상태를 확인해 주세요.');
+        }
+        return;
+      } finally {
+        actions.removeAttribute('aria-busy');
+      }
+      if (!current()) return;
+      // A confirmed decision must never be resubmitted to retry a failed list read.
+      status.textContent = label + ' 완료';
+      actions.replaceChildren();
+      try {
+        if (await refreshEmployeeManagement(undefined, current)) return;
+      } catch {
+        if (current()) status.textContent = label + ' 완료 · 목록 조회 실패';
+      }
+      if (current()) actions.append(button('목록 다시 조회', () => openEmployeeManagement(), true));
     };
     actions.append(button('승인', () => act('approve')), button('보완 요청', () => act('changes_requested'), true), button('반려', () => act('reject'), true));
     card.append(actions); return card;
