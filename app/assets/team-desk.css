@@ -171,3 +171,21 @@
  .td-interview-sheet .tis-guide{font-size:9.5pt;line-height:1.55;margin-top:3mm;break-inside:avoid}
  .td-interview-sheet .tis-guide p:nth-child(5){margin-top:2mm;padding-top:2mm;border-top:.65pt solid #9eaeaf;font-size:9pt}
 }
+.tdesk-window .td-office-preview{padding-left:1.4em;line-height:1.8}
+.tdesk-window .td-office-steps{border:1px solid #d4dfe9;border-radius:12px;padding:8px 12px;margin:12px 0}
+.tdesk-window .td-office-steps legend{padding:0 4px;color:#254364;font-weight:700}
+.tdesk-window .td-office-steps label{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;margin:0;font-weight:500}
+.tdesk-window .td-office-steps label+label{border-top:1px solid #e2eaf1;padding-block:4px}
+.tdesk-window .td-office-steps input[type=checkbox]{width:20px;height:20px;flex:none;margin:0;accent-color:#14685a}
+.tdesk-window .td-office-steps input:checked+span{color:#126052;font-weight:700}
+
+.td-office{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:14px}
+.td-office span{font-size:.88rem;color:#536478;margin-left:auto}
+.td-office .td-attention{color:#873913;font-weight:700;background:#fff2e6;border-radius:6px;padding:7px 10px}
+.td-buy-totals{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:#eef7f6;border-radius:12px;padding:16px;color:#105c53;margin-bottom:6px}
+.td-buy-totals strong{font-size:1.5rem}
+.tdesk-window input[type=checkbox]{width:20px;height:20px;vertical-align:middle;accent-color:#14685a;margin-right:10px}
+@container (max-width:560px){
+ .tdesk .td-office .button{flex:auto;padding-inline:6px}
+ .td-office span{width:100%;box-sizing:border-box}
+}
