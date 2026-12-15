@@ -56,12 +56,20 @@ try {
         if(name==='get_archived_employee_management')return [{id:'past',full_name:'가상 보관 직원'}];
         if(name==='get_operations_account_management'){
           accountProbe.reads++;
-          return {profiles:[
+          if(accountProbe.readError) throw Error('합성 목록 조회 실패');
+          const data={profiles:[
             {id:'p',display_name:'가상 직원',account_status:'active',department_id:'old',position_id:'retired',roles:['worker'],linked_employee_uuid:'linked'},
             {id:'pending',display_name:'가상 승인 대기',account_status:'pending',position_id:'pos1',roles:[]}
           ],employees:[{id:'linked',linked_profile_id:'p'},{id:'new'}],
           departments:[{id:'team',name:'운영팀'}],positions:[{id:'pos1',name:'사원'},{id:'pos2',name:'팀장'}],
           roles:[{code:'worker',name:'직원'},{code:'lead',name:'팀장'}],can_manage_roles:true};
+          if(accountProbe.saved)Object.assign(data.profiles[0],{department_id:'team',position_id:'pos2'});
+          if(accountProbe.conflict){
+            data.profiles[0].roles=[];
+            data.profiles[1].linked_employee_uuid='other';
+            data.profiles.reverse();
+          }
+          return data;
         }
         if(!['assign_profile_organization','set_profile_roles','restore_employee','link_employee_account','unlink_employee_account'].includes(name))return original(name,args);
         accountProbe.writes.push({name,args});
@@ -105,12 +113,49 @@ try {
     await orgSave.evaluate(btn=>{btn.click();btn.click();});
     assert.equal(await roleSave.isDisabled(),true);
     assert.equal(await page.evaluate(()=>accountProbe.writes.length),6);
-    await page.evaluate(()=>accountProbe.finish({ok:true}));
+    await page.evaluate(()=>{accountProbe.saved=true;accountProbe.finish({ok:true});});
     await page.waitForFunction(()=>accountProbe.reads===2);
+    const linkSelect=page.locator('select').filter({hasText:'연결할 계정 선택'});
+    assert.equal(await lead.isChecked(),true);
+    assert.equal(await linkSelect.inputValue(),'pending');
+    assert.match(await roleSave.textContent(),/미저장/);
+    assert.doesNotMatch(await orgSave.textContent(),/미저장/);
+    assert.equal(await orgSave.evaluate(btn=>btn===document.activeElement),true);
+    await lead.uncheck();
+    assert.doesNotMatch(await roleSave.textContent(),/미저장/);
+    await lead.check();
+    await fits();
+    await roleSave.locator('xpath=ancestor::article[1]').screenshot({path:path.join(output,device+'-pending-selection.png')});
+
+    // Retrying a failed read must not repeat the write. Other edits stay on their own account.
+    await accountSelect('계정 상태').selectOption('suspended');
+    await page.getByRole('combobox',{name:'부서',exact:true}).last().selectOption('team');
+    await accountButton('직원 복원').click();
+    await page.evaluate(()=>{accountProbe.readError=true;accountProbe.finish({ok:true});});
+    await page.getByText('저장은 완료됐지만 목록을 다시 불러오지 못했습니다.').waitFor();
+    await page.evaluate(()=>{accountProbe.readError=false;});
+    await accountButton('목록 다시 불러오기').click();
+    await roleSave.waitFor();
+    assert.equal(await page.evaluate(()=>accountProbe.writes.length),7);
+    assert.equal(await lead.isChecked(),true);
+    assert.equal(await accountSelect('계정 상태').inputValue(),'suspended');
+    assert.equal(await linkSelect.inputValue(),'pending');
+    const departments=page.getByRole('combobox',{name:'부서',exact:true});
+    assert.equal(await departments.last().inputValue(),'team');
+
+    // A changed role baseline or a newly linked account must not be overwritten.
+    await accountButton('직원 복원').click();
+    await page.evaluate(()=>{accountProbe.conflict=true;accountProbe.finish({ok:true});});
+    await page.waitForFunction(()=>alerts.at(-1)?.includes('미저장 항목 3건'));
+    assert.equal(await linkSelect.inputValue(),'');
+    assert.equal(await dept.inputValue(),'');
+    assert.equal(await page.locator('.issue146-checkboxes input:checked').count(),0);
+    assert.equal(await page.locator('select[aria-label="계정 상태"]').last().inputValue(),'suspended');
+    assert.equal(await page.evaluate(()=>accountProbe.writes.length),8);
     await roleSave.click();
     await page.evaluate(async()=>{await TaejangEmployeeManagement.openEmployeeManagement();accountProbe.finish({ok:true});});
     await page.locator('.employee-list-row').first().waitFor();
-    assert.equal(await page.evaluate(()=>accountProbe.reads),2,'late save cannot reopen the account screen');
+    assert.equal(await page.evaluate(()=>accountProbe.reads),5,'late save cannot reopen the account screen');
     console.log('ACCOUNT_SAVE_RECOVERY_PASS:'+device);
     // An HTTP success is not necessarily a saved edit. Late requests must not
     // replace a different profile, even if it is another edit of the same ID.
