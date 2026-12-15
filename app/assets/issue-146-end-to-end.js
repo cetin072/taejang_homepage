@@ -273,19 +273,19 @@
       ? { employee, profile } : null;
   }
 
-  function accountStatusButton(profile, select, departure = null) {
+  // All writes on this page replace the same view. Only a confirmed save may reload it.
+  function accountAction(label, prepare, quiet = false) {
     const owner = app();
     const current = () => save.isConnected && owner === app() && employeeSafetyAllowed();
-    const save = button(departure ? '퇴사 상태로 변경' : '계정 상태 저장', async () => {
+    const save = button(label, async () => {
       if (!current() || save.disabled) return;
-      const next = departure ? 'departed' : select.value;
-      if (next === profile.account_status) return window.alert('현재 계정 상태와 같습니다.');
-      const who = departure ? departure.label : profile.display_name;
-      const warning = next === 'departed' ? '\nERP·출근앱 접근이 차단되고 기존 로그인 세션이 종료됩니다.' : '';
-      const reason = promptReason(`${who} · ${statusNames[profile.account_status]} → ${statusNames[next]}${warning}\n변경 사유를 입력해 주세요.`);
-      if (!reason || !current()) return;
-      save.disabled = true;
-      if (select) select.disabled = true;
+      const request = prepare();
+      if (!request || !current()) return;
+      const { name, args, departure } = request;
+      const panel = save.closest('[data-employee-safety]');
+      const controls = panel.querySelectorAll('button:enabled, select:enabled, input:enabled');
+      controls.forEach(node => { node.disabled = true; });
+      save.setAttribute('aria-busy', 'true');
       try {
         if (departure) {
           const latest = departureTarget(await owner.rpc('get_operations_account_management'), departure);
@@ -295,23 +295,54 @@
             return;
           }
         }
-        const result = await owner.rpc('change_account_status', {
-          p_target_profile_id: profile.id, p_new_status: next, p_reason_summary: reason
-        });
+        const result = await owner.rpc(name, args);
         if (!current()) return;
         if (result?.ok !== true) {
-          window.alert(result?.ok === false ? '계정 상태 변경이 거절됐습니다. 변경 권한과 보호 계정 여부를 확인해 주세요.'
-            : '저장 결과를 확인할 수 없습니다. 다시 저장하기 전에 계정 상태를 확인해 주세요.');
+          window.alert(result?.ok === false ? label + ' 요청이 거절됐습니다. 변경 권한과 선택한 내용을 확인해 주세요.'
+            : '저장 결과를 확인할 수 없습니다. 다시 저장하기 전에 계정 정보를 확인해 주세요.');
           return;
         }
         await openOperationsSafety(departure);
       } catch (error) {
-        if (current()) window.alert(friendly(error, '계정 상태를 확인하지 못했습니다. 다시 저장하기 전에 계정 상태를 확인해 주세요.'));
+        if (current()) window.alert(friendly(error, '저장 결과를 확인하지 못했습니다. 다시 저장하기 전에 계정 정보를 확인해 주세요.'));
       } finally {
-        if (current()) { save.disabled = false; if (select) select.disabled = false; }
+        if (current()) {
+          save.removeAttribute('aria-busy');
+          controls.forEach(node => { node.disabled = false; });
+          save.focus({ preventScroll: true });
+        }
       }
-    }, !departure);
+    }, quiet);
     return save;
+  }
+
+  function accountStatusButton(profile, select, departure = null) {
+    return accountAction(departure ? '퇴사 상태로 변경' : '계정 상태 저장', () => {
+      const next = departure ? 'departed' : select.value;
+      if (next === profile.account_status) return window.alert('현재 계정 상태와 같습니다.');
+      const who = departure ? departure.label : profile.display_name;
+      const warning = next === 'departed' ? '\nERP·출근앱 접근이 차단되고 기존 로그인 세션이 종료됩니다.' : '';
+      const reason = promptReason(`${who} · ${statusNames[profile.account_status]} → ${statusNames[next]}${warning}\n변경 사유를 입력해 주세요.`);
+      if (reason) return { name: 'change_account_status', departure, args: {
+        p_target_profile_id: profile.id, p_new_status: next, p_reason_summary: reason
+      } };
+    }, !departure);
+  }
+
+  function organizationSelect(label, items, id, optional = false) {
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', label);
+    if (optional) select.append(new Option('미배정', ''));
+    for (const item of items) select.append(new Option(item.name, item.id));
+    select.value = id || '';
+    if (select.selectedIndex < 0) {
+      // A retired option must not silently change to the first active entry.
+      const missing = new Option(id ? '기존 ' + label + ' 확인 필요' : label + ' 선택', id || '');
+      missing.disabled = true;
+      select.prepend(missing);
+      select.selectedIndex = 0;
+    }
+    return select;
   }
 
   async function openOperationsSafety(departure = null) {
@@ -373,14 +404,11 @@
         card.append(el('span', employee.employee_id, 'issue146-badge'), el('h3', employee.full_name));
         card.append(el('p', `${employee.department_name || '미배정'} · ${employee.position_name || ''}`, 'issue146-muted'));
         if (employee.archive_reason) card.append(el('p', `삭제 사유: ${employee.archive_reason}`));
-        card.append(button('직원 복원', async () => {
+        card.append(accountAction('직원 복원', () => {
           const reason = promptReason('복원 사유를 입력해 주세요.');
           if (!reason) return;
           if (!window.confirm(`${employee.full_name} 직원을 복원하시겠습니까?`)) return;
-          try {
-            await app().rpc('restore_employee', { p_employee_uuid: employee.id, p_reason: reason });
-            await openOperationsSafety();
-          } catch (error) { window.alert(friendly(error, '직원을 복원하지 못했습니다.')); }
+          return { name: 'restore_employee', args: { p_employee_uuid: employee.id, p_reason: reason } };
         }));
         recoveryGrid.append(card);
       });
@@ -404,13 +432,10 @@
         if (employee.linked_profile_id) {
           const linked = profiles.find(profile => profile.id === employee.linked_profile_id);
           card.append(el('p', `연결 계정: ${linked?.display_name || linked?.work_email || employee.linked_profile_id}`));
-          card.append(button('계정 연결 해제', async () => {
+          card.append(accountAction('계정 연결 해제', () => {
             const reason = promptReason('연결 해제 사유를 입력해 주세요.');
             if (!reason) return;
-            try {
-              await app().rpc('unlink_employee_account', { p_employee_uuid: employee.id, p_reason: reason });
-              await openOperationsSafety();
-            } catch (error) { window.alert(friendly(error, '계정 연결을 해제하지 못했습니다.')); }
+            return { name: 'unlink_employee_account', args: { p_employee_uuid: employee.id, p_reason: reason } };
           }, true));
         } else {
           const select = document.createElement('select');
@@ -420,14 +445,11 @@
             option.textContent = `${profile.display_name || '이름 없음'}${profile.work_email ? ` · ${profile.work_email}` : ''} · ${profile.account_status}`;
             select.append(option);
           });
-          card.append(select, button('이 계정과 연결', async () => {
+          card.append(select, accountAction('이 계정과 연결', () => {
             if (!select.value) { window.alert('연결할 계정을 선택해 주세요.'); return; }
             const reason = promptReason('계정 연결 사유를 입력해 주세요.', '직원 계정 연결');
             if (!reason) return;
-            try {
-              await app().rpc('link_employee_account', { p_employee_uuid: employee.id, p_profile_id: select.value, p_reason: reason });
-              await openOperationsSafety();
-            } catch (error) { window.alert(friendly(error, '계정을 연결하지 못했습니다.')); }
+            return { name: 'link_employee_account', args: { p_employee_uuid: employee.id, p_profile_id: select.value, p_reason: reason } };
           }));
         }
         linkGrid.append(card);
@@ -455,11 +477,8 @@
         for (const value of choices) status.append(new Option(statusNames[value], value));
         status.value = profile.account_status;
 
-        const department = document.createElement('select');
-        const unassigned = document.createElement('option'); unassigned.value = ''; unassigned.textContent = '미배정'; department.append(unassigned);
-        departments.forEach(item => { const option = document.createElement('option'); option.value = item.id; option.textContent = item.name; option.selected = item.id === profile.department_id; department.append(option); });
-        const position = document.createElement('select');
-        positions.forEach(item => { const option = document.createElement('option'); option.value = item.id; option.textContent = item.name; option.selected = item.id === profile.position_id; position.append(option); });
+        const department = organizationSelect('부서', departments, profile.department_id, true);
+        const position = organizationSelect('직책', positions, profile.position_id);
 
         const roles = el('div', null, 'issue146-checkboxes');
         (canManageRoles ? roleOptions : []).forEach(roleItem => {
@@ -472,16 +491,23 @@
 
         const actions = el('div', null, 'quick-links');
         if (!status.disabled) actions.append(accountStatusButton(profile, status));
-        actions.append(button('소속·직책 저장', async () => {
-          const reason = promptReason('소속·직책 변경 사유를 입력해 주세요.'); if (!reason) return;
-          try { await app().rpc('assign_profile_organization', { p_target_profile_id: profile.id, p_department_id: department.value || null, p_position_id: position.value || null, p_reason_summary: reason }); await openOperationsSafety(); }
-          catch (error) { window.alert(friendly(error, '소속·직책을 변경하지 못했습니다.')); }
+        actions.append(accountAction('소속·직책 저장', () => {
+          if (!department.selectedOptions[0] || department.selectedOptions[0].disabled || !position.value || position.selectedOptions[0].disabled) {
+            window.alert('부서와 직책을 확인하고 직접 선택해 주세요.');
+            return;
+          }
+          const reason = promptReason(`${profile.display_name} · ${department.selectedOptions[0].text} · ${position.selectedOptions[0].text}\n소속·직책 변경 사유를 입력해 주세요.`);
+          if (reason) return { name: 'assign_profile_organization', args: {
+            p_target_profile_id: profile.id, p_department_id: department.value || null,
+            p_position_id: position.value, p_reason_summary: reason
+          } };
         }, true));
-        if (canManageRoles) actions.append(button('운영 역할 저장', async () => {
-          const reason = promptReason('역할 변경 사유를 입력해 주세요.'); if (!reason) return;
-          const selected = [...roles.querySelectorAll('input:checked')].map(node => node.value);
-          try { await app().rpc('set_profile_roles', { p_target_profile_id: profile.id, p_role_codes: selected, p_reason_summary: reason }); await openOperationsSafety(); }
-          catch (error) { window.alert(friendly(error, '역할을 변경하지 못했습니다.')); }
+        if (canManageRoles) actions.append(accountAction('운영 역할 저장', () => {
+          const reason = promptReason(`${profile.display_name} · 역할 변경 사유를 입력해 주세요.`);
+          if (reason) return { name: 'set_profile_roles', args: {
+            p_target_profile_id: profile.id, p_role_codes: [...roles.querySelectorAll('input:checked')].map(node => node.value),
+            p_reason_summary: reason
+          } };
         }));
         card.append(el('p', '계정 상태', 'issue146-muted'), status, el('p', '부서 · 직책', 'issue146-muted'), department, position);
         if (canManageRoles) card.append(el('p', '일반 운영 역할', 'issue146-muted'), roles);
