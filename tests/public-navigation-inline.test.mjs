@@ -36,3 +36,15 @@ test('published root and generated articles use one controller without another n
     assert.equal(await readFile(path.join(root, 'privacy.html'), 'utf8'), '<h1>Unrelated static page</h1>');
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test('all standalone public shells are in sync and preserve page content on regeneration', async () => {
+  const { syncPublicShell, renderPublicShell } = await import('../scripts/public-shell.mjs');
+  assert.equal(await syncPublicShell(process.cwd()), 0);
+  const page = await readFile('greeting.html', 'utf8');
+  const broken = page.replace('태장 소개</a>', '다른 링크</a>');
+  assert.notEqual(broken, page);
+  assert.equal(renderPublicShell('greeting.html', broken), page);
+  assert.equal(page.split('href="about.html" aria-current="page"').length - 1, 3);
+  assert.throws(() => renderPublicShell('greeting.html', page + page), /count/);
+  assert.throws(() => renderPublicShell('greeting.html', page.replace('class="footer"', '')), /count/);
+});
