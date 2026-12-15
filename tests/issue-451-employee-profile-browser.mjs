@@ -116,7 +116,13 @@ try {
       await page.locator('.employee-section-record > summary').click();
       await page.getByText('기존 변경 이력·직원 관리 도구',{exact:true}).click();
       if (i===1) {
-        await page.locator('[data-employee-record-actions]').evaluate(el=>el.scrollIntoView({block:'end'}));
+        const actions=page.locator('[data-employee-record-actions]');
+        assert.deepEqual(await actions.locator('button').allTextContents(),['변경 이력','직원 삭제']);
+        await actions.evaluate(el=>el.scrollIntoView({block:'center'}));
+        const remove=actions.locator('[data-ops-delete-employee]');
+        await remove.hover();
+        assert.equal(await remove.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(156, 47, 47)','hover keeps the warning color');
+        await fits();
         await page.screenshot({path:path.join(output,device+'-history-tools.png')});
       }
       await page.getByRole('button',{name:'변경 이력',exact:true}).click();

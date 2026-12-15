@@ -360,6 +360,13 @@ try{
   await reviewCards.last().getByText(/작성 직원 B/).waitFor();
   assert.equal(await reviewCards.locator('[data-issue181-review-delete]').count(),2);
   assert.match(await reviewCards.first().innerText(),/활동 장소를 확인/);
+  if(width<=400){
+    const separated=await reviewCards.locator('[data-issue181-review-delete]').evaluateAll(nodes=>nodes.every(node=>{
+      const remove=node.getBoundingClientRect(),previous=node.previousElementSibling.getBoundingClientRect();
+      return remove.top-previous.bottom>=18 && remove.width<previous.width && remove.right<=innerWidth;
+    }));
+    assert.ok(separated,'mobile delete stays separate from approval and feedback');
+  }
   await page.screenshot({path:path.join(output,'review-'+width+'.png'),fullPage:true});
   const ids=['first','second'];
   assert.deepEqual(await page.evaluate(()=>reviewReads),{list:1,details:ids,handoffs:ids,submitters:ids,archives:[]});

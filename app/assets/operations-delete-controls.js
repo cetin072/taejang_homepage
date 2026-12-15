@@ -180,12 +180,12 @@
     const id = employee.id;
     if (!id || card.dataset.employeeProfile !== id || !employeeAuthority() || actions.hasAttribute('data-ops-employee-tools')) return;
     actions.dataset.opsEmployeeTools = '1';
+    appendHistoryButton({ targetType: 'employee' }, { id }, card, actions);
     if (!employee.protected) {
       const remove = actionButton('직원 삭제', () => confirmEmployeeDelete(id, card), true);
       remove.dataset.opsDeleteEmployee = '1';
       actions.append(remove);
     }
-    appendHistoryButton({ targetType: 'employee' }, { id }, card, actions);
   }
 
   function refreshRecords(config, value) {
