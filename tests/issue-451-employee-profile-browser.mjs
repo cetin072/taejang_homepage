@@ -44,6 +44,74 @@ try {
     const count = async(n)=>assert.equal(await page.locator('.employee-list-row').count(),n);
     const setFail = value=>page.evaluate(value=>{window.fail=value;},value);
     const file = ()=>page.locator('.employee-photo-actions input[type=file]').first().setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:image});
+    // Missing roster options must not silently substitute an active department or position.
+    await load();
+    await page.addScriptTag({url:(preview || 'http://127.0.0.1:'+server.address().port)+'/app/assets/issue-146-end-to-end.js'});
+    await page.evaluate(async()=>{
+      window.accountProbe={reads:0,writes:[],mode:'deny'};
+      window.prompt=()=>'가상 변경 사유';
+      window.confirm=()=>true;
+      const original=TaejangApp.rpc;
+      TaejangApp.rpc=async(name,args)=>{
+        if(name==='get_archived_employee_management')return [{id:'past',full_name:'가상 보관 직원'}];
+        if(name==='get_operations_account_management'){
+          accountProbe.reads++;
+          return {profiles:[
+            {id:'p',display_name:'가상 직원',account_status:'active',department_id:'old',position_id:'retired',roles:['worker'],linked_employee_uuid:'linked'},
+            {id:'pending',display_name:'가상 승인 대기',account_status:'pending',position_id:'pos1',roles:[]}
+          ],employees:[{id:'linked',linked_profile_id:'p'},{id:'new'}],
+          departments:[{id:'team',name:'운영팀'}],positions:[{id:'pos1',name:'사원'},{id:'pos2',name:'팀장'}],
+          roles:[{code:'worker',name:'직원'},{code:'lead',name:'팀장'}],can_manage_roles:true};
+        }
+        if(!['assign_profile_organization','set_profile_roles','restore_employee','link_employee_account','unlink_employee_account'].includes(name))return original(name,args);
+        accountProbe.writes.push({name,args});
+        if(accountProbe.mode==='wait')return new Promise(resolve=>{accountProbe.finish=resolve;});
+        if(accountProbe.mode==='missing')return null;
+        return {ok:false,code:'FORBIDDEN'};
+      };
+      await TaejangIssue146.openOperationsSafety();
+    });
+    const accountButton=name=>page.getByRole('button',{name,exact:true}).first();
+    const accountSelect=name=>page.getByRole('combobox',{name,exact:true}).first();
+    const orgSave=accountButton('소속·직책 저장'),roleSave=accountButton('운영 역할 저장');
+    const dept=accountSelect('부서'),position=accountSelect('직책');
+    assert.equal(await dept.locator('option:checked').innerText(),'기존 부서 확인 필요');
+    assert.equal(await position.locator('option:checked').innerText(),'기존 직책 확인 필요');
+    await orgSave.click();
+    await position.selectOption('pos2');
+    await orgSave.click();
+    assert.equal(await page.evaluate(()=>accountProbe.writes.length),0);
+    await dept.selectOption('team');
+    await orgSave.click();
+    assert.equal(await page.evaluate(()=>alerts.at(-1).includes('거절')),true);
+    assert.deepEqual(await page.evaluate(()=>accountProbe.writes[0].args),
+      {p_target_profile_id:'p',p_department_id:'team',p_position_id:'pos2',p_reason_summary:'가상 변경 사유'});
+    await page.evaluate(()=>{accountProbe.mode='missing';});
+    const lead=page.getByRole('checkbox',{name:'팀장'}).first();
+    await lead.check(); await roleSave.click();
+    assert.equal(await page.evaluate(()=>alerts.at(-1).includes('저장 결과')),true);
+    assert.deepEqual(await page.evaluate(()=>accountProbe.writes[1].args.p_role_codes),['worker','lead']);
+    await accountButton('직원 복원').click();
+    await accountButton('계정 연결 해제').click();
+    await page.locator('select').filter({hasText:'연결할 계정 선택'}).selectOption('pending');
+    await accountButton('이 계정과 연결').click();
+    assert.deepEqual(await page.evaluate(()=>accountProbe.writes.slice(2).map(w=>w.name)),
+      ['restore_employee','unlink_employee_account','link_employee_account']);
+    assert.equal(await page.evaluate(()=>accountProbe.reads),1);
+    assert.equal(await dept.inputValue(),'team'); assert.equal(await position.inputValue(),'pos2');
+    assert.equal(await lead.isChecked(),true);
+    assert.equal(await page.locator('[aria-label="계정 상태"]').last().isDisabled(),true);
+    await page.evaluate(()=>{accountProbe.mode='wait';});
+    await orgSave.evaluate(btn=>{btn.click();btn.click();});
+    assert.equal(await roleSave.isDisabled(),true);
+    assert.equal(await page.evaluate(()=>accountProbe.writes.length),6);
+    await page.evaluate(()=>accountProbe.finish({ok:true}));
+    await page.waitForFunction(()=>accountProbe.reads===2);
+    await roleSave.click();
+    await page.evaluate(async()=>{await TaejangEmployeeManagement.openEmployeeManagement();accountProbe.finish({ok:true});});
+    await page.locator('.employee-list-row').first().waitFor();
+    assert.equal(await page.evaluate(()=>accountProbe.reads),2,'late save cannot reopen the account screen');
+    console.log('ACCOUNT_SAVE_RECOVERY_PASS:'+device);
     // An HTTP success is not necessarily a saved edit. Late requests must not
     // replace a different profile, even if it is another edit of the same ID.
     for (const mode of ['team','direct','late-write','late-read']) {
