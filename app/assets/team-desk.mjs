@@ -617,6 +617,7 @@ export async function mountDesk(anchor){
   head.append(title,button('새로고침',refresh),button('업무 보고',()=>run(async()=>{
    await update();if(valid())reportDesk();
   })),button('반복 업무',rules),button('업무 등록',()=>create(),true));
+  if(director)head.insertBefore(button('경영분석',()=>run(openFlow)),head.children[3]);
   if(director)head.insertBefore(button('전무 비서',()=>run(openAssistant)),head.lastElementChild);
   for(const [id,label,items] of filters){
    const b=button('',()=>{filter=id;draw();bar.querySelector('[aria-pressed=true]')?.focus({preventScroll:true})});
@@ -958,6 +959,124 @@ export async function mountDesk(anchor){
  }
  // The board includes at least the last seven days of closures plus every open item.
  // Keep internal detail on screen. The printed copy starts with totals only.
+ async function openFlow(){
+  await update();
+  if(!valid()||board.seat!=='director')return;
+  const {teamFlow}=await import('./team-flow.mjs');
+  if(!valid())return;
+  const snapshot=board, now=Date.now(), flow=teamFlow(snapshot,now);
+  if(!flow)return;
+  const pct=(n,d)=>d?Math.round(n*100/d)+'%':'—';
+  const duration=h=>h==null?'계산할 기록 없음':h<1?Math.floor(h*60)+'분':Math.floor(h)+'시간 '+Math.floor(h*60%60)+'분';
+  const tabNames=['지금 확인','최근 7일','면담·고충'];
+  let selected=0;
+  function render(index){
+   selected=index;
+   show('경영분석');
+   const nav=el('div','','td-assist-nav'),panel=el('section','','td-flow');
+   tabNames.forEach((name,n)=>{
+    const tab=button(name,()=>render(n));
+    tab.setAttribute('aria-pressed',String(n===index));nav.append(tab);
+   });
+   body.append(nav,panel);
+   const hint=text=>panel.append(el('p',text,'td-asof'));
+   function drill(label,items){
+    show(label+' · '+items.length+'건');
+    body.append(button('경영분석으로',()=>render(selected)));
+    for(const t of items){
+     const row=button('',()=>{
+      list(t.id);
+      body.querySelector('h2').after(button('분석 목록으로',()=>drill(label,items)));
+     });
+     row.className='td-report-row';
+     const age=t.stage==='decision'?(now-Date.parse(t.last_event.at))/3600000:null;
+     row.append(el('small',seats[t.seat]+' · '+stages[t.stage]+' · '+t.due+' 기한'+
+      (Number.isFinite(age)&&age>=0?' · '+duration(age)+' 대기':'')),el('strong',t.title));
+     body.append(row);
+    }
+   }
+   function link(label,items,caption=''){
+    const row=button('',()=>drill(label,items));
+    row.disabled=!items.length;row.className='td-flow-link';
+    row.append(el('span',label),el('strong',items.length+'건'));
+    if(caption)row.append(el('small',caption));
+    return row;
+   }
+   if(index===0){
+    const scope=el('div','','td-flow-focus');
+    const label=flow.issues.length?'문제 보고':flow.decisions.length?'전무 결정 대기':flow.reviews.length?'결과 검토':
+     flow.late.length?'기한 초과':flow.unaccepted.length?'인수 지연':'';
+    const first=flow.issues[0]||flow.decisions[0]||flow.reviews[0]||flow.late[0]||flow.unaccepted[0];
+    if(first){
+     const go=button(first.title+' ›',()=>{list(first.id);body.querySelector('h2').after(button('경영분석으로',()=>render(0)))});
+     scope.append(el('small','먼저 확인 · '+seats[first.seat]+' · '+label),go);
+    }else scope.append(el('strong','현재 결정·검토 대기나 지연 업무가 없습니다.'));
+    const grid=el('div','','td-flow-grid');
+    grid.append(link('전무 결정 대기',flow.decisions,flow.decisions.length?'평균 '+duration(flow.waitHours):'대기 없음'),
+     link('문제 보고',flow.issues),link('결과 검토',flow.reviews),link('인수 지연',flow.unaccepted,'배정 후 2일 이상'),
+     link('기한 초과',flow.late),link('보완 진행',flow.rework));
+    panel.append(scope,grid);
+    hint('전체 팀 기준 · 한 업무가 여러 항목에 표시될 수 있습니다.');
+    const buy=button('구매 관리 열기',openPurchases);
+    panel.append(buy);
+    snapshot.buyCounts.then(c=>{
+     if(valid()&&buy.isConnected)buy.textContent='구매 승인 대기 '+c.pending+'건 · 구매 관리';
+    }).catch(()=>{});
+    panel.append(el('h3','팀별 미완료 업무 · '+flow.open.length+'건'));
+    for(const [seat,name] of Object.entries(seats)){
+     const tasks=flow.open.filter(t=>t.seat===seat);
+     const row=link(name,tasks);
+     const track=el('span','','td-flow-track'),fill=el('span');
+     track.setAttribute('aria-hidden','true');
+     fill.style.width=(100*tasks.length/(flow.open.length||1))+'%';track.append(fill);
+     row.classList.add('td-flow-team');row.firstChild.after(track);
+     if(snapshot.unstaffed?.includes(seat))row.append(el('small','담당 계정 미연결'));
+     panel.append(row);
+    }
+    hint('개선 제안은 채택한 뒤 업무량에 포함됩니다. 인수 지연은 한국 날짜 기준이며 휴일도 포함합니다.');
+   }else if(index===1){
+    hint(flow.since+' ~ '+snapshot.today+' · 한국시간');
+    function ratio(label,part,all,description){
+     const row=link(label,all,description);
+     row.classList.add('td-flow-rate');
+     row.querySelector('strong').textContent=pct(part.length,all.length);
+     row.firstChild.after(el('span',all.length?part.length+' / '+all.length+'건':'대상 없음'));
+     panel.append(row);
+    }
+    ratio('기한 준수율',flow.onTime,flow.completed,'최근 7일 완료 건 중 기한 내 제출 또는 완료한 비율입니다. 검토 업무는 최종 제출일로 계산합니다.');
+    ratio('보완 요청률',flow.returned,flow.reviewed,'검토를 마친 업무 중 한 번이라도 보완을 요청한 비율입니다. 같은 업무는 한 번만 셉니다.');
+    ratio('반복 업무 이행률',flow.repeatDone,flow.repeatDue,'기간 중 어제까지 마감한 반복 업무 중 현재 완료한 비율입니다. 실제 생성된 건만 셉니다.');
+    panel.append(el('h3','다시 살펴볼 업무'));
+    const gaps=el('div','','td-flow-grid'),good=new Set(flow.onTime);
+    gaps.append(link('기한 후 완료',flow.completed.filter(t=>!good.has(t))),link('보완 요청',flow.returned),
+     link('반복 미완료',flow.repeatDue.filter(t=>!finished(t))),link('개선 제안 대기',flow.ideas,'현재 전체'));
+    panel.append(gaps,el('h3','개선 제안 실적'));
+    const ideas=el('div','','td-flow-grid');
+    ideas.append(link('기간 중 채택',flow.adopted),link('기간 중 실행 완료',flow.implemented));
+    panel.append(ideas);
+    hint('채택일과 완료일을 따로 집계합니다. 비율을 누르면 계산에 포함된 업무를 볼 수 있습니다.');
+   }else{
+    const result=el('div','','td-flow-focus');
+    result.setAttribute('role','status');result.textContent='고충 처리 건수를 확인하고 있습니다.';
+    panel.append(result);
+    hint('누적 고충 면담 중 조치가 필요했던 건을 기준으로 합니다. 현장 해결과 후속 조치 완료를 합산합니다.');
+    panel.append(button('후속 조치 목록',()=>run(followups)),button('면담 원문',()=>run(records)));
+    run(async()=>{
+     try{
+      const {total,resolved}=await app.rpc('team_grievance_summary_v1',{});
+      if(!valid()||!result.isConnected)return;
+      if(!Number.isInteger(total)||!Number.isInteger(resolved)||resolved<0||total<resolved)throw Error();
+      result.replaceChildren(el('strong','고충 해결률 '+pct(resolved,total)),
+       el('span',total?'총 '+total+'건 · 해결 '+resolved+'건 · 미해결 '+(total-resolved)+'건':'조치가 필요한 고충 기록이 없습니다.'));
+     }catch(error){
+      if(error?.code==='42501')throw error;
+      if(valid()&&result.isConnected)result.textContent='집계를 불러오지 못했습니다. 면담·고충을 다시 눌러 주세요.';
+     }
+    });
+   }
+  }
+  render(0);
+ }
  function reportDesk(mode){
   const director=board.seat==='director', today=board.today;
   const monday=new Date(Date.parse(today)-((new Date(today).getUTCDay()+6)%7)*86400000).toISOString().slice(0,10);
