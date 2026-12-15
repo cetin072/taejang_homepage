@@ -10,7 +10,7 @@ const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 
 test('monthly document route belongs to the operations manager and existing sidebar owner', () => {
   const shell = read('app/assets/dashboard-shell.js');
-  assert.match(shell, /key: 'monthly_client_documents\.manage',[\s\S]*?label: '용역 서류',[\s\S]*?capabilities: \['monthly_client_documents\.manage'\]/);
+  assert.match(shell, /key: 'monthly_client_documents\.manage',[\s\S]*?label: '용역 서류',[\s\S]*?TaejangMonthlyClientDocumentsLoader/);
   const { registry: menuRegistry, plain } = loadNavigationContract();
   const monthly = menuRegistry.byKey('monthly_client_documents.manage');
   assert.equal(menuRegistry.sectionForItem(monthly).key, 'services');

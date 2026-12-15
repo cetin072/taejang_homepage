@@ -121,7 +121,8 @@
       if(!key) return;
       const item=registry()?.byKey?.(key);
       const wasRoleHidden=node.dataset?.roleHidden==='1';
-      const roleHidden=!item?.locked && (state.hiddenMenuKeys.has(key) || (item?.authorityKey && state.hiddenMenuKeys.has(item.authorityKey)));
+      // Sidebar visibility is per shortcut, even when two views share a server grant.
+      const roleHidden=!item?.locked && state.hiddenMenuKeys.has(key);
       if(roleHidden) node.dataset.roleHidden='1';
       else delete node.dataset.roleHidden;
       if(roleHidden) {
@@ -134,6 +135,7 @@
     });
     window.TaejangCapabilityUiGates?.refresh?.();
     window.TaejangRoleNavigationPriority?.refreshSectionVisibility?.();
+    if (state.editingDashboard) renderDashboardCardPicker();
   }
 
   function applySectionCollapse() {
@@ -374,7 +376,7 @@
   }
 
   function renderDashboardCardPicker() {
-    const picker=dashboardCardPicker();
+    const picker=el('dashboard-main')?.querySelector('[data-dashboard-card-picker]');
     if(!picker || picker.hidden) return;
     const items=window.TaejangDashboardPriorityCards?.availableCardItems?.() || [];
     const existing=new Set(cardOrder());
@@ -994,6 +996,11 @@
   }
 
   document.addEventListener('taejang-open-platform-settings',renderSettings);
+  function refreshOpenPicker() {
+    if (state.editingDashboard) queueMicrotask(renderDashboardCardPicker);
+  }
+  document.addEventListener('taejang-menu-authority-changed', refreshOpenPicker);
+  document.addEventListener('taejang-capabilities-ready', refreshOpenPicker);
   let shellReady = false;
   document.addEventListener('taejang-app-ready', () => { shellReady = true; queueMicrotask(refresh); });
   document.addEventListener('taejang-capabilities-ready', () => { if (shellReady) queueMicrotask(refresh); });

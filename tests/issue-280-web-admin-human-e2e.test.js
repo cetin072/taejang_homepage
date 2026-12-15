@@ -28,7 +28,9 @@ test('promotion lead operational capabilities appear through the shared master s
     assert.match(gates, new RegExp(`'${capability.replace('.', '\\.')}'`));
   }
   assert.doesNotMatch(dashboard, /label: '일정 관리'/);
-  assert.match(dashboard, /label: '공지 관리'[\s\S]*notice-admin-panel[\s\S]*notice\.manage/);
+  assert.match(dashboard, /key: 'notice\.manage',[\s\S]*label: '공지 관리'[\s\S]*notice-admin-panel/);
+  const {registry,plain}=require('./helpers/navigation-contract').loadNavigationContract();
+  assert.deepEqual(plain(registry.byKey('notice.manage').capabilities), ['notice.manage']);
   assert.match(dashboard, /function masterMenuItems\(\)/);
   assert.doesNotMatch(migration, /payroll\.manage|payroll\.operator|payroll\.draft/i);
 });

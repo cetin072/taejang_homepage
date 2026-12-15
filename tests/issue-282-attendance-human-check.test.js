@@ -17,8 +17,8 @@ const migration = read('supabase/migrations/20260920173000_issue_282_missing_tim
 
 test('sidebar uses one canonical new-employee label while capabilities decide direct create vs request behavior', () => {
   assert.match(dashboard, /label: '신규 직원 등록'/);
-  assert.match(dashboard, /employee\.create/);
-  assert.match(dashboard, /employee\.request_change/);
+  const {registry,plain}=require('./helpers/navigation-contract').loadNavigationContract();
+  assert.deepEqual(plain(registry.byKey('employee.new').capabilities), ['employee.create','employee.request_change']);
   assert.match(navigation, /\['신규 직원 등록 요청', '신규 직원 등록'\]|\['신규 직원 등록 요청'/);
   assert.match(navigation, /\['신규 직원 등록 요청', '신규 직원 등록'\]|\['신규 직원 등록 요청'/);
   assert.match(navigation, /\['신규 직원 등록 요청', '신규 직원 등록'\]|신규 직원 등록 요청/);

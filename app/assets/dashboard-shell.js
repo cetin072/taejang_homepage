@@ -197,9 +197,7 @@
     const menuKey = item.key || registryItem?.key;
     if (menuKey) node.dataset.menuKey = menuKey;
     node.dataset.masterMenuItem = '1';
-    const capabilities = Array.isArray(item.capabilities) && item.capabilities.length
-      ? item.capabilities
-      : (registryItem?.capabilities || []);
+    const capabilities = registryItem?.capabilities || [];
     if (capabilities.length) {
       node.dataset.capabilityAny = capabilities.join('|');
     }
@@ -234,6 +232,7 @@
   }
 
   function masterMenuItems() {
+    const registry = window.TaejangPlatformNavigationRegistry;
     return [
       { key:'logistics.manage', label:'물류 관리', run:async () => {
         await import('/app/assets/logistics.js');
@@ -248,8 +247,7 @@
       {
         key: 'employee.manage', label: '직원 관리',
         run: () => openEmployee('existing'),
-        dataKey: 'employee-management',
-        capabilities: ['employee.view_all', 'employee.view_scoped']
+        dataKey: 'employee-management'
       },
       {
         key: 'employee.organization', label: '조직도',
@@ -262,46 +260,39 @@
       },
       {
         key: 'leave.manage', label: '연차 관리',
-        run: () => { if (!featureUnavailable('employee-leave', '연차 관리 기능')) window.TaejangEmployeeLeave?.open(); },
-        capabilities: ['leave.manage']
+        run: () => { if (!featureUnavailable('employee-leave', '연차 관리 기능')) window.TaejangEmployeeLeave?.open(); }
       },
       {
         key: 'employee.new', label: '신규 직원 등록',
         run: () => openEmployee('new'),
-        dataKey: 'employee-new',
-        capabilities: ['employee.create', 'employee.request_change']
+        dataKey: 'employee-new'
       },
       {
         key: 'account.approval', label: '가입 승인',
         run: openSignupApproval,
-        dataKey: 'account-approval',
-        capabilities: ['employee.onboard', 'account.approve', 'account.reject']
+        dataKey: 'account-approval'
       },
       {
         key: 'promotion.write',
         label: '홍보 글 작성',
         run: openPromotionWrite,
-        dataKey: 'promotion-write',
-        capabilities: ['promotion.write','promotion.edit_any_unpublished']
+        dataKey: 'promotion-write'
       },
       {
         key: 'promotion.revision',
         label: '보완 요청받은 글',
         run: () => openPromotion('revision'),
-        dataKey: 'promotion-returned',
-        capabilities: ['promotion.edit_own','promotion.edit_any_unpublished']
+        dataKey: 'promotion-returned'
       },
       {
         key: 'promotion.sent',
         label: '보낸 글',
-        run: openSentPromotion,
-        capabilities: ['promotion.write']
+        run: openSentPromotion
       },
       {
         key: 'promotion.review',
         label: '홍보 검토',
-        run: () => openPromotion('review'),
-        capabilities: ['promotion.review_lead', 'promotion.review_operations', 'promotion.review_ceo']
+        run: () => openPromotion('review')
       },
       {
         key: 'promotion.publication',
@@ -311,31 +302,26 @@
       {
         key: 'promotion.existing',
         label: '공개 홍보글 관리',
-        run: openExistingPromotion,
-        capabilities: ['promotion.manage_recent_public','promotion.archive','promotion.restore']
+        run: openExistingPromotion
       },
       {
         key: 'homepage.content',
         label: '홈페이지 내용 관리',
-        run: openHomepageManagement,
-        capabilities: ['homepage.draft','homepage.review','homepage.approve_apply']
+        run: openHomepageManagement
       },
       {
         key: 'homepage.direct',
         label: '홈페이지 직접 수정',
-        run: openHomepageDirect,
-        capabilities: ['homepage.direct_edit']
+        run: openHomepageDirect
       },
       {
         key: 'notice.manage',
         label: '공지 관리',
-        run: () => openPanel('notice-admin-panel', 'manage'),
-        capabilities: ['notice.manage']
+        run: () => openPanel('notice-admin-panel', 'manage')
       },
       {
         key: 'strategy.reports',
         label: '내 전략보고',
-        visibleRoles: ['operations_manager'],
         run: async () => {
           const reports = await import('/app/assets/strategy-reports.mjs');
           window.TaejangStrategyReports = reports;
@@ -345,7 +331,6 @@
       {
         key: 'daily_briefing.manage',
         label: '일일 브리핑',
-        capabilities: ['daily_briefing.manage'],
         run: async () => {
           const briefing = await import('/app/assets/daily-briefing.mjs');
           window.TaejangDailyBriefing = briefing;
@@ -355,8 +340,7 @@
       {
         key: 'erp_sales.manage',
         label: '기준정보·매출 관리',
-        run: () => window.TaejangErpSalesLoader?.(),
-        capabilities: ['erp_sales.read']
+        run: () => window.TaejangErpSalesLoader?.()
       },
       {
         key: 'erp_sales.quotation',
@@ -364,14 +348,12 @@
         run: async () => {
           const {mountGeneralQuotation} = await import('/app/assets/general-quotation.mjs');
           mountGeneralQuotation(el('dashboard-main'));
-        },
-        capabilities: ['erp_sales.read']
+        }
       },
       {
         key: 'erp_sales.contracts',
         label: '계약·월 매출',
-        run: () => window.TaejangErpSalesLoader?.('contracts'),
-        capabilities: ['erp_sales.read']
+        run: () => window.TaejangErpSalesLoader?.('contracts')
       },
       {
         key: 'monthly_client_documents.manage',
@@ -381,52 +363,48 @@
           return window.TaejangMonthlyClientDocumentsLoader?.({
             companyId: params.get('serviceCompany'), month: params.get('serviceMonth')
           });
-        },
-        capabilities: ['monthly_client_documents.manage']
+        }
       },
       {
         key: 'attendance.view',
         label: '출근부',
-        run: openAttendance,
-        capabilities: ['attendance.admin_view']
+        run: openAttendance
       },
       {
         key: 'attendance.correct',
         label: '근태 보정',
-        run: openAttendanceCorrection,
-        capabilities: ['attendance.correct']
+        run: openAttendanceCorrection
       },
       {
         key: 'payroll.manage',
         label: '근태·급여관리',
-        run: () => window.TaejangMonthEndPayrollLoader?.(true),
-        capabilities: ['payroll.manage']
+        run: () => window.TaejangMonthEndPayrollLoader?.(true)
       },
       {
         key: 'payslip.issue',
         label: '급여명세서',
-        run: () => window.TaejangMonthEndPayrollLoader?.(false),
-        capabilities: ['payslip.issue']
+        run: () => window.TaejangMonthEndPayrollLoader?.(false)
       },
       {
         key: 'support.profile',
         label: '기업 프로필',
-        run: () => openSupport('profile'),
-        capabilities: ['support_radar.management_view', 'support_radar.management_edit']
+        run: () => openSupport('profile')
       },
       {
         key: 'support.radar',
         label: '지원사업 레이더',
-        run: () => openSupport('radar'),
-        capabilities: ['support_radar.management_view']
+        run: () => openSupport('radar')
       },
       {
         key: 'support.mywork',
         label: '내 지원사업',
-        run: () => openSupport('mywork'),
-        capabilities: ['support_radar.assigned_work']
+        run: () => openSupport('mywork')
       },
-    ].filter(item => item.key !== 'employee.organization' || window.TaejangApp?.getContext?.()?.can_view_org_chart === true);
+    ].filter(item => {
+      // Never expose an unregistered action if the registry fails to load.
+      if (item.key === 'dashboard') return true;
+      return registry?.availableToAccount(registry.byKey(item.key), window.TaejangApp);
+    });
   }
 
   let activeView = null, openingView = false, pendingView = null, activeViewAddress = null, viewDirty = false, dashboardRender = null;
@@ -434,7 +412,7 @@
     const action = document.querySelector('[data-platform-settings-action]');
     if (action) action.disabled = openingView;
   }
-  const viewMenuKey = key => ['erp_sales.contracts','erp_sales.quotation'].includes(key) ? 'erp_sales.manage' : (window.TaejangPlatformNavigationRegistry?.byKey(key)?.authorityKey || key);
+  const viewMenuKey = key => window.TaejangPlatformNavigationRegistry?.byKey(key)?.authorityKey || key;
   function viewUrl(key, serviceDocument) {
     const url = new URL(location.href);
     url.searchParams.set('view', key);
@@ -489,9 +467,7 @@
   }
   function roleAllows(item, role) {
     const registry = window.TaejangPlatformNavigationRegistry;
-    const app = window.TaejangApp;
-    return Boolean(item && registry?.visibleForRole(registry.byKey(item.key) || item, role) !== false
-      && (!item.capabilities?.length || (app.hasCapabilityContract?.() && item.capabilities.some(code => app.can?.(code) === true))));
+    return item?.key === 'dashboard' || Boolean(item && registry?.roleAllows(registry.byKey(item.key), role, window.TaejangApp));
   }
   function showAccessNotice(message, retry) {
     const notice = text('section', '', 'dashboard-section');

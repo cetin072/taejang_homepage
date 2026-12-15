@@ -213,10 +213,9 @@ test('employee management uses canonical sidebar labels and capability-driven ex
   assert.match(dashboardShell, /dataKey: 'employee-new'/);
   assert.match(dashboardShell, /label: '직원 관리'/);
   assert.match(dashboardShell, /label: '신규 직원 등록'/);
-  assert.match(dashboardShell, /employee\.view_all/);
-  assert.match(dashboardShell, /employee\.view_scoped/);
-  assert.match(dashboardShell, /employee\.create/);
-  assert.match(dashboardShell, /employee\.request_change/);
+  const {registry,plain}=loadNavigationContract();
+  assert.deepEqual(plain(registry.byKey('employee.manage').capabilities), ['employee.view_all','employee.view_scoped']);
+  assert.deepEqual(plain(registry.byKey('employee.new').capabilities), ['employee.create','employee.request_change']);
   assert.match(dashboardShell, /openEmployee\('new'\)/);
   assert.match(source, /\.employee-view-tabs \{ display:none !important; \}/);
 });

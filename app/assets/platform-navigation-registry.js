@@ -18,11 +18,11 @@
     { key:'strategy.reports', label:'내 전략보고', section:'전략·경영관리', capabilities:[], visibleRoles:['operations_manager'] },
 
     { key:'erp_sales.manage', label:'매출·정산', section:'매출·정산관리', capabilities:['erp_sales.read'], visibleRoles:['operations_manager'] },
-    { key:'erp_sales.quotation', label:'공용 견적서', section:'매출·정산관리', capabilities:['erp_sales.read'], visibleRoles:['operations_manager'] },
+    { key:'erp_sales.quotation', authorityKey:'erp_sales.manage', label:'공용 견적서', section:'매출·정산관리', capabilities:['erp_sales.read'], visibleRoles:['operations_manager'] },
 
     { key:'logistics.manage', label:'물류 견적·거래', section:'매출·정산관리', capabilities:[], visibleRoles:['department_lead','promotion_lead','operations_manager','ceo'] },
 
-    { key:'erp_sales.contracts', label:'용역 계약·월 매출', section:'용역 관리', capabilities:['erp_sales.read'], visibleRoles:['operations_manager'] },
+    { key:'erp_sales.contracts', authorityKey:'erp_sales.manage', label:'용역 계약·월 매출', section:'용역 관리', capabilities:['erp_sales.read'], visibleRoles:['operations_manager'] },
     { key:'monthly_client_documents.manage', label:'월간 용역 서류', section:'용역 관리', capabilities:['monthly_client_documents.manage'], visibleRoles:['operations_manager'] },
 
     { key:'employee.manage', label:'직원 관리', section:'인사·근태관리', capabilities:['employee.view_all','employee.view_scoped'] },
@@ -155,6 +155,19 @@
     return !item?.visibleRoles || item.visibleRoles.includes(role);
   }
 
+  // Organization membership is required even when a personal grant is present.
+  function availableToAccount(item, app) {
+    return Boolean(item && (item.key !== 'employee.organization' || app?.getContext?.()?.can_view_org_chart === true));
+  }
+
+  // Role and capability checks are shared by direct links and dashboard shortcuts.
+  // Personal grants/denials are applied separately by the menu authority contract.
+  function roleAllows(item, role, app) {
+    if (!availableToAccount(item, app) || !visibleForRole(item, role)) return false;
+    return !item.capabilities?.length || Boolean(app?.hasCapabilityContract?.()
+      && item.capabilities.some(code => app.can?.(code) === true));
+  }
+
   window.TaejangPlatformNavigationRegistry = {
     ITEMS,
     SECTIONS,
@@ -171,6 +184,8 @@
     keyForNode,
     itemForNode,
     visibleForRole,
+    availableToAccount,
+    roleAllows,
     orderIndex,
     cleanLabel
   };

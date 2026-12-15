@@ -50,7 +50,7 @@ test('promotion writing uses canonical shared sidebar labels owned by dashboard 
   assert.match(dashboardShell, /key: 'promotion\.revision'[\s\S]*보완 요청받은 글/);
   assert.match(dashboardShell, /key: 'promotion\.sent'[\s\S]*보낸 글/);
   assert.match(dashboardShell, /promotion\.write/);
-  assert.match(dashboardShell, /promotion\.edit_own/);
+  assert.ok(loadNavigationContract().registry.byKey('promotion.revision').capabilities.includes('promotion.edit_own'));
   assert.match(workspace, /filter\(item => item\.lifecycle === 'draft'\)/);
   assert.match(workspace, /임시저장한 글/);
   assert.doesNotMatch(ux, /section\.remove\(\)/);
@@ -71,8 +71,9 @@ test('promotion writing uses canonical shared sidebar labels owned by dashboard 
 });
 
 test('promotion and homepage management sidebar slots are capability-driven by the canonical shell', () => {
-  assert.match(dashboardShell, /key: 'promotion\.existing'[\s\S]*promotion\.manage_recent_public[\s\S]*promotion\.archive/);
-  assert.match(dashboardShell, /key: 'homepage\.content'[\s\S]*homepage\.draft[\s\S]*homepage\.review[\s\S]*homepage\.approve_apply/);
+  const {registry,plain}=loadNavigationContract();
+  assert.deepEqual(plain(registry.byKey('promotion.existing').capabilities), ['promotion.manage_recent_public','promotion.archive','promotion.restore']);
+  assert.deepEqual(plain(registry.byKey('homepage.content').capabilities), ['homepage.draft','homepage.review','homepage.approve_apply']);
   assert.match(dashboardShell, /function openExistingPromotion\(\)/);
   assert.match(dashboardShell, /function openHomepageManagement\(\)/);
   assert.match(ux, /openInformationHub/);
