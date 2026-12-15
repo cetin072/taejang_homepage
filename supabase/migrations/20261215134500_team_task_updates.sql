@@ -71,6 +71,7 @@ declare
  message text;
  image bytea;
  result jsonb;
+ pending_count bigint;
 begin
  -- Only aggregate results leave the database on the employee home screen.
  if op in ('inbox','approvals') then
@@ -79,14 +80,15 @@ begin
      result:=team_desk.run('board','{}'::jsonb);
      if result is null then return null; end if;
      who:=result->>'seat';
+     select count(*) into pending_count from team_desk.purchases p where who='director' and p.stage='pending';
      select jsonb_build_object(
-       'action',count(*) filter(where (seat=who and stage in ('new','doing')) or
+       'action',pending_count + count(*) filter(where (seat=who and stage in ('new','doing')) or
          (who='director' and stage in ('idea','decision','issue','review'))),
        'late',count(*) filter(where stage<>'idea' and due<(result->>'today')::date),
        'today',count(*) filter(where stage<>'idea' and due=(result->>'today')::date),
        'fresh',count(*) filter(where stage='new' and seat=who),
        'decisions',count(*) filter(where who='director' and stage in ('issue','decision','review')),
-       'purchases',(select count(*) from team_desk.purchases p where who='director' and p.stage='pending'))
+       'purchases',pending_count)
        into result from team_desk.tasks where stage not in ('closed','declined') and (seat=who or who='director');
      return result;
    end if;

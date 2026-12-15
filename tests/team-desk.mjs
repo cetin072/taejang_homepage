@@ -234,6 +234,9 @@ async function testPurchases(){
  await assert.rejects(buyCall('request',{...order,id:randomUUID()}));
  await assert.rejects(change('decline',1,{note:' '}));
  await change('approve',1,{note:'승인'});
+ const afterApproval=await updatesCall('inbox');
+ assert.equal(afterApproval.purchases,0);
+ assert.equal(afterApproval.action,home.action-1,'Approval must remove one action from the director home total');
  await assert.rejects(change('approve',1),/STALE/);
  assert.equal((await get()).approved,order.amount);
  assert.equal((await get()).approved_on,today);
