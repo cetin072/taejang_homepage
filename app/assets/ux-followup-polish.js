@@ -67,23 +67,6 @@
     return true;
   }
 
-  function effectiveRoles() {
-    const roles = app()?.getEffectiveRoles?.();
-    if (Array.isArray(roles)) return new Set(roles);
-    return new Set((app()?.getContext?.()?.roles || []).map(item => item?.code).filter(Boolean));
-  }
-
-  function hideRoutineSupportRadarMenus() {
-    if (window.TaejangSupportRadarAccess?.canManagementView?.()) return;
-    const roles = effectiveRoles();
-    if (!roles.has('promotion_staff') && !roles.has('office_staff')) return;
-    document.querySelectorAll('[data-support-my-work-nav], [data-support-radar-nav-group]').forEach(node => {
-      node.hidden = true;
-      node.dataset.issue187RoutineHidden = '1';
-    });
-    document.querySelectorAll('[data-support-radar-shortcut]').forEach(node => node.remove());
-  }
-
   function polishPromotionComposer() {
     const composer = byId('dashboard-main')?.querySelector('.phase-c-board-composer');
     if (!composer) return;
@@ -170,7 +153,6 @@
     simplifyNoticeForm();
     bindImportedImageErrorGuard();
     installImportedImageSaveGuard();
-    hideRoutineSupportRadarMenus();
     polishPromotionComposer();
   }
 

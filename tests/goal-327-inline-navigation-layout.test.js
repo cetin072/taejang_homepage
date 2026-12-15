@@ -20,7 +20,6 @@ const issue207 = read('app/assets/issue-207-promotion-information-ux.js');
 const workflowNavigation = read('app/assets/phase-c-workflow-navigation.js');
 const employeeManagement = read('app/assets/employee-management.js');
 const dashboardPriority = read('app/assets/dashboard-priority-cards.js');
-const supportRadar = read('app/assets/support-radar.js');
 const attendance = read('app/assets/attendance-admin.js');
 const accountApproval = read('app/assets/phase-c-account-approval.js');
 
@@ -106,14 +105,10 @@ test('Goal 327 CSS remains balanced and hover/focus affordances avoid geometry m
   assert.doesNotMatch(hoverBlock, /\b(?:margin|padding|width|height|min-height|max-height|font-size|font-weight|transform)\s*:/);
 });
 
-test('Goal 327 uses stable dashboard keys and keeps payroll and support in-platform', () => {
+test('Goal 327 uses stable dashboard keys and keeps payroll in-platform', () => {
   assert.match(dashboardPriority, /DEFAULT_CARD_KEY_ORDER/);
   assert.match(dashboardPriority, /mergeSavedOrder/);
   assert.match(dashboardPriority, /CustomEvent\('taejang-open-payroll'\)/);
-  assert.match(supportRadar, /dashboardCardKey = 'support\.radar'/);
-  assert.match(supportRadar, /button\('지원사업 찾기', \(\) => open\('dashboard'\)\)/);
-  assert.match(supportRadar, /button\('기업 프로필', renderProfile, true\)/);
-  assert.doesNotMatch(supportRadar, /window\.open\('index\.html\?support=/);
   assert.match(attendance, /dashboardCardKey = 'attendance\.today'/);
   assert.match(accountApproval, /dashboardCardKey = 'account\.signup-requests'/);
 });

@@ -128,10 +128,6 @@
     }) || null;
   }
 
-  function supportGroup(nav) {
-    return directItems(nav).find(node => node.dataset?.supportRadarNavGroup || node.dataset?.supportMyWorkNav) || null;
-  }
-
   function moveAfter(nav, node, anchor) {
     if (!node || !anchor || node === anchor || node.hidden) return;
     const reference = anchor.nextSibling;

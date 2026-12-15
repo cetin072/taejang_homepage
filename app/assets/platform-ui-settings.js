@@ -44,7 +44,6 @@
     '팀 직원 관리':'employee.manage', 'employee.team':'employee.manage',
     '홈페이지 수정 승인':'homepage.content', 'homepage.change-approval':'homepage.content',
     '오늘 출근부':'attendance.view', 'attendance.today':'attendance.view',
-    '지원사업 레이더':'support.radar',
     '공지 등록':'notice.manage',
     '공지 관리':'notice.manage'
   });
@@ -213,10 +212,9 @@
   function dashboardCardKey(node) {
     if(!node) return null;
     const existing=node.dataset?.dashboardCardKey;
-    const marker = node.dataset?.supportRadarShortcut ? 'support.radar'
-      : node.dataset?.attendanceCard ? 'attendance.view'
-        : node.dataset?.phaseCAccountApprovalCard ? 'account.approval'
-          : null;
+    const marker = node.dataset?.attendanceCard ? 'attendance.view'
+      : node.dataset?.phaseCAccountApprovalCard ? 'account.approval'
+        : null;
     const raw=existing || marker || node.dataset?.priorityDashboardCard || node.querySelector('h3')?.textContent?.trim();
     const key=raw ? normalizeDashboardKey(String(raw)) : null;
     if(key) node.dataset.dashboardCardKey=key;

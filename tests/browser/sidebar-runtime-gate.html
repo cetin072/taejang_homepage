@@ -70,12 +70,6 @@
       { id: 'youtube', label: '공식 유튜브', href: 'https://youtube.com/@taejangofficial' }
     ] };
     window.TaejangIssue181PromotionLiveUx = {};
-    window.TaejangSupportRadarLifecycle = { emit() {} };
-    window.TaejangSupportRadarAccess = {
-      canAssignedWork: () => ['promotion_lead', 'operations_manager'].includes(currentRoute),
-      canManagementView: () => currentRoute === 'operations_manager',
-      canManagementEdit: () => currentRoute === 'operations_manager'
-    };
     window.TaejangApp = {
       getRoute: () => currentRoute,
       getContext: () => ({ display_name: '사이드바 QA', can_view_org_chart: currentRoute !== 'external_guide', roles: [{ code: currentRoute }] }),
@@ -127,8 +121,6 @@
         if (name === 'get_promotion_publication_admin') return { items: [] };
         if (name === 'list_public_content_change_requests') return [];
         if (name === 'list_information_publication_requests') return [];
-        if (name === 'support_get_company_profile') return { profile: null, locations: [], qualifications: [], business_areas: [], partners: [], benefits: [], can_edit: true, stale_evaluation_count: 0 };
-        if (name === 'support_list_notices') return [];
         if (name === 'get_attendance_admin_today') return { rows: [] };
         if (name === 'get_my_attendance_today') return { is_workday: true, attendance_required: true, clock_in: null, clock_out: null };
         return [];
@@ -148,8 +140,6 @@
   <script src="../../app/assets/operations-homepage-direct.js"></script>
   <script src="../../app/assets/issue-146-end-to-end.js"></script>
   <script src="../../app/assets/promotion-approved-delete-ux.js"></script>
-  <script src="../../app/assets/support-radar.js"></script>
-  <script src="../../app/assets/support-radar-my-work.js"></script>
   <script src="../../app/assets/role-navigation-priority.js"></script>
   <script src="../../app/assets/mobile-sidebar-dismiss.js"></script>
   <script src="../../app/assets/issue-207-promotion-information-ux.js"></script>
@@ -162,15 +152,11 @@
     const directItems = () => [...document.getElementById('app-nav').children];
     const visibleItems = () => directItems().filter(node => !node.hidden && node.dataset.navSuppressed !== '1');
     const visibleLeafItems = () => visibleItems().filter(node => node.dataset.navSectionToggle !== '1');
-    const itemLabel = node => (node.dataset.supportMyWorkNav || node.dataset.supportRadarNavGroup) ? '지원사업' : clean(node);
-    const labels = () => visibleLeafItems().map(itemLabel);
-    const find = label => visibleLeafItems().find(node => itemLabel(node) === label || clean(node) === label);
+    const labels = () => visibleLeafItems().map(clean);
+    const find = label => visibleLeafItems().find(node => clean(node) === label);
     const navSignature = () => visibleItems().map(node => {
       const section = node.dataset.sectionLabel || '';
-      const inner = (node.dataset.supportMyWorkNav || node.dataset.supportRadarNavGroup)
-        ? [...node.querySelectorAll('button')].map(button => button.textContent.trim()).join(',')
-        : '';
-      return `${itemLabel(node)}[${section}](${inner})`;
+      return `${clean(node)}[${section}]`;
     }).join('|');
 
     function waitForStable(timeout = 1500) {
@@ -405,7 +391,7 @@
       for (const hidden of ['지원사업 찾기', '기업 프로필', '내 지원사업', '보완 요청받은 글', '발행 관리', '외부 급여초안 상신', '외부 급여초안 검토']) {
         assert(!current.includes(hidden), `운영총괄 1차 메뉴에서 숨겨야 할 업무가 노출됨: ${hidden}`);
       }
-      assert(!document.querySelector('#app-nav [data-nav-section-toggle][data-section-key="support"]:not([hidden])'), '비활성 지원사업 그룹 노출');
+      assert(!document.querySelector('#app-nav [data-nav-section-toggle][data-section-key="support"]:not([hidden])'), '삭제된 지원사업 그룹 노출');
       assert(current.filter(label => label.startsWith('공지')).join('|') === '공지 관리', '공지 등록/관리가 sidebar에 중복 노출됨');
       assertRetiredAbsent(current, 'operations_manager');
       assertNoDuplicateLeafLabels('operations_manager');
@@ -533,13 +519,14 @@
       const writesBefore = preferenceWrites.length;
       savedSidebarOrder = {
         sections: ['homepage','promotion','payroll','employee-account','logistics','sales','work-reports','operations','services','support'],
-        menus: ['logistics.manage','erp_sales.quotation','erp_sales.manage']
+        menus: ['logistics.manage','support.radar','erp_sales.quotation','erp_sales.manage']
       };
       savedCollapsedSections = ['sales', 'payroll', 'promotion', 'work-reports'];
       await window.TaejangPlatformUiSettings.refresh();
       await wait(40);
       const preference = window.TaejangPlatformUiSettings.getSidebarPreference();
-      const present = ['promotion-homepage','people-attendance','sales-settlement','strategy','work-schedule','services','support'];
+      assert(!preference.sectionOrder.includes('support') && !preference.menuOrder.includes('support.radar'), '삭제한 메뉴가 개인 설정에 다시 나타남');
+      const present = ['promotion-homepage','people-attendance','sales-settlement','strategy','work-schedule','services'];
       assert(preference.sectionOrder.filter(key=>present.includes(key)).join('|') === present.join('|'), '개인별 카테고리 순서가 병합 과정에서 초기화됨');
       assert(preferenceWrites.length === writesBefore, '설정 읽기만으로 저장 요청을 보냄');
       const category = key => document.querySelector(`#app-nav > [data-section-key="${key}"]`);

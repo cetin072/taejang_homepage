@@ -85,10 +85,10 @@
 
   /* Local modules keep their renderers and interaction states. Share their
      surfaces and active controls without affecting exported/printed templates. */
-  #desktop-app-shell :is(.employee-management,.payroll-month-end,.erp-sales,.lg,.monthly-client-documents,.support-radar-shell) {
+  #desktop-app-shell :is(.employee-management,.payroll-month-end,.erp-sales,.lg,.monthly-client-documents) {
     color:var(--app-text);
   }
-  #desktop-app-shell :is(.erp-body,.erp-tabs,.employee-form,.employee-list-panel,.attendance-admin-panel,.pme-heading,.pme-body,.pme-steps,.pme-table-box,.lg-panel,.mcd-panel,.support-radar-stat,.support-radar-section,.support-radar-row) {
+  #desktop-app-shell :is(.erp-body,.erp-tabs,.employee-form,.employee-list-panel,.attendance-admin-panel,.pme-heading,.pme-body,.pme-steps,.pme-table-box,.lg-panel,.mcd-panel) {
     border-color:var(--app-border);border-radius:var(--app-radius);
   }
   #desktop-app-shell :is(.pme-steps,.erp-sale-workflow) { background:var(--erp-surface-soft);border-radius:var(--app-radius); }

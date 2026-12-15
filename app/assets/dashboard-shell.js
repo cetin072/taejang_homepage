@@ -40,7 +40,6 @@
     '팀 직원 관리':'employee.team',
     '홈페이지 수정 승인':'homepage.change-approval',
     '오늘 출근부':'attendance.view',
-    '지원사업 레이더':'support.radar',
     '공지 등록':'notice.manage',
     '공지 관리':'notice.manage'
   });
@@ -112,19 +111,6 @@
     const api = window.TaejangAttendanceIntegrity?.openCorrectionScreen;
     if (typeof api === 'function') return api();
     window.TaejangFeatureHealth?.showFailure?.('근태 보정 기능');
-  }
-  function openSupport(view) {
-    closeSidebar();
-    if (view === 'mywork') {
-      if (featureUnavailable('support-radar-my-work', '내 지원사업 기능')) return;
-      const openMyWork = window.TaejangSupportRadarMyWork?.renderList;
-      if (typeof openMyWork === 'function') return openMyWork();
-      return window.TaejangFeatureHealth?.showFailure?.('내 지원사업 기능');
-    }
-    if (featureUnavailable('support-radar', '지원사업 기능')) return;
-    const open = window.TaejangSupportRadar?.open;
-    if (typeof open === 'function') return open(view === 'profile' ? 'profile' : 'dashboard');
-    window.TaejangFeatureHealth?.showFailure?.('지원사업 기능');
   }
   function button(label, action) { const node = text('button', label, 'button button-quiet'); node.type = 'button'; node.addEventListener('click', action); return node; }
   function closeSidebar() {
@@ -389,21 +375,6 @@
         key: 'payslip.issue',
         label: '급여명세서',
         run: () => window.TaejangMonthEndPayrollLoader?.(false)
-      },
-      {
-        key: 'support.profile',
-        label: '기업 프로필',
-        run: () => openSupport('profile')
-      },
-      {
-        key: 'support.radar',
-        label: '지원사업 레이더',
-        run: () => openSupport('radar')
-      },
-      {
-        key: 'support.mywork',
-        label: '내 지원사업',
-        run: () => openSupport('mywork')
       },
     ].filter(item => {
       // Never expose an unregistered action if the registry fails to load.

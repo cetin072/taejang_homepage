@@ -9,12 +9,9 @@
     { key:'people-attendance', label:'인사·근태관리', legacyKeys:['employee-account','payroll'] },
     { key:'work-schedule', label:'업무·일정관리', legacyKeys:['work-reports','operations'] },
     { key:'promotion-homepage', label:'홍보·홈페이지', legacyKeys:['promotion','homepage'] },
-    { key:'support', label:'지원사업 관리' },
     { key:'official_channels', label:'공식 채널' }
   ]);
 
-  // Keep the existing database and saved section order when discovery is paused.
-  const supportRadarEnabled = false;
   const ITEMS = Object.freeze([
     { key:'dashboard', label:'대시보드', section:null, locked:true },
     { key:'strategy.reports', label:'내 전략보고', section:'전략·경영관리', capabilities:[], visibleRoles:['operations_manager'] },
@@ -52,12 +49,6 @@
     { key:'homepage.content', label:'내용 수정 요청', section:'홍보·홈페이지', capabilities:['homepage.draft','homepage.review','homepage.approve_apply'] },
     { key:'homepage.direct', label:'직접 편집', section:'홍보·홈페이지', capabilities:['homepage.direct_edit'] },
 
-    ...(supportRadarEnabled ? [
-      { key:'support.radar', label:'지원사업 찾기', section:'지원사업 관리', capabilities:['support_radar.management_view'] },
-      { key:'support.mywork', label:'내 지원사업', section:'지원사업 관리', capabilities:['support_radar.assigned_work'] },
-      { key:'support.profile', label:'기업 프로필', section:'지원사업 관리', capabilities:['support_radar.management_view','support_radar.management_edit'] },
-    ] : []),
-
     { key:'platform.settings', label:'설정', section:null, capabilities:['platform.navigation.manage'], locked:true },
 
     { key:'public.homepage', label:'홈페이지', section:'공식 채널', public:true, locked:true },
@@ -77,7 +68,6 @@
     '공개 홍보글 관리':'promotion.existing',
     '홈페이지 내용 관리':'homepage.content',
     '홈페이지 직접 수정':'homepage.direct',
-    '지원사업 레이더':'support.radar',
     '팀 직원 관리':'employee.manage',
     '신규 직원 등록 요청':'employee.new',
     '계정 승인':'account.approval',
@@ -173,7 +163,6 @@
   }
 
   window.TaejangPlatformNavigationRegistry = {
-    supportRadarEnabled,
     ITEMS,
     SECTIONS,
     ALIASES,

@@ -13,7 +13,6 @@ window.TaejangPromotionWorkspaceV2Api={openPromotion:v=>show('promotion.'+v)};
 window.TaejangMonthlyClientDocumentsLoader=selection=>{window.serviceSelection=selection;show('monthly_client_documents.manage');};
 window.TaejangAppWorkspaceSurface={showDashboard:()=>{window.surfaceResets=(window.surfaceResets||0)+1;}};
 window.TaejangAttendanceAdmin={openAttendance:()=>show('attendance.view')};window.TaejangAttendanceIntegrity={openCorrectionScreen:()=>show('attendance.correct')};
-window.TaejangSupportRadar={open:v=>show('support.'+v)};
 window.TaejangIssue207Ux={openSent:()=>show('promotion.sent')};window.TaejangPublicationAdmin={openPublicationAdmin:()=>show('promotion.existing')};
 window.TaejangIssue146={openHomepageSlots:()=>show('homepage.content')};window.TaejangOperationsHomepageDirect={open:()=>show('homepage.direct')};
 document.addEventListener('taejang-open-app-panel',e=>show(e.detail.id));
@@ -341,6 +340,12 @@ await p.getByLabel('합성 입력').fill('보존');p.once('dialog',d=>d.dismiss(
 p.once('dialog',d=>d.accept());await p.locator('[data-menu-key="notice.manage"]').click();await p.waitForFunction(()=>document.querySelector('main h2').textContent==='notice-admin-panel');
 await p.evaluate(()=>{allowed=false;});await p.locator('[data-menu-key="attendance.view"]').click();await p.waitForFunction(()=>document.body.textContent.includes('접근할 권한이 없습니다'));
 await p.goto('http://fixture.test/?view=task.manage');await p.getByText('찾을 수 없는 업무 주소입니다.').waitFor();assert.equal(await p.locator('[data-menu-key="task.manage"]').count(),0);
+for(const key of ['support.profile','support.radar','support.mywork']){
+  await p.goto('http://fixture.test/?view='+key);
+  await p.getByText('찾을 수 없는 업무 주소입니다.').waitFor();
+  assert.equal(await p.locator('[data-menu-key^="support."]').count(),0);
+  assert.equal(await p.evaluate(()=>opens.length),0);
+}
 await p.goto('http://fixture.test/?view=bad-address');await p.getByText('찾을 수 없는 업무 주소입니다.').waitFor();
 await p.getByRole('button',{name:'대시보드로',exact:true}).click();await p.waitForFunction(()=>location.search.includes('dashboard'));
 // Unknown counts must not become a false zero. Only a positive queue gets a pending marker.

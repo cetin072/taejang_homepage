@@ -83,14 +83,6 @@ test('issue 192 promotion modules parse and official channel config is Core-stat
   assert.ok(appUi.indexOf('assets/issue-181-promotion-live-ux.js') >= 0);
 });
 
-test('routine promotion and office staff hide support-radar navigation without changing server capabilities', () => {
-  assert.match(source, /roles\.has\('promotion_staff'\)/);
-  assert.match(source, /roles\.has\('office_staff'\)/);
-  assert.match(source, /\[data-support-my-work-nav\], \[data-support-radar-nav-group\]/);
-  assert.match(source, /canManagementView/);
-  assert.doesNotMatch(source, /support_radar\.assigned_work/);
-});
-
 test('promotion staff starts from the shared master sidebar and capability-scoped promotion slots', () => {
   assert.match(dashboard, /label: '홍보 글 작성',\s*run: openPromotionWrite/);
   assert.match(dashboard, /function openPromotionWrite\(\)\s*\{[^}]*openPromotion\('write'\)/);

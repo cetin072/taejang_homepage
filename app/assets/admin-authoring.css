@@ -52,7 +52,7 @@
 :is(#desktop-app-shell,.app-authoring-dialog,.payroll-shell) .app-authoring :is(.error,.message.error) {
   padding:9px 12px; border-left:3px solid #a23b32; border-radius:7px; background:#fff1ee; color:#862f29; overflow-wrap:anywhere;
 }
-:is(#desktop-app-shell,.app-authoring-dialog,.payroll-shell) .app-authoring .app-form-section, .app-form-section, .app-authoring > .support-radar-section {
+:is(#desktop-app-shell,.app-authoring-dialog,.payroll-shell) .app-authoring .app-form-section, .app-form-section {
   min-width:0; margin:0; padding:var(--authoring-section-padding,16px); display:grid; gap:var(--authoring-gap);
   border:1px solid var(--authoring-stroke); border-left:4px solid var(--authoring-accent);
   border-radius:var(--app-radius,14px); background:var(--authoring-surface);

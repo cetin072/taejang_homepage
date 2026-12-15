@@ -15,7 +15,6 @@ const appUi = fs.readFileSync(path.join(root, 'app/assets/app-ui.js'), 'utf8');
 const navigation = fs.readFileSync(path.join(root, 'app/assets/role-navigation-priority.js'), 'utf8');
 const navigationStability = fs.readFileSync(path.join(root, 'app/assets/navigation-visual-stability.js'), 'utf8');
 const workspace = fs.readFileSync(path.join(root, 'app/assets/phase-c-workspace-v2.js'), 'utf8');
-const supportCss = fs.readFileSync(path.join(root, 'app/assets/support-radar.css'), 'utf8');
 const capabilityFoundation = fs.readFileSync(path.join(root, 'supabase/migrations/20260909150000_issue_148_capability_foundation.sql'), 'utf8');
 const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20260914070000_issue207_promotion_information_workflow.sql'), 'utf8');
 const correction = fs.readFileSync(path.join(root, 'supabase/migrations/20260914071500_issue207_delete_request_and_submitter_correction.sql'), 'utf8');
@@ -92,7 +91,6 @@ test('issue 216 navigation stability uses one canonical composer without feature
   assert.match(navigation, /const MASTER_ORDER = Object\.freeze/);
   assert.match(navigation, /const MASTER_SECTIONS = Object\.freeze/);
   assert.match(navigation, /LABEL_RENAMES/);
-  assert.match(navigation, /function removeLegacySupportGroups/);
   assert.doesNotMatch(navigation, /supportGroupPriority/);
   const { order } = loadNavigationContract();
   const attendance = ['출근부', '근태 기록 보정', '연차 관리', '급여 관리'];
