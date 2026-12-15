@@ -25,6 +25,7 @@ import { PolicyLinks } from '@/src/features/common/policy-links';
 import { resolveEmployeeAppFeatures } from '@/src/features/common/employee-feature-registry';
 import { EmployeeBottomTabs } from '@/src/features/common/employee-bottom-tabs';
 import { NoticeHomeAction } from '@/src/features/notices/notice-home-action';
+import { TeamHome } from '@/src/features/team/team-home';
 import { QaPreviewControls } from '@/src/features/qa/qa-preview-controls';
 import {
   showQaWorkPlatform,
@@ -39,12 +40,17 @@ import { friendlyError } from '@/src/platform/friendly-error';
 
 type AccessRole = { code?: string; name?: string };
 type AccessContext = {
+  id?: string;
+  role_simulation?: { active?: boolean };
   account_status?: string;
   display_name?: string | null;
   capabilities?: string[];
   actual_roles?: AccessRole[];
   effective_roles?: AccessRole[];
 };
+
+// Skip the team RPC for regular staff. The server verifies the actual appointment.
+const teamRoles = new Set(['operations_manager', 'department_lead', 'promotion_lead', 'logistics_lead', 'field_lead', 'worker_support_lead']);
 
 function messageOf(error: unknown, fallback: string) {
   return friendlyError(error, fallback);
@@ -642,6 +648,11 @@ export default function HomeScreen() {
                   : (attendanceFeature?.attendanceMode || 'record')}
                 previewScenario={qaDayScenario}
               />
+            ) : null}
+            {client && !accessError && access.id === session.user.id && !access.role_simulation?.active &&
+             (!isQaApp || (qaInspection === 'server' && qaPersona === 'operations_lead')) &&
+             access.actual_roles?.some(role => role.code && teamRoles.has(role.code)) ? (
+              <TeamHome key={session.user.id} client={client} />
             ) : null}
             {noticeFeature?.state !== 'hidden' ? <NoticeHomeAction /> : null}
             {showWorkPlatform ? (

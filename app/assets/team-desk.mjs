@@ -32,11 +32,34 @@ function button(label,run,primary=false){
  const b=el('button',label,'button'+(primary?' primary':''));
  b.type='button';b.onclick=run;return b;
 }
+// Never upload the source file or its location metadata. Bound both dimensions and bytes.
+async function resultJpeg(file){
+ if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>20*1024*1024)throw Error('INVALID_PHOTO');
+ const image=await createImageBitmap(file);
+ try{
+  const canvas=el('canvas'),ctx=canvas.getContext('2d');
+  for(const side of [1440,1024]){
+   const ratio=Math.min(1,side/Math.max(image.width,image.height));
+   canvas.width=Math.max(1,Math.round(image.width*ratio));
+   canvas.height=Math.max(1,Math.round(image.height*ratio));
+   ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+   ctx.drawImage(image,0,0,canvas.width,canvas.height);
+   for(const quality of [.84,.66]){
+    const url=canvas.toDataURL('image/jpeg',quality);
+    if(url.startsWith('data:image/jpeg;base64,')&&atob(url.split(',')[1]).length<=650000)return url;
+   }
+  }
+  throw Error('INVALID_PHOTO');
+ }finally{image.close()}
+}
 export async function mountDesk(anchor){
  const app=window.TaejangApp;
  const identity=()=>app.getAccessContext?.();
  const uid=identity()?.id;
  if(!anchor.isConnected||!uid||identity().role_simulation?.active)return;
+ const roleKey=()=>JSON.stringify(['actual_roles','effective_roles'].map(key=>
+  (identity()?.[key]||[]).map(role=>role.code??role).sort()));
+ const roles=roleKey();
  const root=el('section','','tdesk'),bar=el('div','','tdesk-bar');
  const dialog=el('dialog','','tdesk-window'),body=el('div'),msg=el('p');
  msg.setAttribute('role','status'); dialog.setAttribute('aria-label','업무 및 면담 관리');
@@ -46,9 +69,9 @@ export async function mountDesk(anchor){
  if(!document.getElementById('tdesk-style')){
   const css=el('link');css.rel='stylesheet';css.id='tdesk-style';css.href='/app/assets/team-desk.css';document.head.append(css);
  }
- let board,busy=false,dirty=false;
+ let board,busy=false,dirty=false,previousTask;
  const care=(op,data={})=>app.rpc('field_desk_v1',{op,data});
- const valid=()=>root.isConnected&&app===window.TaejangApp&&uid===identity()?.id&&identity()?.account_status==='active'&&!identity()?.role_simulation?.active;
+ const valid=()=>root.isConnected&&app===window.TaejangApp&&uid===identity()?.id&&identity()?.account_status==='active'&&!identity()?.role_simulation?.active&&roles===roleKey();
  const dispose=()=>{dialog.close();root.remove();observer.disconnect();events.abort()};
  const observer=new MutationObserver(()=>{if(!root.isConnected)dispose()});
  observer.observe(root.parentNode,{childList:true});
@@ -60,8 +83,16 @@ export async function mountDesk(anchor){
  const discard=el('div','','td-discard');
  discard.hidden=true;
  const finish=()=>{
-  dialog.close();body.replaceChildren();dirty=false;discard.hidden=true;
+  discard.hidden=true;
   body.hidden=false;closeButton.hidden=false;msg.textContent='';
+  if(previousTask){
+   const saved=previousTask;previousTask=null;
+   closeButton.textContent='닫기';
+   body.replaceChildren(...saved.nodes);dirty=saved.dirty;dialog.scrollTop=saved.scroll;
+   saved.trigger.focus({preventScroll:true});
+   return;
+  }
+  dialog.close();body.replaceChildren();dirty=false;
  };
  const resume=()=>{
   discard.hidden=true;body.hidden=false;closeButton.hidden=false;
@@ -90,7 +121,8 @@ export async function mountDesk(anchor){
   try{await fn()}
   catch(e){
    if(!valid()||e?.code==='42501'){dispose();return}
-   const error=e?.message==='OVER_LIMIT'?'승인 한도를 넘었습니다. 변경 금액을 재상신해 주세요.':
+   const error=e?.message==='INVALID_PHOTO'?'사진을 확인해 주세요. 다른 사진을 선택하거나 사진 없이 등록할 수 있습니다.':
+    e?.message==='OVER_LIMIT'?'승인 한도를 넘었습니다. 변경 금액을 재상신해 주세요.':
     e?.message==='INVALID_RECEIPT'?'웹 주소나 카드번호 없이 증빙의 보관 위치만 적어 주세요.':
     e?.message==='INVALID'?'날짜와 입력 내용을 확인하세요. 카드번호 등 긴 숫자는 입력할 수 없습니다.':
     e?.message==='CHECKS_REQUIRED'?'완료 전 네 항목을 모두 확인해 주세요.':
@@ -101,7 +133,7 @@ export async function mountDesk(anchor){
    else if(board&&bar.childElementCount){
     const alert=el('div',error);alert.append(button('닫기',()=>alert.remove()));feedback.append(alert);
    }else{root.hidden=false;bar.replaceChildren(el('span','업무 현황을 불러오지 못했습니다.'),button('다시 시도',refresh))}
-  }finally{lock(false)}
+  }finally{if(!valid())dispose();else lock(false)}
  }
  function show(title){
   dirty=false;body.replaceChildren(el('h2',title));if(!dialog.open)dialog.showModal();dialog.scrollTop=0;
@@ -471,6 +503,71 @@ export async function mountDesk(anchor){
    }));
   }
  }
+ function updatesButton(t){
+  const updates=(op,extra={})=>app.rpc('task_updates_v1',{op,data:{id:t.id,...extra}});
+  const trigger=button('댓글·결과 사진',()=>run(openThread));
+  async function openThread(){
+   const posts=await updates('list');
+   if(!valid()||!dialog.open||(!previousTask&&!trigger.isConnected))return;
+   // Keep a partly written decision/report in memory only for this dialog.
+   previousTask??={nodes:[...body.childNodes],dirty,scroll:dialog.scrollTop,trigger};
+   show('댓글·결과 사진');closeButton.textContent='업무로 돌아가기';
+   body.append(el('h3',t.title),el('p','전무와 현재 담당 팀이 볼 수 있습니다. 담당 변경 시 새 팀에 인계됩니다.','td-note'));
+   if(!finished(t))compose();
+   body.append(el('h3','댓글 '+posts.length+'건'));
+   for(const post of posts){
+    const row=el('article','','td-comment');
+    row.append(el('strong',seats[post.seat]+' · '+new Date(post.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})),el('p',post.note));
+    if(post.photo){
+     const picture=el('img','','td-result-photo');picture.alt='업무 결과 사진';
+     const toggle=button('사진 보기',()=>run(async()=>{
+      if(picture.isConnected){
+       picture.remove();picture.removeAttribute('src');toggle.textContent='사진 보기';return;
+      }
+      const jpeg=await updates('photo',{post:post.id});
+      if(!valid()||!row.isConnected||!dialog.open)return;
+      picture.src='data:image/jpeg;base64,'+jpeg;row.append(picture);toggle.textContent='사진 접기';
+     }));
+     row.append(toggle);
+    }
+    body.append(row);
+   }
+  }
+  function compose(){
+   const form=el('form'),post=crypto.randomUUID();
+   const note=field(form,'note','진행 상황 또는 결과 (600자 이내)','textarea');note.maxLength=600;
+   note.placeholder='면담 내용, 얼굴, 개인정보는 올리지 마세요.';
+   const input=field(form,'photo','결과 사진 한 장 (선택)','file',null,false);
+   input.accept='image/jpeg,image/png,image/webp';
+   const preview=el('div'),warning=el('p','','late');
+   warning.setAttribute('role','alert');
+   let jpeg;
+   const remove=button('사진 빼기',()=>{
+    input.value='';input.setCustomValidity('');jpeg=undefined;preview.replaceChildren();warning.textContent='';
+   });
+   input.onchange=()=>run(async()=>{
+    const file=input.files[0];jpeg=undefined;preview.replaceChildren();warning.textContent='';
+    input.setCustomValidity('');
+    if(!file)return;
+    warning.textContent='사진 준비 중…';
+    try{
+     const src=await resultJpeg(file);
+     if(!valid()||!form.isConnected||!dialog.open)return;
+     jpeg=src.split(',')[1];
+     const picture=el('img','','td-result-photo');picture.alt='등록할 사진';picture.src=src;
+     preview.append(picture,remove);warning.textContent='';
+    }catch{
+     warning.textContent='20MB 이하의 JPG, PNG, WebP 사진을 선택해 주세요.';
+     input.setCustomValidity(warning.textContent);preview.append(remove);
+    }
+   });
+   form.append(warning,preview);
+   save(form,'댓글 등록',values=>updates('post',{revision:t.revision,post,note:values.note.trim(),...(jpeg?{jpeg}:{})}),
+    ()=>body.append(el('p','댓글이 등록됐습니다. 업무 상태는 그대로입니다.'),button('댓글 확인',()=>run(openThread))));
+   body.append(form);
+  }
+  return trigger;
+ }
  function move(t,stage,label){
   if(t.stage==='review'&&stage==='closed')return confirmReview(t);
   show(label);
@@ -480,7 +577,7 @@ export async function mountDesk(anchor){
   if(taskNote(t))body.append(el('p',noteHeading(t)+taskNote(t),'td-note'));
   if(stage==='issue')body.append(el('p','승인 조건 변경, 예산 초과, 기한 지연 등 진행이 어려운 사유와 필요한 결정을 알려 주세요.'));
   if(stage==='closed')body.append(el('p','결과를 남기면 바로 종결됩니다. 조건이 바뀌었거나 처리하지 못했다면 문제 보고를 이용하세요.'));
-  body.append(f);
+  body.append(updatesButton(t),f);
   field(f,'note',t.stage==='new'?'이해한 내용과 첫 행동':label+' 내용','textarea').maxLength=1200;
   if(officeType(t)&&t.stage==='doing'&&['closed','review'].includes(stage)){
    checkCompletion(t,f);
@@ -730,7 +827,7 @@ export async function mountDesk(anchor){
     history.append(el('p',[new Date(event.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}),state,event.note].filter(Boolean).join(' · ')));
    }
    officeChecks(t,card);
-   card.append(history);
+   card.append(history,updatesButton(t));
    if(board.seat==='director'&&['new','doing'].includes(t.stage))card.append(button('담당 변경',()=>handoff(t)));
    for(const [stage,label] of Object.entries(actionsFor(t)))card.append(button(label,()=>move(t,stage,label)));
    body.append(card);

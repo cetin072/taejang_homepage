@@ -12,6 +12,12 @@ export type PatchNoteEntry = {
 // mobile/src/features/settings/patch-notes.ts. No runtime dependency on that app.
 export const MOBILE_PATCH_NOTES: readonly PatchNoteEntry[] = [
   {
+    id: '2026-12-15-team-desk', date: '2026-12-15',
+    title: '팀 업무 지시와 현장 보고',
+    summary: '팀 업무 권한이 있는 계정에서 처리할 일과 마감 상태를 확인할 수 있습니다.',
+    items: ['업무를 배정하고 인수·결정 요청·완료 보고를 처리합니다.', '댓글과 사진을 해당 업무에서 공유하고 진행 이력을 확인합니다.'],
+  },
+  {
     id: '2026-12-10-android-startup', date: '2026-12-10',
     title: '첫 실행의 중복 로그인 확인 줄이기',
     summary: '이미 유효한 로그인 세션은 앱을 열자마자 다시 갱신하지 않습니다.',

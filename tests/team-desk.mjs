@@ -37,6 +37,8 @@ await db.exec('delete from team_desk.followups;delete from team_desk.interviews'
 await db.exec(`update team_desk.seats set account=(case seat when 'director' then '${director}' when 'office' then '${office}' when 'shipping' then '${shipping}' when 'field' then '${field}' end)::uuid`);
 async function login(id){await db.exec(`reset role;set test.actor='${id}';set role authenticated`)}
 await db.exec(readFileSync('supabase/migrations/20261215130000_team_purchase_desk.sql','utf8'));
+await db.exec(readFileSync('supabase/migrations/20261215134500_team_task_updates.sql','utf8'));
+const updatesCall=async(op,data={})=>(await db.query('select public.task_updates_v1($1,$2) as val',[op,JSON.stringify(data)])).rows[0].val;
 const buyCall=async(op,data={})=>(await db.query('select public.purchase_desk_v1($1,$2) as val',[op,JSON.stringify(data)])).rows[0].val;
 const officeCall=async(op,data={})=>(await db.query('select public.office_check_v1($1,$2) as val',[op,JSON.stringify(data)])).rows[0].val;
 const call=async(op,data={})=>(await db.query('select public.team_desk_v1($1,$2) as val',[op,JSON.stringify(data)])).rows[0].val;
@@ -199,6 +201,18 @@ async function testPurchases(){
   {note:'0'.repeat(16)},{amount:0},{amount:1.5},{amount:1000000000},{amount:'10e3'},{amount:null}])
   await assert.rejects(buyCall('request',{...order,...override}));
  await buyCall('request',order);
+ await assert.rejects(updatesCall('approvals'),{code:'42501'});
+ assert.equal((await updatesCall('inbox')).purchases,0);
+ await login(director);
+ const home=await updatesCall('inbox');
+ assert.equal(home.purchases,1);
+ assert.ok(Number.isInteger(home.action));
+ assert.doesNotMatch(JSON.stringify(home),/stock-order|시험 상자/);
+ const pending=await updatesCall('approvals');
+ assert.equal(pending[0].id,id);
+ assert.ok(!('events' in pending[0])&&!('receipt' in pending[0]));
+ await login(staff);assert.equal(await updatesCall('inbox'),null);
+ await login(shipping);
  await assert.rejects(buyCall('request',order));
  assert.equal((await get()).seat,'shipping');
  assert.equal((await get()).stage,'pending');
@@ -312,6 +326,70 @@ async function testPurchases(){
 }
 
 await testOffice();
+await testTaskUpdates();
+async function testTaskUpdates(){
+ const invoke=async(op,data)=>(await db.query('select public.task_updates_v1($1,$2) as val',[op,JSON.stringify(data)])).rows[0].val;
+ const taskId=randomUUID(),otherId=randomUUID(),entry=randomUUID();
+ // Synthetic 3 x 3 JPEG, no personal metadata.
+ const jpeg='/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAADAAMDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAABQb/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCjgA04/9k=';
+ const data={id:taskId,post:entry,revision:1,note:'  synthetic update  ',jpeg};
+ const photo=()=>invoke('photo',{id:taskId,post:entry});
+ const list=()=>invoke('list',{id:taskId});
+ await login(director);
+ const date=(await call('board')).today;
+ for(const id of [taskId,otherId])await call('create',{id,seat:'office',title:'물품 정리',goal:'품목 확인',due:date,requires_review:true});
+ await login(office);
+ await assert.rejects(db.query('select * from team_desk.task_updates'),{code:'42501'});
+ await assert.rejects(db.query('select team_desk.result_photo($1)',[jpeg]),{code:'42501'});
+ for(const patch of [{actor:director},{seat:'director'},{note:'  \n '},{note:'가'.repeat(601)},{jpeg:null},{note:12},{post:null}])
+  await assert.rejects(invoke('post',{...data,...patch}),/INVALID/);
+ const oversized=Buffer.from(jpeg,'base64');
+ const frame=oversized.indexOf(Buffer.from('ffc0','hex'));assert.ok(frame>0);
+ oversized.writeUInt16BE(4097,frame+5);
+ const metadata=Buffer.from(jpeg,'base64');metadata[3]=0xe1;
+ for(const bad of ['https://example.invalid','data:image/jpeg;base64,'+jpeg,jpeg.slice(0,-4),'ABCD',metadata.toString('base64'),
+   oversized.toString('base64'),Buffer.alloc(650001).toString('base64')])
+  await assert.rejects(invoke('post',{...data,jpeg:bad}),/INVALID_PHOTO/);
+ assert.deepEqual(await list(),[]);
+ await invoke('post',data);
+ assert.equal(await invoke('post',data),true);
+ await assert.rejects(invoke('post',{...data,note:'edited'}),/STALE/);
+ const stored=await list();
+ assert.equal(stored.length,1);
+ assert.deepEqual(stored[0],{id:entry,seat:'office',at:stored[0].at,note:'synthetic update',photo:true});
+ await login(director);
+ assert.equal(await photo(),jpeg);
+ await assert.rejects(invoke('photo',{id:otherId,post:entry}),/NOT_FOUND/);
+ await assert.rejects(invoke('post',data),/STALE/);
+ const job=(await call('board')).tasks.find(t=>t.id===taskId);
+ assert.equal(job.revision,1);
+ assert.doesNotMatch(JSON.stringify([job,await call('draft',{date}),await call('briefing',{date})]),/synthetic update|SkZJRg/);
+ await login(shipping);
+ for(const action of [list,photo,()=>invoke('post',data)])await assert.rejects(action(),{code:'42501'});
+ await login(director);
+ await call('handoff',{id:taskId,revision:1,seat:'shipping',note:'담당 변경'});
+ await login(office);await assert.rejects(list(),{code:'42501'});await assert.rejects(photo(),{code:'42501'});
+ await login(shipping);assert.deepEqual(await list(),stored);assert.equal(await photo(),jpeg);
+ await assert.rejects(invoke('post',{...data,post:randomUUID()}),/STALE/);
+ for(const [revision,stage] of [[2,'doing'],[3,'review']])await call('move',{id:taskId,revision,stage,note:'완료'});
+ await invoke('post',{id:taskId,post:randomUUID(),revision:4,note:'추가 설명'});
+ const updates=await list();
+ assert.deepEqual(updates.map(r=>[r.seat,r.photo]),[['office',true],['shipping',false]]);
+ await login(director);
+ await call('move',{id:taskId,revision:4,stage:'closed',note:''});
+ await assert.rejects(invoke('post',{...data,revision:5,post:randomUUID()}),/STALE/);
+ assert.equal(await photo(),jpeg);
+ await login(staff);await assert.rejects(photo(),{code:'42501'});
+ await db.exec('reset role;set role anon');await assert.rejects(list(),{code:'42501'});
+ await db.exec(`reset role;insert into role_simulation_modes values ('${director}',now()+interval '1 hour')`);
+ await login(director);await assert.rejects(list(),{code:'42501'});
+ await db.exec(`reset role;delete from role_simulation_modes;update employees set employment_status='departed' where person_id='${shipping}'`);
+ await login(shipping);await assert.rejects(photo(),{code:'42501'});
+ await db.exec(`reset role;update employees set employment_status='active' where person_id='${shipping}'`);
+ const audit=await db.query('select action,count(*)::int as n from team_desk.access_log where item=$1 group by action order by action',[entry]);
+ assert.deepEqual(audit.rows,[{action:'task_photo',n:3},{action:'task_post',n:1}]);
+}
+
 async function testOffice(){
  await login(office);
  const id=randomUUID();
@@ -597,7 +675,7 @@ async function browserPass(){
     if(!/^\/app\/assets\/(team-desk|daily-work-log|erp-pdf)\.(mjs|css)$/.test(path))return route.abort();
     return route.fulfill({path:'.'+path,contentType:path.endsWith('css')?'text/css':'application/javascript'});
    });
-   await page.exposeFunction('rpc',(name,args)=>(name==='purchase_desk_v1'?buyCall:name==='office_check_v1'?officeCall:name==='field_desk_v1'?fieldCall:call)(args.op,args.data));
+   await page.exposeFunction('rpc',(name,args)=>(name==='task_updates_v1'?updatesCall:name==='purchase_desk_v1'?buyCall:name==='office_check_v1'?officeCall:name==='field_desk_v1'?fieldCall:call)(args.op,args.data));
    async function mount(id){
     await login(id);
     await page.goto('http://localhost/');
@@ -747,6 +825,51 @@ async function browserPass(){
    await follow();await page.locator('dialog summary').click();
    await page.getByText('정리 완료',{exact:true}).first().waitFor();await fits();
    await db.exec('reset role;delete from team_desk.tasks;delete from team_desk.rules');
+   // Opening the private discussion from a report must retain the unfinished report.
+   {
+    await login(shipping);
+    const fixture={id:randomUUID(),title:'검수 사진',seat:'shipping',goal:'포장 사진',due:(await call('board')).today};
+    await call('create',fixture);
+    await call('move',{id:fixture.id,revision:1,stage:'doing',note:'준비'});
+    await mount(shipping);await click('업무 완료');
+    await page.fill('[name=note]','작성 중인 보고');await click('댓글·결과 사진');
+    await page.fill('[name=note]','확인용 <사진>');
+    const picker=page.locator('dialog [name=photo]');
+    await picker.setInputFiles({name:'invalid.png',mimeType:'image/png',buffer:Buffer.from('broken')});
+    await page.getByText(/20MB 이하/).waitFor();
+    assert.equal(await page.inputValue('[name=note]'),'확인용 <사진>');
+    const png=await page.evaluate(()=>{
+     const canvas=document.createElement('canvas');canvas.width=1800;canvas.height=900;
+     return canvas.toDataURL().split(',')[1];
+    });
+    await picker.setInputFiles({name:'sample.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+    await page.getByAltText('등록할 사진').waitFor();await fits();
+    await click('댓글 등록');await click('댓글 확인');
+    await page.getByText('확인용 <사진>',{exact:true}).waitFor();
+    assert.equal(await page.locator('dialog img').count(),0);
+    await click('사진 보기');
+    const image=page.getByAltText('업무 결과 사진');
+    assert.equal(await image.evaluate(async img=>{await img.decode();return img.naturalWidth}),1440);
+    await fits();await click('사진 접기');await click('업무로 돌아가기');
+    assert.equal(await page.inputValue('[name=note]'),'작성 중인 보고');
+    await click('업무 완료');await page.getByText('저장했습니다.').waitFor();
+    await mount(director);await filter('done');await page.getByText(fixture.title,{exact:true}).click();
+    await click('댓글·결과 사진');await page.getByText('확인용 <사진>',{exact:true}).waitFor();
+    assert.equal(await page.locator('dialog [name=photo]').count(),0);
+    await click('사진 보기');await image.waitFor();await fits();await click('사진 접기');
+    await page.evaluate(()=>{
+     const app=window.TaejangApp,prior=app.rpc,actor=app.getAccessContext();
+     app.rpc=async(name,args)=>{
+      const result=await prior(name,args);
+      if(name==='task_updates_v1'&&args.op==='photo')
+       app.getAccessContext=()=>({...actor,actual_roles:[{code:'general_worker'}]});
+      return result;
+     };
+    });
+    await click('사진 보기');await page.locator('.tdesk').waitFor({state:'detached'});
+    await db.exec('reset role;delete from team_desk.task_updates;delete from team_desk.tasks');
+   }
+
    await db.exec('delete from team_desk.purchases');
    const saved6=async()=>{await page.getByText('저장했습니다.',{exact:true}).waitFor();await click('닫기')};
    await mount(shipping);await click('구매 요청');await fits();
