@@ -1,5 +1,15 @@
 const seats={office:'운영·홍보',shipping:'물류',field:'현장지원',director:'전무'};
-const stages={new:'인수 대기',doing:'진행 중',decision:'결정 요청',review:'결과 검토',closed:'완료'};
+const stages={new:'인수 대기',doing:'진행 중',decision:'결정 요청',issue:'문제 보고',review:'결과 검토',closed:'완료'};
+const modes={false:'담당자 완료로 종결',true:'전무 검토 후 종결'};
+const kstDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'});
+function noteHeading(t){
+ if(['review','closed'].includes(t.stage))return '제출 결과 · ';
+ if(t.stage==='issue')return '보고 내용 · ';
+ return '최근 기록 · ';
+}
+function taskNote(t){
+ return (['review','closed'].includes(t.stage)&&t.result_note)||t.last_event.note||'';
+}
 const questions={body:'요즘 몸은 좀 어떠세요?',work:'일하는 건 어떠세요? 어려운 거 있어요?',wish:'회사에 바라는 점 있으세요?',extra:'그 밖에 하고 싶은 말씀 있으세요?'};
 const el=(tag,label='',className='')=>Object.assign(document.createElement(tag),{textContent:label,className});
 const localTime=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,16);
@@ -24,7 +34,9 @@ export async function mountDesk(anchor){
  const root=el('section','','tdesk'),bar=el('div','','tdesk-bar');
  const dialog=el('dialog','','tdesk-window'),body=el('div'),msg=el('p');
  msg.setAttribute('role','status'); dialog.setAttribute('aria-label','업무 및 면담 관리');
- root.hidden=true;root.setAttribute('aria-label','팀 업무');anchor.after(root);root.append(bar,dialog);
+ root.hidden=true;root.setAttribute('aria-label','팀 업무');anchor.after(root);
+ const feedback=el('div','','td-feedback');feedback.setAttribute('role','status');
+ root.append(feedback,bar,dialog);
  if(!document.getElementById('tdesk-style')){
   const css=el('link');css.rel='stylesheet';css.id='tdesk-style';css.href='/app/assets/team-desk.css';document.head.append(css);
  }
@@ -61,16 +73,20 @@ export async function mountDesk(anchor){
  dialog.oninput=()=>{dirty=true};
  const closeButton=button('닫기',close);
  dialog.append(closeButton,msg,discard,body);
+ function lock(value){
+  busy=value;body.inert=value;bar.inert=value;
+  for(const b of feedback.querySelectorAll('button'))b.disabled=value;
+ }
  async function run(fn){
   if(busy||!valid())return;
-  busy=true;msg.textContent='';body.inert=true;bar.inert=true;
+  lock(true);msg.textContent='';
   try{await fn()}
   catch(e){
    if(!valid()||e?.code==='42501'){dispose();return}
    const error=e?.message==='STALE'?'다른 담당자가 먼저 변경했습니다. 입력을 복사한 뒤 창을 닫고 새로고침해 주세요.':'처리 결과를 확인하지 못했습니다. 입력을 복사한 뒤 다시 열어 저장 여부를 확인하세요.';
    if(dialog.open)msg.textContent=error;
    else{root.hidden=false;bar.replaceChildren(el('span','업무 현황을 불러오지 못했습니다.'),button('다시 시도',refresh))}
-  }finally{busy=false;body.inert=false;bar.inert=false}
+  }finally{lock(false)}
  }
  function show(title){
   dirty=false;body.replaceChildren(el('h2',title));if(!dialog.open)dialog.showModal();dialog.scrollTop=0;
@@ -88,43 +104,100 @@ export async function mountDesk(anchor){
  function actionsFor(t){
   if(board.seat===t.seat){
    if(t.stage==='new')return {doing:'인수'};
-   if(t.stage==='doing')return {review:'결과 제출',decision:'결정 요청'};
+   if(t.stage==='doing'){
+    const submit=t.requires_review?{review:'결과 제출'}:{closed:'업무 완료'};
+    return {...submit,decision:'결정 요청',issue:'문제 보고'};
+   }
   }
   if(board.seat==='director'){
-   if(t.stage==='decision')return {doing:'결정 전달'};
+   if(t.stage==='decision'||t.stage==='issue')return {doing:'결정 전달'};
    if(t.stage==='review')return {closed:'완료 확인',doing:'보완 요청'};
   }
   return {};
  }
+ // A director confirms a submitted result without another form. The RPC
+ // rechecks the revision, actor and deadline on undo, even on stale tabs.
+ function confirmReview(t){
+  return run(async()=>{
+   if(dialog.open)finish();
+   const line=el('div'),status=el('span','완료 처리 중…');
+   line.append(status);feedback.append(line);
+   let receipt;
+   try{
+    receipt=await rpc('move',{id:t.id,revision:t.revision,stage:'closed',note:''});
+   }catch(error){
+    if(error?.code==='42501')throw error;
+    status.textContent='완료 여부를 확인하지 못했습니다. 새로고침 후 확인해 주세요.';
+    line.append(button('새로고침',()=>{line.remove();refresh()}));return;
+   }
+   if(!valid())return;
+   // Render only the acknowledged transition. Waiting for another board
+   // request would consume the server's short undo window.
+   const closed={stage:'closed',note:'',at:receipt?.at||new Date().toISOString()};
+   board.tasks=board.tasks.map(task=>task.id===t.id?
+    {...t,stage:'closed',revision:t.revision+1,last_event:closed,events:[...t.events,closed]}:task);
+   draw();
+   status.textContent=t.title+' · 완료 확인 (10초 내 취소 가능)';
+   const undo=button('실행 취소',()=>run(async()=>{
+    clearTimeout(expiry);
+    undo.remove();
+    try{
+     await rpc('move',{id:t.id,revision:t.revision+1,stage:'review',note:''});
+     status.textContent=t.title+' · 검토 대기로 되돌렸습니다.';
+    }catch(error){
+     if(error?.code==='42501')throw error;
+     status.textContent='취소 가능 시간이 지났거나 처리 결과가 변경되었습니다. 현재 상태를 확인해 주세요.';
+    }
+    setTimeout(()=>line.remove(),5000);
+    await update();
+   }));
+   line.append(undo);
+   const expiry=setTimeout(()=>line.remove(),10000);
+   line.scrollIntoView({block:'nearest'});
+  });
+ }
  function move(t,stage,label){
+  if(t.stage==='review'&&stage==='closed')return confirmReview(t);
   show(label);
   const f=el('form');
-  body.append(el('h3',t.title),el('p',t.goal));
-  if(t.last_event.note)body.append(el('p','최근 기록 · '+t.last_event.note,'td-note'));
+  body.append(el('h3',t.title),el('p','완료 기준 · '+t.goal),el('small',modes[t.requires_review]));
+  if(taskNote(t))body.append(el('p',noteHeading(t)+taskNote(t),'td-note'));
+  if(stage==='issue')body.append(el('p','승인 조건 변경, 예산 초과, 기한 지연 등 진행이 어려운 사유와 필요한 결정을 알려 주세요.'));
+  if(stage==='closed')body.append(el('p','결과를 남기면 바로 종결됩니다. 조건이 바뀌었거나 처리하지 못했다면 문제 보고를 이용하세요.'));
   body.append(f);
-  field(f,'note',t.stage==='new'?'이해한 내용과 첫 행동':label+' 내용','textarea',null,stage!=='closed').maxLength=1200;
+  field(f,'note',t.stage==='new'?'이해한 내용과 첫 행동':label+' 내용','textarea').maxLength=1200;
   save(f,label,values=>rpc('move',{id:t.id,revision:t.revision,stage,...values}));
  }
  function draw(){
   const director=board.seat==='director';
   const open=board.tasks.filter(t=>t.stage!=='closed');
-  const mine=t=>director?['decision','review'].includes(t.stage):t.stage==='new';
-  const late=t=>t.due<board.today;
-  const rank=t=>mine(t)?0:late(t)?1:t.due===board.today?2:3;
+  const done=board.tasks.filter(t=>t.stage==='closed'&&kstDay.format(new Date(t.last_event.at))===board.today);
+  done.sort((a,b)=>Date.parse(b.last_event.at)-Date.parse(a.last_event.at));
+  const late=t=>t.stage!=='closed'&&t.due<board.today;
+  const rank=t=>director
+    ?({issue:0,decision:1,review:2}[t.stage]??(late(t)?3:4))
+    :t.stage==='new'?0:late(t)?1:t.due===board.today?2:3;
   open.sort((a,b)=>rank(a)-rank(b)||a.due.localeCompare(b.due));
   const filters=[
-   ['all','전체',()=>true],
-   ['mine',director?'결정·검토':'인수 대기',mine],
-   ['late','기한 초과',late],
-   ['today','오늘 마감',t=>t.due===board.today]
+   ['all','진행 업무',open],
+   ...(director?[
+    ['mine','결정 필요',open.filter(t=>t.stage==='decision')],
+    ['issue','문제·지연',open.filter(t=>t.stage==='issue'||late(t))],
+    ['review','결과 검토',open.filter(t=>t.stage==='review')]
+   ]:[
+    ['mine','인수 대기',open.filter(t=>t.stage==='new')],
+    ['late','기한 초과',open.filter(late)],
+    ['today','오늘 마감',open.filter(t=>t.due===board.today)]
+   ]),
+   ['done','오늘 완료',done]
   ];
   const head=el('div','','td-head'),metrics=el('div','','td-metrics'),rows=el('div','','td-rows');
   const title=el('h2',director?'팀 업무 현황':seats[board.seat]+' 업무');
   head.append(title,button('새로고침',refresh),button('업무 등록',create,true));
-  for(const [id,label,test] of filters){
+  for(const [id,label,items] of filters){
    const b=button('',()=>{filter=id;draw();bar.querySelector('[aria-pressed=true]')?.focus({preventScroll:true})});
    b.className='td-metric';b.dataset.kind=id;b.setAttribute('aria-pressed',String(filter===id));
-   b.append(el('span',label),el('strong',String(open.filter(test).filter(t=>team==='all'||t.seat===team).length)));
+   b.append(el('span',label),el('strong',String(items.filter(t=>team==='all'||t.seat===team).length)));
    metrics.append(b);
   }
   const toolbar=el('div','','td-tools');
@@ -132,12 +205,12 @@ export async function mountDesk(anchor){
   if(director){
    const pick=el('select');pick.setAttribute('aria-label','담당 팀');
    for(const [key,name] of Object.entries({all:'모든 팀',...seats})){
-    pick.add(new Option(key==='all'?name:name+' · '+open.filter(t=>t.seat===key).length,key));
+    pick.add(new Option(name,key));
    }
    pick.value=team;pick.onchange=()=>{team=pick.value;draw();bar.querySelector('select').focus({preventScroll:true})};
    toolbar.append(pick);
   }
-  const subset=open.filter(filters.find(f=>f[0]===filter)[2]).filter(t=>team==='all'||team===t.seat);
+  const subset=filters.find(f=>f[0]===filter)[2].filter(t=>team==='all'||team===t.seat);
   const more=button('전체 이력',()=>run(async()=>{await update();if(valid())list()}));
   more.title='최근 완료 건과 전체 처리 이력';
   toolbar.append(more);
@@ -146,15 +219,30 @@ export async function mountDesk(anchor){
    const row=el('div','','td-row');
    const tag=el('span',stages[task.stage],'td-tag');tag.dataset.stage=task.stage;
    const detail=button('',()=>list(task.id));detail.className='td-detail';
-   detail.append(el('strong',task.title),el('span',task.last_event.note||task.goal));
-   const due=el('span',task.due===board.today?'오늘 마감':task.due.slice(5).replace('-','.')+(late(task)?' 초과':' 마감'),late(task)?'late':'');
+   const desc=el('span',taskNote(task)||task.goal);
+   if(task.stage==='review')desc.className='td-result';
+   detail.append(el('strong',task.title),desc,el('small',modes[task.requires_review]));
+   const due=task.stage==='closed'
+    ?el('span',new Date(task.last_event.at).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'})+' 완료')
+    :el('span',task.due===board.today?'오늘 마감':task.due.slice(5).replace('-','.')+(late(task)?' 초과':' 마감'),late(task)?'late':'');
    const meta=el('div','','td-meta');meta.append(el('span',seats[task.seat]),due);
    const links=el('div','','td-actions');
    for(const [stage,label] of Object.entries(actionsFor(task)))links.append(button(label,()=>move(task,stage,label)));
    if(!links.childElementCount)links.append(button('상세 보기',()=>list(task.id)));
    row.append(tag,detail,meta,links);rows.append(row);
   }
-  if(!subset.length)rows.append(el('p',open.length?'조건에 맞는 업무가 없습니다.':'진행 중인 업무가 없습니다. 업무 등록에서 담당과 기한을 정하세요.','td-empty'));
+  if(!subset.length){
+   const empty={
+    all:'진행 중인 업무가 없습니다.',
+    mine:director?'결정할 업무가 없습니다.':'인수할 업무가 없습니다.',
+    issue:'보고된 문제나 지연된 업무가 없습니다.',
+    review:'검토할 결과가 없습니다.',
+    late:'기한이 지난 업무가 없습니다.',
+    today:'오늘 마감할 업무가 없습니다.',
+    done:'오늘 완료한 업무가 없습니다.'
+   };
+   rows.append(el('p',empty[filter],'td-empty'));
+  }
   if(subset.length>5)rows.append(button('해당 업무 '+subset.length+'건 모두 보기',()=>list(null,subset)));
   bar.replaceChildren(head,metrics,toolbar,rows);
   if(['director','field'].includes(board.seat)){
@@ -195,8 +283,9 @@ export async function mountDesk(anchor){
   field(form,'title','업무명').maxLength=160;
   field(form,'goal','완료 기준과 제출할 결과','textarea').maxLength=1200;
   field(form,'due','기한','date').value=localTime().slice(0,10);
+  field(form,'requires_review','완료 방식','text',modes);
   const id=crypto.randomUUID();
-  save(form,'등록',data=>rpc('create',{...data,id}));
+  save(form,'등록',data=>rpc('create',{...data,id,requires_review:data.requires_review==='true'}));
  }
  function list(id,items=board.tasks){
   show(id!=null?'업무 상세':'팀 업무');
@@ -204,10 +293,10 @@ export async function mountDesk(anchor){
   for(const t of items.filter(t=>id==null||t.id===id).sort((a,b)=>Number(a.stage==='closed')-Number(b.stage==='closed'))){
    const card=el('article'),late=t.stage!=='closed'&&t.due<board.today;
    card.append(el('strong',seats[t.seat]+' · '+stages[t.stage]+' · '+t.due+(late?' 기한 초과':''),late?'late':''),
-    el('h3',t.title),el('p',t.goal));
-   if(t.last_event.note)card.append(el('p','최근 기록 · '+t.last_event.note));
+    el('h3',t.title),el('p','완료 기준 · '+t.goal),el('small',modes[t.requires_review]));
+   if(taskNote(t))card.append(el('p',noteHeading(t)+taskNote(t),'td-note'));
    const history=el('details');history.append(el('summary','처리 이력'));
-   for(const event of t.events)history.append(el('p',[new Date(event.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}),stages[event.stage],event.note].filter(Boolean).join(' · ')));
+   for(const event of t.events)history.append(el('p',[new Date(event.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}),event.undo?'완료 확인 취소':stages[event.stage],event.note].filter(Boolean).join(' · ')));
    card.append(history);
    for(const [stage,label] of Object.entries(actionsFor(t)))card.append(button(label,()=>move(t,stage,label)));
    body.append(card);

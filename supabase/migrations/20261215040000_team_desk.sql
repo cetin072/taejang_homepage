@@ -13,6 +13,7 @@ create table team_desk.tasks(
  id uuid primary key default gen_random_uuid(), seat text not null references team_desk.seats,
  title text not null check(length(trim(title)) between 1 and 160),
  goal text not null check(length(trim(goal)) between 1 and 1200),
+ requires_review boolean not null default false,
  due date not null, stage text not null default 'new', revision int not null default 1,
  history jsonb not null default '[]'
 );
@@ -40,6 +41,8 @@ declare
  t team_desk.tasks;
  next_stage text:=data->>'stage';
  note text:=trim(coalesce(data->>'note',''));
+ moved_at timestamptz;
+ undo boolean;
  result jsonb;
  rec team_desk.interviews;
 begin
@@ -59,32 +62,60 @@ begin
  if data is null or jsonb_typeof(data)<>'object' or octet_length(data::text)>40000 then raise exception 'INVALID'; end if;
  if op='board' then
    select jsonb_agg(to_jsonb(q) order by q.due,q.id) into result from (
-     select id,seat,title,goal,due,stage,revision,(history->-1)-'actor' as last_event,
+     select id,seat,title,goal,due,stage,revision,requires_review,(history->-1)-'actor' as last_event,
+       case when stage in ('review','closed') then
+         (select ev->>'note' from jsonb_array_elements(history) with ordinality as a(ev,n)
+          where ev->>'stage'=case when requires_review then 'review' else 'closed' end
+            and not (ev ? 'undo') order by n desc limit 1)
+       end as result_note,
        (select jsonb_agg(ev-'actor' order by n) from jsonb_array_elements(history) with ordinality as a(ev,n)) as events
      from team_desk.tasks where (who='director' or seat=who)
      and (stage<>'closed' or ((history->-1->>'at')::timestamptz at time zone 'Asia/Seoul')::date>=day_kst-7)
    ) q;
    return jsonb_build_object('seat',who,'today',day_kst,'tasks',coalesce(result,'[]'));
  elsif op='journal' then
-   select jsonb_agg(distinct title) into result from team_desk.tasks cross join lateral jsonb_array_elements(history) h
+   select jsonb_agg(distinct title) into result from team_desk.tasks
+   cross join lateral jsonb_array_elements(history) with ordinality as a(h,n)
    where (seat=who or who='director') and h->>'actor'=actor::text and h->>'stage' in ('review','closed')
+   -- Ordinality starts at one, so history[n] is the event following h.
+   and not (h ? 'undo') and not coalesce((history->(n::int)) ? 'undo',false)
    and ((h->>'at')::timestamptz at time zone 'Asia/Seoul')::date=(data->>'date')::date;
    return coalesce(result,'[]');
  elsif op='create' then
    if who<>'director' and (data->>'seat') is distinct from who then raise insufficient_privilege; end if;
-   insert into team_desk.tasks(id,seat,title,goal,due,history) values(item,data->>'seat',regexp_replace(data->>'title','[[:space:]]+',' ','g'),data->>'goal',
-     (data->>'due')::date,jsonb_build_array(jsonb_build_object('actor',actor,'at',now(),'stage','new')));
+   if data ? 'requires_review' and jsonb_typeof(data->'requires_review')<>'boolean' then raise exception 'INVALID'; end if;
+   insert into team_desk.tasks(id,seat,title,goal,due,requires_review,history)
+   values(item,data->>'seat',regexp_replace(data->>'title','[[:space:]]+',' ','g'),data->>'goal',
+     (data->>'due')::date,coalesce((data->>'requires_review')::boolean,false),
+     jsonb_build_array(jsonb_build_object('actor',actor,'at',now(),'stage','new')));
    return 'true';
  elsif op='move' then
    select * into t from team_desk.tasks where id=item and (seat=who or who='director') for update;
    if not found or t.revision is distinct from (data->>'revision')::int then raise exception 'STALE'; end if;
-   if ( (who=t.seat and ((t.stage='new' and next_stage='doing')
-       or (t.stage='doing' and next_stage in ('decision','review'))))
-     or (who='director' and ((t.stage='decision' and next_stage='doing')
-       or (t.stage='review' and next_stage in ('closed','doing'))))) is not true
-     or length(note)>1200 or (note='' and next_stage<>'closed') then raise exception 'INVALID_MOVE'; end if;
+   -- Use the server clock after acquiring the lock, not client or transaction start time.
+   moved_at:=clock_timestamp();
+   undo:=t.stage='closed' and next_stage='review';
+   if (data ? 'note' and jsonb_typeof(data->'note')<>'string') or length(note)>1200 then
+     raise exception 'INVALID_MOVE';
+   end if;
+   -- Only a director's review confirmation and its undo can omit a note.
+   if (case
+     when undo then who='director' and t.requires_review and note=''
+       and t.history->-1->>'actor'=actor::text
+       and t.history->-2->>'stage'='review'
+       and moved_at-(t.history->-1->>'at')::timestamptz between interval '0' and interval '10 seconds'
+     when t.stage='review' and next_stage='closed' then who='director' and t.requires_review
+     when note !~ '[^[:space:]]' then false
+     when t.stage='new' then who=t.seat and next_stage='doing'
+     when t.stage='doing' then who=t.seat and (next_stage in ('decision','issue')
+       or next_stage=case when t.requires_review then 'review' else 'closed' end)
+     when t.stage in ('decision','issue','review') then who='director' and next_stage='doing'
+     else false
+   end) is not true then raise exception 'INVALID_MOVE'; end if;
    update team_desk.tasks set stage=next_stage,revision=revision+1,
-    history=history||jsonb_build_object('at',now(),'actor',actor,'stage',next_stage,'note',note) where id=item;
+    history=history||jsonb_build_array(jsonb_build_object('at',moved_at,'actor',actor,'stage',next_stage,'note',note)
+       ||case when undo then '{"undo":true}'::jsonb else '{}'::jsonb end) where id=item;
+   if t.stage='review' and next_stage='closed' then return jsonb_build_object('at',moved_at); end if;
    return 'true';
  end if;
  if who not in ('director','field') then raise insufficient_privilege; end if;

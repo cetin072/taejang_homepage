@@ -359,7 +359,17 @@
     status.addEventListener('change', syncDepartureDate);
     syncDepartureDate();
     form.append(grid);
-    if (roleEdit) form.append(roleEdit.panel);
+    if (roleEdit) {
+      form.append(roleEdit.panel);
+      const placementHint = el('p', '부서·직책을 변경해도 조직도의 기존 배치는 유지됩니다. 저장 후 조직도에서 배치를 확인하세요.', 'help');
+      const syncPlacementHint = () => {
+        placementHint.hidden = status.value === 'departed' ||
+          (department.value === (employee.department_id || '') && position.value === employee.position_id);
+      };
+      for (const control of [department, position, status]) control.addEventListener('change', syncPlacementHint);
+      syncPlacementHint();
+      form.append(placementHint);
+    }
     const saveProblem = el('p', '', 'message error');
     saveProblem.setAttribute('role', 'alert');
     saveProblem.hidden = true;

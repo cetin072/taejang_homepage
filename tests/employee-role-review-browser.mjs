@@ -62,7 +62,11 @@ try{
   await open();await page.getByRole('button',{name:'수정',exact:true}).click();
   const form=page.locator('[data-employee-edit-form]'), apply=page.getByLabel('추천 역할을 확인하고 소속·직책과 함께 적용',{exact:true});
   await apply.waitFor();assert.equal(await apply.isChecked(),false);
-  await form.getByLabel('직책',{exact:true}).selectOption('lead');await apply.check();
+  const chartHint=form.getByText('조직도의 기존 배치는 유지됩니다.',{exact:false});
+  assert.equal(await chartHint.isVisible(),false);
+  await form.getByLabel('직책',{exact:true}).selectOption('lead');
+  await chartHint.waitFor();
+  await apply.check();
   await form.getByRole('button',{name:'직원정보 저장',exact:true}).click();
   assert.equal(await page.evaluate(()=>saveCount),0,'declining review does not write');
   assert.equal(await form.getByLabel('직책',{exact:true}).isEnabled(),true,'cancel restores controls');
