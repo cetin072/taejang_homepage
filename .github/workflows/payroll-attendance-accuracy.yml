@@ -6,7 +6,7 @@ on:
       - 'docs/operations/PAYROLL_ATTENDANCE_IMPORT_APPS_SCRIPT.gs'
       - 'app/payroll/**'
       - 'app/assets/payroll-*.js'
-      - 'app/assets/payroll-operator.css'
+      - 'app/assets/payroll-*.css'
       - 'prototypes/payroll-backend/**'
       - 'supabase/migrations/*payroll*.sql'
       - 'supabase/functions/payroll-calculate/**'
@@ -57,8 +57,7 @@ jobs:
       - name: Run payroll PC operator happy-path smoke
         run: node tests/payroll-browser-happy-path.mjs
 
-      - name: Run mobile Excel browser path (follow-up, non-blocking for PC pilot)
-        continue-on-error: true
+      - name: Verify mobile Excel input and payroll ledger layout
         run: node tests/payroll-browser-mobile-excel-path.mjs
 
       - name: Verify actual Netlify Deploy Preview runtime
