@@ -725,6 +725,11 @@
     const intro = document.createElement('header'); intro.className = 'dashboard-intro dashboard-home-heading';
     intro.append(text('p', new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short', timeZone: 'Asia/Seoul' }).format(new Date()).replace(/ ([월화수목금토일])$/, ' ($1)'), 'eyebrow'), text('h2', heading), text('p', copy));
     main.append(intro);
+    if (["operations_manager","department_lead","promotion_lead","logistics_lead","field_lead","worker_support_lead"].includes(route)) {
+      import("/app/assets/team-desk.mjs").then(mod => mod.mountDesk(intro)).catch(() => {
+        if (intro.isConnected) intro.append(text("p","업무 현황을 불러오지 못했습니다.","message"));
+      });
+    }
     // Optional personal reader has its own failure boundary; operations remain usable.
     const personal = document.createElement('section');
     main.append(personal);

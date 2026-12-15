@@ -92,6 +92,21 @@ export function mountDailyWork(container){
  const fields=Object.fromEntries(specs.map(([k,label])=>{const n=labeled(form,label,'textarea');n.rows=k==='work_done'?5:3;n.maxLength=8000;return [k,n];}));
  const schedulePanel=element('fieldset','','dwl-import');schedulePanel.hidden=true;
  const schedulesButton=btn(form,'업무수첩 일정 가져오기',()=>void loadSchedules());
+ const taskImport=btn(form,'제출한 팀 업무 가져오기',async()=>{
+  const day=date.value;
+  taskImport.disabled=true;
+  try{
+   const titles=await window.TaejangApp.rpc('team_desk_v1',{op:'journal',data:{date:day}});
+   if(!valid()||day!==date.value||saving||current?.can_edit===false)return;
+   const field=fields.work_done, existing=new Set(field.value.split('\n'));
+   const additions=titles.map(title=>'• '+title).filter(line=>!existing.has(line));
+   if(!additions.length)return report('추가할 팀 업무가 없습니다.');
+   const next=[field.value,...additions].filter(Boolean).join('\n');
+   if(next.length>field.maxLength)return report('일지 글자 수를 확인해 주세요.',true);
+   field.value=next;state.dirty=true;report('가져온 내용을 확인하고 저장해 주세요.');
+  }catch{report('팀 업무를 가져올 수 없습니다. 입력한 내용은 유지됩니다.',true)}
+  finally{if(valid()){taskImport.disabled=false;update()}}
+ });
  form.append(schedulePanel);
  let scheduleSeq=0,candidates=[],selected=new Set(),confirmed=[],loadingSchedules=false;
  const timeFormat=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'numeric',minute:'2-digit'});
@@ -182,6 +197,7 @@ export function mountDailyWork(container){
  function update(){
   const edit=!current||current.can_edit===true;
   for(const n of [date,morning,afternoon,...Object.values(fields)])n.disabled=saving||!edit||(n===date&&revision>0);
+  taskImport.hidden=!edit;taskImport.disabled=saving||!edit;
   schedulesButton.disabled=saving||loadingSchedules||!edit;schedulePanel.disabled=saving;
   save.disabled=saving||loadingSchedules||!edit;saveAndPrint.disabled=save.disabled;clear.disabled=saving;word.disabled=!current||state.dirty||state.scheduleEdits||saving;pdf.disabled=word.disabled;
  }

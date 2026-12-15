@@ -1,0 +1,16 @@
+.tdesk{background:white;border:1px solid #d7e0e9;border-radius:14px;padding:16px;color:#18304b}
+.tdesk-bar{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.tdesk-bar strong{font-size:1.15rem;margin-right:auto}
+.tdesk .late{color:#963a19;font-weight:700}
+.tdesk-window{width:min(660px,95vw);max-height:88dvh;overflow:auto;border:0;border-radius:16px;padding:clamp(16px,3vw,32px);color:inherit;background:white;overflow-wrap:anywhere}
+.tdesk-window::backdrop{background:#122b4577}
+.tdesk-window>button{float:right}
+.tdesk-window h2{font-size:1.3rem}
+.tdesk-window h3{font-size:1.08rem;margin:16px 0 6px}
+.tdesk-window article{border-top:1px solid #d5dfe8;padding:18px 0}
+.tdesk-window label,.tdesk-window p{display:block;white-space:pre-wrap;line-height:1.6;margin:12px 0}
+.tdesk-window :is(input:not([type=checkbox]),select,textarea){display:block;width:100%;min-width:0;box-sizing:border-box;font:inherit;padding:10px;border:1px solid #9baebf;border-radius:7px;background:#fff;color:inherit}
+.tdesk-window textarea{min-height:88px}
+.tdesk-window fieldset{min-width:0}
+.tdesk-window .button{margin:4px;white-space:normal}
+@media print{.tdesk,.tdesk-window{display:none!important}}

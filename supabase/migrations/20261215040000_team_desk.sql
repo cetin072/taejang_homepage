@@ -1,0 +1,141 @@
+begin;
+create schema team_desk;
+revoke all on schema team_desk from public,anon,authenticated;
+grant usage on schema team_desk to authenticated;
+
+-- One verified profile per seat. No grants based on a display name or a generic admin flag.
+create table team_desk.seats(
+ seat text primary key check(seat in ('director','office','shipping','field')),
+ account uuid unique references public.profiles(id)
+);
+insert into team_desk.seats(seat) values ('director'),('office'),('shipping'),('field');
+create table team_desk.tasks(
+ id uuid primary key default gen_random_uuid(), seat text not null references team_desk.seats,
+ title text not null check(length(trim(title)) between 1 and 160),
+ goal text not null check(length(trim(goal)) between 1 and 1200),
+ due date not null, stage text not null default 'new', revision int not null default 1,
+ history jsonb not null default '[]'
+);
+create table team_desk.interviews(
+ id uuid primary key default gen_random_uuid(), person uuid not null references public.people(id),
+ author uuid not null references public.profiles(id), recorded timestamptz not null default now(),
+ held timestamp not null, original jsonb not null, checked timestamptz, reviewer uuid references public.profiles(id)
+);
+create index on team_desk.interviews(person,held desc);
+create table team_desk.access_log(actor uuid not null, at_time timestamptz default now(), action text, item uuid);
+alter table team_desk.seats enable row level security;
+alter table team_desk.tasks enable row level security;
+alter table team_desk.interviews enable row level security;
+alter table team_desk.access_log enable row level security;
+revoke all on all tables in schema team_desk from public,anon,authenticated;
+
+create function team_desk.run(op text, data jsonb) returns jsonb
+language plpgsql security definer set search_path='' as $$
+declare
+ actor uuid:=auth.uid();
+ who text;
+ expected text[];
+ day_kst date:=(now() at time zone 'Asia/Seoul')::date;
+ item uuid:=(data->>'id')::uuid;
+ t team_desk.tasks;
+ next_stage text:=data->>'stage';
+ note text:=trim(coalesce(data->>'note',''));
+ result jsonb;
+ rec team_desk.interviews;
+begin
+ select seat into who from team_desk.seats where account=actor for share;
+ expected:=case who when 'director' then array['operations_manager']
+   when 'field' then array['department_lead','field_lead','worker_support_lead']
+   when 'office' then array['department_lead','promotion_lead']
+   when 'shipping' then array['department_lead','logistics_lead'] end;
+ if who is null or public.current_profile_is_active() is not true
+   or (public.private_actual_role_codes() && expected) is not true
+   or (public.private_effective_role_codes() && expected) is not true
+   or exists(select from public.role_simulation_modes m where m.profile_id=actor and m.expires_at>now())
+ then
+   if op='board' then return null; end if;
+   raise insufficient_privilege;
+ end if;
+ if data is null or jsonb_typeof(data)<>'object' or octet_length(data::text)>40000 then raise exception 'INVALID'; end if;
+ if op='board' then
+   select jsonb_agg(to_jsonb(q) order by q.due,q.id) into result from (
+     select id,seat,title,goal,due,stage,revision,(history->-1)-'actor' as last_event,
+       (select jsonb_agg(ev-'actor' order by n) from jsonb_array_elements(history) with ordinality as a(ev,n)) as events
+     from team_desk.tasks where (who='director' or seat=who)
+     and (stage<>'closed' or ((history->-1->>'at')::timestamptz at time zone 'Asia/Seoul')::date>=day_kst-7)
+   ) q;
+   return jsonb_build_object('seat',who,'today',day_kst,'tasks',coalesce(result,'[]'));
+ elsif op='journal' then
+   select jsonb_agg(distinct title) into result from team_desk.tasks cross join lateral jsonb_array_elements(history) h
+   where (seat=who or who='director') and h->>'actor'=actor::text and h->>'stage' in ('review','closed')
+   and ((h->>'at')::timestamptz at time zone 'Asia/Seoul')::date=(data->>'date')::date;
+   return coalesce(result,'[]');
+ elsif op='create' then
+   if who<>'director' and (data->>'seat') is distinct from who then raise insufficient_privilege; end if;
+   insert into team_desk.tasks(id,seat,title,goal,due,history) values(item,data->>'seat',regexp_replace(data->>'title','[[:space:]]+',' ','g'),data->>'goal',
+     (data->>'due')::date,jsonb_build_array(jsonb_build_object('actor',actor,'at',now(),'stage','new')));
+   return 'true';
+ elsif op='move' then
+   select * into t from team_desk.tasks where id=item and (seat=who or who='director') for update;
+   if not found or t.revision is distinct from (data->>'revision')::int then raise exception 'STALE'; end if;
+   if ( (who=t.seat and ((t.stage='new' and next_stage='doing')
+       or (t.stage='doing' and next_stage in ('decision','review'))))
+     or (who='director' and ((t.stage='decision' and next_stage='doing')
+       or (t.stage='review' and next_stage in ('closed','doing'))))) is not true
+     or length(note)>1200 or (note='' and next_stage<>'closed') then raise exception 'INVALID_MOVE'; end if;
+   update team_desk.tasks set stage=next_stage,revision=revision+1,
+    history=history||jsonb_build_object('at',now(),'actor',actor,'stage',next_stage,'note',note) where id=item;
+   return 'true';
+ end if;
+ if who not in ('director','field') then raise insufficient_privilege; end if;
+ if op='roster' then
+   select jsonb_agg(jsonb_build_object('person',p.id,'name',p.full_name,'done',
+    exists(select from team_desk.interviews i where i.person=p.id and i.held>=date_trunc('week',day_kst::timestamp)))
+    order by p.full_name) into result
+   from public.employees e join public.people p on p.id=e.person_id
+   left join public.positions pos on pos.id=e.position_id
+   where e.archived_at is null and e.employment_status='active' and e.hired_on<=day_kst
+    and coalesce(pos.code,'') not in ('ceo','executive_director','operations_manager','department_lead','promotion_lead','logistics_lead','field_lead','worker_support_lead')
+    and not exists(select from public.account_person_links l join team_desk.seats s on s.account=l.profile_id
+      where l.person_id=p.id and l.revoked_at is null);
+   return coalesce(result,'[]');
+ elsif op='submit' then
+   if not (team_desk.run('roster','{}') @> jsonb_build_array(jsonb_build_object('person',data->>'person')))
+    or exists(select from unnest(array['place','shift','kind','body','work','wish','bodyState','workState','wishState','action']) k
+      where jsonb_typeof(data->k) is distinct from 'string' or trim(data->>k)='')
+    or data->>'kind' not in ('정기','수시','고충') or data->>'shift' not in ('오전반','오후반')
+    or exists(select from unnest(array['bodyState','workState','wishState']) k where data->>k not in ('좋음','보통','힘듦','미응답'))
+    or data->>'action' not in ('없음','있음')
+    or (data->>'action'<>'없음' and nullif(trim(data->>'result'),'') is null)
+    or (data->>'held')::timestamp > now() at time zone 'Asia/Seoul'
+   then raise exception 'INVALID_INTERVIEW'; end if;
+   insert into team_desk.interviews(id,person,author,held,original)
+    values(item,(data->>'person')::uuid,actor,(data->>'held')::timestamp,data);
+   insert into team_desk.access_log values(actor,now(),op,item);
+   return 'true';
+ end if;
+ if who<>'director' then raise insufficient_privilege; end if;
+ if op='index' then
+   select jsonb_agg(jsonb_build_object('id',i.id,'person',i.person,'name',p.full_name,'held',held,'checked',checked,
+    'follow',original->>'follow','kind',original->>'kind') order by i.held desc) into result
+    from team_desk.interviews i join public.people p on p.id=i.person;
+   insert into team_desk.access_log values(actor,now(),op,null);
+   return coalesce(result,'[]');
+ elsif op in ('read','confirm') then
+   if op='confirm' then
+    update team_desk.interviews set checked=now(),reviewer=actor where id=item and checked is null;
+   end if;
+   select * into strict rec from team_desk.interviews where id=item;
+   insert into team_desk.access_log values(actor,now(),op,item);
+   return jsonb_build_object('original',rec.original,'checked',rec.checked,
+    'writer',(select display_name from public.profiles where id=rec.author));
+ end if;
+ raise insufficient_privilege;
+end $$;
+revoke all on function team_desk.run(text,jsonb) from public,anon;
+grant execute on function team_desk.run(text,jsonb) to authenticated;
+create function public.team_desk_v1(op text,data jsonb) returns jsonb
+ language sql security invoker set search_path='' as $$select team_desk.run(op,data)$$;
+revoke all on function public.team_desk_v1(text,jsonb) from public,anon;
+grant execute on function public.team_desk_v1(text,jsonb) to authenticated;
+commit;

@@ -1,0 +1,181 @@
+const seats={office:'운영·홍보',shipping:'물류',field:'현장지원',director:'전무'};
+const stages={new:'인수 대기',doing:'진행 중',decision:'결정 요청',review:'결과 검토',closed:'완료'};
+const questions={body:'요즘 몸은 좀 어떠세요?',work:'일하는 건 어떠세요? 어려운 거 있어요?',wish:'회사에 바라는 점 있으세요?',extra:'그 밖에 하고 싶은 말씀 있으세요?'};
+const el=(tag,label='',className='')=>Object.assign(document.createElement(tag),{textContent:label,className});
+const localTime=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,16);
+const rpc=(op,data={})=>window.TaejangApp.rpc('team_desk_v1',{op,data});
+function field(form,key,title,type='text',choices=null,required=true){
+ const label=el('label',title), input=el(choices?'select':type==='textarea'?'textarea':'input');
+ if(choices)for(const [value,name] of Object.entries(choices))input.add(new Option(name,value));
+ else if(type!=='textarea')input.type=type;
+ input.name=key; input.required=required;
+ label.append(input);form.append(label);return input;
+}
+const options=values=>Object.fromEntries(['',...values].map(v=>[v,v||'선택하세요']));
+function button(label,run,primary=false){
+ const b=el('button',label,'button'+(primary?' primary':''));
+ b.type='button';b.onclick=run;return b;
+}
+export async function mountDesk(anchor){
+ const app=window.TaejangApp;
+ const identity=()=>app.getAccessContext?.();
+ const uid=identity()?.id;
+ if(!anchor.isConnected||!uid||identity().role_simulation?.active)return;
+ const root=el('section','','tdesk'),bar=el('div','','tdesk-bar');
+ const dialog=el('dialog','','tdesk-window'),body=el('div'),msg=el('p');
+ msg.setAttribute('role','status'); dialog.setAttribute('aria-label','업무 및 면담 관리');
+ root.hidden=true;anchor.after(root);root.append(bar,dialog);
+ if(!document.getElementById('tdesk-style')){
+  const css=el('link');css.rel='stylesheet';css.id='tdesk-style';css.href='/app/assets/team-desk.css';document.head.append(css);
+ }
+ let board,busy=false,dirty=false;
+ const valid=()=>root.isConnected&&app===window.TaejangApp&&uid===identity()?.id&&identity()?.account_status==='active'&&!identity()?.role_simulation?.active;
+ const dispose=()=>{dialog.close();root.remove();observer.disconnect();events.abort()};
+ const observer=new MutationObserver(()=>{if(!root.isConnected)dispose()});
+ observer.observe(root.parentNode,{childList:true});
+ const events=new AbortController();
+ for(const e of ['taejang-app-ready','taejang-capabilities-changed','taejang-menu-authority-changed'])
+  document.addEventListener(e,()=>{if(!valid())dispose()},{signal:events.signal});
+ document.getElementById('logout-button')?.addEventListener('click',dispose,{signal:events.signal});
+ window.addEventListener('pagehide',dispose,{signal:events.signal});
+ const close=()=>{if(!busy&&(!dirty||confirm('작성 중인 내용을 닫을까요?'))){dialog.close();body.replaceChildren();dirty=false}};
+ dialog.oncancel=e=>{e.preventDefault();close()};
+ dialog.oninput=()=>{dirty=true};
+ dialog.append(button('닫기',close),msg,body);
+ async function run(fn){
+  if(busy||!valid())return;
+  busy=true;msg.textContent='';body.inert=true;
+  try{await fn()}
+  catch(e){
+   if(!valid()||e?.code==='42501'){dispose();return}
+   const error='처리 결과를 확인하지 못했습니다. 입력을 보존했습니다. 다시 열어 저장 여부를 확인하세요.';
+   if(dialog.open)msg.textContent=error;
+   else{root.hidden=false;bar.replaceChildren(el('span','업무 현황을 불러오지 못했습니다.'),button('다시 시도',refresh))}
+  }finally{busy=false;body.inert=false}
+ }
+ function show(title){
+  dirty=false;body.replaceChildren(el('h2',title));if(!dialog.open)dialog.showModal();dialog.scrollTop=0;
+ }
+ async function update(){
+  const data=await rpc('board');
+  if(!valid()||!data){dispose();return}
+  board=data;
+  const open=board.tasks.filter(t=>t.stage!=='closed');
+  const pending=open.filter(t=>board.seat==='director'?['decision','review'].includes(t.stage):t.stage==='new');
+  const late=open.filter(t=>t.due<board.today);
+  root.hidden=false;
+  bar.replaceChildren(el('strong','팀 업무 · '+open.length+'건'),
+   el('span',(board.seat==='director'?'결정·검토 ':'새 지시 ')+pending.length+'건'),
+   el('span','기한 초과 '+late.length+'건',late.length?'late':''),
+   button('업무 보기',()=>run(async()=>{await update();if(valid())list()})),
+   button('업무 등록',create,true),button('새로고침',refresh));
+  if(['director','field'].includes(board.seat))bar.append(button('면담 작성',()=>run(interview)));
+  if(board.seat==='director')bar.append(button('면담 원문',()=>run(records)));
+ }
+ function refresh(){return run(update)}
+ function save(form,label,fn){
+  const submit=el('button',label,'button primary');submit.type='submit';form.append(submit);
+  form.onsubmit=e=>{e.preventDefault();run(async()=>{
+   await fn(Object.fromEntries(new FormData(form)));
+   dirty=false;body.replaceChildren(el('p','저장했습니다.'));
+   await update();
+  })};
+ }
+ function create(){
+  show('업무 등록');const form=el('form');body.append(form);
+  field(form,'seat','담당','text',board.seat==='director'?{'':'담당 선택',...seats}:{[board.seat]:seats[board.seat]});
+  field(form,'title','업무명').maxLength=160;
+  field(form,'goal','완료 기준과 제출할 결과','textarea').maxLength=1200;
+  field(form,'due','기한','date').value=localTime().slice(0,10);
+  const id=crypto.randomUUID();
+  save(form,'등록',data=>rpc('create',{...data,id}));
+ }
+ function list(){
+  show('팀 업무');
+  if(!board.tasks.length)body.append(el('p','등록된 업무가 없습니다.'));
+  for(const t of [...board.tasks].sort((a,b)=>Number(a.stage==='closed')-Number(b.stage==='closed'))){
+   const card=el('article'),late=t.stage!=='closed'&&t.due<board.today;
+   card.append(el('strong',seats[t.seat]+' · '+stages[t.stage]+' · '+t.due+(late?' 기한 초과':''),late?'late':''),
+    el('h3',t.title),el('p',t.goal));
+   if(t.last_event.note)card.append(el('p','최근 기록 · '+t.last_event.note));
+   const history=el('details');history.append(el('summary','처리 이력'));
+   for(const event of t.events)history.append(el('p',[new Date(event.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}),stages[event.stage],event.note].filter(Boolean).join(' · ')));
+   card.append(history);
+   const moves=board.seat===t.seat?({new:{doing:'인수'},doing:{review:'결과 제출',decision:'결정 요청'}}[t.stage]):null;
+   const actions=moves||(board.seat==='director'?{decision:{doing:'결정 전달'},review:{closed:'완료 확인',doing:'보완 요청'}}[t.stage]:null);
+   for(const [stage,label] of Object.entries(actions||{}))card.append(button(label,()=>{
+    show(label);const f=el('form');body.append(el('h3',t.title),el('p',t.goal),f);
+    field(f,'note',t.stage==='new'?'이해한 내용과 첫 행동':label+' 내용','textarea',null,stage!=='closed').maxLength=1200;
+    save(f,label,values=>rpc('move',{id:t.id,revision:t.revision,stage,...values}));
+   }));
+   body.append(card);
+  }
+  body.append(el('small','완료한 업무는 최근 7일간 표시합니다.'));
+ }
+ async function interview(){
+  const roster=await rpc('roster');if(!valid())return;
+  show('면담일지 · 이번 주 미면담 '+roster.filter(p=>!p.done).length+'명');
+  const form=el('form');form.autocomplete='off';
+  body.append(el('p','재촉하지 말고 들은 대로 적어 주세요. 안전사고·학대·자해 관련 이야기가 나오면 즉시 면담을 멈추고 전무에게 보고하세요.','late'),form);
+  field(form,'person','근로자','text',{'':'직원 선택',...Object.fromEntries(roster.map(p=>[p.person,p.name+(p.done?' · 이번 주 면담함':'')]))});
+  field(form,'held','면담 일시','datetime-local').value=localTime();
+  field(form,'place','장소');
+  field(form,'shift','소속','text',options(['오전반','오후반']));
+  field(form,'kind','구분','text',options(['정기','수시','고충']));
+  for(const [key,title] of Object.entries(questions)){
+   form.append(el('h3',title));
+   if(key!=='extra')field(form,key+'State','상태','text',options(['좋음','보통','힘듦','미응답']));
+   field(form,key,'근로자가 한 말','textarea',null,key!=='extra');
+  }
+  const action=field(form,'action','조치 필요 여부','text',options(['없음','있음']));
+  const group=el('fieldset');form.append(group);
+  for(const [k,v] of Object.entries({site:'현장 해결',report:'전무 보고',family:'보호자 연락',support:'근로지원인 협의'}))field(group,k,v,'checkbox',null,false);
+  field(group,'result','조치 내용과 결과','textarea');
+  field(group,'follow','다음 확인일','date',null,false);
+  action.onchange=()=>{group.disabled=group.hidden=action.value!=='있음'};action.onchange();
+  const id=crypto.randomUUID();
+  form.append(el('p','제출 후 원문은 전무만 다시 볼 수 있습니다.'));
+  save(form,'확인 후 제출',data=>rpc('submit',{...data,id}));
+ }
+ async function records(){
+  const rows=await rpc('index');if(!valid())return;
+  show('면담 원문 · 전무 전용');
+  if(!rows.length)body.append(el('p','접수된 면담이 없습니다.'));
+  const grouped=new Map();
+  for(const r of rows){
+   if(!grouped.has(r.person))grouped.set(r.person,[]);
+   grouped.get(r.person).push(r);
+  }
+  for(const group of grouped.values()){
+   const card=el('article');card.append(el('h3',group[0].name+' · '+group.length+'회'));
+   if(group.length>1)card.append(button('최근 두 면담 비교',()=>run(()=>compare(group))));
+   for(const r of group)card.append(button([r.held.slice(0,10),r.kind,r.checked?'확인함':'미확인',r.follow?'후속 '+r.follow:''].join(' · '),()=>run(()=>read(r))));
+   body.append(card);
+  }
+ }
+ async function compare(group){
+  const recent=group.slice(0,2).reverse();
+  const pair=await Promise.all(recent.map(r=>rpc('read',{id:r.id})));
+  if(!valid())return;
+  show(group[0].name+' · 이전 기록과 비교');
+  for(const [key,label] of Object.entries({...questions,result:'조치와 다음 확인일'})){
+   const section=el('article');section.append(el('h3',label));
+   for(const {original:o} of pair){
+    section.append(el('strong',o.held.slice(0,10)+' · '+(o[key+'State']||'')),
+      el('p',key==='result'?[o.action,o.result,o.follow].filter(Boolean).join(' · '):o[key]||'미기재'));
+   }
+   body.append(section);
+  }
+  body.append(button('목록',()=>run(records)));
+ }
+ async function read(r,op='read'){
+  const {original:o,checked,writer}=await rpc(op,{id:r.id});if(!valid())return;
+  show(r.name+' · '+o.kind+' 면담');
+  body.append(el('p',[o.held.replace('T',' '),o.place,o.shift,writer].join(' · ')));
+  for(const [k,q] of Object.entries(questions))body.append(el('h3',q+' '+(o[k+'State']||'')),el('p',o[k]||'미기재'));
+  body.append(el('h3','조치 · '+o.action),el('p',[o.site&&'현장 해결',o.report&&'전무 보고',o.family&&'보호자 연락',o.support&&'근로지원인 협의',o.result,o.follow].filter(Boolean).join(' · ')));
+  if(!checked)body.append(button('원문 확인 기록',()=>run(()=>read(r,'confirm')),true));
+  body.append(button('목록',()=>run(records)));
+ }
+ await refresh();
+}
