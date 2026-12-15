@@ -14,7 +14,13 @@
     node.type = 'button';
     node.className = danger ? 'button button-danger' : 'button button-quiet';
     node.textContent = label;
-    node.addEventListener('click', handler);
+    node.addEventListener('click', async () => {
+      if (!node.isConnected || node.disabled) return;
+      node.disabled = true;
+      let accepted = false;
+      try { accepted = await handler() === true; }
+      finally { node.disabled = accepted; }
+    });
     return node;
   }
 
@@ -43,6 +49,30 @@
       .join(' · ');
   }
 
+  async function changeRecord(rpc, id, args, refresh) {
+    // The same row can be rendered again while its first request is pending.
+    const key = rpc + ':' + id;
+    if (busy.has(key)) return false;
+    const owner = app();
+    busy.add(key);
+    try {
+      const result = await owner.rpc(rpc, args);
+      if (owner !== app()) return false;
+      if (result?.ok !== true) throw new Error(result?.code || 'CHANGE_FAILED');
+      try {
+        await refresh?.();
+      } catch {
+        window.alert('처리했습니다. 목록을 새로고침해 결과를 확인해 주세요.');
+      }
+      return true;
+    } catch (error) {
+      if (owner === app()) window.alert(owner.friendlyError?.(error) || '처리 결과를 확인하지 못했습니다. 목록을 새로고침해 주세요.');
+      return false;
+    } finally {
+      busy.delete(key);
+    }
+  }
+
   async function confirmAndDelete({ kind, title, rpc, args, refresh, extraWarning = '' }) {
     if (!(rpc === 'archive_employee' ? employeeAuthority() : isOperations())) return;
     const target = title || kind;
@@ -50,13 +80,7 @@
     if (!window.confirm(`${target}을(를) 삭제할까요?${warning}\n삭제 후 일반 관리 목록에서는 사라집니다. 직원 휴지통에서 복원할 수 있습니다.`)) return;
     const reason = window.prompt(`${kind} 삭제 이유를 적어주세요.`, '테스트 자료 정리')?.trim();
     if (!reason) return;
-    try {
-      const result = await app().rpc(rpc, { ...args, p_reason: reason });
-      if (!result?.ok) throw new Error(result?.code || 'DELETE_FAILED');
-      await refresh?.();
-    } catch (error) {
-      window.alert(app()?.friendlyError?.(error) || error?.message || `${kind}을(를) 삭제하지 못했습니다.`);
-    }
+    return changeRecord(rpc, args.p_employee_uuid, { ...args, p_reason: reason }, refresh);
   }
 
   async function archiveItem({ config, item, refresh }) {
@@ -66,13 +90,7 @@
     if (!window.confirm(`${target}을(를) 삭제할까요?\n${destination} 나중에 복원할 수 있습니다.`)) return;
     const reason = window.prompt(`${config.kind} 삭제 이유를 적어주세요.`, '더 이상 사용하지 않음')?.trim();
     if (!reason) return;
-    try {
-      const result = await app().rpc(config.archiveRpc, { [config.idArg]: item.id, p_reason: reason });
-      if (!result?.ok) throw new Error(result?.code || 'ARCHIVE_FAILED');
-      await refresh?.();
-    } catch (error) {
-      window.alert(app()?.friendlyError?.(error) || error?.message || `${config.kind}을(를) 삭제하지 못했습니다.`);
-    }
+    return changeRecord(config.archiveRpc, item.id, { [config.idArg]: item.id, p_reason: reason }, refresh);
   }
 
   async function restoreItem({ config, item, refresh }) {
@@ -82,13 +100,7 @@
     if (!window.confirm(`${target}을(를) 복원할까요?${previous}`)) return;
     const reason = window.prompt(`${config.kind} 복원 이유를 적어주세요.`, '다시 사용')?.trim();
     if (!reason) return;
-    try {
-      const result = await app().rpc(config.restoreRpc, { [config.idArg]: item.id, p_reason: reason });
-      if (!result?.ok) throw new Error(result?.code || 'RESTORE_FAILED');
-      await refresh?.();
-    } catch (error) {
-      window.alert(app()?.friendlyError?.(error) || error?.message || `${config.kind}을(를) 복원하지 못했습니다.`);
-    }
+    return changeRecord(config.restoreRpc, item.id, { [config.idArg]: item.id, p_reason: reason }, refresh);
   }
 
   async function toggleHistory({ config, item, card, button }) {
@@ -178,7 +190,7 @@
             rpc: 'archive_employee',
             args: { p_employee_uuid: employee.id },
             extraWarning: employee.linked_profile ? '연결된 업무플랫폼 계정도 즉시 접근 차단됩니다.' : '',
-            refresh: async () => document.dispatchEvent(new CustomEvent('taejang-open-employee-management'))
+            refresh: () => card.isConnected && document.dispatchEvent(new CustomEvent('taejang-open-employee-management'))
           }), true);
           node.dataset.opsDeleteEmployee = '1';
           actions.append(node);
@@ -193,6 +205,12 @@
     }
   }
 
+  function refreshRecords(config, value) {
+    const list = document.getElementById(config.listId);
+    return window.TaejangStaffInformationUI?.refreshAdminList?.(list, value)
+      ?? document.getElementById(config.refreshId)?.click();
+  }
+
   function decorateActiveCard(config, item, card) {
     if (card.querySelector(`[data-${config.dataAttribute}]`)) return;
     const actions = document.createElement('div');
@@ -201,7 +219,7 @@
     const remove = actionButton('삭제', () => archiveItem({
       config,
       item,
-      refresh: async () => document.getElementById(config.refreshId)?.click()
+      refresh: () => refreshRecords(config, '삭제했습니다.')
     }), true);
     remove.dataset.recoveryAction = 'archive';
     actions.append(remove);
@@ -240,7 +258,7 @@
       const restore = actionButton('복원', () => restoreItem({
         config,
         item,
-        refresh: async () => document.getElementById(config.refreshId)?.click()
+        refresh: () => refreshRecords(config, '복원했습니다.')
       }));
       restore.dataset.recoveryAction = 'restore';
       actions.append(restore);
@@ -251,26 +269,28 @@
     list.append(section);
   }
 
-  async function decorateIndexedList(config) {
-    if (!isOperations() || busy.has(config.key)) return;
+  async function decorateRecordList(config) {
+    if (!isOperations()) return;
     const list = document.getElementById(config.listId);
     if (!list || list.closest('[hidden]')) return;
-    const cards = [...list.querySelectorAll(':scope > .admin-record-card')];
-    const archivedSection = list.querySelector(`:scope > [data-${config.archiveSectionAttribute}]`);
-    if (archivedSection && cards.every(card => card.querySelector(`[data-${config.dataAttribute}]`))) return;
+    const first = list.firstElementChild;
+    // Edit, history and archive all use the identity from the rendered row.
+    // A second list query may already have a different order or membership.
+    for (const card of list.querySelectorAll(':scope > .admin-record-card[data-record-id]')) {
+      const id = card.dataset.recordId;
+      if (id) decorateActiveCard(config, {id, title:card.querySelector('h3')?.textContent}, card);
+    }
+    if (busy.has(config.key) || list.querySelector(`:scope > [data-${config.archiveSectionAttribute}]`)) return;
     busy.add(config.key);
+    const owner = app();
     try {
-      const [activeRows, archivedRows] = await Promise.all([
-        config.load(),
-        app().rpc('get_archived_recovery_items', { p_resource_type: config.targetType, p_limit: 100 })
-      ]);
-      const activeItems = Array.isArray(activeRows) ? activeRows : [];
-      const archivedItems = Array.isArray(archivedRows) ? archivedRows : [];
-      cards.forEach((card, index) => {
-        const item = activeItems[index];
-        if (item) decorateActiveCard(config, item, card);
-      });
-      renderArchivedSection(config, archivedItems, list);
+      const rows = await owner.rpc('get_archived_recovery_items', { p_resource_type: config.targetType, p_limit: 100 });
+      if (owner !== app() || !isOperations() || !list.isConnected || list.closest('[hidden]')) return;
+      if (list.firstElementChild !== first) {
+        scheduleSync();
+        return;
+      }
+      renderArchivedSection(config, Array.isArray(rows) ? rows : [], list);
     } catch {
       // Keep the existing management list usable when optional recovery UI fails.
     } finally {
@@ -281,21 +301,18 @@
   function sync() {
     decorateEmployees();
     if (!isOperations()) return;
-    decorateIndexedList({
+    decorateRecordList({
       key: 'schedules', listId: 'schedule-admin-list', refreshId: 'refresh-schedule-admin',
       dataAttribute: 'ops-recovery-schedule', archiveSectionAttribute: 'ops-archive-schedule',
       kind: '일정', targetType: 'schedule_item', archiveRpc: 'archive_schedule_item',
       restoreRpc: 'restore_schedule_item', idArg: 'p_schedule_id',
-      load: () => app().rpc('list_manageable_schedules', { p_include_past: true, p_limit: 200 })
     });
-    // Notice list/archive/filter ownership belongs to notice-admin. A second
-    // query paired by array index can target the wrong ID after sorting.
-    decorateIndexedList({
+    // Notice list/archive/filter ownership belongs to notice-admin.
+    decorateRecordList({
       key: 'guidance', listId: 'guidance-admin-list', refreshId: 'refresh-guidance-admin',
       dataAttribute: 'ops-recovery-guidance', archiveSectionAttribute: 'ops-archive-guidance',
       kind: '안내', targetType: 'staff_guidance', archiveRpc: 'archive_staff_guidance',
       restoreRpc: 'restore_staff_guidance', idArg: 'p_guidance_id',
-      load: () => app().rpc('list_manageable_staff_guidance', { p_limit: 200 })
     });
   }
 
@@ -318,6 +335,7 @@
   document.addEventListener('taejang-capabilities-ready', scheduleSync);
   document.addEventListener('taejang-dashboard-refresh', scheduleSync);
   document.addEventListener('taejang-schedule-admin-loaded', scheduleSync);
+  document.addEventListener('taejang-guidance-admin-loaded', scheduleSync);
   document.addEventListener('taejang-open-employee-management', () => setTimeout(scheduleSync, 120));
   document.addEventListener('taejang-open-app-panel', event => {
     if (['schedule-admin-panel', 'notice-admin-panel', 'guidance-admin-panel'].includes(event.detail?.id)) setTimeout(scheduleSync, 120);

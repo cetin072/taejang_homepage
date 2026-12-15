@@ -703,3 +703,15 @@
   #desktop-app-shell .app-user-actions { width:100%; }
   #desktop-app-shell .app-topbar h1 { font-size:1.2rem; }
 }
+
+/* A confirmed write may be followed by an unavailable list. */
+:is(#schedule-admin-message, #guidance-admin-message):has(button) {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  word-break: keep-all;
+}
+:is(#refresh-schedule-admin, #refresh-guidance-admin) { white-space: nowrap; }
+@media (max-width: 480px) {
+  :is(#schedule-admin-panel, #guidance-admin-panel) > .section-heading { flex-wrap: wrap; }
+}
