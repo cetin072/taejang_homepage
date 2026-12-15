@@ -4,6 +4,7 @@ export const testGroups = Object.freeze({
     'tests/personal-worklog.test.mjs',
     'tests/team-instruction.test.mjs',
     'tests/team-query.test.mjs',
+    'tests/team-flow.test.mjs',
     'tests/strategy-reports.test.mjs',
     'tests/strategy-report-sql.test.mjs',
     'tests/google-identity-link.test.mjs',

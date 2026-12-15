@@ -210,3 +210,28 @@
 .tdesk-window .td-draft-hint p{margin:4px 0}
 .tdesk-window .td-assist .td-report-row:focus-visible{outline:2px solid #196f65;outline-offset:-2px}
 .tdesk-window .td-assist textarea{font-weight:400;field-sizing:content;max-height:50dvh}
+
+.td-flow{word-break:keep-all;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.td-flow .td-asof{font-size:.9rem;line-height:1.55}
+.td-flow-focus{display:grid;gap:6px;padding:15px 16px;margin:16px 0;border-radius:12px;background:#133f40;color:#fff}
+.td-flow-focus small{font-weight:650;color:#aeead9}
+.tdesk-window .td-flow-focus .button{font-size:1.1rem;border:0;background:transparent;color:white;min-height:36px;padding:0;margin:0;text-align:left;overflow-wrap:anywhere}
+.td-flow-focus .button:hover{text-decoration:underline}
+.td-flow-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.td-flow .td-flow-link{display:grid;grid-template-columns:1fr auto;gap:5px 6px;align-items:center;min-width:0;width:100%;padding:12px;background:#fff;border:1px solid #d9e2ea;border-radius:10px;text-align:left;font:inherit;font-size:.94rem;font-weight:650;color:#1e3955;cursor:pointer}
+.td-flow-link strong{font-size:1.25rem;color:#005f57}
+.td-flow-link small{grid-column:1/-1;color:#52677d;font-size:.87rem;font-weight:400;line-height:1.5}
+.td-flow .td-flow-link:disabled{opacity:1;cursor:default;background:#f7f9fa;color:#54667a}
+.td-flow-link:disabled strong{color:#617289}
+.td-flow .td-flow-team,.td-flow .td-flow-rate{grid-template-columns:auto 1fr auto;margin:7px 0;gap:5px 12px}
+.td-flow .td-flow-rate span+span{text-align:right;font-size:.9rem;color:#54667a}
+.td-flow-track{height:9px;border-radius:8px;background:#e8eef2;overflow:hidden}
+.td-flow-track span{display:block;height:100%;border-radius:8px;background:#198377}
+.td-flow-team>span:first-child{min-width:5em}
+.td-flow .td-flow-link:enabled:is(:hover,:focus-visible){border-color:#147369;background:#f0faf6}
+@media(max-width:520px){
+ .td-flow-grid .td-flow-link{grid-template-columns:1fr;align-content:start;padding:10px}
+ .td-flow .td-flow-rate{grid-template-columns:1fr auto}
+ .td-flow .td-flow-rate strong{grid-column:2;grid-row:1/3}
+ .td-flow .td-flow-rate span+span{text-align:left}
+}

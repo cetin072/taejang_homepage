@@ -45,6 +45,41 @@ const call=async(op,data={})=>(await db.query('select public.team_desk_v1($1,$2)
 const fieldCall=async(op,data={})=>(await db.query('select public.field_desk_v1($1,$2) as val',[op,JSON.stringify(data)])).rows[0].val;
 const task={id:randomUUID(),title:'작업',goal:'교부 확인',due:'2026-12-15',seat:'field',requires_review:true};
 const original={id:randomUUID(),person,held:'2025-01-01T14:00',kind:'정기',place:'회의실',shift:'오전반',body:'sample',work:'sample',wish:'sample',bodyState:'좋음',wishState:'보통',workState:'보통',action:'없음'};
+await db.exec(readFileSync('supabase/migrations/20261215155000_team_grievance_summary.sql','utf8'));
+async function grievanceSummary(){
+ return (await db.query('select public.team_grievance_summary_v1() as val')).rows[0].val;
+}
+{
+ await db.exec('set role anon');
+ await assert.rejects(grievanceSummary(),{code:'42501'});
+ for(const user of [staff,field,office,shipping]){
+  await login(user);
+  await assert.rejects(grievanceSummary(),{code:'42501'});
+ }
+ await db.exec(`reset role;insert into role_simulation_modes values ('${director}',now()+interval '1 hour')`);
+ await login(director);
+ await assert.rejects(grievanceSummary(),{code:'42501'});
+ await db.exec(`reset role;delete from role_simulation_modes;update employees set employment_status='departed' where person_id='${director}'`);
+ await login(director);
+ await assert.rejects(grievanceSummary(),{code:'42501'});
+ await db.exec(`reset role;update employees set employment_status='active' where person_id='${director}'`);
+ await db.exec('begin');
+ await login(director);
+ assert.deepEqual(await grievanceSummary(),{total:0,resolved:0});
+ const issue={...original,kind:'고충',action:'있음',result:'private sample'};
+ await login(field);
+ await call('submit',{...issue,id:randomUUID(),action:'없음'});
+ await call('submit',{...issue,id:randomUUID(),kind:'정기'});
+ await call('submit',{...issue,id:randomUUID(),resolved:'yes'});
+ await call('submit',{...issue,id:randomUUID()});
+ const id=randomUUID();
+ await call('submit',{...issue,id,resolved:'no'});
+ await login(director);
+ assert.deepEqual(await grievanceSummary(),{total:3,resolved:1});
+ await fieldCall('resolve',{id,revision:1,result:'private follow-up'});
+ assert.deepEqual(await grievanceSummary(),{total:3,resolved:2});
+ await db.exec('rollback');
+}
 await login(director);
 const workday=(await call('board')).today;
 const bulletin={...task,id:randomUUID(),due:workday,title:'비공개 업무명',bulletin:'오늘 1층 작업 공간 정리'};
@@ -675,10 +710,11 @@ async function browserPass(){
    await page.route('**/*',route=>{
     const path=new URL(route.request().url()).pathname;
     if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><main><header>오늘 처리할 업무</header></main>'});
-    if(!/^\/app\/assets\/(team-desk|team-query|team-instruction|daily-work-log|erp-pdf)\.(mjs|css)$/.test(path))return route.abort();
+    if(!/^\/app\/assets\/(team-desk|team-flow|team-query|team-instruction|daily-work-log|erp-pdf)\.(mjs|css)$/.test(path))return route.abort();
     return route.fulfill({path:'.'+path,contentType:path.endsWith('css')?'text/css':'application/javascript'});
    });
-   await page.exposeFunction('rpc',(name,args)=>(name==='task_updates_v1'?updatesCall:name==='purchase_desk_v1'?buyCall:name==='office_check_v1'?officeCall:name==='field_desk_v1'?fieldCall:call)(args.op,args.data));
+   let privateReads=0;
+   await page.exposeFunction('rpc',(name,args)=>name==='team_grievance_summary_v1'?(privateReads++,grievanceSummary()):(name==='task_updates_v1'?updatesCall:name==='purchase_desk_v1'?buyCall:name==='office_check_v1'?officeCall:name==='field_desk_v1'?fieldCall:call)(args.op,args.data));
    async function mount(id){
     await login(id);
     await page.goto('http://localhost/');
@@ -700,6 +736,7 @@ async function browserPass(){
     await page.getByText('저장했습니다.').waitFor();await click('닫기');
    };
    await mount(shipping);
+   assert.equal(await page.getByRole('button',{name:'경영분석'}).count(),0);
    assert.equal(await page.getByRole('button',{name:'전무 비서'}).count(),0);
    await fits();await click('업무 등록');
    assert.equal(await page.inputValue('[name=requires_review]'),'false');
@@ -714,7 +751,17 @@ async function browserPass(){
    await click('닫기');await page.locator('[data-kind=all]').click();await click('결정 요청');
    await page.fill('[name=note]','포장재 구매 승인 요청');await click('결정 요청');
    await page.getByText('저장했습니다.').waitFor();await click('닫기');
-   await mount(director);await filter('mine');await click('결정 전달');
+   await mount(director);
+   await click('경영분석');await fits();
+   await page.locator('.td-flow-link').filter({hasText:'전무 결정 대기'}).click();
+   await page.locator('.td-report-row').filter({hasText:'포장재 준비'}).click();
+   await click('분석 목록으로');await click('경영분석으로');await click('최근 7일');await fits();
+   assert.equal(privateReads,0);
+   assert.equal(await page.locator('.td-flow-rate').filter({hasText:'대상 없음'}).count(),3);
+   await click('면담·고충');await page.getByText(/고충 해결률/).waitFor();
+   assert.equal(privateReads,1);
+   assert.doesNotMatch(await page.locator('dialog').innerText(),/sample|가상 직원|면담 당시|private initial/);
+   await click('닫기');await filter('mine');await click('결정 전달');
    await click('결정 전달');await page.getByText('내용을 입력해 주세요.').waitFor();
    await page.fill('[name=note]','수정 전');await click('닫기');await click('계속 작성');
    assert.equal(await page.inputValue('[name=note]'),'수정 전');
@@ -733,6 +780,10 @@ async function browserPass(){
     await filter(kind);
     assert.equal(await page.getByText('포장재 준비',{exact:true}).count(),0);
    }
+   await click('경영분석');await click('최근 7일');
+   await page.locator('.td-flow-rate').filter({hasText:'기한 준수율'}).filter({hasText:'100%'}).click();
+   await page.locator('.td-report-row').filter({hasText:'포장재 준비'}).click();
+   await page.getByText(/구매 완료/).first().waitFor();await click('닫기');
    await filter('done');await page.getByText('포장재 준비',{exact:true}).first().waitFor();
    await click('업무 보고');await click('아침');await fits();await click('퇴근 전');
    await page.locator('dialog').getByText('구매 완료',{exact:true}).waitFor();
