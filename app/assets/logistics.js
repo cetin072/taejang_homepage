@@ -112,10 +112,15 @@ function render(){if(!permitted()||!root?.isConnected)return;
   dismissReview();
  }
  walletDirty=false;tabs.querySelectorAll('button').forEach(b=>{const selected=b.dataset.tab===tab;b.classList.toggle('active',selected);b.setAttribute('aria-selected',String(selected));});content.replaceChildren();if(tab==='quote')renderQuote();else if(tab==='customers')renderCustomers();else if(tab==='history')renderHistory();else if(tab==='storage')renderStorage();else if(tab==='topups')void topups(content,siteRpc);else if(tab==='members')void members(content,siteRpc,state.customers,read);else if(tab==='inbox')void inbox(content,siteRpc,loadInquiry,C);else renderSettings();showRetry();}
+const wrapPaid = 'wrap-paid';
+const wrapFree = 'wrap-free:';
+const wrapRate = 200;
 const protectionPaid = 'protection-paid';
 const protectionFree = 'protection-free:';
 function protectionTerms(line){
  const option=line.option||'';
+ if(option===wrapPaid)return {wrap:true,rate:Number(line.unitPrice),free:false};
+ if(option.startsWith(wrapFree))return {wrap:true,rate:Number(option.slice(wrapFree.length)),free:true};
  if(option===protectionPaid)return {rate:Number(line.unitPrice),free:false};
  if(option.startsWith(protectionFree))return {rate:Number(option.slice(protectionFree.length)),free:true};
  // Quotes confirmed before the rate became configurable retain their old display.
@@ -230,15 +235,27 @@ function renderQuote(target=content){
   const tr=el('tr'),no=el('td',String(i+1).padStart(2,'0')),name=el('td','','lg-line-label'),kind=el('td'),qty=el('td','','lg-num lg-qty'),price=el('td','','lg-num lg-price'),amount=el('td','','lg-num');
   if(line.kind==='extra'&&!confirmed){if(protection)name.append(document.createTextNode(line.label),el('br'));else field(name,'항목명',line.label,v=>{line.label=v;quoteChange();});name.append(button('삭제',()=>{quote.lines=quote.lines.filter(l=>l!==line);dirty=true;render();}));}else name.textContent=line.label;
  if(line.key==='repack'&&!confirmed){
-  const addProtection=button('+ 부속품 개별 보호포장',()=>{
-   let line=quote.lines.find(item=>protectionTerms(item));
-   if(!line){
-    if(quote.lines.filter(item=>item.kind==='extra').length>=40)return report('기타 항목은 최대 40개입니다.',true);
-    line={key:'extra-'+crypto.randomUUID(),stage:2,label:'부속품 개별 보호포장',kind:'extra',option:protectionPaid,quantity:1,unitPrice:C.optionalRate(state.settings.data,'accessoryProtection')};
-    quote.lines.push(line);dirty=true;render();
+  function addPacking(wrap){
+   let item=quote.lines.find(row=>{
+    const terms=protectionTerms(row);
+    return terms&&Boolean(terms.wrap)===wrap;
+   });
+   if(!item){
+    if(quote.lines.filter(row=>row.kind==='extra').length>=40)return report('기타 항목은 최대 40개입니다.',true);
+    item={key:'extra-'+crypto.randomUUID(),stage:2,kind:'extra',quantity:1,
+     label:wrap?'고객 제공 봉투·박스 추가 포장 (회)':'부속품 개별 보호포장',
+     option:wrap?wrapPaid:protectionPaid,
+     unitPrice:wrap?wrapRate:C.optionalRate(state.settings.data,'accessoryProtection')};
+    quote.lines.push(item);dirty=true;render();
    }
-   root.querySelector(`[data-row="${line.key}"] select`)?.focus();
-  });
+   const row=root.querySelector(`[data-row="${item.key}"]`);
+   if(wrap)row?.querySelector('input')?.select();
+   else row?.querySelector('select')?.focus();
+  }
+  const addProtection=button('+ 부속품 개별 보호포장',()=>addPacking(false));
+  const addWrap=button('+ 봉투·박스 추가 포장',()=>addPacking(true));
+  addWrap.classList.add('lg-no-print');
+  name.append(el('br'),addWrap,el('br'),el('small','한 겹 추가 시 '+money(wrapRate)+'/회 · 대체 시 제외','lg-muted lg-no-print'));
   addProtection.classList.add('lg-no-print');name.append(el('br'),addProtection);
  }
   if(line.key==='innerBox'&&addBox){
@@ -271,8 +288,8 @@ function renderQuote(target=content){
    const {rate,free}=protection;
    kind.textContent=confirmed?(free?'무료 서비스':'작업비'):'';
    kind.classList.toggle('lg-free',free);
-   if(!confirmed)field(kind,'보호포장 청구 방식',free?'free':'paid',v=>{
-    line.option=v==='free'?protectionFree+rate:protectionPaid;
+   if(!confirmed)field(kind,protection.wrap?'추가 포장 청구 방식':'보호포장 청구 방식',free?'free':'paid',v=>{
+    line.option=protection.wrap?(v==='free'?wrapFree+rate:wrapPaid):(v==='free'?protectionFree+rate:protectionPaid);
     line.unitPrice=v==='free'?0:rate;
     dirty=true;render();
    },{options:[['paid','유료'],['free','이번 견적 무료']]});
