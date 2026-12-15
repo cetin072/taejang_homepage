@@ -675,7 +675,7 @@ async function browserPass(){
    await page.route('**/*',route=>{
     const path=new URL(route.request().url()).pathname;
     if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><main><header>오늘 처리할 업무</header></main>'});
-    if(!/^\/app\/assets\/(team-desk|daily-work-log|erp-pdf)\.(mjs|css)$/.test(path))return route.abort();
+    if(!/^\/app\/assets\/(team-desk|team-query|team-instruction|daily-work-log|erp-pdf)\.(mjs|css)$/.test(path))return route.abort();
     return route.fulfill({path:'.'+path,contentType:path.endsWith('css')?'text/css':'application/javascript'});
    });
    await page.exposeFunction('rpc',(name,args)=>(name==='task_updates_v1'?updatesCall:name==='purchase_desk_v1'?buyCall:name==='office_check_v1'?officeCall:name==='field_desk_v1'?fieldCall:call)(args.op,args.data));
@@ -700,6 +700,7 @@ async function browserPass(){
     await page.getByText('저장했습니다.').waitFor();await click('닫기');
    };
    await mount(shipping);
+   assert.equal(await page.getByRole('button',{name:'전무 비서'}).count(),0);
    await fits();await click('업무 등록');
    assert.equal(await page.inputValue('[name=requires_review]'),'false');
    await page.fill('[name=title]','포장재 준비');
@@ -775,7 +776,7 @@ async function browserPass(){
    await page.getByText('결과물 제출',{exact:true}).first().waitFor();
    await click('완료 확인');await page.getByRole('button',{name:'실행 취소'}).waitFor();
    await click('면담 원문');
-   await click('최근 두 면담 비교');await fits();await click('목록');
+   await click('최근 두 면담 비교');await fits();await page.getByText(/최근 면담에서 후속 확인/).waitFor();await click('목록');
    await page.getByText(/미확인/).first().click();await fits();await click('원문 확인 기록');
    await page.getByText('원문 확인 기록').waitFor({state:'detached'});
    await click('정정 기록 추가');await submitNote('정정 저장','추가 설명');
@@ -921,6 +922,39 @@ async function browserPass(){
    await click('업무 완료');await saved6();
    await db.exec('reset role;delete from team_desk.tasks;delete from team_desk.purchases');
 
+   // Director-only assistant. No worklog requests until explicit selection, no automatic registration.
+   await mount(director);
+   let requests=0;
+   await page.route('**/api/personal-worklog?view=titles',route=>{
+    requests++;
+    return route.fulfill({json:{connected:true,titles:['물류팀장에게 내일까지 포장재 재고 확인하고 부족 수량을 표로 보고해 줘.','개인 메모 <b>예시</b>']}});
+   });
+   await page.evaluate(()=>{window.TaejangApp.getSession=()=>({access_token:'fixture'})});
+   await click('전무 비서');await fits();await click('보고 초안');
+   assert.doesNotMatch(await page.inputValue('[name=summary]'),/synthetic|private initial|개인 메모/);
+   await click('지시 초안');assert.equal(requests,0);
+   await click('내 업무수첩에서 선택');
+   await page.locator('.td-private-titles button').first().click();
+   assert.equal(requests,1);assert.equal(await page.locator('.td-private-titles').count(),0);
+   await click('초안 만들기');await fits();
+   assert.equal(await page.inputValue('[name=seat]'),'shipping');
+   assert.equal(await page.inputValue('[name=title]'),'포장재 재고 확인');
+   assert.equal(await page.inputValue('[name=requires_review]'),'false');
+   assert.equal((await call('board')).tasks.length,0);
+   await click('닫기');await click('계속 작성');
+   await page.fill('[name=goal]','현재 수량과 부족 수량을 표로 보고');
+   await click('확인 후 지시');await saved6();
+   const assigned=(await call('board')).tasks;
+   assert.equal(assigned.length,1);assert.equal(assigned[0].goal,'현재 수량과 부족 수량을 표로 보고');
+   assert.doesNotMatch(JSON.stringify(assigned),/개인 메모|물류팀장에게|보고해 줘/);
+   await click('전무 비서');await click('업무 찾기');await click('아직 인수 안 한 업무');await fits();
+   await page.locator('.td-assist .td-report-row').filter({hasText:'포장재 재고 확인'}).click();
+   await page.getByText(/완료 기준 · 현재 수량/).waitFor();await click('닫기');
+   await click('전무 비서');await page.fill('[name=instruction]','포장재 재고 확인');await click('초안 만들기');
+   for(const field of ['seat','due'])assert.equal(await page.inputValue('[name='+field+']'),'');
+   await click('확인 후 지시');assert.equal((await call('board')).tasks.length,1);
+   await click('닫기');await click('저장하지 않고 닫기');
+   await db.exec('reset role;delete from team_desk.tasks');
    assert.deepEqual(errors,[]);await page.close();
   }
  }finally{await browser.close()}

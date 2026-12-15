@@ -617,6 +617,7 @@ export async function mountDesk(anchor){
   head.append(title,button('새로고침',refresh),button('업무 보고',()=>run(async()=>{
    await update();if(valid())reportDesk();
   })),button('반복 업무',rules),button('업무 등록',()=>create(),true));
+  if(director)head.insertBefore(button('전무 비서',()=>run(openAssistant)),head.lastElementChild);
   for(const [id,label,items] of filters){
    const b=button('',()=>{filter=id;draw();bar.querySelector('[aria-pressed=true]')?.focus({preventScroll:true})});
    b.className='td-metric';b.dataset.kind=id;b.setAttribute('aria-pressed',String(filter===id));
@@ -759,9 +760,128 @@ export async function mountDesk(anchor){
   }
   if(own)body.append(el('small','일시 중지해도 기존 업무는 남습니다. 중지 기간의 업무는 소급 등록하지 않습니다.'));
  }
- function create(op='create'){
+ // Optional tools are loaded only on demand. Registration and approval always use the existing RPCs.
+ async function openAssistant(){
+  await update();
+  if(!valid()||board.seat!=='director')return;
+  const [{parseInstruction},{searchTasks,directorSummary}]=await Promise.all([
+   import('./team-instruction.mjs'),import('./team-query.mjs')
+  ]);
+  if(!valid())return;
+  show('전무 비서');
+  const nav=el('div','','td-assist-nav'),panel=el('div','','td-assist');
+  body.append(nav,panel);
+  const tabs=['지시 초안','업무 찾기','보고 초안'];
+  const panes=tabs.map(()=>el('section'));
+  function select(i){
+   if(dirty){msg.textContent='작성 중입니다. 내용을 저장하거나 닫은 뒤 이동해 주세요.';return}
+   msg.textContent='';
+   panes.forEach((p,n)=>{p.hidden=n!==i;nav.children[n].setAttribute('aria-pressed',String(n===i))});
+   dialog.scrollTop=0;
+  }
+  tabs.forEach((name,i)=>nav.append(button(name,()=>select(i))));
+  panel.append(...panes);select(0);
+  const [draft,lookup,report]=panes;
+  const input=field(draft,'instruction','지시할 내용을 한 문장으로 적어 주세요.','textarea');
+  input.autocomplete='off';input.maxLength=1200;
+  input.placeholder='물류팀장에게 이번 주 금요일까지 포장재 재고 확인하고 부족 수량을 표로 보고해 줘.';
+  const tip=el('p','휴대폰 키보드의 마이크로 받아쓸 수 있습니다. 담당과 기한이 분명하지 않으면 직접 선택하세요.','td-asof');
+  const source=el('div'),info=el('p','','td-asof');info.setAttribute('role','status');
+  const importButton=button('내 업무수첩에서 선택',async()=>{
+   const token=app.getSession?.()?.access_token;
+   if(!token||!valid()){info.textContent='업무수첩을 열 수 없습니다. 문장을 직접 입력해 주세요.';return}
+   importButton.disabled=true;info.textContent='내 미완료 업무를 확인하고 있습니다.';
+   const live=()=>valid()&&dialog.open&&source.isConnected&&app.getSession?.()?.access_token===token;
+   try{
+    const response=await fetch('/api/personal-worklog?view=titles',{
+     headers:{Authorization:'Bearer '+token},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)
+    });
+    if(!response.ok)throw Error();
+    const data=await response.json();
+    if(!live()){if(source.isConnected)info.textContent='세션이 바뀌었습니다. 다시 선택해 주세요.';return}
+    if(!data.connected||!Array.isArray(data.titles))throw Error();
+    if(!data.titles.length){info.textContent='미완료 업무가 없습니다.';return}
+    info.textContent='내 미완료 업무 제목만 표시합니다.'+(data.limited?' 최근 50건을 불러왔습니다.':'');
+    const dismiss=()=>{source.replaceChildren();info.textContent='';importButton.hidden=false};
+    const choices=el('div','','td-private-titles');
+    importButton.hidden=true;
+    for(const title of data.titles){
+     const pick=button(title,()=>{
+      if(!live()){dismiss();return}
+      const combined=[input.value.trim(),title].filter(Boolean).join(' ');
+      if(combined.length>input.maxLength){info.textContent='기존 문장과 합쳐 1,200자를 넘습니다. 내용을 줄여 주세요.';return}
+      input.value=combined;dirty=true;dismiss();input.focus();
+     });
+     pick.className='td-report-row';choices.append(pick);
+    }
+    source.append(el('small','선택한 제목을 입력문 뒤에 붙입니다. 개인정보는 초안에서 빼 주세요.'),choices,button('목록 닫기',dismiss));
+   }catch{if(live())info.textContent='업무수첩 연결을 확인할 수 없습니다. 문장을 직접 입력해 주세요.'}
+   finally{if(source.isConnected)importButton.disabled=false}
+  });
+  draft.append(tip,importButton,info,source,button('초안 만들기',()=>{
+   const text=input.value.trim();
+   if(!text){info.textContent='지시할 내용을 입력해 주세요.';input.focus();return}
+   create('create',{...parseInstruction(text,board.today),source:text});
+  },true));
+  const query=field(lookup,'query','궁금한 업무나 제목을 입력하세요.','search',null,false);
+  query.autocomplete='off';query.maxLength=100;
+  const examples=el('div','','td-assist-examples'),count=el('p','','td-asof'),results=el('div');
+  count.setAttribute('role','status');
+  function search(){
+   const {items,label}=searchTasks(board,query.value);
+   count.textContent=label+' · '+items.length+'건';
+   results.replaceChildren();
+   if(!items.length)results.append(el('p','조건에 맞는 업무가 없습니다. 기간이나 검색어를 줄여 보세요.'));
+   for(const t of items){
+    const row=button('',()=>{
+     list(t.id);
+    });
+    row.className='td-report-row';
+    row.append(el('small',seats[t.seat]+' · '+stages[t.stage]+' · '+t.due+' 마감'),el('strong',t.title));
+    results.append(row);
+   }
+  }
+  query.oninput=e=>{e.stopPropagation();search()};
+  for(const q of ['내가 결정할 일','아직 인수 안 한 업무','7일 이상 지연','물류팀 이번 주 마감','오늘 완료']){
+   examples.append(button(q,()=>{query.value=q;search()}));
+  }
+  lookup.append(examples,count,results,el('small','완료된 업무는 최근 7일까지만 조회합니다.'));search();
+  const memo=field(report,'summary','전무 검토용 · 팀 업무 기준','textarea',null,false);
+  memo.value=directorSummary(board);memo.rows=11;memo.autocomplete='off';
+  const copyStatus=el('p','','td-asof');copyStatus.setAttribute('role','status');
+  report.append(el('p','업무명이 포함됩니다. 공유할 내용을 직접 다듬으세요. 면담 내용과 개인 일정은 포함하지 않습니다.','td-asof'),
+   button('초안 복사',async()=>{
+    try{await navigator.clipboard.writeText(memo.value);copyStatus.textContent='복사했습니다.'}
+    catch{memo.focus();memo.select();copyStatus.textContent='선택된 내용을 직접 복사해 주세요.'}
+   },true),copyStatus);
+ }
+ function prepareDraft(form,draft){
+  const {seat,title,goal,due,requires_review}=form.elements;
+  const unavailable=board.unstaffed?.includes(draft.seat);
+  seat.value=unavailable?'':draft.seat;
+  title.value=draft.title;goal.value=draft.goal;due.min=board.today;due.value=draft.due;
+  requires_review.value=String(draft.requires_review);
+  const original=el('details');original.append(el('summary','입력한 문장 보기'),el('p',draft.source));
+  const notice=el('div','','td-draft-hint');
+  notice.append(el('strong','아래 항목만 담당자에게 전달됩니다.'),original);
+  const warnings=[...draft.warnings];
+  if(unavailable)warnings.push('해당 팀에 연결된 계정이 없습니다. 담당자를 다시 선택하세요.');
+  if(warnings.length)notice.append(el('p',warnings.join(' ')));
+  form.before(notice);
+  const duplicate=el('p','','late');
+  duplicate.setAttribute('role','status');
+  const normalized=s=>s.replace(/\s+/g,'').toLowerCase();
+  const check=()=>{
+   const match=board.tasks.find(t=>!finished(t)&&!isIdea(t)&&t.seat===seat.value&&normalized(t.title)===normalized(title.value));
+   duplicate.hidden=!match;
+   duplicate.textContent=match?'같은 담당자에게 같은 이름의 업무가 있습니다. 기존 마감일은 '+match.due+'입니다.':'';
+  };
+  form.append(duplicate);form.addEventListener('input',check);check();
+  dirty=true;
+ }
+ function create(op='create',draft=null){
   const repeat=op==='rule',idea=op==='idea',director=board.seat==='director';
-  show(repeat?'새 반복 업무':idea?'개선 제안':'업무 등록');
+  show(draft?'지시 내용 확인':repeat?'새 반복 업무':idea?'개선 제안':'업무 등록');
   const form=el('form');
   if(idea)body.append(el('p','전무가 채택하면 우리 팀의 인수 대기로 전환됩니다.','td-note'));
   body.append(form);
@@ -800,18 +920,20 @@ export async function mountDesk(anchor){
    };
   }else field(form,'due',idea?'희망 실행 기한':'기한','date').value=board.today;
   if(!idea)field(form,'requires_review','완료 방식','text',modes);
-  if(director){
+  if(director&&!draft){
    const caption=field(form,'bulletin','관리자 단톡 공유 문구 (선택)','text',null,false);
    caption.maxLength=100;caption.placeholder='개인정보 없이 작성 · 비워두면 공유 안 함';
    form.append(el('small','마감일이 된 인수 대기·진행 중 업무만 브리핑에 불러올 수 있습니다.'));
   }
+  if(draft)prepareDraft(form,draft);
   const id=crypto.randomUUID();
-  save(form,repeat?'반복 등록':idea?'제안 보내기':'등록',async data=>{
+  save(form,draft?'확인 후 지시':repeat?'반복 등록':idea?'제안 보내기':'등록',async data=>{
    delete data.example;
    if(repeat)data.slot=Number(data.slot||1);
    await rpc(op,{...data,id,requires_review:data.requires_review==='true'});
    filter=idea?'ideas':'all';team='all';
-  });
+  },draft?()=>body.append(button('등록한 업무 보기',()=>list(id))):undefined);
+  if(draft)form.onsubmit=e=>e.preventDefault();
  }
  function list(id,items=board.tasks){
   show(id!=null?'업무 상세':'팀 업무');
@@ -1086,6 +1208,17 @@ export async function mountDesk(anchor){
   const pair=await Promise.all(recent.map(r=>rpc('read',{id:r.id})));
   if(!valid())return;
   show(group[0].name+' · 이전 기록과 비교');
+  const flagged=[];
+  for(const [k,label] of [['body','몸 상태'],['work','업무 어려움'],['wish','회사에 바라는 점']]){
+   if(pair.every(r=>r.original[k+'State']==='힘듦'))flagged.push(label+' 항목에 두 번 연속 ‘힘듦’으로 기록됐습니다.');
+  }
+  const latest=pair[1].original;
+  if(latest.action==='있음'&&latest.resolved!=='yes')flagged.push('최근 면담에서 후속 확인을 요청했습니다. 현재 처리 상태는 후속 조치 목록에서 확인하세요.');
+  if(flagged.length){
+   const box=el('div','','td-draft-hint');
+   box.append(el('strong','원문에서 확인할 항목'),el('p',flagged.join('\n')),button('후속 조치 목록',()=>run(followups)));
+   body.append(box);
+  }
   for(const [key,label] of Object.entries({...questions,result:'조치와 다음 확인일'})){
    const section=el('article');section.append(el('h3',label));
    for(const {original:o} of pair){
