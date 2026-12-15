@@ -1167,7 +1167,30 @@
     target.replaceChildren(renderIntro('홍보 업무', '홍보자료 수정·보완', '이 글만 별도 화면에서 수정합니다. 저장하면 새 수정본으로 이어집니다.'), buildComposer(item));
   }
 
-  async function reviewAction(detail, action) {
+  async function submitReview(actions, name, args) {
+    if (!actions.isConnected || actions.hasAttribute('aria-busy') || actions.querySelector('[data-issue181-review-delete]:disabled')) return;
+    const client = app();
+    const current = () => actions.isConnected && !actions.closest('[hidden]') && client === app();
+    const controls = actions.querySelectorAll('button:enabled');
+    actions.setAttribute('aria-busy', 'true');
+    controls.forEach(control => { control.disabled = true; });
+    try {
+      const result = await client.rpc(name, args);
+      if (!current()) return;
+      if (result?.ok !== true) {
+        window.alert('검토 처리 결과를 확인하지 못했습니다. 목록에서 상태를 확인해 주세요.');
+        return;
+      }
+      await openPromotion('review');
+    } catch (error) {
+      if (current()) window.alert(client.friendlyError?.(error) || '검토 처리 결과를 확인하지 못했습니다. 목록에서 상태를 확인해 주세요.');
+    } finally {
+      controls.forEach(control => { control.disabled = false; });
+      actions.removeAttribute('aria-busy');
+    }
+  }
+
+  function reviewAction(actions, detail, action) {
     let comment = null;
     let revisit = null;
     if (action === 'changes_requested') {
@@ -1186,13 +1209,12 @@
       if (!reason?.trim()) return;
       comment = `요약: ${summary.trim()}\n확인 이유: ${reason.trim()}`;
     }
-    await app().rpc('review_promotion_revision', {
+    return submitReview(actions, 'review_promotion_revision', {
       p_content_id: detail.content_id,
       p_action: action,
       p_comment: comment?.trim() || null,
       p_revisit_at: revisit
     });
-    await openPromotion('review');
   }
 
   function publicationSchedule(raw) {
@@ -1351,52 +1373,50 @@
     }, true));
 
     if (workspace.role === 'promotion_lead' && item.operations_owned_publication === true) {
-      actions.append(button('보완 요청', () => reviewAction(detail, 'changes_requested'), true));
-      actions.append(button(detail.required_stage === 'ceo' ? '검토 완료·대표이사 확인' : '검토 완료', () => reviewAction(detail, 'approve')));
+      actions.append(button('보완 요청', () => reviewAction(actions, detail, 'changes_requested'), true));
+      actions.append(button(detail.required_stage === 'ceo' ? '검토 완료·대표이사 확인' : '검토 완료', () => reviewAction(actions, detail, 'approve')));
     } else if (workspace.role === 'promotion_lead') {
       if (reviewDetail?.revision_id) {
         const isOwner = arr(workspace.my_items).some(row => row.content_id === item.content_id && row.is_owner === true);
         actions.append(button('직접 수정', () => renderLeadEdit({ ...detail, is_owner: isOwner }, handoff?.comment), true));
       }
       if (handoff) {
-        actions.append(button('홍보직원에게 보완 전달', async () => {
+        actions.append(button('홍보직원에게 보완 전달', () => {
           const comment = window.prompt('직원에게 전달할 보완 내용을 적어주세요.', handoff.comment || '');
           if (!comment?.trim()) return;
-          try {
-            await app().rpc('review_promotion_revision', { p_content_id: detail.content_id, p_action: 'changes_requested', p_comment: comment.trim(), p_revisit_at: null });
-            await openPromotion('review');
-          } catch (error) { window.alert(app().friendlyError?.(error) || '보완 요청을 전달하지 못했습니다.'); }
+          return submitReview(actions, 'review_promotion_revision', {
+            p_content_id: detail.content_id, p_action: 'changes_requested', p_comment: comment.trim(), p_revisit_at: null
+          });
         }, true));
       } else {
-        actions.append(button('보완 요청', () => reviewAction(detail, 'changes_requested'), true));
+        actions.append(button('보완 요청', () => reviewAction(actions, detail, 'changes_requested'), true));
         if (detail.required_stage === 'lead') {
-          actions.append(button('최종 승인', () => reviewAction(detail, 'approve')));
-          actions.append(button('운영총괄 상신', () => reviewAction(detail, 'escalate_to_operations'), true));
+          actions.append(button('최종 승인', () => reviewAction(actions, detail, 'approve')));
+          actions.append(button('운영총괄 상신', () => reviewAction(actions, detail, 'escalate_to_operations'), true));
         } else {
-          actions.append(button('승인·운영총괄 검토', () => reviewAction(detail, 'approve')));
+          actions.append(button('승인·운영총괄 검토', () => reviewAction(actions, detail, 'approve')));
         }
       }
     } else if (workspace.role === 'operations_manager') {
       const requiredStage = detail.minimum_review_stage ?? item.required_stage;
       const approvalLabel = requiredStage === 'ceo' ? '승인·대표이사 검토' : '최종 승인·홈페이지 즉시 공개';
-      actions.append(button(approvalLabel, () => reviewAction(detail, 'approve')));
-      actions.append(button('운영팀장에게 보완 요청', async () => {
+      actions.append(button(approvalLabel, () => reviewAction(actions, detail, 'approve')));
+      actions.append(button('운영팀장에게 보완 요청', () => {
         const comment = window.prompt('운영팀장에게 내려보낼 보완 내용을 적어주세요.', '');
         if (!comment?.trim()) return;
-        try {
-          await app().rpc('request_promotion_changes_via_lead', { p_content_id: detail.content_id, p_comment: comment.trim() });
-          await openPromotion('review');
-        } catch (error) { window.alert(app().friendlyError?.(error) || '보완 요청을 처리하지 못했습니다.'); }
+        return submitReview(actions, 'request_promotion_changes_via_lead', {
+          p_content_id: detail.content_id, p_comment: comment.trim()
+        });
       }, true));
       if (requiredStage !== 'ceo') {
-        actions.append(button('대표이사 상신', () => reviewAction(detail, 'escalate_to_ceo'), true));
+        actions.append(button('대표이사 상신', () => reviewAction(actions, detail, 'escalate_to_ceo'), true));
       }
-      actions.append(button('검토 보류', () => reviewAction(detail, 'on_hold'), true));
+      actions.append(button('검토 보류', () => reviewAction(actions, detail, 'on_hold'), true));
     } else {
-      actions.append(button('최종 승인', () => reviewAction(detail, 'approve')));
-      actions.append(button('보완 요청', () => reviewAction(detail, 'changes_requested'), true));
-      actions.append(button('반려', () => reviewAction(detail, 'rejected'), true));
-      actions.append(button('검토 보류', () => reviewAction(detail, 'on_hold'), true));
+      actions.append(button('최종 승인', () => reviewAction(actions, detail, 'approve')));
+      actions.append(button('보완 요청', () => reviewAction(actions, detail, 'changes_requested'), true));
+      actions.append(button('반려', () => reviewAction(actions, detail, 'rejected'), true));
+      actions.append(button('검토 보류', () => reviewAction(actions, detail, 'on_hold'), true));
     }
     if (workspace.role === 'promotion_lead') {
       window.TaejangIssue181PromotionLiveUx?.attachReviewDelete?.(actions, item, handoff);
@@ -1447,14 +1467,9 @@
         if (item.decision_comment) card.append(el('p', `보류 메모: ${item.decision_comment}`, 'phase-c-review-note'));
         if (item.held_at) card.append(el('p', `보류 ${new Date(item.held_at).toLocaleString('ko-KR')}`, 'help'));
         const actions = el('div', null, 'quick-links');
-        actions.append(button('검토 재개', async () => {
-          try {
-            await app().rpc('resume_promotion_review', { p_content_id: item.content_id });
-            await openPromotion('review');
-          } catch (error) {
-            window.alert(app().friendlyError?.(error) || '검토를 재개하지 못했습니다.');
-          }
-        }));
+        actions.append(button('검토 재개', () =>
+          submitReview(actions, 'resume_promotion_review', { p_content_id: item.content_id })
+        ));
         card.append(actions);
         heldGrid.append(card);
       });

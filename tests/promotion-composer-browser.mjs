@@ -376,6 +376,33 @@ try{
   assert.deepEqual(await page.evaluate(()=>reviewReads.archives),['first']);
   assert.equal(await page.evaluate(()=>reviewReads.list),2,'exactly one fresh list after successful archive');
   console.log('REVIEW_READ_REUSE_PASS:'+width);
+  // A slow decision locks this card. A late success must not reopen it.
+  await page.evaluate(()=>{
+    const original=TaejangApp.rpc;
+    window.decisions=[];
+    window.alertsBeforeDecision=testAlerts.length;
+    TaejangApp.rpc=(name,args)=>{
+      if(name!=='review_promotion_revision')return original(name,args);
+      decisions.push([args.p_content_id,args.p_action]);
+      return new Promise(resolve=>{window.finishDecision=resolve;});
+    };
+  });
+  const approve=reviewCards.getByRole('button',{name:'승인·운영총괄 검토',exact:true});
+  await approve.evaluate(button=>{button.click();button.click();});
+  assert.equal(await reviewCards.locator('button:enabled').count(),0);
+  await page.evaluate(()=>finishDecision({ok:false}));
+  assert.equal(await approve.isEnabled(),true);
+  assert.equal(await page.evaluate(()=>testAlerts.length-alertsBeforeDecision),1);
+  assert.equal(await page.evaluate(()=>reviewReads.list),2);
+  await approve.click();
+  await page.evaluate(()=>{
+    document.getElementById('dashboard-main').textContent='다른 메뉴';
+    finishDecision({ok:true});
+  });
+  assert.equal(await page.locator('#dashboard-main').innerText(),'다른 메뉴');
+  assert.deepEqual(await page.evaluate(()=>decisions),[['second','approve'],['second','approve']]);
+  assert.equal(await page.evaluate(()=>reviewReads.list),2);
+  console.log('REVIEW_DECISION_GUARD_PASS:'+width);
   // Control completion order without timing assertions or a live backend.
   await page.evaluate(()=>{
     const rows=Array.from({length:5},(_,i)=>({
