@@ -92,12 +92,14 @@ test('routine promotion and office staff hide support-radar navigation without c
 });
 
 test('promotion staff starts from the shared master sidebar and capability-scoped promotion slots', () => {
-  assert.match(dashboard, /label: '홍보 글 작성'[\s\S]*openPromotion\('write'\)/);
+  assert.match(dashboard, /label: '홍보 글 작성',\s*run: openPromotionWrite/);
+  assert.match(dashboard, /function openPromotionWrite\(\)\s*\{[^}]*openPromotion\('write'\)/);
+  assert.match(dashboard, /label: '새 태장 소식 작성', run: \(\) => openView\('promotion\.write', 'push'\)/);
   assert.match(dashboard, /label: '보완 요청받은 글'[\s\S]*openPromotion\('revision'\)/);
   assert.match(dashboard, /promotion\.write/);
   assert.match(dashboard, /promotion\.edit_own/);
   assert.match(dashboard, /card\(\s*'보완 요청받은 글'/);
-  assert.match(dashboard, /label: '보완 글 확인', run: \(\) => openPromotion\('revision'\)/);
+  assert.match(dashboard, /label: '보완 글 확인', run: \(\) => openView\('promotion\.revision', 'push'\)/);
   assert.match(roleNavigation, /const MASTER_ORDER = Object\.freeze/);
   const { order } = loadNavigationContract();
   for (const label of ['홍보 글 작성', '승인 검토', '보완 요청받은 글', '보낸 글', '공지 관리']) assert.ok(order.includes(label));
