@@ -8,6 +8,9 @@
 .tdesk-window label,.tdesk-window p{display:block;white-space:pre-wrap;line-height:1.6;margin:12px 0}
 .tdesk-window :is(input:not([type=checkbox]),select,textarea){display:block;width:100%;min-width:0;box-sizing:border-box;font:inherit;padding:10px;border:1px solid #9baebf;border-radius:7px;background:#fff;color:inherit}
 .tdesk-window textarea{min-height:88px}
+.tdesk-window .td-result-photo{display:block;max-width:100%;max-height:55dvh;object-fit:contain;margin:10px auto;border-radius:10px}
+.tdesk-window .td-comment strong{font-size:.9rem;color:#455c73}
+.tdesk-window input[type=file]{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tdesk-window fieldset{min-width:0}
 .tdesk-window .button{margin:4px;white-space:normal}
 @media print{.tdesk,.tdesk-window{display:none!important}}
