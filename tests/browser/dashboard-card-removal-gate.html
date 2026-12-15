@@ -43,11 +43,37 @@ document.addEventListener('taejang-dashboard-refresh',render);
  const calls=summaries;await window.TaejangDashboardPriorityCards.sync();await wait();assert(summaries===calls,'hidden summaries are not fetched or recreated repeatedly');
  click('대시보드 편집');click('+ 카드 추가');click('+ 근태·급여관리');click('저장');await wait();await reload();assert(card('payroll.manage')&&document.querySelector('.dashboard-grid').children.length===1,'add back and persist');
  click('대시보드 편집');remove('payroll.manage');click('취소');await wait();assert(card('payroll.manage'),'cancel restores saved card');
+ // A read from the previous layout must not undo an acknowledged reset.
+ const readRpc=TaejangApp.rpc;
+ let releaseRead;
+ TaejangApp.rpc=(name,args)=>name==='get_my_ui_preferences'
+   ? new Promise(resolve=>{const previous=saved.slice();releaseRead=()=>resolve({dashboard_order:previous});})
+   : readRpc(name,args);
+ const oldRead=TaejangPlatformUiSettings.refresh();
+ TaejangApp.rpc=readRpc;
  click('대시보드 편집');click('기본값');await wait();assert(saved.length===0&&document.querySelector('.dashboard-grid').children.length===3,'reset restores defaults');
+ releaseRead();await oldRead;
+ assert(!TaejangPlatformUiSettings.isDashboardCustomized(),'stale preference read ignored after reset');
  // A summary request started before editing cannot append a late card.
  let resolve;delayedEmployee=new Promise(r=>resolve=r);const pending=window.TaejangDashboardPriorityCards.sync();
  click('대시보드 편집');remove('payroll.manage');resolve({change_requests:[{}]});await pending;delayedEmployee=null;await wait();
  assert(!card('employee.manage')&&!card('payroll.manage'),'late summary cannot replace the edit draft');
+ // A delayed reset belongs to the original dashboard, never the next menu.
+ const rpc=TaejangApp.rpc;
+ let release, writes=0;
+ TaejangApp.rpc=async(name,args)=>{
+   if(name==='save_my_ui_preferences'){writes++;await new Promise(done=>{release=done;});}
+   return rpc(name,args);
+ };
+ click('기본값');click('기본값');
+ assert(writes===1,'only one layout save while waiting');
+ const editor=document.createElement('input');editor.value='작성 중인 내용';
+ document.getElementById('dashboard-main').replaceChildren(editor);
+ assert(!TaejangPlatformUiSettings.isDashboardEditing(),'retired dashboard releases edit state');
+ let refreshes=0;
+ document.addEventListener('taejang-dashboard-refresh',()=>{refreshes++;});
+ release();await wait();
+ assert(refreshes===0&&editor.isConnected&&editor.value==='작성 중인 내용','late reset leaves active form alone');
  document.getElementById('result').textContent='DASHBOARD_CARD_REMOVAL_GATE_PASS';
 })().catch(e=>document.getElementById('result').textContent='FAIL: '+e.stack);
 </script></body></html>

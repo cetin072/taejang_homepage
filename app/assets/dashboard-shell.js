@@ -709,9 +709,16 @@
     return { pending, promotion };
   }
   async function render() {
-    const route = window.TaejangApp?.getRoute?.(); if (!route || (route === worker && !window.TaejangMenuAuthority?.hasDelegatedMenus())) return;
-    const main = el('dashboard-main'); main.replaceChildren(text('p', '현재 정보를 불러오고 있습니다.', 'message'));
+    const app = window.TaejangApp;
+    const route = app?.getRoute?.();
+    if (!route || (route === worker && !window.TaejangMenuAuthority?.hasDelegatedMenus())) return;
+    const main = el('dashboard-main');
+    const loading = text('p', '현재 정보를 불러오고 있습니다.', 'message');
+    main.replaceChildren(loading);
     const { pending, promotion } = await dashboardData(route);
+    // A different menu or a newer dashboard refresh owns the workspace now.
+    if (loading.parentNode !== main || main !== el('dashboard-main')
+      || app !== window.TaejangApp || route !== app.getRoute()) return;
     const [heading, copy] = routeCopy[route] || ['대시보드', '현재 사용할 수 있는 업무 정보를 확인하세요.'];
     setDashboardTopbar(route);
     main.replaceChildren();
@@ -752,13 +759,13 @@
           revisionCount ? '운영팀장 검토에서 돌아온 글이 있습니다. 내용을 확인하고 수정한 뒤 다시 승인 요청하세요.' : '현재 보완 요청받은 글이 없습니다.',
           {
             value: `${revisionCount}건`,
-            action: { label: '보완 글 확인', run: () => openPromotion('revision') }
+            action: { label: '보완 글 확인', run: () => openView('promotion.revision', 'push') }
           }
         ));
       } else {
         grid.append(card('보완 요청받은 글', failureCopy(promotion.status, '보완 요청받은 글 정보'), { state: promotion.status === 'success' ? 'error' : promotion.status, action: { label: '다시 불러오기', run: goDashboard } }));
       }
-      grid.append(card('홍보자료 작성', '태장 소식을 작성해 운영팀장에게 승인 요청합니다.', { action: { label: '새 태장 소식 작성', run: () => openPromotion('write') } }));
+      grid.append(card('홍보자료 작성', '태장 소식을 작성해 운영팀장에게 승인 요청합니다.', { action: { label: '새 태장 소식 작성', run: () => openView('promotion.write', 'push') } }));
     }
     if (route === 'super_admin') {
       if (pending.status === 'success') {

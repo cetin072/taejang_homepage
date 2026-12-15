@@ -38,7 +38,7 @@
     super_admin: ['account.approval'],
     promotion_staff: ['promotion.revision','promotion.write']
   });
-  let rendering = false;
+  const rendering = new WeakSet();
   let scheduled = false;
   const app = () => window.TaejangApp;
   const route = () => app()?.getRoute?.();
@@ -97,6 +97,7 @@
     return registry.items()
       .filter(item => !item.public && item.section && item.key !== 'dashboard' && item.key !== 'platform.settings')
       .filter(item => {
+        if (window.TaejangMenuAuthority?.allowed(item.authorityKey || item.key, true) === false) return false;
         const capabilities = Array.isArray(item.capabilities) ? item.capabilities : [];
         if (app()?.hasCapabilityContract?.() && capabilities.length && !capabilities.some(capability => app().can?.(capability))) return false;
         const node = navigationNodeForKey(item.key);
@@ -186,6 +187,7 @@
 
   function canAddSummaryCard(currentRoute, grid, key) {
     const settings = window.TaejangPlatformUiSettings;
+    if (window.TaejangMenuAuthority?.allowed(key, true) === false) return false;
     if (!grid.isConnected || grid.dataset.layoutEditing === '1' || settings?.isDashboardEditing?.()) return false;
     return currentRoute !== 'operations_manager' || !settings?.isDashboardCustomized?.()
       || (settings.getDashboardOrder?.() || []).map(normalizeCardKey).includes(key);
@@ -218,13 +220,13 @@
       if (currentRoute === 'operations_manager' && !requests.length) { checkedEmployeeCards.add(grid); return; }
       const title = currentRoute === 'operations_manager' ? '직원관리 요청' : '팀 직원 관리';
       const body = currentRoute === 'operations_manager'
-        ? '팀장이 보낸 직원 등록·수정 요청을 확인하세요.'
+        ? '팀장이 보낸 직원 등록·수정 요청입니다.'
         : (requests.length ? '내가 보낸 직원 등록·수정 요청 상태를 확인하세요.' : '우리 팀 직원정보와 필요한 변경 요청을 관리합니다.');
       const value = requests.length ? `${requests.length}건` : undefined;
       if (!canAddSummaryCard(currentRoute, grid, 'employee.manage')) return;
       grid.append(card(title, body, value, {
         label: currentRoute === 'operations_manager' ? '직원 관리 열기' : '팀 직원 관리 열기',
-        run: () => window.TaejangEmployeeManagement?.openEmployeeManagement?.()
+        run: () => window.TaejangDashboard.openMenu('employee.manage')
       }));
     } catch { /* Dashboard remains usable if employee summary is unavailable. */ }
   }
@@ -239,11 +241,7 @@
       if (!canAddSummaryCard(currentRoute, grid, 'homepage.content')) return;
       grid.append(card('홈페이지 수정 승인', '운영팀장이 요청한 홈페이지 글·사진 변경을 확인하세요.', `${pending.length}건`, {
         label: '홈페이지 요청 검토',
-        run: () => {
-          const open = window.TaejangIssue146?.openHomepageSlots;
-          if (typeof open === 'function') return open();
-          window.TaejangFeatureHealth?.showFailure?.('홈페이지 내용 관리 기능');
-        }
+        run: () => window.TaejangDashboard.openMenu('homepage.content')
       }));
     } catch { /* Optional summary only. */ }
   }
@@ -332,16 +330,16 @@
 
   async function sync() {
     scheduled = false;
-    if (rendering) return;
     const currentRoute = route();
     const target = main();
     const grid = target?.querySelector('.dashboard-grid');
     const heading = target?.querySelector('.dashboard-intro h2')?.textContent || '';
     const specialDashboard = currentRoute === 'field_lead' || currentRoute === 'ceo';
-    if (!currentRoute || !grid || (!heading.includes('대시보드') && !specialDashboard)) return;
+    if (!currentRoute || !grid || rendering.has(grid) || (!heading.includes('대시보드') && !specialDashboard)) return;
     if (grid.dataset.layoutEditing === '1' || window.TaejangPlatformUiSettings?.isDashboardEditing?.()) return;
     window.TaejangManagementAttention?.mount(target);
-    rendering = true;
+    // Keep a slow request on a retired dashboard from blocking the new one.
+    rendering.add(grid);
     try {
       removeLowPriorityOperationsCards(currentRoute, grid);
       addPayrollCard(currentRoute, grid);
@@ -353,7 +351,7 @@
         reorderCards(currentRoute, grid);
         showPendingLinks(target, grid);
       }
-    } finally { rendering = false; }
+    } finally { rendering.delete(grid); }
   }
 
   function scheduleSync(delay = 40) {
@@ -370,6 +368,15 @@
   }
 
   document.addEventListener('taejang-app-ready', () => setTimeout(() => { bindObserver(); scheduleSync(); }, 260));
+  document.addEventListener('taejang-menu-authority-changed', () => {
+    const grid = main()?.querySelector('.dashboard-grid');
+    if (!grid) return;
+    for (const node of grid.querySelectorAll('[data-priority-dashboard-card]')) {
+      const key = cardKey(node);
+      if (window.TaejangMenuAuthority?.allowed(key, true) === false) node.remove();
+    }
+    scheduleSync();
+  });
   document.addEventListener('taejang-dashboard-refresh', () => setTimeout(scheduleSync, 260));
 
   const start = () => bindObserver();

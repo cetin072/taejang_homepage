@@ -19,6 +19,143 @@ window.TaejangIssue146={openHomepageSlots:()=>show('homepage.content')};window.T
 document.addEventListener('taejang-open-app-panel',e=>show(e.detail.id));
 </script><script src="/app/assets/platform-navigation-registry.js"></script><script src="/app/assets/dashboard-shell.js"></script><script>if(!new URL(location.href).searchParams.has('login'))document.dispatchEvent(new CustomEvent('taejang-app-ready',{detail:{route:role,label:'합성 역할'}}));</script>`;
 try{
+// Real dashboard shell, card controllers and permission refresh, with delayed synthetic RPCs.
+for (const width of [1440,390]) {
+  const p=await b.newPage({viewport:{width,height:940}});
+  const errors=[];
+  p.on('pageerror',e=>errors.push(e.message));
+  const html=(await fs.readFile('app/index.html','utf8')).split('<script')[0];
+  const shell=html.slice(0,html.indexOf('<section id="loading-panel"'))+fixture.slice(fixture.indexOf('<script>'));
+  await p.route('**/*',async r=>{
+    const u=new URL(r.request().url());
+    if(u.pathname==='/app/')return r.fulfill({contentType:'text/html',body:shell});
+    if(!/^\/(app|staff)\/assets\/[\w.-]+\.(css|js)$/.test(u.pathname))return r.abort();
+    return r.fulfill({contentType:u.pathname.endsWith('.css')?'text/css':'text/javascript',body:await fs.readFile('.'+u.pathname)});
+  });
+  await p.goto('http://fixture.test/app/?view=dashboard&login=1');
+  await p.addStyleTag({url:'/app/assets/dashboard-accent-theme.css'});
+  for(const file of ['menu-authority','management-attention-cards','dashboard-priority-cards']){
+    await p.addScriptTag({url:'/app/assets/'+file+'.js'});
+  }
+  await p.evaluate(async()=>{
+    document.body.classList.add('desktop-app-mode');
+    document.getElementById('desktop-app-shell').hidden=false;
+    window.probe={decisions:[],reviews:1,requests:1,reads:0};
+    TaejangApp.getSession=()=>({user:{id:'synthetic'}});
+    TaejangApp.rpc=async name=>{
+      if(name==='get_my_menu_authority')return {version:1,can_manage:false,decisions:probe.decisions};
+      if(name==='get_my_promotion_workspace'){
+        if(probe.holdDashboard){
+          probe.holdDashboard=false;
+          return new Promise(resolve=>{probe.resolveOld=()=>resolve({review_items:[{}, {}, {}]});});
+        }
+        return {review_items:Array(probe.reviews).fill({}),my_items:[{lifecycle:'needs_revision'}]};
+      }
+      if(name==='get_employee_management_context'){
+        probe.reads++;
+        if(probe.holdEmployee){
+          probe.holdEmployee=false;
+          return new Promise(resolve=>{probe.resolveCard=()=>resolve({change_requests:[{}]});});
+        }
+        return {change_requests:Array(probe.requests).fill({})};
+      }
+      if(name==='get_homepage_change_requests')return [{status:'pending'}];
+      if(name==='get_management_attention_cards')return {leave_allowed:true,pending_leaves:[{name:'검수 직원',kind:'application',work_date:'2026-12-18'}]};
+      return [];
+    };
+    await TaejangMenuAuthority.refresh();
+    document.dispatchEvent(new CustomEvent('taejang-app-ready',{detail:{route:role,label:'운영총괄'}}));
+  });
+  const employee=p.locator('[data-priority-dashboard-card="직원관리 요청"]');
+  const homepage=p.locator('[data-priority-dashboard-card="홈페이지 수정 승인"]');
+  const leave=p.locator('[data-management-attention] article');
+  const input=p.getByLabel('합성 입력');
+  await employee.waitFor();
+  await leave.waitFor();
+  await p.evaluate(()=>{window.TaejangEmployeeCalendar={hasUnsavedChanges:()=>true};window.confirm=()=>false;});
+  await employee.getByRole('button').click();
+  assert.equal(await input.count(),0,'employee shortcut respects unsaved calendar input');
+  await p.evaluate(()=>{window.TaejangEmployeeCalendar=null;});
+  await employee.getByRole('button').click();
+  await input.fill('유지할 입력');
+  assert.equal(new URL(p.url()).searchParams.get('view'),'employee.manage');
+  await p.evaluate(async()=>{
+    probe.decisions=[{menu_key:'leave.manage',allowed:false}];
+    await TaejangMenuAuthority.refresh();
+  });
+  assert.equal(await input.inputValue(),'유지할 입력','other menu permission changes preserve an active form');
+  await p.evaluate(()=>{probe.requests=2;window.confirm=()=>true;});
+  await p.goBack();
+  await employee.getByText('2건',{exact:true}).waitFor();
+  assert.equal(await leave.count(),0);
+  await p.evaluate(async()=>{
+    probe.decisions=[];
+    await TaejangMenuAuthority.refresh();
+  });
+  await leave.waitFor();
+  await p.evaluate(async()=>{
+    probe.decisions=[{menu_key:'homepage.content',allowed:false}];
+    await TaejangMenuAuthority.refresh();
+  });
+  assert.equal(await homepage.count(),0,'revoked summary removed');
+  await p.evaluate(async()=>{probe.decisions=[];await TaejangMenuAuthority.refresh();});
+  await homepage.getByRole('button').click();
+  await input.waitFor();
+  assert.equal(new URL(p.url()).searchParams.get('view'),'homepage.content');
+  await p.goBack();
+  await employee.waitFor();
+  await p.evaluate(async()=>{
+    probe.holdDashboard=true;
+    const old=TaejangDashboard.render();
+    probe.reviews=2;
+    await TaejangDashboard.render();
+    probe.resolveOld();
+    await old;
+  });
+  const review=p.locator('.dashboard-grid article').filter({hasText:'중요 홍보 승인'});
+  assert.equal(await review.locator('.dashboard-value').textContent(),'2건');
+  await p.evaluate(async()=>{
+    probe.holdEmployee=true;
+    await TaejangDashboard.render();
+    const old=TaejangDashboardPriorityCards.sync();
+    probe.requests=3;
+    await TaejangDashboard.render();
+    await TaejangDashboardPriorityCards.sync();
+    probe.resolveCard();
+    await old;
+  });
+  assert.equal(await employee.locator('.dashboard-value').textContent(),'3건');
+  await leave.waitFor();
+  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+  if(process.env.DASHBOARD_SYNC_OUTPUT){
+    await p.locator('.dashboard-home-heading').evaluate(el=>el.scrollIntoView({block:'start'}));
+    await p.screenshot({path:process.env.DASHBOARD_SYNC_OUTPUT+'/dashboard-'+width+'.png'});
+    await review.evaluate(el=>el.scrollIntoView({block:'end'}));
+    await p.screenshot({path:process.env.DASHBOARD_SYNC_OUTPUT+'/cards-'+width+'.png'});
+  }
+  await p.evaluate(async()=>{
+    probe.holdDashboard=true;
+    const old=TaejangDashboard.render();
+    await TaejangDashboard.openMenu('employee.manage');
+    probe.resolveOld();
+    await old;
+  });
+  assert.equal(await input.count(),1,'late dashboard response cannot replace employee management');
+  await p.evaluate(async()=>{
+    window.role='promotion_staff';
+    await TaejangDashboard.openMenu('dashboard');
+  });
+  for(const [label,view] of [['보완 글 확인','promotion.revision'],['새 태장 소식 작성','promotion.write']]){
+    await p.getByRole('button',{name:label,exact:true}).click();
+    await p.getByRole('heading',{name:view,exact:true}).waitFor();
+    assert.equal(new URL(p.url()).searchParams.get('view'),view);
+    await p.goBack();
+    await p.locator('.dashboard-grid').waitFor();
+  }
+  assert.deepEqual(errors,[]);
+  await p.close();
+  console.log('DASHBOARD_SYNC_PASS:'+width);
+}
 for(const width of [1440,390]){
 const p=await b.newPage({viewport:{width,height:900}});p.on('pageerror',error=>console.error(error));await p.route('**/*',async r=>{const u=new URL(r.request().url());if(u.pathname.startsWith('/app/assets/'))return r.fulfill({contentType:'text/javascript',body:await fs.readFile(new URL('..'+u.pathname,import.meta.url),'utf8')});return r.fulfill({contentType:'text/html',body:fixture});});
 await p.goto('http://fixture.test/?view=employee.manage');await p.waitForFunction(()=>opens.length===1);assert.equal(await p.locator('main h2').innerText(),'employee.existing');

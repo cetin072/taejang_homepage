@@ -30,7 +30,13 @@
   const anchor=target.querySelector('.dashboard-grid');if(!anchor)return;const intro=target.querySelector('.dashboard-intro');if(intro)intro.after(root);else anchor.before(root);void refresh();
  }
  document.addEventListener('taejang-app-ready',clear);
- document.addEventListener('taejang-menu-authority-changed',()=>{clear();if(document.getElementById('desktop-app-shell')?.dataset.ready)document.dispatchEvent(new CustomEvent('taejang-dashboard-refresh'));});
+ // Refresh only this summary. A menu permission check can finish while a
+ // different editor owns the workspace, or while the calendar has a draft.
+ document.addEventListener('taejang-menu-authority-changed',()=>{
+  clear();
+  const target=document.getElementById('dashboard-main');
+  if(target?.querySelector('.dashboard-home-heading')&&target.querySelector('.dashboard-grid'))mount(target);
+ });
  document.addEventListener('taejang-dashboard-refresh',()=>{if(root?.isConnected)void refresh();});
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&root?.isConnected)void refresh();});
  window.addEventListener('focus',()=>{if(root?.isConnected)void refresh();});
