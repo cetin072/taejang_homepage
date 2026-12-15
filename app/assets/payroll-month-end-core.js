@@ -103,6 +103,22 @@
   const draftFields = ['tax_id', 'gross', 'deduction', 'basis'];
   const blank = value => value == null || String(value).trim() === '';
 
+  function attendanceSummary(days, month) {
+    const counts = new Map();
+    let planned = 0, priorPending = 0;
+    for (const day of days) {
+      if (!day.date.startsWith(month + '-')) {
+        if (day.label === '확인 필요') priorPending++;
+        continue;
+      }
+      const label = ['근무 기록', '확정 근무'].includes(day.label) ? '근무' : day.label;
+      if (label.startsWith('예정')) planned++;
+      if (label !== '휴무') counts.set(label, (counts.get(label) || 0) + 1);
+    }
+    const details = [...counts].map(([label, count]) => `${label} ${count}일`).join(' · ');
+    return { details, planned, pending:counts.get('확인 필요') || 0, priorPending };
+  }
+
   function prepareDraftRows(attendance, previous, reference, cutoff) {
     const oldRows = new Map(previous.map(row => [row.employee_id, row]));
     const referenceRows = reference?.rows || [];
@@ -155,12 +171,7 @@
       if (fromErp.length) notes.push(`당월 ERP 산출 ${fromErp.join('·')}`);
       if (fromPrior.length) notes.push(`${reference.month} 세무대장 ${fromPrior.join('·')} 참고 (당월 변동 확인)`);
       if (cutoff && row.days.length) {
-        const counts = new Map();
-        row.days.filter(day => day.date.startsWith(cutoff.slice(0, 7))).forEach(day => {
-          const label = ['근무 기록', '확정 근무'].includes(day.label) ? '근무' : day.label;
-          if (label !== '휴무') counts.set(label, (counts.get(label) || 0) + 1);
-        });
-        const details = [...counts].map(([label, count]) => `${label} ${count}일`).join(' · ');
+        const { details } = attendanceSummary(row.days, cutoff.slice(0, 7));
         notes.push(`출근부 ${cutoff} 기준${details ? ` (${details})` : ''}`);
       }
       if (blank(row.basis) && !row.edited?.has('basis')) row.basis = notes.join(' / ');
@@ -204,7 +215,7 @@
   }
 
   const api = { parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
-    draftFields, previousMonth, compare, monthEnd, won, compact, taxId, draftWorkbook };
+    draftFields, attendanceSummary, previousMonth, compare, monthEnd, won, compact, taxId, draftWorkbook };
   root.TaejangMonthEndPayrollCore = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);
