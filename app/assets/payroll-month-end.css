@@ -11,7 +11,7 @@
 .pme-steps>.button { flex:1 1 145px; text-align:center; justify-content:center; background:transparent; padding:10px; }
 .pme-steps>.button[aria-current] { background:#fff; color:#16482f; box-shadow:0 1px 4px #173a2924; font-weight:750; }
 .pme-field { display:grid; gap:5px; margin:0; min-width:0; font-weight:650; }
-.payroll-month-end input:not([type=checkbox]) { min-height:40px; border:1px solid #b9cabe; border-radius:7px; padding:6px 9px; min-width:0; color:#18382c; background:#fff; }
+.payroll-month-end input:not([type=checkbox]),.pme-draft textarea { min-height:40px; border:1px solid #b9cabe; border-radius:7px; padding:6px 9px; min-width:0; color:#18382c; background:#fff; }
 .payroll-month-end .pme-period-actions :is(input[type=date],input[type=month],.button) { box-sizing:border-box; min-height:48px; }
 .pme-period-actions > .button { padding-block:8px; }
 .payroll-month-end input[type=checkbox] { width:18px; height:18px; accent-color:var(--pme-green); }
@@ -84,7 +84,8 @@
   .pme-issue-row,.pme-issue-row+.pme-issue-row { grid-template-columns:1fr auto; border:1px solid #dce6df; border-radius:9px; padding:12px; }
   .pme-issue-row .pme-actions { grid-column:1/-1; }
 }
-.pme-draft td summary { white-space:normal; word-break:keep-all; text-wrap:balance; min-width:124px; padding:6px; }
+.pme-draft textarea { box-sizing:border-box; width:100%; min-width:180px; font:inherit; resize:vertical; field-sizing:content; max-height:18rem; word-break:keep-all; overflow-wrap:anywhere; }
+.pme-draft td summary { white-space:normal; word-break:keep-all; text-wrap:balance; min-width:150px; padding:6px; }
 .pme-draft .pme-days > div { padding:3px 5px; }
 @media(max-width:760px) {
   .pme-draft table,.pme-draft thead,.pme-draft tbody { display:block; width:100%; min-width:0; }
@@ -96,6 +97,7 @@
   .pme-draft td:empty { display:none; }
   .pme-draft td[data-label] { display:grid; align-items:center; grid-template-columns:5em minmax(0,1fr); gap:6px; }
   .pme-draft td[data-label]::before { content:attr(data-label); font-weight:600; }
-  .pme-draft td[data-label] input[type=text] { min-width:0; }
-  .pme-draft td summary { min-height:44px; padding:10px 7px; }
+  .pme-draft td[data-label] input[type=text],.pme-draft td[data-label] textarea { min-width:0; }
+  .pme-draft td[data-label]:has(textarea) { grid-template-columns:minmax(0,1fr); }
+  .pme-draft td summary { min-width:0; min-height:44px; padding:10px 7px; }
 }

@@ -55,7 +55,7 @@
       const row = body.insertRow();
       cells.forEach((value, index) => {
         const cell = row.insertCell();
-        if (value instanceof HTMLInputElement && value.type === 'text') cell.dataset.label = headers[index];
+        if (value instanceof HTMLTextAreaElement || (value instanceof HTMLInputElement && value.type === 'text')) cell.dataset.label = headers[index];
         if (value instanceof Node) cell.append(value);
         else cell.textContent = value ?? '';
       });
@@ -404,7 +404,9 @@
       });
       body.append(build('p','당월 ERP 산출값을 우선 사용합니다. 이전 급여대장에서 가져온 금액은 참고값이므로 당월 변동을 확인해 주세요.','pme-help'),selection,reviewHint);
       const editor = (row, prop, label, mode) => {
-        const box = input('text',row[prop] ?? '');
+        const box = prop === 'basis' ? build('textarea') : input('text');
+        box.value = row[prop] ?? '';
+        if (prop === 'basis') box.rows = 3;
         box.setAttribute('aria-label',row.name + ' ' + label);
         if (mode) box.inputMode = mode;
         box.maxLength = prop === 'basis' ? 600 : 18;

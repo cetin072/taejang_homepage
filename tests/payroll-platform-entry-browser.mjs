@@ -508,6 +508,7 @@ try {
   assert.equal(await editor('가상 직원 지급합계').inputValue(),'1300000');
   assert.equal(await editor('가상 직원 공제합계').inputValue(),'34000');
   assert.match(await editor('가상 직원 산출 근거').inputValue(),/10 세무대장 공제합계 참고/);
+  assert.ok(await editor('가상 직원 산출 근거').evaluate(el => el.tagName === 'TEXTAREA' && el.scrollWidth <= el.clientWidth + 1));
   await editor('가상 직원 공제합계').fill('36000');
   const upload = payroll.getByLabel('이전 세무사 급여대장 엑셀');
   await upload.setInputFiles({name:'invalid.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from('invalid')});
