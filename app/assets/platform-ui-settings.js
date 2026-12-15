@@ -9,7 +9,6 @@
     sidebarSectionOrder: [],
     sidebarMenuOrder: [],
     hiddenMenuKeys: new Set(),
-    navSettings: null,
     get editingDashboard() { return dashboardGrid()?.dataset.layoutEditing === '1'; },
     editingSidebar: false,
     sidebarSnapshot: null
@@ -829,20 +828,26 @@
   }
 
   async function renderSettings() {
-    if(!app()?.can?.('platform.navigation.manage')) return;
-    const main=el('dashboard-main');
+    if(!canEditSidebar()) return;
+    const owner=app(), role=currentRole(), main=el('dashboard-main');
     if(!main) return;
     const title=el('desktop-page-title'); if(title) title.textContent='설정';
-    main.replaceChildren(text('p','설정을 불러오고 있습니다.','message'));
+    const loading=text('p','설정을 불러오고 있습니다.','message');
+    // Each visit has its own loading node, even when settings is reopened.
+    const current=node=>node.parentNode===main && main===el('dashboard-main')
+      && owner===app() && role===currentRole();
+    main.replaceChildren(loading);
     try {
-      const context=await app().rpc('get_platform_navigation_settings');
-      state.navSettings=context;
+      const context=await owner.rpc('get_platform_navigation_settings');
+      if(!current(loading) || !canEditSidebar()) return;
       const shell=document.createElement('div'); shell.className='platform-settings-shell';
       const header=document.createElement('header'); header.className='dashboard-intro';
       header.append(text('p','운영총괄 설정','eyebrow'),text('h2','플랫폼 설정'),text('p','직책과 직원별로 보일 메뉴를 정하고 내 화면 배치를 조정합니다.'));
       shell.append(header);
       if (window.TaejangMenuAuthority?.isManager()) {
-        shell.append(await window.TaejangMenuAuthority.administrationPanel());
+        const panel=await window.TaejangMenuAuthority.administrationPanel();
+        if(!current(loading) || !canEditSidebar()) return;
+        shell.append(panel);
       }
 
       const personal=document.createElement('section'); personal.className='platform-settings-card app-authoring';
@@ -854,10 +859,18 @@
         const sidebarActions=document.createElement('div');
         sidebarActions.className='quick-links';
         if(state.editingSidebar) {
+          const persist=async action=>{
+            if(sidebarActions.inert) return;
+            sidebarActions.inert=true;
+            try {
+              await action();
+              if(current(shell)) await renderSettings();
+            } finally { sidebarActions.inert=false; }
+          };
           sidebarActions.append(
-            button('메뉴 순서 저장',async()=>{await saveSidebarLayout();await renderSettings();}),
+            button('메뉴 순서 저장',()=>persist(saveSidebarLayout)),
             button('편집 취소',()=>{cancelSidebarLayout();void renderSettings();},true),
-            button('기본 순서로',async()=>{await resetSidebarLayout();await renderSettings();},true)
+            button('기본 순서로',()=>persist(resetSidebarLayout),true)
           );
           personal.append(text('p','왼쪽 사이드바에서 카테고리나 메뉴의 ⋮⋮ 손잡이를 끌거나 방향키로 순서를 바꾼 뒤 저장하세요. 휴대폰에서는 상단 메뉴를 먼저 열어 주세요. 변경한 순서는 내 화면에 저장됩니다.','help'));
         } else {
@@ -904,15 +917,20 @@
 
       main.replaceChildren(shell);main.focus();
     } catch(error) {
-      main.replaceChildren(text('p',app()?.friendlyError?.(error)||'설정을 불러오지 못했습니다.','message error'));
+      if(current(loading)) main.replaceChildren(text('p',owner.friendlyError?.(error)||'설정을 불러오지 못했습니다.','message error'));
+    } finally {
+      if(current(loading) && !canEditSidebar()) main.replaceChildren(text('p','설정 접근 권한이 변경되었습니다.','message error'));
     }
   }
 
+  let visibilityRevision=0;
   async function loadRoleVisibility() {
-    const role=currentRole();
+    const owner=app(), role=currentRole(), revision=++visibilityRevision;
     if(!role) return;
+    const current=()=>owner===app() && role===currentRole() && revision===visibilityRevision;
     try {
-      const result=await app().rpc('get_my_navigation_visibility',{p_role_code:role});
+      const result=await owner.rpc('get_my_navigation_visibility',{p_role_code:role});
+      if(!current()) return;
       state.hiddenMenuKeys=new Set(cleanArray(result?.hidden_menu_keys));
       const denied=new Set();
       for (const row of window.TaejangMenuAuthority?.getSnapshot()?.decisions || []) {
@@ -927,6 +945,7 @@
         if(visible===true && !denied.has(key)) state.hiddenMenuKeys.delete(key);
       }
     } catch {
+      if(!current()) return;
       state.hiddenMenuKeys=new Set();
     }
     applyRoleVisibility();

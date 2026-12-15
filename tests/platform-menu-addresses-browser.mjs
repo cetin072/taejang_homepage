@@ -209,6 +209,103 @@ for (const width of [1440,390]) {
   assert.equal(await p.evaluate(()=>TaejangPlatformUiSettings.isDashboardEditing()),true);
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   console.log('DASHBOARD_PICKER_PASS:'+width);
+  // A settings request can finish after a different view has accepted input.
+  await p.evaluate(async()=>{
+    window.confirm=()=>true;
+    const call=TaejangApp.rpc;
+    TaejangApp.rpc=async(name,params)=>{
+      const visibility=probe.visibility;
+      if(name===probe.defer){
+        probe.defer=null;
+        await new Promise((resolve,reject)=>{probe.finish=fail=>fail?reject(new Error('late')):resolve();});
+      }
+      if(name==='get_my_navigation_visibility')return {hidden_menu_keys:visibility||[]};
+      if(name==='get_platform_navigation_settings')return {roles:[{code:'operations_manager',name:'운영총괄'}]};
+      if(name==='get_menu_authority_administration')return {accounts:[],menus:[],decisions:[]};
+      return call(name,params);
+    };
+  });
+  const settings=p.locator('[data-platform-settings-action]');
+  const defer=rpc=>p.evaluate(name=>{probe.finish=null;probe.defer=name;},rpc);
+  const release=async(fail=false)=>{
+    await p.evaluate(fail=>probe.finish(fail),fail);
+    await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve())));
+  };
+  const leaveSettings=async()=>{
+    await p.waitForFunction(()=>probe.finish!==null);
+    await p.evaluate(()=>TaejangDashboard.openMenu('employee.manage'));
+    await input.fill('저장 전 부서명');
+  };
+  for(const fail of [false,true]){
+    await defer('get_my_navigation_visibility');
+    await p.evaluate(async()=>{
+      probe.visibility=[];
+      probe.oldVisibility=TaejangPlatformUiSettings.refresh();
+      probe.visibility=['erp_sales.manage'];
+      await TaejangPlatformUiSettings.refresh();
+    });
+    await release(fail);
+    await p.evaluate(()=>probe.oldVisibility);
+    assert.equal(await p.locator('#app-nav [data-menu-key="erp_sales.manage"]').getAttribute('data-role-hidden'),'1',
+      'a stale visibility read must not undo a more recent preference');
+    await defer('get_platform_navigation_settings');
+    await settings.click();
+    await leaveSettings();
+    await release(fail);
+    assert.equal(await input.count(),1,'late settings response replaced employee input');
+    assert.equal(await input.inputValue(),'저장 전 부서명');
+    assert.equal(await input.evaluate(node=>node===document.activeElement),true);
+    if(!fail && process.env.DASHBOARD_SYNC_OUTPUT)await p.screenshot({path:process.env.DASHBOARD_SYNC_OUTPUT+'/after-'+width+'.png'});
+  }
+  await p.evaluate(async()=>{
+    const call=TaejangApp.rpc;
+    TaejangApp.rpc=async(name,params)=>name==='get_my_menu_authority'
+      ? {version:1,can_manage:true,decisions:[]} : call(name,params);
+    await TaejangMenuAuthority.refresh();
+  });
+  await defer('get_menu_authority_administration');
+  await settings.click();
+  await leaveSettings();
+  await release();
+  assert.equal(await input.count(),1,'late settings permissions replaced employee input');
+  await settings.click();
+  await p.getByRole('heading',{name:'플랫폼 설정'}).waitFor();
+  if(process.env.DASHBOARD_SYNC_OUTPUT)await p.screenshot({path:process.env.DASHBOARD_SYNC_OUTPUT+'/settings-'+width+'.png'});
+  await p.getByRole('button',{name:'사이드바 메뉴 순서 편집'}).click();
+  await defer('save_my_ui_preferences');
+  await p.getByRole('button',{name:'메뉴 순서 저장'}).click();
+  await leaveSettings();
+  await release();
+  assert.equal(await input.count(),1,'late layout save reopened settings');
+  assert.equal(await input.inputValue(),'저장 전 부서명');
+  console.log('SETTINGS_HANDOFF_PASS:'+width);
+  for(const file of ['attendance-roster-sort','attendance-integrity-ui']){
+    await p.addScriptTag({url:'/app/assets/'+file+'.js'});
+  }
+  await p.addScriptTag({url:'/app/assets/employee-common-home-v1.js'});
+  await p.evaluate(()=>TaejangDashboard.openMenu('attendance.correct'));
+  const back=p.getByRole('button',{name:'대시보드로',exact:true});
+  await back.click();
+  await p.locator('.dashboard-grid').waitFor();
+  await employee.waitFor();
+  if(width===390)assert.ok((await p.locator('#sidebar-toggle').boundingBox()).y>=0,'menu button cropped on dashboard return');
+  if(process.env.DASHBOARD_SYNC_OUTPUT)await p.screenshot({path:process.env.DASHBOARD_SYNC_OUTPUT+'/return-'+width+'.png'});
+  assert.equal(new URL(p.url()).searchParams.get('view'),'dashboard');
+  assert.equal(await p.locator('#app-nav [aria-current="page"]').getAttribute('data-menu-key'),'dashboard');
+  await p.evaluate(()=>TaejangDashboard.openMenu('attendance.correct'));
+  await back.waitFor();
+  await p.getByRole('button',{name:'직원 홈',exact:true}).click();
+  await p.getByRole('button',{name:'운영팀 업무 열기'}).click();
+  await p.locator('.dashboard-grid').waitFor();
+  assert.equal(new URL(p.url()).searchParams.get('view'),'dashboard');
+  const historyCount=await p.evaluate(()=>history.length);
+  await p.getByRole('button',{name:'직원 홈',exact:true}).click();
+  await p.getByRole('button',{name:'운영팀 업무 열기'}).click();
+  await p.locator('.dashboard-grid').waitFor();
+  assert.equal(await p.evaluate(()=>history.length),historyCount);
+  await p.goBack();
+  await back.waitFor();
+  console.log('ATTENDANCE_RETURN_PASS:'+width);
   assert.deepEqual(errors,[]);
   await p.close();
   console.log('DASHBOARD_SYNC_PASS:'+width);
