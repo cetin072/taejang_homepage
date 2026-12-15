@@ -7,7 +7,7 @@ const [director,field,office,successor,staff,person,shipping]=Array.from({length
 await db.exec(`
  create role anon;create role authenticated;create schema auth;
  create function auth.uid() returns uuid language sql as $$select current_setting('test.actor')::uuid$$;
- create table profiles(id uuid primary key,display_name text,role_code text,active boolean default true);
+ create table profiles(id uuid primary key,display_name text,role_code text,active boolean default true,account_status text default 'active');
  create table people(id uuid primary key,full_name text);
  create table positions(id uuid,code text);
  create table employees(person_id uuid,position_id uuid,archived_at timestamp,employment_status text,hired_on date);
@@ -20,6 +20,8 @@ await db.exec(`
  insert into profiles(id,display_name,role_code) values
  ('${director}','D','operations_manager'),('${field}','F','department_lead'),('${office}','O','promotion_lead'),
  ('${shipping}','L','logistics_lead'),('${successor}','S','department_lead'),('${staff}','X','operations_manager');
+ insert into account_person_links select id,id,null from profiles;
+ insert into employees select id,null,null,'active','2020-01-01' from profiles;
  insert into people values ('${person}','가상 직원');
  insert into employees values ('${person}',null,null,'active',current_date);
 `);
@@ -29,6 +31,24 @@ async function login(id){await db.exec(`reset role;set test.actor='${id}';set ro
 const call=async(op,data={})=>(await db.query('select public.team_desk_v1($1,$2) as val',[op,JSON.stringify(data)])).rows[0].val;
 const task={id:randomUUID(),title:'작업',goal:'교부 확인',due:'2026-12-15',seat:'field',requires_review:true};
 const original={id:randomUUID(),person,held:'2025-01-01T14:00',kind:'정기',place:'회의실',shift:'오전반',body:'sample',work:'sample',wish:'sample',bodyState:'좋음',wishState:'보통',workState:'보통',action:'없음'};
+await login(director);
+const workday=(await call('board')).today;
+const bulletin={...task,id:randomUUID(),due:workday,title:'비공개 업무명',bulletin:'오늘 1층 작업 공간 정리'};
+await call('create',bulletin);
+await login(office);
+assert.deepEqual(await call('briefing',{date:workday}),[bulletin.bulletin]);
+await assert.rejects(call('briefing',{date:'2020-01-01'}));
+await login(field);
+await assert.rejects(call('briefing',{date:workday}));
+await assert.rejects(call('create',{...bulletin,id:randomUUID()}));
+await db.exec("reset role;update employees set employment_status='departed' where person_id='"+field+"'");
+await login(field);assert.equal(await call('board'),null);
+await login(director);assert.deepEqual((await call('board')).unstaffed,['field']);
+await assert.rejects(call('create',task),/UNSTAFFED/);
+await db.exec("reset role;update team_desk.seats set account=null,pending_label='future' where seat='field'");
+await login(field);assert.equal(await call('board'),null);
+await db.exec("reset role;update team_desk.seats set account='"+field+"',pending_label=null where seat='field'");
+await db.exec("reset role;update employees set employment_status='active';delete from team_desk.tasks");
 await login(director);
 await call('create',task);
 assert.equal((await call('board')).tasks[0].requires_review,true);
@@ -66,6 +86,7 @@ await login(director);
 await move(5,'doing');
 await login(successor);
 await call('move',{id:task.id,revision:6,stage:'review',note:'수정본 제출'});
+assert.deepEqual(await call('draft',{date:workday}),[{title:'작업',stage:'review',note:'수정본 제출'}]);
 await login(director);
 const readTask=async id=>(await call('board')).tasks.find(row=>row.id===id);
 const journal=async()=>call('journal',{date:(await call('board')).today});
@@ -73,6 +94,7 @@ const confirm=revision=>call('move',{id:task.id,revision,stage:'closed'});
 const undo=revision=>call('move',{id:task.id,revision,stage:'review'});
 assert.equal((await readTask(task.id)).result_note,'수정본 제출');
 await confirm(7);
+assert.deepEqual(await call('draft',{date:workday}),[]);
 assert.equal((await readTask(task.id)).result_note,'수정본 제출');
 await assert.rejects(confirm(7),/STALE/);
 await login(successor);
@@ -330,10 +352,22 @@ async function browserPass(){
     assert.equal(await page.getByText('포장재 준비',{exact:true}).count(),0);
    }
    await filter('done');await page.getByText('포장재 준비',{exact:true}).first().waitFor();
+   await click('업무 보고');await click('아침');await fits();await click('퇴근 전');
+   await page.locator('dialog').getByText('구매 완료',{exact:true}).waitFor();
+   await click('주간보고');await fits();
+   await page.locator('dialog').getByText('구매 완료',{exact:true}).waitFor();
+   await click('대표 보고용');await fits();
+   const copy=await page.getByLabel('대표 보고용 초안').inputValue();
+   assert.ok(copy.includes('이번 주 완료 1건')&&!/구매|포장재|sample/.test(copy));
+   await click('닫기');
    await mount(shipping);
+   await click('업무 보고');await click('주간보고');
+   assert.equal(await page.getByText('대표 보고용').count(),0);await click('닫기');
    await page.evaluate(async()=>{const {mountDailyWork}=await import('/app/assets/daily-work-log.mjs');mountDailyWork(document.querySelector('main'))});
-   await click('제출한 팀 업무 가져오기');await click('제출한 팀 업무 가져오기');
-   assert.equal(await page.locator('textarea').first().inputValue(),'• 포장재 준비');
+   await page.locator('textarea').first().fill('직접 작성');
+   await click('팀 업무로 초안 채우기');await click('팀 업무로 초안 채우기');
+   await page.getByText('추가할 팀 업무가 없습니다.').waitFor();
+   assert.equal(await page.locator('textarea').first().inputValue(),'직접 작성\n• [완료] 포장재 준비 — 구매 완료');
    await mount(successor);await click('면담 작성');await fits();
    assert.equal(await page.getByText('면담 원문').count(),0);
    for(const key of ['person','shift','kind','bodyState','workState','wishState','action'])

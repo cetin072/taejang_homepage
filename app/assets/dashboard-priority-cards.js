@@ -91,30 +91,27 @@
       .find(node => node.dataset.menuKey === key) || null;
   }
 
+  function cardAllowed(item, node) {
+    const registry = window.TaejangPlatformNavigationRegistry;
+    if (!item?.section || item.public || !registry.availableToAccount(item, app())) return false;
+    const allowed = registry.roleAllows(item, route(), app());
+    const authority = window.TaejangMenuAuthority;
+    if (!(authority?.allowed(item.authorityKey || item.key, allowed) ?? allowed)) return false;
+    // A missing link while the sidebar loads is not a denial. A collapsed
+    // category also keeps its shortcuts. Explicit display restrictions win.
+    return !node?.dataset.capabilityDenied && node?.dataset.roleHidden !== '1' && node?.dataset.navSuppressed !== '1';
+  }
+
   function availableCardItems() {
     const registry = window.TaejangPlatformNavigationRegistry;
     if (!registry?.items) return [];
-    return registry.items()
-      .filter(item => !item.public && item.section && item.key !== 'dashboard' && item.key !== 'platform.settings')
-      .filter(item => {
-        if (window.TaejangMenuAuthority?.allowed(item.authorityKey || item.key, true) === false) return false;
-        const capabilities = Array.isArray(item.capabilities) ? item.capabilities : [];
-        if (app()?.hasCapabilityContract?.() && capabilities.length && !capabilities.some(capability => app().can?.(capability))) return false;
-        const node = navigationNodeForKey(item.key);
-        // The dashboard can render before the sidebar composer finishes its first
-        // pass. Capability is authoritative; when the nav node already exists we
-        // also respect role/display suppression, but a brief missing DOM node must
-        // not erase a saved dashboard selection.
-        if (!node) return true;
-        return node.dataset?.capabilityDenied !== '1'
-          && node.dataset?.roleHidden !== '1'
-          && node.dataset?.navSuppressed !== '1';
-      });
+    const links = new Map([...document.querySelectorAll('#app-nav [data-menu-key]')].map(node => [node.dataset.menuKey, node]));
+    return registry.items().filter(item => cardAllowed(item, links.get(item.key)));
   }
 
   function openNavigationKey(key) {
     const node = navigationNodeForKey(key);
-    if (!node) return;
+    if (!node || !cardAllowed(window.TaejangPlatformNavigationRegistry?.byKey(key), node)) return;
     if (node.dataset.dashboardView === '1') {
       node.click();
       return;
@@ -147,8 +144,8 @@
     const normalized = normalizeCardKey(key);
     const existing = [...grid.children].find(node => cardKey(node) === normalized);
     if (existing) return existing;
-    const item = availableCardItems().find(candidate => candidate.key === normalized);
-    if (!item) return null;
+    const item = window.TaejangPlatformNavigationRegistry?.byKey(normalized);
+    if (!cardAllowed(item, navigationNodeForKey(normalized))) return null;
     const node = shortcutCard(item);
     grid.append(node);
     return node;
@@ -368,15 +365,20 @@
   }
 
   document.addEventListener('taejang-app-ready', () => setTimeout(() => { bindObserver(); scheduleSync(); }, 260));
-  document.addEventListener('taejang-menu-authority-changed', () => {
+  function refreshCardAccess() {
     const grid = main()?.querySelector('.dashboard-grid');
     if (!grid) return;
     for (const node of grid.querySelectorAll('[data-priority-dashboard-card]')) {
       const key = cardKey(node);
-      if (window.TaejangMenuAuthority?.allowed(key, true) === false) node.remove();
+      const item = window.TaejangPlatformNavigationRegistry?.byKey(key);
+      if (node.dataset.dashboardShortcutCard === '1') {
+        if (!cardAllowed(item, navigationNodeForKey(key))) node.remove();
+      } else if (window.TaejangMenuAuthority?.allowed(key, true) === false) node.remove();
     }
     scheduleSync();
-  });
+  }
+  document.addEventListener('taejang-menu-authority-changed', refreshCardAccess);
+  document.addEventListener('taejang-capabilities-ready', refreshCardAccess);
   document.addEventListener('taejang-dashboard-refresh', () => setTimeout(scheduleSync, 260));
 
   const start = () => bindObserver();

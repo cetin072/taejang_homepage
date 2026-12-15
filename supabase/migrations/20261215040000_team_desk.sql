@@ -6,10 +6,13 @@ grant usage on schema team_desk to authenticated;
 -- One verified profile per seat. No grants based on a display name or a generic admin flag.
 create table team_desk.seats(
  seat text primary key check(seat in ('director','office','shipping','field')),
- account uuid unique references public.profiles(id)
+ account uuid unique references public.profiles(id),
+ -- A planning note only. It can never identify an account or authorize a login.
+ pending_label text check(pending_label is null or (account is null and length(trim(pending_label)) between 1 and 80))
 );
 insert into team_desk.seats(seat) values ('director'),('office'),('shipping'),('field');
 create table team_desk.rules(
+ bulletin text check(length(bulletin)<=100 and bulletin !~ '[[:cntrl:]]'),
  id uuid primary key default gen_random_uuid(), seat text not null references team_desk.seats,
  title text not null check(length(trim(title)) between 1 and 160),
  goal text not null check(length(trim(goal)) between 1 and 1200),
@@ -20,6 +23,7 @@ create table team_desk.rules(
  revision int not null default 1, last_due date
 );
 create table team_desk.tasks(
+ bulletin text check(length(bulletin)<=100 and bulletin !~ '[[:cntrl:]]'),
  id uuid primary key default gen_random_uuid(), seat text not null references team_desk.seats,
  title text not null check(length(trim(title)) between 1 and 160),
  goal text not null check(length(trim(goal)) between 1 and 1200),
@@ -88,8 +92,8 @@ begin
        -- even when it was closed from an old tab before the first refresh of the day.
        if not exists(select from team_desk.tasks t where t.rule_id=r.id and
          (t.stage<>'closed' or ((t.history->-1->>'at')::timestamptz at time zone 'Asia/Seoul')::date>=deadline)) then
-         insert into team_desk.tasks(seat,title,goal,due,requires_review,rule_id,occurrence,history)
-         values(r.seat,r.title,r.goal,deadline,r.requires_review,r.id,cycle,
+         insert into team_desk.tasks(seat,title,goal,due,requires_review,rule_id,occurrence,bulletin,history)
+         values(r.seat,r.title,r.goal,deadline,r.requires_review,r.id,cycle,r.bulletin,
            jsonb_build_array(jsonb_build_object('at',now(),'stage','new')));
        end if;
        update team_desk.rules set last_due=cycle where id=r.id;
@@ -99,6 +103,17 @@ begin
  end loop;
 end $$;
 revoke all on function team_desk.sync_rules(text,date) from public,anon,authenticated;
+
+-- A live appointment alone must never keep a departed worker's access open.
+create function team_desk.staffed(holder uuid) returns boolean
+ language sql stable set search_path='' as $$
+ select exists(select from public.profiles p
+ join public.account_person_links l on l.profile_id=p.id and l.revoked_at is null
+ join public.employees e on e.person_id=l.person_id
+ where p.id=holder and p.account_status='active' and e.archived_at is null
+ and e.employment_status='active' and e.hired_on<=(now() at time zone 'Asia/Seoul')::date)
+$$;
+revoke all on function team_desk.staffed(uuid) from public,anon,authenticated;
 
 create function team_desk.run(op text, data jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $$
@@ -115,6 +130,7 @@ declare
  undo boolean;
  result jsonb;
  rules_result jsonb;
+ bulletin_text text:=nullif(trim(data->>'bulletin'),'');
  rec team_desk.interviews;
 begin
  select seat into who from team_desk.seats where account=actor for share;
@@ -122,7 +138,7 @@ begin
    when 'field' then array['department_lead','field_lead','worker_support_lead']
    when 'office' then array['department_lead','promotion_lead']
    when 'shipping' then array['department_lead','logistics_lead'] end;
- if who is null or public.current_profile_is_active() is not true
+ if who is null or public.current_profile_is_active() is not true or not team_desk.staffed(actor)
    or (public.private_actual_role_codes() && expected) is not true
    or (public.private_effective_role_codes() && expected) is not true
    or exists(select from public.role_simulation_modes m where m.profile_id=actor and m.expires_at>now())
@@ -145,7 +161,27 @@ begin
      from team_desk.tasks where (who='director' or seat=who)
      and (stage not in ('closed','declined') or ((history->-1->>'at')::timestamptz at time zone 'Asia/Seoul')::date>=day_kst-7)
    ) q;
-   return jsonb_build_object('seat',who,'today',day_kst,'tasks',coalesce(result,'[]'),'rules',coalesce(rules_result,'[]'));
+   return jsonb_build_object('seat',who,'today',day_kst,'tasks',coalesce(result,'[]'),'rules',coalesce(rules_result,'[]'),
+     'unstaffed',case when who='director' then array(select seat from team_desk.seats where not team_desk.staffed(account)) else array[]::text[] end);
+ elsif op='briefing' then
+   if who not in ('office','director') or (data->>'date')::date is distinct from day_kst then raise insufficient_privilege; end if;
+   -- Explicit director-written public lines only. Never share titles, internal notes, names or delay reasons.
+   perform team_desk.sync_rules('director',day_kst);
+   select jsonb_agg(distinct bulletin order by bulletin) into result from team_desk.tasks
+   where bulletin is not null and due<=day_kst and stage in ('new','doing');
+   return coalesce(result,'[]');
+ elsif op='draft' then
+   -- Latest substantive action by this author per task, not the reviewer signing off.
+   select jsonb_agg(jsonb_build_object('title',title,'stage',ev->>'stage','note',ev->>'note') order by title,id)
+   into result from (
+    select distinct on (job.id) job.id,job.title,ev from team_desk.tasks job
+    cross join lateral jsonb_array_elements(job.history) with ordinality a(ev,n)
+    where job.seat=who and ev->>'actor'=actor::text and not ev ? 'undo'
+     and (ev->>'stage' in ('decision','issue','review') or (ev->>'stage'='closed' and not job.requires_review))
+     and ((ev->>'at')::timestamptz at time zone 'Asia/Seoul')::date=(data->>'date')::date
+    order by job.id,n desc
+   ) q;
+   return coalesce(result,'[]');
  elsif op='journal' then
    select jsonb_agg(distinct title) into result from team_desk.tasks
    cross join lateral jsonb_array_elements(history) with ordinality as a(h,n)
@@ -163,22 +199,24 @@ begin
    if not found then raise exception 'STALE'; end if;
    return 'true';
  elsif op in ('create','idea','rule') then
+   if data ? 'bulletin' and (who<>'director' or jsonb_typeof(data->'bulletin') is distinct from 'string') then raise insufficient_privilege; end if;
    if who<>'director' and (data->>'seat') is distinct from who then raise insufficient_privilege; end if;
    if (op='rule' and who<>'director') or (op='idea' and who='director') then raise insufficient_privilege; end if;
+   if not exists(select from team_desk.seats s where s.seat=data->>'seat' and team_desk.staffed(s.account)) then raise exception 'UNSTAFFED'; end if;
    if (data ? 'requires_review' and jsonb_typeof(data->'requires_review')<>'boolean')
      or jsonb_typeof(data->'title') is distinct from 'string' or jsonb_typeof(data->'goal') is distinct from 'string'
      or data->>'goal' !~ '[^[:space:]]' then raise exception 'INVALID'; end if;
    if op='rule' then
      if (data->>'starts')::date<day_kst then raise exception 'INVALID'; end if;
-     insert into team_desk.rules(id,seat,title,goal,requires_review,frequency,slot,starts)
+     insert into team_desk.rules(id,seat,title,goal,requires_review,frequency,slot,starts,bulletin)
      values(item,data->>'seat',regexp_replace(data->>'title','[[:space:]]+',' ','g'),data->>'goal',
-       coalesce((data->>'requires_review')::boolean,false),data->>'frequency',(data->>'slot')::int,(data->>'starts')::date);
+       coalesce((data->>'requires_review')::boolean,false),data->>'frequency',(data->>'slot')::int,(data->>'starts')::date,bulletin_text);
    else
      if op='idea' and (data->>'requires_review')::boolean then raise exception 'INVALID'; end if;
      next_stage:=case when op='idea' then 'idea' else 'new' end;
-     insert into team_desk.tasks(id,seat,title,goal,due,requires_review,stage,history)
+     insert into team_desk.tasks(id,seat,title,goal,due,requires_review,stage,bulletin,history)
      values(item,data->>'seat',regexp_replace(data->>'title','[[:space:]]+',' ','g'),data->>'goal',
-       (data->>'due')::date,coalesce((data->>'requires_review')::boolean,false),next_stage,
+       (data->>'due')::date,coalesce((data->>'requires_review')::boolean,false),next_stage,bulletin_text,
        jsonb_build_array(jsonb_build_object('actor',actor,'at',now(),'stage',next_stage)));
    end if;
    return 'true';
@@ -193,6 +231,7 @@ begin
      raise exception 'INVALID_MOVE';
    end if;
    if op='handoff' then
+     if not exists(select from team_desk.seats s where s.seat=data->>'seat' and team_desk.staffed(s.account)) then raise exception 'UNSTAFFED'; end if;
      if t.stage not in ('new','doing') or data->>'seat'=t.seat or note !~ '[^[:space:]]' then
        raise exception 'INVALID_MOVE';
      end if;

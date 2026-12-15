@@ -89,7 +89,8 @@ export async function mountDesk(anchor){
   try{await fn()}
   catch(e){
    if(!valid()||e?.code==='42501'){dispose();return}
-   const error=e?.message==='STALE'?'다른 담당자가 먼저 변경했습니다. 입력을 복사한 뒤 창을 닫고 새로고침해 주세요.':'처리 결과를 확인하지 못했습니다. 입력을 복사한 뒤 다시 열어 저장 여부를 확인하세요.';
+   const error=e?.message==='UNSTAFFED'?'해당 팀에 연결된 재직자가 없습니다. 다른 담당을 선택하세요.':
+    e?.message==='STALE'?'다른 담당자가 먼저 변경했습니다. 입력을 복사한 뒤 창을 닫고 새로고침해 주세요.':'처리 결과를 확인하지 못했습니다. 입력을 복사한 뒤 다시 열어 저장 여부를 확인하세요.';
    if(dialog.open)msg.textContent=error;
    else{root.hidden=false;bar.replaceChildren(el('span','업무 현황을 불러오지 못했습니다.'),button('다시 시도',refresh))}
   }finally{lock(false)}
@@ -211,7 +212,9 @@ export async function mountDesk(anchor){
   ];
   const head=el('div','','td-head'),metrics=el('div','','td-metrics'),rows=el('div','','td-rows');
   const title=el('h2',director?'팀 업무 현황':seats[board.seat]+' 업무');
-  head.append(title,button('새로고침',refresh),button('반복 업무',rules),button('업무 등록',()=>create(),true));
+  head.append(title,button('새로고침',refresh),button('업무 보고',()=>run(async()=>{
+   await update();if(valid())reportDesk();
+  })),button('반복 업무',rules),button('업무 등록',()=>create(),true));
   for(const [id,label,items] of filters){
    const b=button('',()=>{filter=id;draw();bar.querySelector('[aria-pressed=true]')?.focus({preventScroll:true})});
    b.className='td-metric';b.dataset.kind=id;b.setAttribute('aria-pressed',String(filter===id));
@@ -269,6 +272,14 @@ export async function mountDesk(anchor){
   }
   if(subset.length>5)rows.append(button('해당 업무 '+subset.length+'건 모두 보기',()=>list(null,subset)));
   bar.replaceChildren(head,metrics,toolbar,rows);
+  if(director&&board.unstaffed?.length){
+   const missing=board.unstaffed;
+   const held=open.filter(t=>missing.includes(t.seat));
+   const alert=el('div','','td-vacant');
+   alert.append(el('strong','담당자 연결 필요 · '+missing.map(s=>seats[s]).join(', ')));
+   if(held.length)alert.append(button('남은 업무 '+held.length+'건',()=>list(null,held)));
+   head.after(alert);
+  }
   if(['director','field'].includes(board.seat)){
    const footer=el('div','','td-interviews');
    footer.append(el('strong','근로자 면담'),button('면담 작성',()=>run(interview)));
@@ -309,9 +320,15 @@ export async function mountDesk(anchor){
   const f=el('form'),choices={...seats};delete choices[t.seat];
   body.append(el('h3',t.title),el('p',seats[t.seat]+' 담당 업무입니다. 기존 처리 이력까지 새 담당자에게 전달합니다.'),
    el('p','이 업무 한 건만 인수 대기로 바뀝니다. 반복 일정과 면담 권한은 유지됩니다.','td-note'),f);
-  field(f,'seat','새 담당','text',{'':'담당 선택',...choices});
+  const picker=field(f,'seat','새 담당','text',{'':'담당 선택',...choices});
+  markVacancies(picker);
   field(f,'note','변경 이유와 이어서 할 일','textarea').maxLength=1200;
   save(f,'담당 변경',data=>rpc('handoff',{id:t.id,revision:t.revision,...data}));
+ }
+ function markVacancies(select){
+  for(const option of select.options)if(board.unstaffed?.includes(option.value)){
+   option.text+=' · 미연결';option.disabled=true;
+  }
  }
  function rules(){
   show('반복 업무');
@@ -341,6 +358,7 @@ export async function mountDesk(anchor){
   if(idea)body.append(el('p','전무가 채택하면 우리 팀의 인수 대기로 전환됩니다.','td-note'));
   body.append(form);
   const seat=field(form,'seat','담당','text',director?{'':'담당 선택',...seats}:{[board.seat]:seats[board.seat]});
+  markVacancies(seat);
   const title=field(form,'title',idea?'제안 제목':'업무명');title.maxLength=160;
   const goal=field(form,'goal',idea?'바꾸고 싶은 점과 기대하는 결과':'완료 기준과 제출할 결과','textarea');goal.maxLength=1200;
   if(repeat){
@@ -369,11 +387,16 @@ export async function mountDesk(anchor){
    example.onchange=()=>{
     if(!example.value)return;
     const [s,t,g,f,n]=examples[Number(example.value.slice(1))];
-    seat.value=s;title.value=t;goal.value=g;freq.value=f;freq.onchange();
+    seat.value=board.unstaffed?.includes(s)?'':s;title.value=t;goal.value=g;freq.value=f;freq.onchange();
     if(form.elements.slot)form.elements.slot.value=n;
    };
   }else field(form,'due',idea?'희망 실행 기한':'기한','date').value=board.today;
   if(!idea)field(form,'requires_review','완료 방식','text',modes);
+  if(director){
+   const caption=field(form,'bulletin','관리자 단톡 공유 문구 (선택)','text',null,false);
+   caption.maxLength=100;caption.placeholder='개인정보 없이 작성 · 비워두면 공유 안 함';
+   form.append(el('small','마감일이 된 인수 대기·진행 중 업무만 브리핑에 불러올 수 있습니다.'));
+  }
   const id=crypto.randomUUID();
   save(form,repeat?'반복 등록':idea?'제안 보내기':'등록',async data=>{
    delete data.example;
@@ -401,6 +424,93 @@ export async function mountDesk(anchor){
    body.append(card);
   }
   body.append(el('small','완료 업무와 미채택 제안은 최근 7일간 표시합니다.'));
+ }
+ // The board includes at least the last seven days of closures plus every open item.
+ // Keep internal detail on screen. The printed copy starts with totals only.
+ function reportDesk(mode){
+  const director=board.seat==='director', today=board.today;
+  const monday=new Date(Date.parse(today)-((new Date(today).getUTCDay()+6)%7)*86400000).toISOString().slice(0,10);
+  const weekEnd=new Date(Date.parse(monday)+6*86400000).toISOString().slice(0,10);
+  const time=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
+  mode??=time<'15:00'?'am':'pm';
+  const headings={am:'아침',pm:'퇴근 전',week:'주간보고'};
+  if(director)headings.paper='대표 보고용';
+  show(director?'팀 업무 보고':'내 팀 업무 보고');
+  const nav=el('div','','td-report-tabs');
+  for(const [value,label] of Object.entries(headings)){
+   const tab=button(label,()=>{
+    if(dirty){msg.textContent='편집 중입니다. 인쇄 후 닫기를 눌러 주세요.';return}
+    reportDesk(value);
+   },mode===value);
+   tab.setAttribute('aria-pressed',String(mode===value));nav.append(tab);
+  }
+  body.append(nav,el('p',today+' · '+time+' 기준','td-asof'));
+  const open=board.tasks.filter(t=>!finished(t)&&!isIdea(t));
+  const closed=board.tasks.filter(t=>t.stage==='closed');
+  const stamp=t=>kstDay.format(new Date(t.last_event.at));
+  const completed=closed.filter(t=>stamp(t)>=monday&&stamp(t)<=today);
+  const overdue=open.filter(t=>t.due<today);
+  const due=open.filter(t=>t.due===today);
+  const decisions=open.filter(t=>['decision','issue','review'].includes(t.stage));
+  const teams=director?Object.keys(seats):[board.seat];
+  const own=(rows,key)=>rows.filter(t=>t.seat===key);
+  const count=(rows,key)=>own(rows,key).length;
+  const weekLabel=monday+' ~ '+today;
+  const completion=completed.filter(t=>stamp(t)===today);
+  if(mode==='paper'){
+   const lines=['태장 주간 업무보고',weekLabel,'',
+    '이번 주 완료 '+completed.length+'건  ·  기한 초과 '+overdue.length+'건  ·  결정·검토 대기 '+decisions.length+'건',''];
+   for(const k of teams)lines.push(seats[k]+'   완료 '+count(completed,k)+'건 / 오늘 마감 '+count(due,k)+'건 / 이월 '+count(overdue,k)+'건');
+   lines.push('','주요 성과','','','협의가 필요한 사항','');
+   const draft=el('textarea','','td-paper');
+   draft.setAttribute('aria-label','대표 보고용 초안');draft.value=lines.join('\n');draft.rows=15;
+   draft.oninput=()=>{dirty=true};
+   body.append(el('p','기본 초안은 건수만 담습니다. 성과와 협의 사항을 정리한 뒤 인쇄하세요. 편집 내용은 저장되지 않습니다.','td-note'),draft);
+   const print=button('인쇄 / PDF 저장',()=>{
+    if(!valid()||!draft.value.trim())return;
+    const page=el('section',draft.value,'td-print-report');
+    document.body.append(page);
+    try{window.print()}finally{page.remove()}
+   },true);
+   body.append(print);
+   return;
+  }
+  function group(title,items){
+   if(!items.length)return;
+   const part=el('section','','td-report-group');
+   part.append(el('h3',title+' · '+items.length+'건'));
+   for(const t of items){
+    const row=button('',()=>list(t.id));row.className='td-report-row';
+    row.append(el('strong',t.title),el('small',seats[t.seat]+' · '+stages[t.stage]+' · '+
+      (finished(t)?stamp(t)+' 완료':t.due+(t.due<today?' 기한 초과':' 마감'))));
+    if(taskNote(t)||!finished(t))row.append(el('span',taskNote(t)||t.goal));
+    part.append(row);
+   }
+   body.append(part);
+  }
+  if(mode==='week'){
+   body.append(el('p',weekLabel+'\n완료 '+completed.length+'건 · 이월 '+overdue.length+'건','td-note'));
+   for(const k of teams){
+    const section=el('div',seats[k]+'   완료 '+count(completed,k)+'건 · 미완료 '+count(open,k)+'건','td-team');
+    body.append(section);
+    group('이번 주 결과',own(completed,k));
+    group('해결할 문제와 결정',own(decisions,k));
+    group('이어서 할 일',own(open,k).filter(t=>!decisions.includes(t)&&t.due<=weekEnd));
+    group('다음 주 이후',own(open,k).filter(t=>!decisions.includes(t)&&t.due>weekEnd));
+   }
+   return;
+  }
+  body.append(el('p','오늘 완료 '+completion.length+'건 · 오늘 마감 '+due.length+'건 · 이전 기한 미완료 '+overdue.length+'건','td-note'));
+  group(director?'전무 결정·검토 필요':'전무 답변 대기',decisions);
+  const remaining=open.filter(t=>!decisions.includes(t));
+  group('기한 초과 · 원래 기한 유지',remaining.filter(t=>t.due<today));
+  group(mode==='am'?'오늘 우선 업무':'오늘 마감 전 남은 일',remaining.filter(t=>t.due===today));
+  group('먼저 인수할 예정 업무',remaining.filter(t=>t.due>today&&t.stage==='new'));
+  if(mode==='pm'){
+   group('오늘 완료한 결과',completion);
+   group('이어서 진행할 일',remaining.filter(t=>t.due>today&&t.stage!=='new'));
+  }
+  if(!body.querySelector('.td-report-group'))body.append(el('p','현재 이 보고에 표시할 업무가 없습니다.'));
  }
  async function interview(){
   const roster=await rpc('roster');if(!valid())return;

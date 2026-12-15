@@ -152,6 +152,63 @@ for (const width of [1440,390]) {
     await p.goBack();
     await p.locator('.dashboard-grid').waitFor();
   }
+  // A dashboard shortcut must be usable under the same rules as the menu.
+  await p.addScriptTag({url:'/app/assets/capability-ui-gates.js'});
+  await p.addScriptTag({url:'/app/assets/platform-ui-settings.js'});
+  await p.evaluate(async()=>{
+    window.role='operations_manager';
+    probe.decisions=[];
+    await TaejangMenuAuthority.refresh();
+    await TaejangDashboard.render();
+    await TaejangPlatformUiSettings.refresh();
+    await TaejangDashboardPriorityCards.sync();
+  });
+  await p.getByRole('button',{name:'대시보드 편집',exact:true}).click();
+  await p.getByRole('button',{name:'+ 카드 추가',exact:true}).click();
+  const picker=p.locator('[data-dashboard-card-picker]');
+  const choice=key=>picker.locator('[data-dashboard-add-card="'+key+'"]');
+  await choice('promotion.write').waitFor();
+  if(process.env.DASHBOARD_SYNC_OUTPUT) {
+    await picker.evaluate(node=>node.scrollIntoView({block:'start'}));
+    await p.screenshot({path:process.env.DASHBOARD_SYNC_OUTPUT+'/picker-'+width+'.png'});
+  }
+  const excluded=['employee.organization','promotion.revision','payslip.issue'];
+  assert.deepEqual(await picker.locator('[data-dashboard-add-card]').evaluateAll((buttons,keys)=>
+    buttons.map(b=>b.dataset.dashboardAddCard).filter(k=>keys.includes(k)),excluded),[],
+    'a broad capability set cannot create cards for missing org membership or another role');
+  const toggleSupport=enabled=>p.evaluate(enabled=>{
+    TaejangApp.can=code=>enabled || code!=='support_radar.management_view';
+    document.dispatchEvent(new CustomEvent('taejang-capabilities-ready'));
+  },enabled);
+  await choice('support.radar').waitFor();
+  await toggleSupport(false);
+  await choice('support.radar').waitFor({state:'detached'});
+  await toggleSupport(true);
+  await choice('support.radar').waitFor();
+  const salesKeys=['erp_sales.manage','erp_sales.quotation','erp_sales.contracts'];
+  const setSales=allowed=>p.evaluate(async allowed=>{
+    probe.decisions=allowed?[]:[{menu_key:'erp_sales.manage',allowed:false}];
+    await TaejangMenuAuthority.refresh();
+  },allowed);
+  for(const key of salesKeys)await choice(key).waitFor();
+  await setSales(false);
+  for(const key of salesKeys){
+    assert.equal(await choice(key).count(),0,'revoked sales entry remained in open picker: '+key);
+    assert.equal(await p.evaluate(k=>!!TaejangDashboardPriorityCards.addCardByKey(k),key),false);
+  }
+  await setSales(true);
+  for(const key of salesKeys)await choice(key).waitFor();
+  await choice('promotion.write').click();
+  const shortcut=p.locator('[data-dashboard-shortcut-card][data-dashboard-card-key="promotion.write"]');
+  await shortcut.waitFor();
+  await p.evaluate(async()=>{
+    probe.decisions=[{menu_key:'promotion.write',allowed:false}];
+    await TaejangMenuAuthority.refresh();
+  });
+  assert.equal(await shortcut.count(),0,'revocation removes an added shortcut during editing');
+  assert.equal(await p.evaluate(()=>TaejangPlatformUiSettings.isDashboardEditing()),true);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  console.log('DASHBOARD_PICKER_PASS:'+width);
   assert.deepEqual(errors,[]);
   await p.close();
   console.log('DASHBOARD_SYNC_PASS:'+width);

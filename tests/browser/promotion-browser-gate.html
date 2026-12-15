@@ -158,6 +158,7 @@
     });
   </script>
   <script src="../../app/assets/official-channel-config.js"></script>
+  <script src="../../app/assets/platform-navigation-registry.js"></script>
   <script src="../../app/assets/dashboard-shell.js"></script>
   <script src="../../app/assets/issue-181-promotion-live-ux.js"></script>
   <script src="../../app/assets/phase-c-publication-admin.js"></script>
@@ -225,9 +226,9 @@
         await wait(80);
         const leadLabels = labels();
         assert(leadLabels.includes('홍보 글 작성'), '운영팀장 새 홍보글 메뉴 누락');
-        assert(leadLabels.includes('홍보 검토'), '운영팀장 승인·검토 메뉴 누락');
-        assert(leadLabels.includes('공개 홍보글 관리'), '운영팀장 기존 글 관리 메뉴 자동 복구 실패');
-        assert(leadLabels.includes('홈페이지 내용 관리'), '운영팀장 홈페이지 내용 관리 메뉴 자동 복구 실패');
+        assert(leadLabels.includes('승인 검토'), '운영팀장 승인·검토 메뉴 누락');
+        assert(leadLabels.includes('공개 글 관리'), '운영팀장 기존 글 관리 메뉴 자동 복구 실패');
+        assert(leadLabels.includes('내용 수정 요청'), '운영팀장 홈페이지 내용 관리 메뉴 자동 복구 실패');
         assert(leadLabels.includes('공지 관리'), '운영팀장 공지 관리 메뉴 누락');
         assert(!leadLabels.includes('공지·안내'), '운영팀장 메뉴에 안내 용어가 남아 있음');
 
@@ -237,7 +238,7 @@
         assert(leadSentMain.textContent.includes('운영팀장 본인 상신 글'), '운영팀장 본인 상신 글이 보낸 글에 표시되지 않음');
         assert(!leadSentMain.textContent.includes('팀원 검토 배정 글'), '팀원 검토 배정 글이 운영팀장 보낸 글에 섞임');
 
-        buttonByText(document.getElementById('app-nav'),'홈페이지 내용 관리').click();
+        buttonByText(document.getElementById('app-nav'),'내용 수정 요청').click();
         assert(homepageManagementOpened, '홈페이지 내용 관리 복구 메뉴가 기존 관리 기능을 열지 않음');
 
         await window.TaejangPublicationAdmin.openPublicationAdmin();
