@@ -202,6 +202,83 @@ try {
     await page.getByRole('button',{name:'← 직원 목록',exact:true}).click(); await count(49);
     assert.equal(await page.evaluate(() => calls.filter(call => call.name === 'get_employee_management_context').length),employeeContextCalls);
 
+    // The chart uses person IDs and independent placements. Never pair homonyms
+    // by name, infer departures from a site filter or rewrite another assignment.
+    await load();
+    await page.evaluate(()=>{
+      const original=TaejangApp.rpc;
+      const people=[
+        {id:'advisor',name:'외부 고문'},
+        {id:'new',name:'가상 직원',position_name:'인턴',worksite_id:'farm'},
+        {id:'existing',name:'가상 직원',position_name:'팀장',worksite_id:'office'},
+        {id:'dual',name:'겸직 직원',position_name:'부장',worksite_id:'office'},
+        {id:'other',name:'다른 근무지',position_name:'사원',worksite_id:'farm'}
+      ];
+      const placements=[
+        {id:'p1',person_id:'existing',unit_id:'ops',site_id:'farm',title:'사원',sort_order:10,remote_work:true,revision:7},
+        {id:'p2',person_id:'dual',unit_id:'ops',site_id:'office',title:'운영팀장',concurrent_work_assistant:true},
+        {id:'p3',person_id:'dual',unit_id:'pr',site_id:'office',title:'홍보팀장'},
+        {id:'p4',person_id:'other',unit_id:'ops',site_id:'farm',title:'사원'}
+      ];
+      window.chartWrites=[];
+      window.editChart=true;
+      TaejangApp.rpc=async(name,args)=>{
+        if(name==='get_employee_org_chart')return {
+          can_edit:editChart,people:editChart?people:[],
+          sites:[{id:'office',name:'창원 본사'},{id:'farm',name:'진전면 농장'}],
+          units:[{id:'ops',kind:'team',name:'운영팀'},{id:'pr',kind:'team',name:'홍보팀'}],
+          placements:placements.map(p=>({...p,full_name:people.find(e=>e.id===p.person_id).name}))
+        };
+        if(name!=='save_employee_org_chart')return original(name,args);
+        chartWrites.push(args);
+        const values=args.p_values;
+        if(args.p_action==='add')placements.push({...values,id:'p5'});
+        else Object.assign(placements.find(p=>p.id===values.id),values);
+      };
+    });
+    const enterChart=()=>page.getByRole('button',{name:'조직도 보기',exact:true}).click();
+    await enterChart();
+    await chart.getByRole('button',{name:'전체 근무지 배치 확인 2명'}).click();
+    const review=chart.locator('.org-review');
+    await review.getByText('전체 근무지 배치 확인 2명',{exact:true}).waitFor();
+    assert.doesNotMatch(await review.innerText(),/겸직 직원|다른 근무지/);
+    await chart.locator('.org-filters select').selectOption('office');
+    assert.equal(await review.locator('.org-person').count(),2);
+    await fits();
+    await chart.locator('.org-filters').evaluate(n=>n.scrollIntoView({block:'start'}));
+    await page.screenshot({path:path.join(output,'placements-'+device+'.png')});
+    await review.getByRole('button',{name:'배치하기'}).click();
+    assert.equal(await assign.getByLabel('구성원').inputValue(),'new');
+    assert.equal(await assign.getByLabel('직책').inputValue(),'인턴');
+    assert.equal(await assign.getByLabel(/^근무지/).inputValue(),'farm');
+    await assign.getByRole('button',{name:'저장'}).click();
+    assert.equal(await page.evaluate(()=>chartWrites.length),0,'department required');
+    await assign.getByLabel('부서').selectOption('pr');
+    await assign.getByRole('button',{name:'저장'}).click();
+    await review.getByText('전체 근무지 배치 확인 1명',{exact:true}).waitFor();
+    await review.getByRole('button',{name:'변경 검토'}).click();
+    assert.equal(await assign.getByLabel('구성원').inputValue(),'existing');
+    assert.equal(await assign.getByLabel('직책').inputValue(),'팀장');
+    assert.equal(await assign.getByLabel(/^근무지/).inputValue(),'office');
+    await assign.getByRole('button',{name:'취소'}).click();
+    assert.equal(await page.evaluate(()=>chartWrites.length),1,'cancel does not change placement');
+    await review.getByRole('button',{name:'변경 검토'}).click();
+    await assign.getByRole('button',{name:'저장'}).click();
+    await review.waitFor({state:'detached'});
+    assert.deepEqual(await page.evaluate(()=>chartWrites.map(({p_action,p_values:v})=>
+      [p_action,v.person_id,v.unit_id,v.title,v.site_id,v.lead,v.remote_work,v.revision??null])),[
+      ['add','new','pr','인턴','farm',false,false,null],['edit','existing','ops','팀장','office',true,true,7]
+    ]);
+    assert.equal(await chart.getByText('겸직',{exact:true}).count(),2);
+    await chart.getByText('근로지원인',{exact:true}).waitFor();
+    await chart.getByRole('button',{name:'← 직원 목록',exact:true}).click();
+    await page.evaluate(()=>{window.editChart=false;});
+    await enterChart();
+    await chart.getByRole('heading',{name:'운영팀'}).waitFor();
+    assert.equal(await chart.locator('.org-review, .org-row-actions').count(),0);
+    assert.equal(await chart.getByRole('button',{name:'조직도 편집'}).count(),0);
+    console.log('EMPLOYEE_PLACEMENT_REVIEW_PASS:'+device);
+    await load();
     await page.locator('[data-employee-id="fixture-2"]').evaluate(node=>window.originalEmployeeTrigger=node);
     await open(2);
     const record=page.locator('dialog.erp-employee-review[open]');await record.waitFor();
