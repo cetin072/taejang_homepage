@@ -47,6 +47,7 @@ export async function mountDesk(anchor){
   const css=el('link');css.rel='stylesheet';css.id='tdesk-style';css.href='/app/assets/team-desk.css';document.head.append(css);
  }
  let board,busy=false,dirty=false;
+ const care=(op,data={})=>app.rpc('field_desk_v1',{op,data});
  const valid=()=>root.isConnected&&app===window.TaejangApp&&uid===identity()?.id&&identity()?.account_status==='active'&&!identity()?.role_simulation?.active;
  const dispose=()=>{dialog.close();root.remove();observer.disconnect();events.abort()};
  const observer=new MutationObserver(()=>{if(!root.isConnected)dispose()});
@@ -90,9 +91,11 @@ export async function mountDesk(anchor){
   catch(e){
    if(!valid()||e?.code==='42501'){dispose();return}
    const error=e?.message==='UNSTAFFED'?'해당 팀에 연결된 재직자가 없습니다. 다른 담당을 선택하세요.':
-    e?.message==='STALE'?'다른 담당자가 먼저 변경했습니다. 입력을 복사한 뒤 창을 닫고 새로고침해 주세요.':'처리 결과를 확인하지 못했습니다. 입력을 복사한 뒤 다시 열어 저장 여부를 확인하세요.';
+    e?.message==='STALE'?'다른 담당자가 먼저 변경했습니다. 창을 닫고 최신 내용을 확인하세요.':'처리 결과를 확인하지 못했습니다. 다시 열어 저장 여부를 확인하세요.';
    if(dialog.open)msg.textContent=error;
-   else{root.hidden=false;bar.replaceChildren(el('span','업무 현황을 불러오지 못했습니다.'),button('다시 시도',refresh))}
+   else if(board&&bar.childElementCount){
+    const alert=el('div',error);alert.append(button('닫기',()=>alert.remove()));feedback.append(alert);
+   }else{root.hidden=false;bar.replaceChildren(el('span','업무 현황을 불러오지 못했습니다.'),button('다시 시도',refresh))}
   }finally{lock(false)}
  }
  function show(title){
@@ -280,15 +283,10 @@ export async function mountDesk(anchor){
    if(held.length)alert.append(button('남은 업무 '+held.length+'건',()=>list(null,held)));
    head.after(alert);
   }
-  if(['director','field'].includes(board.seat)){
-   const footer=el('div','','td-interviews');
-   footer.append(el('strong','근로자 면담'),button('면담 작성',()=>run(interview)));
-   if(director)footer.append(button('면담 원문',()=>run(records)));
-   bar.append(footer);
-  }
+  if(['director','field'].includes(board.seat))fieldPanel(director);
  }
  function refresh(){return run(update)}
- function save(form,label,fn){
+ function save(form,label,fn,afterSave){
   // Embedded previews may disallow form navigation and native confirmation dialogs.
   const hint=el('p','','late');hint.setAttribute('role','alert');
   function submit(){
@@ -301,10 +299,13 @@ export async function mountDesk(anchor){
    }
    hint.textContent='처리 중입니다…';
    run(async()=>{
-    try{await fn(Object.fromEntries(new FormData(form)))}
+    let result;
+    try{result=await fn(Object.fromEntries(new FormData(form)))}
     finally{hint.textContent=''}
+    if(!valid())return;
     dirty=false;msg.textContent='';dialog.scrollTop=0;
     body.replaceChildren(el('p','저장했습니다.'));
+    afterSave?.(result);
     if(label==='결정 전달')body.append(el('p','결정이 전달되어 담당자의 진행 업무로 돌아갔습니다.'));
     if(label==='업무로 채택')body.append(el('p','제안한 팀의 인수 대기 목록에 추가했습니다.'));
     if(label==='담당 변경')body.append(el('p','새 담당자의 인수 대기 목록으로 옮겼습니다.'));
@@ -512,12 +513,115 @@ export async function mountDesk(anchor){
   }
   if(!body.querySelector('.td-report-group'))body.append(el('p','현재 이 보고에 표시할 업무가 없습니다.'));
  }
- async function interview(){
+ function fieldPanel(director){
+  const footer=el('section','','td-field');
+  const top=el('div','','td-interviews');
+  const urgent=button('긴급 보고',()=>fieldRequest(true));urgent.classList.add('td-urgent');
+  top.append(el('strong','현장지원'),button('현장 요청',()=>fieldRequest(false)),urgent);
+  const privateArea=el('div','','td-private'),links=el('div','','td-actions');
+  const weekly=button('주간 면담',()=>run(weeklyRoster));
+  const next=button('후속 조치',()=>run(followups));
+  const counts=el('div','','td-stats');
+  counts.append(weekly,next);
+  links.append(button('면담 작성',()=>run(()=>interview()),true));
+  if(director)links.append(button('면담 원문',()=>run(records)));
+  privateArea.append(counts,links);footer.append(top,privateArea);bar.append(footer);
+  // Filters redraw the panel. Reuse only the counts from this board refresh.
+  board.careCounts??=care('summary').catch(()=>null);
+  board.careCounts.then(s=>{
+   if(!s||!valid()||!footer.isConnected)return;
+   weekly.textContent='주간 면담 · '+(s.total-s.pending)+'/'+s.total+'명';
+   next.textContent='후속 조치 · '+s.open+'건';
+   if(s.due){next.append(el('span','오늘까지 '+s.due+'건','td-deadline'))}
+  });
+ }
+ function fieldRequest(urgent){
+  show(urgent?'긴급 현장보고':'현장 요청');
+  const form=el('form'),hint=el('p','','td-note');
+  if(urgent)body.append(el('p','먼저 현장을 안전하게 확보하고 전무에게 직접 연락하세요. 이 기록은 전화나 긴급 신고를 대신하지 않습니다.','late'));
+  body.append(hint,form);
+  const kind=urgent?null:field(form,'kind','요청 구분','text',{instructor:'강사 요청',facility:'시설 관리',vehicle:'차량·물품 운행'});
+  const explain=()=>{
+   const fallback=board.unstaffed?.includes('field');
+   hint.textContent=urgent?'전무의 문제·지연 목록에 즉시 등록합니다.':
+    kind.value==='instructor'?'운영·홍보팀에 전달합니다. 인수한 팀장이 필요할 때 전무에게 결정을 요청합니다.':
+    fallback?'현장지원 계정이 연결되기 전에는 전무가 직접 인수합니다.':'현장지원팀의 인수 대기에 등록합니다.';
+  };
+  if(kind)kind.onchange=explain;
+  explain();
+  field(form,'title',urgent?'발생 장소와 상황':'요청 제목').maxLength=140;
+  field(form,'goal',urgent?'현재 조치와 필요한 지원':'요청 사항과 완료 기준','textarea').maxLength=1200;
+  if(!urgent)field(form,'due','기한','date').value=board.today;
+  form.append(el('p','일반 업무로 남습니다. 면담 원문, 건강 정보, 개인 연락처를 적지 마세요.'));
+  const id=crypto.randomUUID();
+  save(form,urgent?'긴급 보고 등록':'요청 등록',values=>care('request',{...values,id,kind:urgent?'urgent':values.kind}),result=>{
+   filter=urgent&&board.seat==='director'?'issue':'all';team='all';
+   body.append(el('p',urgent?'전무의 결정 대기 목록에 등록했습니다. 직접 연락 여부를 확인하세요.':seats[result.seat]+' 담당자의 인수 대기에 등록했습니다.'));
+  });
+ }
+ async function weeklyRoster(){
+  const rows=await rpc('roster');if(!valid())return;
+  const pending=rows.filter(r=>!r.done);
+  show('이번 주 면담 현황');
+  const progress=el('progress');
+  progress.max=rows.length||1;progress.value=rows.length-pending.length;
+  progress.setAttribute('aria-label','이번 주 면담 인원');
+  body.append(el('p','면담 완료 '+progress.value+'명 · 미면담 '+pending.length+'명 / 전체 '+rows.length+'명'),progress);
+  for(const [title,people] of [['미면담',pending],['면담 완료',rows.filter(r=>r.done)]]){
+   body.append(el('h3',title+' '+people.length+'명'));
+   const group=el('div','','td-roster');
+   for(const row of people)group.append(button(row.name+' · '+(row.done?'추가 면담':'작성'),()=>run(()=>interview(row.person))));
+   body.append(group);
+  }
+ }
+ async function followups(){
+  const rows=await care('followups');if(!valid())return;
+  const director=board.seat==='director';
+  show('면담 후속 조치');
+  const open=rows.filter(r=>!r.closed).sort((a,b)=>a.due.localeCompare(b.due));
+  body.append(el('p','미해결 '+open.length+'건 · 오늘까지 '+open.filter(r=>r.due<=board.today).length+'건','td-note'));
+  if(!open.length)body.append(el('p','현재 처리할 후속 조치가 없습니다.'));
+  for(const r of open){
+   const card=el('article');
+   card.append(el('strong',r.due+' · '+seats[r.owner],r.due<=board.today?'late':''),el('h3',r.name),
+    el('p',r.instruction||'원문을 확인하고 필요한 조치를 정해 주세요.'));
+   if(director)card.append(button('관련 원문',()=>run(()=>read(r))),button('담당·기한 변경',()=>followForm(r,true)));
+   card.append(button('조치 완료',()=>followForm(r,false),true));
+   body.append(card);
+  }
+  if(!director)return;
+  const closed=rows.filter(r=>r.closed);
+  const saved=el('details');saved.append(el('summary','완료 이력 '+closed.length+'건'));
+  for(const r of closed){
+   const card=el('article');card.append(el('strong',r.name+' · '+kstDay.format(new Date(r.closed))),
+    el('p',r.result),button('관련 원문',()=>run(()=>read(r))));saved.append(card);
+  }
+  body.append(saved);
+ }
+ function followForm(r,assign){
+  show(assign?'담당·기한 변경':'조치 완료');
+  const form=el('form');form.autocomplete='off';body.append(el('h3',r.name),form);
+  if(assign){
+   const owner=field(form,'owner','담당','text',{director:'전무',field:'현장지원팀장'});
+   markVacancies(owner);owner.value=board.unstaffed?.includes(r.owner)?'director':r.owner;
+   const due=field(form,'due','다음 확인일','date');due.min=board.today;due.value=r.due<board.today?board.today:r.due;
+   form.append(el('p','현장지원팀에는 직원 이름과 아래 지시, 기한만 보입니다. 면담 원문을 옮겨 적지 마세요.','td-note'));
+   const instruction=field(form,'instruction','확인할 사항 또는 다음 질문','textarea');
+   instruction.maxLength=1200;instruction.value=r.instruction||'';
+  }else{
+   if(r.instruction)form.append(el('p',r.instruction));
+   field(form,'result','실제 조치와 결과','textarea').maxLength=1200;
+  }
+  save(form,assign?'변경 저장':'결과 저장',data=>care(assign?'assign':'resolve',{...data,id:r.id,revision:r.revision}),
+   ()=>body.append(button('후속 조치 목록',()=>run(followups))));
+ }
+ async function interview(person){
   const roster=await rpc('roster');if(!valid())return;
   show('면담일지 · 이번 주 미면담 '+roster.filter(p=>!p.done).length+'명');
   const form=el('form');form.autocomplete='off';
   body.append(el('p','재촉하지 말고 들은 대로 적어 주세요. 안전사고·학대·자해 관련 이야기가 나오면 즉시 면담을 멈추고 전무에게 보고하세요.','late'),form);
-  field(form,'person','근로자','text',{'':'직원 선택',...Object.fromEntries(roster.map(p=>[p.person,p.name+(p.done?' · 이번 주 면담함':'')]))});
+  const worker=field(form,'person','근로자','text',{'':'직원 선택',...Object.fromEntries(roster.map(p=>[p.person,p.name+(p.done?' · 이번 주 면담함':'')]))});
+  if(person)worker.value=person;
   field(form,'held','면담 일시','datetime-local').value=localTime();
   field(form,'place','장소');
   field(form,'shift','소속','text',options(['오전반','오후반']));
@@ -531,7 +635,10 @@ export async function mountDesk(anchor){
   const group=el('fieldset');form.append(group);
   for(const [k,v] of Object.entries({site:'현장 해결',report:'전무 보고',family:'보호자 연락',support:'근로지원인 협의'}))field(group,k,v,'checkbox',null,false);
   field(group,'result','조치 내용과 결과','textarea');
-  field(group,'follow','다음 확인일','date',null,false);
+  const resolved=field(group,'resolved','조치 상태','text',{no:'후속 확인 필요',yes:'현장 조치로 해결'});
+  const follow=field(group,'follow','다음 확인일','date');follow.value=follow.min=board.today;
+  resolved.onchange=()=>{follow.disabled=follow.parentElement.hidden=resolved.value==='yes'};
+  group.append(el('small','미해결 건은 전무의 비공개 후속 조치 목록에 등록됩니다.'));
   action.onchange=()=>{group.disabled=group.hidden=action.value!=='있음'};action.onchange();
   const id=crypto.randomUUID();
   form.append(el('p','제출 후 원문은 전무만 다시 볼 수 있습니다.'));
@@ -540,18 +647,31 @@ export async function mountDesk(anchor){
  async function records(){
   const rows=await rpc('index');if(!valid())return;
   show('면담 원문 · 전무 전용');
-  if(!rows.length)body.append(el('p','접수된 면담이 없습니다.'));
+  if(!rows.length){body.append(el('p','접수된 면담이 없습니다.'));return}
+  const find=field(body,'findPerson','이름으로 면담 이력 찾기','search',null,false);
+  find.autocomplete='off';
+  const counter=el('p');counter.setAttribute('role','status');body.append(counter);
   const grouped=new Map();
   for(const r of rows){
    if(!grouped.has(r.person))grouped.set(r.person,[]);
    grouped.get(r.person).push(r);
   }
+  const cards=[];
   for(const group of grouped.values()){
    const card=el('article');card.append(el('h3',group[0].name+' · '+group.length+'회'));
+   cards.push([group[0].name,card]);
    if(group.length>1)card.append(button('최근 두 면담 비교',()=>run(()=>compare(group))));
-   for(const r of group)card.append(button([r.held.slice(0,10),r.kind,r.checked?'확인함':'미확인',r.follow?'후속 '+r.follow:''].join(' · '),()=>run(()=>read(r))));
+   for(const r of group)card.append(button([r.held.slice(0,16).replace('T',' '),r.kind,r.checked?'확인함':'미확인'].join(' · '),()=>run(()=>read(r))));
    body.append(card);
   }
+  const search=()=>{
+   let count=0;
+   for(const [name,card] of cards){
+    card.hidden=!name.includes(find.value.trim());if(!card.hidden)count++;
+   }
+   counter.textContent=count+'명 표시 · 전체 '+rows.length+'건';
+  };
+  find.oninput=e=>{e.stopPropagation();search()};search();
  }
  async function compare(group){
   const recent=group.slice(0,2).reverse();
@@ -569,13 +689,89 @@ export async function mountDesk(anchor){
   body.append(button('목록',()=>run(records)));
  }
  async function read(r,op='read'){
-  const {original:o,checked,writer}=await rpc(op,{id:r.id});if(!valid())return;
+  const [{original:o,checked,writer},corrections]=await Promise.all([rpc(op,{id:r.id}),care('corrections',{id:r.id})]);
+  if(!valid())return;
   show(r.name+' · '+o.kind+' 면담');
   body.append(el('p',[o.held.replace('T',' '),o.place,o.shift,writer].join(' · ')));
   for(const [k,q] of Object.entries(questions))body.append(el('h3',q+' '+(o[k+'State']||'')),el('p',o[k]||'미기재'));
   body.append(el('h3','조치 · '+o.action),el('p',[o.site&&'현장 해결',o.report&&'전무 보고',o.family&&'보호자 연락',o.support&&'근로지원인 협의',o.result,o.follow].filter(Boolean).join(' · ')));
+  if(o.resolved==='yes')body.append(el('p','면담 당시 조치 완료'));
+  if(corrections.length){
+   body.append(el('h3','정정 기록 · 원문 보존'));
+   for(const c of corrections)body.append(el('p',new Date(c.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+'\n'+c.note,'td-note'));
+  }
   if(!checked)body.append(button('원문 확인 기록',()=>run(()=>read(r,'confirm')),true));
+  else body.append(el('p','확인 완료 · '+kstDay.format(new Date(checked))));
+  body.append(button('면담일지 인쇄',()=>run(async()=>{
+   const data=await care('print',{id:r.id});
+   if(!valid()||!dialog.open)return;
+   const sheet=renderInterviewSheet(data),title=document.title;
+   document.body.append(sheet);document.title='태장 면담일지';
+   try{window.print()}finally{document.title=title;sheet.remove()}
+  })),button('정정 기록 추가',()=>{
+   show('정정 기록 추가');
+   const form=el('form');form.autocomplete='off';
+   body.append(el('p',r.name+' · '+o.held.replace('T',' ')),el('p','제출된 내용은 보존되며 정정 기록이 인쇄본에도 함께 표시됩니다.'),form);
+   field(form,'note','정정할 내용과 이유','textarea').maxLength=1200;
+   save(form,'정정 저장',data=>care('correct',{...data,id:r.id}),()=>body.append(button('원문 다시 보기',()=>run(()=>read(r)))));
+  }));
+  if(o.action==='있음'&&o.resolved!=='yes')body.append(button('후속 조치 목록',()=>run(followups)));
   body.append(button('목록',()=>run(records)));
  }
  await refresh();
+}
+function renderInterviewSheet({name,writer,original:o,checked,reviewer,corrections=[]}){
+ const sheet=el('section','','td-interview-sheet');
+ const when=value=>new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'medium',timeStyle:'short'}).format(new Date(value));
+ const title=el('div','','tis-head');
+ title.append(el('strong','농업회사법인 태장 주식회사'),el('span','개인정보 포함 · 대외비'));
+ const top=el('div','','tis-top'),approval=el('table','','tis-approval');
+ const sign=el('tr'),names=el('tr');
+ sign.append(el('th','작성 (면담자)'),el('th','확인 (총괄이사)'));
+ names.append(el('td',writer||''),el('td',checked?reviewer||'확인함':''));
+ approval.append(sign,names);
+ top.append(el('h1','면담일지'),approval);
+ sheet.append(title,top);
+ function table(label){
+  const t=el('table');
+  sheet.append(el('h2',label),t);
+  return t;
+ }
+ function row(t,...cells){
+  const tr=el('tr');
+  if(cells.some(([,v])=>typeof v==='string'&&(v.length>480||v.split('\n').length>12)))tr.className='tis-long';
+  for(const [tag,value] of cells)tr.append(el(tag,value??''));
+  t.append(tr);
+ }
+ const basic=table('01   기본 사항');
+ basic.className='tis-basic';
+ row(basic,['th','면담 일시'],['td',o.held.replace('T',' ')],['th','장소'],['td',o.place]);
+ row(basic,['th','근로자 성명'],['td',name],['th','소속'],['td',o.shift]);
+ row(basic,['th','면담자'],['td',writer],['th','면담 구분'],['td',o.kind]);
+ const interview=table('02   면담 내용');
+ interview.className='tis-words';
+ const head=interview.createTHead();
+ row(head,['th','질문'],['th','상태'],['th','근로자가 한 말 (들은 대로)']);
+ for(const [key,label] of Object.entries(questions)){
+  row(interview,['td',label],['td',key==='extra'?'—':o[key+'State']],['td',o[key]||'미기재']);
+ }
+ const action=table('03   조치');
+ action.className='tis-action';
+ const steps=[o.site&&'현장에서 해결',o.report&&'전무 보고',o.family&&'보호자 연락',o.support&&'근로지원인 협의'];
+ row(action,['th','조치 필요'],['td',[o.action,...steps].filter(Boolean).join('  ·  ')]);
+ row(action,['th','조치 결과'],['td',o.result||'미기재']);
+ row(action,['th','다음 확인일'],['td',o.resolved==='yes'?'조치 완료':o.follow||'미기재']);
+ if(corrections?.length){
+  const edits=table('04   정정 기록 · 원문 보존');
+  edits.className='tis-action';
+  for(const {at,note} of corrections)row(edits,['th',when(at)],['td',note]);
+ }
+ const guide=el('div','','tis-guide');
+ guide.append(el('strong','면담 안내'),el('p','1. 근로자가 한 말을 그대로 적으세요. 줄여 쓰거나 해석하지 마세요.'),
+  el('p','2. 재촉하지 말고 기다려 주세요. 대답이 없으면 “괜찮아요, 천천히 하세요”라고 말해 주세요.'),
+  el('p','3. 안전사고·학대·자해에 관한 이야기가 나오면 면담을 멈추고 즉시 총괄이사에게 보고하세요.'),
+  el('p','※ 본 일지는 작성일로부터 3년간 보관합니다. 본 면담에 앞서 ‘개인정보 수집·이용 동의서’를 받아 함께 보관하십시오.'));
+ if(checked)guide.append(el('p','확인 기록   '+when(checked)));
+ sheet.append(guide);
+ return sheet;
 }

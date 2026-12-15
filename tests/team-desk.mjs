@@ -26,9 +26,18 @@ await db.exec(`
  insert into employees values ('${person}',null,null,'active',current_date);
 `);
 await db.exec(readFileSync('supabase/migrations/20261215040000_team_desk.sql','utf8'));
+// A malformed legacy reminder date must not strand an existing open interview.
+await db.exec(`insert into team_desk.interviews(person,author,held,original) values
+ ('${person}','${field}','2025-01-01','{"action":"있음","follow":"2026-02-31"}'),
+ ('${person}','${field}','2025-01-02','{"action":"없음"}')`);
+await db.exec(readFileSync('supabase/migrations/20261215115705_team_field_followups.sql','utf8'));
+assert.deepEqual((await db.query(`select due=(now() at time zone 'Asia/Seoul')::date as today,owner from team_desk.followups`)).rows,
+ [{today:true,owner:'director'}]);
+await db.exec('delete from team_desk.followups;delete from team_desk.interviews');
 await db.exec(`update team_desk.seats set account=(case seat when 'director' then '${director}' when 'office' then '${office}' when 'shipping' then '${shipping}' when 'field' then '${field}' end)::uuid`);
 async function login(id){await db.exec(`reset role;set test.actor='${id}';set role authenticated`)}
 const call=async(op,data={})=>(await db.query('select public.team_desk_v1($1,$2) as val',[op,JSON.stringify(data)])).rows[0].val;
+const fieldCall=async(op,data={})=>(await db.query('select public.field_desk_v1($1,$2) as val',[op,JSON.stringify(data)])).rows[0].val;
 const task={id:randomUUID(),title:'작업',goal:'교부 확인',due:'2026-12-15',seat:'field',requires_review:true};
 const original={id:randomUUID(),person,held:'2025-01-01T14:00',kind:'정기',place:'회의실',shift:'오전반',body:'sample',work:'sample',wish:'sample',bodyState:'좋음',wishState:'보통',workState:'보통',action:'없음'};
 await login(director);
@@ -163,8 +172,128 @@ if(process.env.TEAM_DESK_BROWSER==="1")await browserPass();
 await testIdeas();
 const realNow=Date.now;
 try{await testSchedules()}finally{Date.now=realNow}
+await testFieldSupport();
 await db.close();
-console.log('Team desk permissions, handover, proposals and recurrence passed');
+console.log('Team desk permissions, handover, proposals, recurrence and field support passed');
+
+async function testFieldSupport(){
+ // testSchedules has returned the field seat to the first account. Use the real KST day again.
+ await login(field);
+ const today=(await call('board')).today;
+ const roster=await call('roster');
+ const fieldSummary=await fieldCall('summary');
+ assert.equal(fieldSummary.total,roster.length);
+ assert.equal(fieldSummary.pending,roster.filter(p=>!p.done).length);
+ await login(director);
+ const baseline=await fieldCall('summary');
+ await login(field);
+ const id=randomUUID(),ref={id};
+ const interview={...original,id,kind:'고충',body:'private-original',action:'있음',result:'private-result'};
+ const settled={...interview,id:randomUUID(),resolved:'yes'};
+ const scheduled={...interview,id:randomUUID(),follow:'2099-02-09'};
+ for(const entry of [interview,settled,scheduled])await call('submit',entry);
+ const followups=()=>fieldCall('followups');
+ const find=async key=>(await followups()).find(r=>r.id===key);
+ const correction={id,note:'private-correction'};
+ const request={id:randomUUID(),kind:'instructor',title:'준비물',goal:'수량 확인',due:today};
+ const assign={id,revision:1,owner:'field',due:today,instruction:'approved-question'};
+ const resolve={id,revision:2,result:'private-outcome'};
+ assert.equal(await find(id),undefined);
+ await assert.rejects(db.query('select * from team_desk.followups'));
+ await assert.rejects(db.query('select * from team_desk.corrections'));
+ for(const actor of [office,shipping,staff,successor]){
+  await login(actor);
+  for(const [op,payload] of Object.entries({summary:{},followups:{},assign,resolve,print:ref,correct:correction,corrections:ref,request}))
+   await assert.rejects(fieldCall(op,payload));
+ }
+ await db.exec("reset role;set role anon");
+ await assert.rejects(followups());
+ await db.exec(`reset role;insert into role_simulation_modes values ('${director}',now()+interval '1 hour')`);
+ await login(director);
+ await assert.rejects(fieldCall('print',ref));
+ await db.exec(`reset role;delete from role_simulation_modes;update employees set employment_status='departed' where person_id='${field}'`);
+ await login(field);await assert.rejects(followups());
+ await login(director);await assert.rejects(fieldCall('assign',assign),/UNSTAFFED/);
+ for(const kind of ['facility','vehicle','urgent']){
+  const input={...request,kind,id:randomUUID()};
+  assert.equal((await fieldCall('request',input)).seat,'director');
+  assert.equal((await readTask(input.id)).seat,'director');
+ }
+ await db.exec(`reset role;update employees set employment_status='active' where person_id='${field}'`);
+ await login(director);
+ const pending=await find(id);
+ const summary=await fieldCall('summary');
+ assert.equal(summary.open,baseline.open+2);
+ assert.equal(summary.due,baseline.due+1);
+ assert.equal(pending.owner,'director');
+ assert.equal(pending.due,today);
+ assert.equal((await find(scheduled.id)).due,scheduled.follow);
+ assert.equal(await find(settled.id),undefined);
+ assert.equal(await find(original.id),undefined);
+ await fieldCall('resolve',{id:scheduled.id,revision:1,result:'private-done'});
+ await assert.rejects(fieldCall('assign',{...assign,instruction:'  '}));
+ await assert.rejects(fieldCall('assign',{...assign,owner:'office'}));
+ await fieldCall('assign',assign);
+ await assert.rejects(fieldCall('assign',assign),/STALE/);
+ await assert.rejects(fieldCall('correct',{id,note:'  '}));
+ await fieldCall('correct',correction);
+ await fieldCall('correct',{id,note:'private-addendum'});
+ const notes=await fieldCall('corrections',ref);
+ assert.deepEqual(notes.map(n=>n.note).sort(),['private-addendum',correction.note]);
+ const print=await fieldCall('print',ref);
+ assert.deepEqual(print.original,interview);
+ assert.deepEqual(print.corrections,notes);
+ assert.equal(print.writer,'F');
+ assert.equal(print.name,'가상 직원');
+ await db.exec('reset role');
+ const audit=await db.query('select actor,action from team_desk.access_log where item=$1 and action=$2',[id,'print']);
+ assert.deepEqual(audit.rows,[{actor:director,action:'print'}]);
+ // The handler can see the approved request only, never the original or the corrections.
+ await login(field);
+ const assigned=await find(id);
+ assert.equal((await fieldCall('summary')).due,fieldSummary.due+1);
+ assert.equal(assigned.instruction,assign.instruction);
+ assert.equal(await find(scheduled.id),undefined);
+ assert.doesNotMatch(JSON.stringify(assigned),/private-/);
+ for(const [op,payload] of Object.entries({print:ref,correct:correction,corrections:ref,assign:{...assign,revision:2}}))
+  await assert.rejects(fieldCall(op,payload));
+ await assert.rejects(fieldCall('resolve',{...resolve,result:' '}));
+ await fieldCall('resolve',resolve);
+ assert.equal((await fieldCall('summary')).open,fieldSummary.open);
+ await assert.rejects(fieldCall('resolve',resolve));
+ assert.equal(await find(id),undefined);
+ await login(director);
+ const closed=await find(id);
+ assert.ok(closed.closed);
+ assert.equal(closed.result,resolve.result);
+ await assert.rejects(fieldCall('assign',{...assign,revision:closed.revision}),/STALE/);
+ assert.deepEqual((await call('read',ref)).original,interview);
+ // General field requests use existing tasks. Neither route nor review policy comes from the caller.
+ await login(field);
+ await assert.rejects(fieldCall('request',{...request,kind:'private'}));
+ for(const kind of ['instructor','facility','vehicle','urgent']){
+  const input={...request,id:randomUUID(),kind,seat:'shipping',requires_review:true,bulletin:'private-forged'};
+  if(kind==='urgent')input.due='2030-01-01';
+  await login(field);
+  const destination=kind==='instructor'?'office':'field';
+  assert.equal((await fieldCall('request',input)).seat,destination);
+  await assert.rejects(fieldCall('request',input));
+  await login(director);
+  const task=await readTask(input.id);
+  assert.equal(task.seat,destination);
+  assert.equal(task.stage,kind==='urgent'?'issue':'new');
+  assert.equal(task.due,today);
+  assert.equal(task.requires_review,false);
+  await login(office);
+  assert.equal(Boolean(await readTask(input.id)),kind==='instructor');
+ }
+ for(const actor of [director,office,shipping,field]){
+  await login(actor);
+  const reports=[await call('board'),await call('journal',{date:today}),await call('draft',{date:today})];
+  if(actor===director||actor===office)reports.push(await call('briefing',{date:today}));
+  assert.doesNotMatch(JSON.stringify(reports),/private-|approved-question/);
+ }
+}
 
 async function testIdeas(){
  const idea={...purchase,id:randomUUID(),title:'재고 위치 표시'};
@@ -297,7 +426,7 @@ async function browserPass(){
     if(!/^\/app\/assets\/(team-desk|daily-work-log|erp-pdf)\.(mjs|css)$/.test(path))return route.abort();
     return route.fulfill({path:'.'+path,contentType:path.endsWith('css')?'text/css':'application/javascript'});
    });
-   await page.exposeFunction('rpc',(_,args)=>call(args.op,args.data));
+   await page.exposeFunction('rpc',(name,args)=>(name==='field_desk_v1'?fieldCall:call)(args.op,args.data));
    async function mount(id){
     await login(id);
     await page.goto('http://localhost/');
@@ -373,6 +502,8 @@ async function browserPass(){
    for(const key of ['person','shift','kind','bodyState','workState','wishState','action'])
     await page.selectOption('[name='+key+']',{index:1});
    for(const key of ['place','body','wish','work'])await page.fill('[name='+key+']','synthetic');
+   await page.selectOption('[name=action]','있음');
+   await page.fill('[name=result]','private initial response');
    await click('확인 후 제출');await page.getByText('저장했습니다.').waitFor();
    await mount(director);await click('업무 등록');
    await page.selectOption('[name=seat]','office');
@@ -395,6 +526,24 @@ async function browserPass(){
    await click('최근 두 면담 비교');await fits();await click('목록');
    await page.getByText(/미확인/).first().click();await fits();await click('원문 확인 기록');
    await page.getByText('원문 확인 기록').waitFor({state:'detached'});
+   await click('정정 기록 추가');await submitNote('정정 저장','추가 설명');
+   await page.getByRole('button',{name:/^주간 면담/}).click();await fits();
+   await page.getByText('면담 완료 1명',{exact:false}).first().waitFor();await click('닫기');
+   const follow=()=>page.getByRole('button',{name:/^후속 조치 ·/}).click();
+   await follow();await click('관련 원문');
+   await page.evaluate(()=>{window.print=()=>{window.printed=document.querySelector('.td-interview-sheet').textContent}});
+   await click('면담일지 인쇄');
+   await page.waitForFunction(()=>window.printed?.includes('private initial response'));
+   assert.ok((await page.evaluate(()=>window.printed)).includes('가상 직원'));
+   assert.equal(await page.locator('.td-interview-sheet').count(),0);
+   await click('후속 조치 목록');await click('담당·기한 변경');
+   await page.selectOption('[name=owner]','field');await page.fill('[name=instruction]','자재 위치 확인');
+   await click('변경 저장');await page.getByText('저장했습니다.').waitFor();
+   await mount(successor);await follow();await fits();
+   await page.getByText('자재 위치 확인').waitFor();
+   assert.doesNotMatch(await page.locator('dialog').innerText(),/private initial|synthetic|관련 원문|정정 기록/);
+   await click('조치 완료');await page.fill('[name=result]','정리 완료');await click('결과 저장');
+   await page.getByText('저장했습니다.').waitFor();await click('닫기');
    await mount(director);await click('반복 업무');await click('새 반복 업무');
    await page.selectOption('[name=example]',{label:'주간 면담 점검'});await fits();
    assert.equal(await page.inputValue('[name=slot]'),'5');
@@ -413,6 +562,19 @@ async function browserPass(){
    await page.getByText('저장했습니다.').waitFor();
    await mount(office);await filter('mine');await page.getByText('휴가 중 대행',{exact:true}).waitFor();
    await submitNote('인수','시범 적용 예정');
+   await mount(successor);
+   for(const urgent of [false,true]){
+    await click(urgent?'긴급 보고':'현장 요청');await fits();
+    await page.fill('[name=title]',urgent?'현장 확인':'수업 자재');
+    await page.fill('[name=goal]','확인 요청');
+    await click(urgent?'긴급 보고 등록':'요청 등록');
+    await page.getByText('저장했습니다.').waitFor();await click('닫기');
+   }
+   await mount(office);await page.getByText('[강사 요청] 수업 자재',{exact:true}).waitFor();
+   assert.equal(await page.getByRole('button',{name:/^후속 조치/}).count(),0);
+   await mount(director);await filter('issue');await page.getByText('[긴급 현장보고] 현장 확인',{exact:true}).waitFor();
+   await follow();await page.locator('dialog summary').click();
+   await page.getByText('정리 완료',{exact:true}).first().waitFor();await fits();
    await db.exec('reset role;delete from team_desk.tasks;delete from team_desk.rules');
    assert.deepEqual(errors,[]);await page.close();
   }

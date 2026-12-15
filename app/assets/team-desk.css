@@ -125,3 +125,49 @@
  body>.td-print-report{display:block!important;white-space:pre-wrap;overflow-wrap:anywhere;color:black;font:14pt/1.9 sans-serif;padding:8mm}
  .td-print-report::first-line{font-size:21pt;font-weight:700}
 }
+.td-field{margin-top:10px}
+.td-private,.td-stats{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.td-private{background:#f3f7fa;border-radius:12px;padding:12px;margin:12px 0 4px;justify-content:space-between}
+.tdesk .td-urgent{background:#fff4f0;border-color:#edc6ba;color:#993b1c}
+.td-deadline{color:#942f14;margin-inline-start:6px}
+.tdesk .td-stats button{background:none;border-color:transparent;padding:6px}
+.tdesk .td-stats button:hover{background:white;border-color:#c5d8f5}
+.tdesk progress{width:100%;accent-color:#197263}
+.td-roster{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(142px,100%),1fr));gap:4px}
+.tdesk-window .td-roster .button{min-height:44px}
+.tdesk-window [hidden]{display:none!important}
+@container (max-width:560px){
+ .tdesk .td-head .button{flex:1 0 42%}
+ .td-field .button{flex:1;min-height:44px;white-space:nowrap}
+ .td-private>div{width:100%}
+ .td-stats .td-deadline{display:block;margin:0}
+ .tdesk .td-stats button{font-size:.83rem;padding:3px}
+}
+.td-interview-sheet{display:none}
+@media print{
+ @page tdInterview{size:A4 portrait;margin:15mm}
+ body:has(>.td-interview-sheet)>:not(.td-interview-sheet),body:has(>.td-interview-sheet) dialog{display:none!important}
+ body:has(>.td-interview-sheet){display:block!important;margin:0!important;padding:0!important;overflow:visible!important;height:auto!important;background:#fff}
+ body>.td-interview-sheet{display:block!important;page:tdInterview;width:100%;color:#162631;font:11.5pt/1.46 "Malgun Gothic","Noto Sans KR",sans-serif;word-break:keep-all;overflow-wrap:anywhere;print-color-adjust:exact}
+ .td-interview-sheet :is(h1,h2,p){margin:0;padding:0;font:inherit;color:inherit}
+ .td-interview-sheet .tis-head,.td-interview-sheet .tis-top{display:flex;align-items:center;justify-content:space-between;gap:5mm}
+ .td-interview-sheet .tis-head{padding-bottom:2mm;border-bottom:2pt solid #165a58;font-size:10pt}
+ .td-interview-sheet .tis-top{margin-top:4mm}
+ .td-interview-sheet h1{font-size:25pt;letter-spacing:.18em;font-weight:800}
+ .td-interview-sheet h2{font-size:13pt;font-weight:700;color:#165a58;margin:3mm 0 1.5mm;white-space:pre;break-after:avoid}
+ .td-interview-sheet table{table-layout:fixed;width:100%;border-collapse:collapse;font:inherit;color:inherit}
+ .td-interview-sheet tr:not(.tis-long){break-inside:avoid}
+ .td-interview-sheet :is(th,td){border:.65pt solid #9eaeaf;padding:1.35mm 2.5mm;text-align:left;vertical-align:middle;white-space:pre-wrap;overflow-wrap:anywhere}
+ .td-interview-sheet th{font-size:10pt;background:#edf3f3;font-weight:700}
+ .td-interview-sheet .tis-approval{width:68mm}
+ .td-interview-sheet .tis-approval :is(th,td){text-align:center}
+ .td-interview-sheet .tis-approval td{height:12mm}
+ .td-interview-sheet .tis-basic th{width:17%}
+ .td-interview-sheet .tis-words th:first-child{width:30%}
+ .td-interview-sheet .tis-words :is(td,th):nth-child(2){width:12%;text-align:center;padding-inline:1mm}
+ .td-interview-sheet .tis-words td{height:13mm}
+ .td-interview-sheet .tis-words td:first-child{font-size:10.5pt}
+ .td-interview-sheet .tis-action th{width:21%}
+ .td-interview-sheet .tis-guide{font-size:9.5pt;line-height:1.55;margin-top:3mm;break-inside:avoid}
+ .td-interview-sheet .tis-guide p:nth-child(5){margin-top:2mm;padding-top:2mm;border-top:.65pt solid #9eaeaf;font-size:9pt}
+}
