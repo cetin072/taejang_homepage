@@ -202,7 +202,7 @@
 
   // Schedule and guidance forms share one write boundary. After an acknowledged
   // write, a failed list refresh is never a reason to submit the write again.
-  function bindAdminEditor({ key, save, reset, load, afterSave, message, success, failure }) {
+  function bindAdminEditor({ key, rpc, payload, reset, load, afterSave, message, success, failure }) {
     const form = element(key + '-form');
     const list = element(key + '-admin-list');
     const submit = form.querySelector('button[type="submit"]');
@@ -211,8 +211,57 @@
     const feedback = text('p', '', 'message');
     feedback.hidden = true;
     feedback.setAttribute('role', 'status');
-    form.after(feedback);
+    submit.closest('.form-actions').before(feedback);
+    const label = submit.textContent;
+    const resend = text('button', '다시 저장', 'button button-quiet');
+    resend.type = 'button';
+    resend.hidden = true;
+    submit.after(resend);
     let dirty = false;
+    let uncertain = false;
+
+    // A list can be truncated or contain identical titles. Never infer a
+    // committed write (or a failed one) from the list alone.
+    function clearRecovery() {
+      uncertain = false;
+      resend.hidden = true;
+      submit.formNoValidate = false;
+      submit.textContent = label;
+    }
+    async function send(owner, args) {
+      try {
+        return await owner.rpc(rpc, args);
+      } catch (error) {
+        const status = error?.status;
+        if (status >= 400 && status < 500 && status !== 408) throw error;
+        return null; // Timeout, connection loss or server error after dispatch.
+      }
+    }
+    async function checkList(owner, requested) {
+      uncertain = dirty = true;
+      submit.formNoValidate = true;
+      submit.textContent = '목록 확인 중…';
+      resend.hidden = true;
+      list.hidden = true;
+      showResult('저장 여부를 확인하기 위해 목록을 불러오고 있습니다.');
+      const loaded = await load({ preserveDraft: true });
+      if (owner !== window.TaejangApp) return;
+      if (!loaded) {
+        showResult('저장 여부를 확인하지 못했습니다. 입력은 그대로입니다. 연결을 확인한 뒤 ‘목록 확인’을 눌러 주세요.', true);
+        return;
+      }
+      resend.hidden = !requested;
+      showResult(requested
+        ? '중복 등록을 막으려면 변경 내용이 반영되지 않았을 때만 다시 저장하세요.'
+        : '저장 응답을 받지 못했습니다. ‘목록 확인’을 눌러 저장됐는지 먼저 확인하세요.', true);
+      if (requested) list.scrollIntoView({ block: 'start' });
+    }
+    resend.addEventListener('click', () => {
+      if (!uncertain || form.inert || resend.hidden || !form.reportValidity()) return;
+      if (!window.confirm('목록을 확인하셨나요? 이미 저장된 경우 중복될 수 있습니다. 다시 저장할까요?')) return;
+      clearRecovery();
+      form.requestSubmit(submit);
+    });
     function showResult(value, error = false) {
       feedback.textContent = value;
       feedback.hidden = !value;
@@ -236,29 +285,34 @@
     });
     form.addEventListener('input', () => {
       dirty = true;
-      if (!form.inert) showResult('');
+      if (!form.inert && !uncertain) showResult('');
     });
     function replaceDraft(action) {
       if (form.inert || (dirty && !window.confirm('저장하지 않은 입력을 버리고 계속할까요?'))) return;
       action();
+      clearRecovery();
       showResult('');
       dirty = false;
     }
     element('reset-' + key + '-form').addEventListener('click', () => replaceDraft(reset));
-    refresh.addEventListener('click', load);
+    refresh.addEventListener('click', () => uncertain ? submit.click() : load());
     form.addEventListener('submit', async event => {
       event.preventDefault();
       if (submit.disabled) return;
       const owner = window.TaejangApp;
-      const label = submit.textContent;
       submit.disabled = form.inert = list.inert = true;
-      submit.textContent = '저장 중…';
-      showResult('저장하고 있습니다.');
       let saved = false;
       try {
-        const result = await save();
+        if (uncertain) return await checkList(owner, true);
+        submit.textContent = '저장 중…';
+        showResult('저장하고 있습니다.');
+        const result = await send(owner, payload());
         if (owner !== window.TaejangApp) return;
-        if (result?.ok !== true) throw new Error(result?.code || 'SAVE_FAILED');
+        if (result?.ok === false) {
+          showResult(failure(result.code || 'SAVE_FAILED'), true);
+          return;
+        }
+        if (result?.ok !== true) return await checkList(owner, false);
         saved = true;
         dirty = false;
         reset();
@@ -275,7 +329,7 @@
           showResult(failure(error?.message || ''), true);
         }
       } finally {
-        submit.textContent = label;
+        submit.textContent = uncertain ? '목록 확인' : label;
         submit.disabled = form.inert = list.inert = false;
       }
     });
