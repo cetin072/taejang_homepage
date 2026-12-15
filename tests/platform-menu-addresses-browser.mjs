@@ -138,10 +138,88 @@ for(const role of ['general_worker','promotion_staff','promotion_lead']) {
  await p.getByRole('heading',{name:'employee.existing',exact:true}).waitFor();
  assert.equal(await p.evaluate(()=>TaejangApp.getRoute()),role,'delegation does not impersonate operations role');
  await p.evaluate(async()=>{personalAllowed=false;await TaejangMenuAuthority.refresh();});
- assert.equal(await p.locator('main').innerText(),'메뉴 권한이 회수되었거나 확인되지 않습니다.');
+ assert.equal(await p.locator('main h2').innerText(),'이 메뉴의 접근 권한이 변경되었습니다.');
  assert.equal(await p.locator('[data-menu-key="employee.manage"]').count(),0,'revoked menu is removed');
  assert.deepEqual(errors,[]);
  await p.close();
  console.log(JSON.stringify({role,personalDirectUrl:true,revocation:true,actualRoleUnchanged:true}));
+}
+// An access notice is not a loaded view. A fresh grant must make the very same URL usable.
+for (const width of [390,1440]) {
+ const p=await b.newPage({viewport:{width,height:900}});
+ p.setDefaultTimeout(4500);
+ const errors=[];p.on('pageerror',e=>errors.push(e.message));
+ const pageHtml=delegatedFixture.replace('window.personalAllowed=true','window.personalAllowed=false');
+ await p.route('**/*',async r=>{
+   const u=new URL(r.request().url());
+   if(u.pathname.startsWith('/app/assets/'))return r.fulfill({contentType:'text/javascript',body:await fs.readFile(new URL('..'+u.pathname,import.meta.url),'utf8')});
+   return r.fulfill({contentType:'text/html',body:pageHtml});
+ });
+ const url='http://fixture.test/?view=employee.manage&role=promotion_staff';
+ await p.goto(url);
+ await p.getByText('이 화면에 접근할 권한이 없습니다.').waitFor();
+ const employee=p.locator('[data-menu-key="employee.manage"]');
+ await p.evaluate(async()=>{personalAllowed=true;await TaejangMenuAuthority.refresh();});
+ assert.equal(await employee.getAttribute('aria-current'),null,'newly granted menu is not yet open');
+ await employee.click();
+ await p.getByRole('heading',{name:'employee.existing',exact:true}).waitFor();
+ assert.equal(p.url(),url);
+ assert.equal(await p.evaluate(()=>opens.length),1);
+ await p.evaluate(async()=>{
+   // Model a legacy panel hiding the shared workspace while it is active.
+   document.querySelector('main').hidden=true;
+   TaejangAppWorkspaceSurface.showDashboard=()=>{document.querySelector('main').hidden=false;};
+   personalAllowed=false;
+   await TaejangMenuAuthority.refresh();
+ });
+ await p.getByText('이 메뉴의 접근 권한이 변경되었습니다.').waitFor();
+ assert.equal(await employee.count(),0);
+ assert.equal(await p.locator('#app-nav [aria-current="page"]').count(),0);
+ assert.equal(await p.locator('#desktop-page-title').innerText(),'업무 접근 안내');
+ await p.evaluate(async()=>{personalAllowed=true;await TaejangMenuAuthority.refresh();});
+ await employee.click();
+ await p.getByLabel('합성 입력').waitFor();
+ await p.evaluate(async()=>{
+   // The server can remove the personal decision entirely, falling back to the actual role.
+   TaejangApp.rpc=async()=>({version:1,can_manage:false,decisions:[]});
+   await TaejangMenuAuthority.refresh();
+ });
+ assert.equal(await p.getByLabel('합성 입력').count(),0,'cleared grant no longer holds the private view open');
+ // A late feature render must not bring the withdrawn view back.
+ await p.evaluate(async()=>{
+   const open=TaejangEmployeeManagement.openEmployeeManagement;
+   TaejangEmployeeManagement.openEmployeeManagement=async view=>{
+     await new Promise(resolve=>{window.finishEmployee=resolve;});
+     open(view);
+   };
+   TaejangApp.rpc=async()=>({version:1,can_manage:false,decisions:[{menu_key:'employee.manage',allowed:personalAllowed}]});
+   await TaejangMenuAuthority.refresh();
+ });
+ await employee.click();
+ await p.waitForFunction(()=>!!window.finishEmployee);
+ await p.evaluate(async()=>{personalAllowed=false;await TaejangMenuAuthority.refresh();finishEmployee();});
+ await p.waitForFunction(()=>opens.length===3);
+ assert.equal(await p.getByLabel('합성 입력').count(),0);
+ await p.getByRole('button',{name:'대시보드로',exact:true}).click();
+ await p.locator('.dashboard-grid').waitFor();
+ // A failed recheck is recoverable, but cannot leave restricted content on screen.
+ await p.goto(url);
+ await p.getByText('이 화면에 접근할 권한이 없습니다.').waitFor();
+ await p.evaluate(async()=>{personalAllowed=true;await TaejangMenuAuthority.refresh();});
+ await employee.click();
+ await p.getByLabel('합성 입력').waitFor();
+ await p.evaluate(async()=>{
+   const rpc=TaejangApp.rpc;
+   TaejangApp.rpc=async()=>{throw new Error('OFFLINE');};
+   await TaejangMenuAuthority.refresh().catch(()=>{});
+   TaejangApp.rpc=rpc;
+ });
+ assert.equal(await p.getByLabel('합성 입력').count(),0);
+ await p.getByRole('button',{name:'다시 시도',exact:true}).click();
+ await p.getByLabel('합성 입력').waitFor();
+ assert.equal(await p.evaluate(()=>opens.length),2);
+ assert.deepEqual(errors,[]);
+ await p.close();
+ console.log(JSON.stringify({width,retry:true,sameAddressGrant:true,revokedPanel:true,removedGrant:true}));
 }
 }finally{await b.close();}

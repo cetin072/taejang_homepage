@@ -11,7 +11,7 @@
       document.dispatchEvent(new CustomEvent('taejang-menu-authority-changed'));
       // Refresh the existing capability contract after grant/revoke as well.
       // This never modifies the account's actual/effective role or routing identity.
-      if (next) void window.TaejangCapabilityAccess?.refresh().catch(() => {});
+      if (next && !next.unavailable) void window.TaejangCapabilityAccess?.refresh().catch(() => {});
     }
   }
 
@@ -47,9 +47,12 @@
     return decision(key) ?? legacyAllowed;
   }
 
-  async function beforeOpen(key, legacyAllowed) {
+  async function beforeOpen(key, legacyAllowed, checkRole) {
+    const app = window.TaejangApp;
     await refresh();
-    return allowed(key, legacyAllowed);
+    if (!app || app !== window.TaejangApp) return false;
+    // Capabilities can change while the menu request is in flight.
+    return allowed(key, checkRole ? checkRole() : legacyAllowed);
   }
 
   function appendAccounts(select, accounts) {
