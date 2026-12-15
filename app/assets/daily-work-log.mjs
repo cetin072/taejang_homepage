@@ -92,6 +92,38 @@ export function mountDailyWork(container){
  const fields=Object.fromEntries(specs.map(([k,label])=>{const n=labeled(form,label,'textarea');n.rows=k==='work_done'?5:3;n.maxLength=8000;return [k,n];}));
  const schedulePanel=element('fieldset','','dwl-import');schedulePanel.hidden=true;
  const schedulesButton=btn(form,'업무수첩 일정 가져오기',()=>void loadSchedules());
+ let importSeq=0,importing=false;
+ function resetImport(){importSeq++;importing=false}
+ const taskImport=btn(form,'팀 업무로 초안 채우기',async()=>{
+  const day=date.value,seq=++importSeq;
+  if(!day||!date.validity.valid)return report('작성일을 확인해 주세요.',true);
+  importing=true;update();
+  try{
+   const rows=await window.TaejangApp.rpc('team_desk_v1',{op:'draft',data:{date:day}});
+   if(!valid()||seq!==importSeq||day!==date.value||saving||current?.can_edit===false)return;
+   const words={closed:'완료',review:'결과 제출',decision:'결정 요청',issue:'문제 보고'};
+   const draft={work_done:new Set(),other_notes:new Set()};
+   for(const {title,stage,note} of rows){
+    if(!Object.hasOwn(words,stage))continue;
+    const result=stage==='closed'||stage==='review';
+    const line='• ['+words[stage]+'] '+title+(result&&note?' — '+note.trim().replace(/\s+/g,' '):'');
+    draft[result?'work_done':'other_notes'].add(line);
+   }
+   const changes=[];
+   for(const [key,lines] of Object.entries(draft)){
+    const field=fields[key],existing=new Set(field.value.split('\n').map(line=>line.trim()));
+    const additions=[...lines].filter(line=>!existing.has(line));
+    if(!additions.length)continue;
+    const next=[field.value,...additions].filter(Boolean).join('\n');
+    if(next.length>field.maxLength)return report('일지 글자 수를 초과해 추가하지 않았습니다.',true);
+    changes.push([field,next]);
+   }
+   if(!changes.length)return report('추가할 팀 업무가 없습니다.');
+   for(const [field,next] of changes)field.value=next;
+   state.dirty=true;report('내 처리 기록을 추가했습니다. 내용과 근무 시간대를 확인하고 저장해 주세요.');
+  }catch{if(seq===importSeq)report('팀 업무를 가져올 수 없습니다. 입력한 내용은 유지됩니다.',true)}
+  finally{if(valid()&&seq===importSeq){importing=false;update()}}
+ });
  form.append(schedulePanel);
  let scheduleSeq=0,candidates=[],selected=new Set(),confirmed=[],loadingSchedules=false;
  const timeFormat=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'numeric',minute:'2-digit'});
@@ -182,20 +214,21 @@ export function mountDailyWork(container){
  function update(){
   const edit=!current||current.can_edit===true;
   for(const n of [date,morning,afternoon,...Object.values(fields)])n.disabled=saving||!edit||(n===date&&revision>0);
+  taskImport.hidden=!edit;taskImport.disabled=importing||saving||!edit;
   schedulesButton.disabled=saving||loadingSchedules||!edit;schedulePanel.disabled=saving;
-  save.disabled=saving||loadingSchedules||!edit;saveAndPrint.disabled=save.disabled;clear.disabled=saving;word.disabled=!current||state.dirty||state.scheduleEdits||saving;pdf.disabled=word.disabled;
+  save.disabled=importing||saving||loadingSchedules||!edit;saveAndPrint.disabled=save.disabled;clear.disabled=saving;word.disabled=!current||state.dirty||state.scheduleEdits||saving;pdf.disabled=word.disabled;
  }
  function show(row){
-  resetSchedules();current=row;revision=row?.revision??0;date.value=row?.work_date??today();
+  resetImport();resetSchedules();current=row;revision=row?.revision??0;date.value=row?.work_date??today();
   morning.checked=!!row?.morning;afternoon.checked=!!row?.afternoon;
   for(const [k,n] of Object.entries(fields))n.value=row?.[k]??'';
   state.dirty=false;update();
   report(row?'기록 No. '+row.id+' · '+row.author_name+(row.can_edit?'':' · 읽기 전용'):'');
  }
- date.addEventListener('input',resetSchedules);
+ date.addEventListener('input',()=>{resetImport();resetSchedules()});
  form.addEventListener('input',e=>{if(e.target!==printSize&&!schedulePanel.contains(e.target)){state.dirty=true;update();}});
  form.addEventListener('submit',async e=>{
-  e.preventDefault();if(!valid()||saving||loadingSchedules||current?.can_edit===false)return;
+  e.preventDefault();if(!valid()||importing||saving||loadingSchedules||current?.can_edit===false)return;
   if(!morning.checked&&!afternoon.checked){report('오전 또는 오후를 하나 이상 선택하세요.',true);morning.focus();return;}
   if(selected.size&&!confirmed.length){report('선택한 일정을 미리보기에서 확인해 주세요.',true);return;}
   if(!fields.work_done.value.trim()&&!confirmed.length){report('오늘의 업무 내용을 입력하세요.',true);fields.work_done.focus();return;}
