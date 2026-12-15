@@ -18,6 +18,7 @@ const publicPages = [
   'activities.html',
   'community-esg.html',
   'employee-app.html',
+  'worklog.html',
   'archive.html',
   'partnership.html',
   'resources.html',
@@ -28,8 +29,8 @@ const publicPages = [
   'location.html'
 ];
 
-const headerHrefs = ['about.html', 'business.html', 'workplace.html', 'archive.html', '/partnership', '/library', 'resources.html', 'staff/'];
-const footerHrefs = ['about.html', 'business.html', 'workplace.html', 'archive.html', 'partnership.html', 'resources.html', 'library.html', 'location.html'];
+const headerHrefs = ['about.html', 'business.html', 'workplace.html', 'archive.html', '/partnership', '/library', 'resources.html'];
+const footerHrefs = ['about.html', 'business.html', 'workplace.html', 'archive.html', 'partnership.html', 'library.html', 'resources.html', 'location.html'];
 const compactFooterPages = new Set(['resources.html', 'minhwa-gallery.html']);
 
 function assertHrefOrder(fragment, hrefs, message) {
@@ -73,16 +74,12 @@ for (const filename of publicPages) {
     assert.match(fragment, /<a class="resources-nav" href="resources\.html"(?: aria-current="page")?>서비스·상품<\/a>/,
       `${filename} ${surface} uses its authored accessible label`);
   }
+  if (['employee-app.html', 'worklog.html'].includes(filename)) {
+    assert.doesNotMatch(html, /class="resources-nav" href="resources.html" aria-current/, 'Standalone app pages are not the catalog');
+  }
   if (filename === 'resources.html') {
     assert.equal((html.match(/class="resources-nav" href="resources\.html" aria-current="page"/g) || []).length, 2,
       'the resources page marks its desktop/mobile current link before JavaScript');
-  }
-  {
-    assert.match(desktopNav, /<a class="staff-nav" href="staff\/">임직원 로그인<\/a>/, `${filename} 데스크톱 임직원 메뉴는 첫 페인트부터 정적으로 있어야 합니다`);
-    assert.match(mobileNav, /<a class="staff-nav" href="staff\/">임직원 로그인<\/a>/, `${filename} 모바일 임직원 로그인 메뉴는 첫 페인트부터 정적으로 있어야 합니다`);
-    assert.ok(desktopNav.indexOf('href="resources.html"') < desktopNav.indexOf('href="staff/"'), `${filename} 데스크톱 서비스·상품은 임직원 앞에 둡니다`);
-    assert.ok(mobileNav.indexOf('href="staff/"') > mobileNav.indexOf('href="/partnership"'), `${filename} 모바일 직원용 메뉴는 공개 메뉴 아래에 분리합니다`);
-    assert.ok(mobileNav.indexOf('href="resources.html"') < mobileNav.indexOf('href="staff/"'), `${filename} 모바일 서비스·상품은 임직원 로그인 위에 둡니다`);
   }
 
   assert.match(
@@ -127,7 +124,7 @@ for (const filename of publicPages) {
   }
 }
 
-// Promotion detail shares the public header but retains its compact employee entry.
+// Promotion detail shares the public header.
 const promotion = read('promotion.html');
 for (const selector of [/\<nav class="desktop-nav"[^>]*>[\s\S]*?<\/nav>/, /\<nav class="mobile-nav"[^>]*>[\s\S]*?<\/nav>/]) {
   const nav = promotion.match(selector)?.[0] || '';
@@ -140,7 +137,7 @@ assert.match(index, /class="business-card-link" href="community-esg\.html"[^>]*>
 assert.doesNotMatch(index, /href="activities\.html">태장의 활동 보기/);
 assert.match(index, /data-recent-activities[\s\S]*id="partnership-title"/);
 assert.match(index, /태장과 협력할 수 있는 분야[\s\S]*?협력 방식 자세히 보기/);
-assert.match(index, /<h2 class="title" id="contact-title">태장에 문의하기<\/h2>/);
+assert.match(index, /<h2 class="title" id="contact-title" data-erp-slot="home.contact.title">태장에 문의하기<\/h2>/);
 assert.match(index, /href="\/partnership#inquiry"/);
 assert.match(index, /지역사회공헌·ESG 협력/);
 
@@ -169,7 +166,7 @@ assert.match(activities, /소식 전체 보기/);
 
 const styles = read('assets/css/styles.css');
 assert.doesNotMatch(styles, /\.(?:desktop|mobile)-nav \.resources-nav/, 'service links share the regular public link styles');
-assert.match(styles, /\.desktop-nav > a:not\(\.staff-nav\)::after/, 'public links share the desktop indicator');
+assert.match(styles, /\.desktop-nav > a::after/, 'public links share the desktop indicator');
 const mobileLayout = read('assets/css/mobile-layout-fixes.css');
 assert.match(
   styles,
@@ -187,10 +184,10 @@ assert.doesNotMatch(site, /PUBLIC_NAV_LINKS/, '핵심 공개 메뉴를 JS 배열
 assert.doesNotMatch(site, /FOOTER_LINKS/, '핵심 푸터 바로가기를 JS 배열로 다시 생성하지 않습니다');
 assert.doesNotMatch(site, /nav\.replaceChildren\(\)/, '공개 헤더를 JS에서 비우고 재생성하지 않습니다');
 assert.doesNotMatch(site, /shortcuts\.querySelectorAll\('a'\)\.forEach\(link => link\.remove\(\)\)/, '푸터 바로가기를 삭제 후 재생성하지 않습니다');
-assert.match(site, /\['resources\.html', '서비스·상품'\]/, 'the public static menu contract includes resources');
-assert.match(site, /function markCurrentNavigation\(\)/, 'JS는 기존 정적 메뉴에 현재 페이지 상태만 보강합니다');
-assert.match(site, /function enhanceFooter\(\)/, 'JS는 기존 정적 푸터를 비파괴적으로 보강합니다');
-assert.match(site, /page === 'activities\.html' && targetPage === 'archive\.html'/);
+assert.doesNotMatch(site, /markCurrentNavigation|enhanceFooter|removeAttribute\('aria-current'\)/);
+for (const file of ['activities.html', 'archive.html', 'promotion.html']) {
+  assert.equal(read(file).split('href="archive.html" aria-current="page"').length - 1, 3);
+}
 const navigation = read('assets/js/public-navigation.js');
 assert.doesNotMatch(site, /js-nav-ready|function setMenu/, '공통 메뉴의 상태 소유자는 초기 navigation 코드 하나입니다');
 assert.ok(navigation.indexOf("document.addEventListener('click'") < navigation.indexOf("classList.add('js-nav-ready')"));

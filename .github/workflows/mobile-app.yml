@@ -111,6 +111,8 @@ jobs:
         run: |
           APK=app/build/outputs/apk/release/app-release.apk
           test -s "$APK"
+          test -s app/build/outputs/mapping/release/mapping.txt
+          unzip -l "$APK" | awk '/[[:space:]]classes[0-9]*[.]dex$/ { total += $1 } END { if (!total) exit 1; printf "QA APK uncompressed DEX size: %d bytes\n", total }'
           unzip -l "$APK" | grep -q 'assets/index.android.bundle'
           MANIFEST=app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml
           test -s "$MANIFEST"

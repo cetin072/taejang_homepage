@@ -416,8 +416,10 @@
       refreshToday: loadTodayBoard,
       friendlyError
     };
+    const membership = rpc('can_view_employee_org_chart').catch(() => false);
     const capabilitiesResolved = await resolveCapabilityContext();
     await loadManagerModules();
+    current.can_view_org_chart = (await membership) === true;
     showManagerModuleStatus();
     document.dispatchEvent(new CustomEvent('taejang-app-ready', { detail: { route: route.code, label: route.label, capabilitiesResolved } }));
     // #501 is released separately. Show this only after its route is available.

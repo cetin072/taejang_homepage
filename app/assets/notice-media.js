@@ -209,7 +209,11 @@
     if (html) body.innerHTML = html;
     else body.textContent = value;
     linkify(body);
-    body.querySelectorAll('img').forEach(image => photoButton(image));
+    body.querySelectorAll('img').forEach(image => {
+      const photo = media.find(item => item.signed_url === image.getAttribute('src'));
+      if (photo?.alt_text && (photo.alt_text !== '공지 사진' || !image.alt)) image.alt = photo.alt_text;
+      photoButton(image);
+    });
     const gallery = document.createElement('div');
     gallery.className = 'notice-photo-gallery';
     for (const item of media.filter(item => item.signed_url && !placed.has(item))) {

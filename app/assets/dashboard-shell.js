@@ -127,12 +127,20 @@
     window.TaejangFeatureHealth?.showFailure?.('지원사업 기능');
   }
   function button(label, action) { const node = text('button', label, 'button button-quiet'); node.type = 'button'; node.addEventListener('click', action); return node; }
-  function closeSidebar() { const shell = el('desktop-app-shell'); if (!shell) return; shell.classList.remove('sidebar-open'); el('sidebar-toggle')?.setAttribute('aria-expanded', 'false'); }
+  function closeSidebar() {
+    el('desktop-app-shell')?.classList.remove('sidebar-open');
+    const toggle = el('sidebar-toggle');
+    toggle?.setAttribute('aria-expanded', 'false');
+    toggle?.setAttribute('aria-label', '메뉴 열기');
+  }
   function card(title, body, { value, action, state } = {}) {
     const node = document.createElement('article'); node.className = 'dashboard-card';
     node.dataset.dashboardCardKey = DASHBOARD_CARD_KEYS[title] || `dashboard.${title}`;
     if (state) node.dataset.state = state;
-    node.append(text('span', state === 'error' || state === 'forbidden' ? '확인 필요' : '현재 정보', 'status-label'), text('h3', title));
+    const failed = state === 'error' || state === 'forbidden';
+    const pending = value && value !== '0건';
+    if (pending) node.dataset.pending = '1';
+    node.append(text('span', failed ? '확인 필요' : pending ? '처리 대기' : value ? '대기 없음' : '바로가기', 'status-label'), text('h3', title));
     if (value) node.append(text('p', value, 'dashboard-value'));
     node.append(text('p', body)); if (action) node.append(button(action.label, action.run)); return node;
   }
@@ -242,6 +250,15 @@
         run: () => openEmployee('existing'),
         dataKey: 'employee-management',
         capabilities: ['employee.view_all', 'employee.view_scoped']
+      },
+      {
+        key: 'employee.organization', label: '조직도',
+        run: () => {
+          if (featureUnavailable('employee-organization', '조직도')) return;
+          const root = text('section', '', 'dashboard-section employee-organization');
+          el('dashboard-main').replaceChildren(root);
+          return window.TaejangEmployeeOrganization.open(root, () => openView('dashboard', 'push'), '대시보드로');
+        }
       },
       {
         key: 'leave.manage', label: '연차 관리',
@@ -409,7 +426,7 @@
         run: () => openSupport('mywork'),
         capabilities: ['support_radar.assigned_work']
       },
-    ];
+    ].filter(item => item.key !== 'employee.organization' || window.TaejangApp?.getContext?.()?.can_view_org_chart === true);
   }
 
   let activeView = null, openingView = false, pendingView = null, activeViewAddress = null, viewDirty = false, dashboardRender = null;
@@ -417,7 +434,7 @@
     const action = document.querySelector('[data-platform-settings-action]');
     if (action) action.disabled = openingView;
   }
-  const viewMenuKey = key => ['erp_sales.contracts','erp_sales.quotation'].includes(key) ? 'erp_sales.manage' : key;
+  const viewMenuKey = key => ['erp_sales.contracts','erp_sales.quotation'].includes(key) ? 'erp_sales.manage' : (window.TaejangPlatformNavigationRegistry?.byKey(key)?.authorityKey || key);
   function viewUrl(key, serviceDocument) {
     const url = new URL(location.href);
     url.searchParams.set('view', key);
@@ -444,6 +461,14 @@
     return !currentViewDirty() || window.confirm('저장하지 않은 입력이 있을 수 있습니다. 현재 화면을 떠날까요?');
   }
   function selectView(key, title) {
+    const search = el('menu-search');
+    if (search?.value) {
+      search.value = '';
+      search.dispatchEvent(new Event('input'));
+    }
+    const settings = document.querySelector('[data-platform-settings-action]');
+    if (key === 'settings') settings?.setAttribute('aria-current', 'page');
+    else settings?.removeAttribute('aria-current');
     document.querySelectorAll('#app-nav [data-menu-key]').forEach(node => {
       if (node.dataset.menuKey === key) node.setAttribute('aria-current', 'page');
       else node.removeAttribute('aria-current');
@@ -464,6 +489,7 @@
   }
   async function navigateView({ key, historyMode, serviceDocument, address }) {
     if (key === activeView && (!serviceDocument && historyMode !== 'pop' || address === activeViewAddress)) {
+      closeSidebar();
       if (historyMode === 'push' && activeViewAddress && currentAddress() !== activeViewAddress) {
         history.pushState({taejangMenuView:true}, '', activeViewAddress);
       }
@@ -516,7 +542,9 @@
         viewDirty = false;
         window.TaejangAppWorkspaceSurface?.showDashboard?.();
         selectView(null, '업무 접근 안내');
-        el('dashboard-main').replaceChildren(text('p', committed ? '화면을 불러오지 못했습니다. 다시 열어 주세요.' : '권한을 확인하지 못했습니다. 다시 열어 주세요.', 'message error'));
+        el('dashboard-main').replaceChildren(text('p', committed ? '화면을 불러오지 못했습니다. 다시 열어 주세요.' : '권한을 확인하지 못했습니다. 다시 열어 주세요.', 'message error'),
+          button('다시 열기', () => openView(key, historyMode, serviceDocument)),
+          button('대시보드로', () => openView('dashboard', 'push')));
       }
     } finally {
       openingView = false;
@@ -538,6 +566,58 @@
   });
   document.addEventListener('taejang-open-payroll', () => void openView('payroll.manage', 'push'));
   window.addEventListener('popstate', () => openView(new URL(location.href).searchParams.get('view') || 'dashboard', 'pop'));
+
+  function bindMenuSearch() {
+    const input = el('menu-search');
+    const nav = el('app-nav');
+    if (!input || !nav) return;
+    const normalize = value => value.replace(/[\s·]+/g, '').toLowerCase();
+    function filter() {
+      const query = normalize(input.value);
+      const sections = new Set();
+      let count = 0, folded = false, result;
+      for (const link of nav.querySelectorAll('[data-menu-key]')) {
+        const section = link.dataset.navSection;
+        const collapsed = link.dataset.sectionCollapsed === '1';
+        const available = (!link.hidden || collapsed) && !link.dataset.capabilityDenied
+          && link.dataset.roleHidden !== '1' && link.dataset.navSuppressed !== '1';
+        const match = available && normalize(link.textContent).includes(query);
+        link.classList.toggle('menu-filtered', Boolean(query && !match));
+        if (match) {
+          count++;
+          result = link;
+          sections.add(section);
+          folded ||= collapsed;
+        }
+      }
+      for (const group of nav.querySelectorAll('[data-nav-section-toggle]')) {
+        group.classList.toggle('menu-filtered', Boolean(query && !sections.has(group.dataset.sectionKey)));
+      }
+      const single = query && count === 1 && !folded && result.dataset.dashboardView === '1' && !result.hidden
+        && result.getAttribute('aria-disabled') !== 'true' && result.getClientRects().length;
+      el('menu-search-status').textContent = !query ? '' : !count ? '일치하는 메뉴가 없습니다.'
+        : folded ? '접힌 항목을 펼쳐 확인하세요.' : single ? 'Enter로 열기' : '검색 결과 ' + count + '개';
+      return single ? result : null;
+    }
+    input.addEventListener('input', filter);
+    input.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.isComposing && !event.repeat) {
+        event.preventDefault();
+        filter()?.click();
+      }
+      if (event.key === 'Escape' && input.value) {
+        event.preventDefault();
+        event.stopPropagation();
+        input.value = '';
+        filter();
+      }
+    });
+    // Use only existing links. Never change visibility permissions or saved collapse state.
+    new MutationObserver(() => { if (input.value) filter(); }).observe(nav, {
+      childList: true, subtree: true, attributes: true,
+      attributeFilter: ['hidden', 'data-section-collapsed', 'data-role-hidden', 'data-capability-denied']
+    });
+  }
 
   function menu(_route) {
     const nav = el('app-nav');
@@ -600,8 +680,8 @@
     const [heading, copy] = routeCopy[route] || ['대시보드', '현재 사용할 수 있는 업무 정보를 확인하세요.'];
     setDashboardTopbar(route);
     main.replaceChildren();
-    const intro = document.createElement('header'); intro.className = 'dashboard-intro';
-    intro.append(text('p', new Intl.DateTimeFormat('ko-KR', { dateStyle: 'full', timeZone: 'Asia/Seoul' }).format(new Date()), 'eyebrow'), text('h2', heading), text('p', copy));
+    const intro = document.createElement('header'); intro.className = 'dashboard-intro dashboard-home-heading';
+    intro.append(text('p', new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short', timeZone: 'Asia/Seoul' }).format(new Date()).replace(/ ([월화수목금토일])$/, ' ($1)'), 'eyebrow'), text('h2', heading), text('p', copy));
     main.append(intro);
     // Optional personal reader has its own failure boundary; operations remain usable.
     const personal = document.createElement('section');
@@ -610,37 +690,41 @@
     catch { personal.replaceChildren(text('p', '개인 캘린더를 다시 확인해 주세요.', 'message')); }
     const grid = document.createElement('section'); grid.className = 'dashboard-grid'; grid.setAttribute('aria-label', '현재 업무 요약');
 
-    if (route === 'promotion_lead') {
-      if (promotion.status === 'success') {
-        const reviewCount = array(promotion.value?.review_items).length;
-        grid.append(card('홍보 검토 대기', reviewCount ? '새로 올라온 글이 있습니다.' : '현재 검토 대기 안건이 없습니다.', {
-          value: reviewCount ? `${reviewCount}건` : undefined,
-          action: { label: '홍보 검토 열기', run: () => openPromotion('review') }
+    if (['operations_manager', 'ceo', 'promotion_lead'].includes(route)) {
+      const title = route === 'operations_manager' ? '중요 홍보 승인' : route === 'ceo' ? '홍보 상신 검토' : '홍보 검토 대기';
+      const items = promotion.value?.review_items;
+      if (promotion.status === 'success' && Array.isArray(items)) {
+        grid.append(card(title, items.length ? '새로 올라온 글이 있습니다.' : '현재 검토 대기 안건이 없습니다.', {
+          value: `${items.length}건`,
+          action: { label: '홍보 검토 열기', run: () => openView('promotion.review', 'push') }
         }));
       } else {
-        grid.append(card('홍보 검토 대기', failureCopy(promotion.status, '홍보 검토 정보'), { state: promotion.status, action: { label: '다시 불러오기', run: goDashboard } }));
+        grid.append(card(title, '검토 건수를 확인하지 못했습니다.', {
+          state: promotion.status === 'success' ? 'error' : promotion.status,
+          action: { label: '홍보 검토 열기', run: () => openView('promotion.review', 'push') }
+        }));
       }
-      grid.append(card('홍보자료 작성', '홍보 글을 작성합니다.', { action: { label: '홍보 작성 열기', run: () => openPromotion('write') } }));
+    }
+    if (route === 'promotion_lead') {
+      grid.append(card('홍보자료 작성', '홍보 글을 작성합니다.', { action: { label: '홍보 작성 열기', run: () => openView('promotion.write', 'push') } }));
     }
     if (route === 'promotion_staff') {
-      if (promotion.status === 'success') {
+      if (promotion.status === 'success' && Array.isArray(promotion.value?.my_items)) {
         const mine = array(promotion.value?.my_items);
         const revisionCount = mine.filter(item => item.lifecycle === 'needs_revision').length;
         grid.append(card(
           '보완 요청받은 글',
           revisionCount ? '운영팀장 검토에서 돌아온 글이 있습니다. 내용을 확인하고 수정한 뒤 다시 승인 요청하세요.' : '현재 보완 요청받은 글이 없습니다.',
           {
-            value: revisionCount ? `${revisionCount}건` : undefined,
+            value: `${revisionCount}건`,
             action: { label: '보완 글 확인', run: () => openPromotion('revision') }
           }
         ));
       } else {
-        grid.append(card('보완 요청받은 글', failureCopy(promotion.status, '보완 요청받은 글 정보'), { state: promotion.status, action: { label: '다시 불러오기', run: goDashboard } }));
+        grid.append(card('보완 요청받은 글', failureCopy(promotion.status, '보완 요청받은 글 정보'), { state: promotion.status === 'success' ? 'error' : promotion.status, action: { label: '다시 불러오기', run: goDashboard } }));
       }
       grid.append(card('홍보자료 작성', '태장 소식을 작성해 운영팀장에게 승인 요청합니다.', { action: { label: '새 태장 소식 작성', run: () => openPromotion('write') } }));
     }
-    if (route === 'operations_manager') grid.append(card('중요 홍보 승인', '중요 콘텐츠와 대표이사 상신이 필요한 안건을 우선 확인합니다.', { action: { label: '홍보 검토 열기', run: () => openPromotion('review') } }));
-    if (route === 'ceo') grid.append(card('홍보 상신 검토', '운영총괄이 올린 승인 요청을 확인합니다.', { action: { label: '홍보 검토 열기', run: () => openPromotion('review') } }));
     if (route === 'super_admin') {
       if (pending.status === 'success') {
         grid.append(card('계정 승인 확인', pending.value.length ? '보호된 계정 승인 화면에서 확인하세요.' : '현재 승인 대기 항목이 없습니다.', { value: pending.value.length ? `${pending.value.length}건` : undefined, action: { label: '계정 승인 열기', run: () => { window.location.href = '../staff/?admin=1'; } } }));
@@ -686,6 +770,7 @@
       activeViewAddress = null;
       viewDirty = false;
       closeSidebar();
+      selectView('settings', '설정');
       document.dispatchEvent(new CustomEvent('taejang-open-platform-settings'));
     });
     actions.insertBefore(node, actions.querySelector('[data-homepage-action]') || el('desktop-logout-button'));
@@ -714,6 +799,8 @@
     if (!shell.dataset.ready) {
       shell.dataset.ready = 'true';
       const toggle = el('sidebar-toggle'); toggle.addEventListener('click', () => { const open = shell.classList.toggle('sidebar-open'); toggle.setAttribute('aria-expanded', String(open)); toggle.setAttribute('aria-label', open ? '메뉴 닫기' : '메뉴 열기'); });
+      bindMenuSearch();
+      el('sidebar-close')?.addEventListener('click', () => { closeSidebar(); toggle.focus(); });
       el('desktop-logout-button').addEventListener('click', () => el('logout-button').click());
     }
     activeView = null; activeViewAddress = null; viewDirty = false;
@@ -748,5 +835,5 @@
     if (window.TaejangEmployeeCalendar?.hasUnsavedChanges?.()) return;
     dashboardRender = render();
   });
-  window.TaejangDashboard = { render, dashboardData, classifyFailure };
+  window.TaejangDashboard = { render, dashboardData, classifyFailure, openMenu: key => openView(key, 'push') };
 })();

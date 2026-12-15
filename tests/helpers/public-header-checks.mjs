@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { gotoPublicDocument, gotoPublicReady } from './public-page-ready.mjs';
 
-const order = ['about.html','business.html','workplace.html','archive.html','partnership.html','library.html','resources.html','staff/'];
+const order = ['about.html','business.html','workplace.html','archive.html','partnership.html','library.html','resources.html'];
 const hrefs = nav => [...nav.querySelectorAll(':scope > a')].map(a => a.getAttribute('href'));
 const canonicalHref = href => {
   const relative = href.split('#')[0].replace(/^\//,'');
@@ -26,6 +26,28 @@ async function headerReady(page,url,diagnostics) {
     console.error('HEADER_ASSET_DIAGNOSTICS:'+url+'\n'+diagnostics.join('\n'));
     throw error;
   }
+}
+
+async function exerciseHomePageJumps(page) {
+  const jumps = page.getByRole('navigation', { name: '페이지 이동' });
+  const down = jumps.getByRole('link', { name: '맨 아래로' });
+  const up = jumps.getByRole('link', { name: '맨 위로' });
+  for (const link of [up, down]) {
+    const box = await link.boundingBox();
+    assert.ok(box && box.width >= 44 && box.height >= 44, 'page jump has a touch-sized target');
+  }
+  await down.click();
+  await page.waitForFunction(
+    () => scrollY > 0 && Math.abs(scrollY + innerHeight - document.documentElement.scrollHeight) <= 2,
+    null,
+    { polling: 100 }
+  );
+  const staff = page.locator('footer').getByRole('link', { name: '임직원', exact: true });
+  assert.equal(await staff.count(), 1);
+  assert.equal(canonicalHref(await staff.getAttribute('href')), 'staff/');
+  await staff.click({ trial: true });
+  await up.press('Enter');
+  await page.waitForFunction(() => scrollY === 0, null, { polling: 100 });
 }
 
 // Real local + exact-head hosted gate. Public navigation only; no login submission,
@@ -90,7 +112,6 @@ export async function exercisePublicHeaders(browser, base, root, output) {
         await page.locator('[data-menu-button]').click();
         const metrics=await page.locator('[data-mobile-nav]').evaluate(nav=>({
           links:[...nav.children].map(a=>({h:a.getBoundingClientRect().height,left:a.getBoundingClientRect().left})),
-          staff:nav.querySelector('.staff-nav').innerText,
           app:nav.querySelector('.resources-nav').innerText,
           border:getComputedStyle(nav.querySelector('.resources-nav')).borderLeftWidth,
           indent:getComputedStyle(nav.querySelector('.resources-nav')).paddingLeft,
@@ -100,7 +121,6 @@ export async function exercisePublicHeaders(browser, base, root, output) {
         assert.equal(metrics.links.at(-1).left,metrics.links.at(-2).left);
         assert.equal(metrics.border,'0px');assert.equal(metrics.indent,'0px');
         assert.equal(await page.locator('[data-mobile-nav] a[href="/partnership"]').count(),1);
-        assert.equal(metrics.staff,'임직원 로그인');
         assert.equal(metrics.app,'서비스·상품');
         assert.equal(metrics.contact,'rgba(0, 0, 0, 0)',file+': contact is a normal navigation link');
         await page.keyboard.press('Escape');
@@ -117,20 +137,31 @@ export async function exercisePublicHeaders(browser, base, root, output) {
     // First-paint sampling is complete. Follow the real menu across pages and
     // verify each actual navigation response without reloading the homepage.
     await page.unroute('**/assets/js/site.js');
-    await gotoPublicReady(page,base+'/',output);
+    const home = new URL('/', base);
+    // Hide Netlify's review drawer so the real bottom controls can be clicked.
+    if (base.startsWith('https://')) home.searchParams.set('ntl-drawer-state', 'hidden');
+    await gotoPublicReady(page, home.href, output);
+    await exerciseHomePageJumps(page);
     for (const target of order) {
       await pacePreview();
       if(width===390)await page.locator('[data-menu-button]').click();
       const selector=width===390?'[data-mobile-nav]':'.desktop-nav';
       const [response]=await Promise.all([
-        page.waitForNavigation({waitUntil:'domcontentloaded'}),
+        page.waitForNavigation({waitUntil:'load'}),
         page.locator(selector+' > a').nth(order.indexOf(target)).click()
       ]);
       const pathname=new URL(page.url()).pathname;
-      assert.ok(pathname==='/'+target || pathname==='/'+target.replace(/\.html$/,'') ||
-        (target==='staff/' && /^\/staff\/?$/.test(pathname)), target+': correct destination');
+      assert.ok(pathname==='/'+target || pathname==='/'+target.replace(/\.html$/,''), target+': correct destination');
       assert.equal(response?.status(),200,target+': destination HTTP200');
     }
+    const footerLogin = page.locator('footer').getByRole('link', { name: '임직원', exact: true });
+    const [loginResponse] = await Promise.all([
+      page.waitForNavigation({ waitUntil: 'load' }),
+      footerLogin.click()
+    ]);
+    assert.equal(loginResponse?.status(), 200, 'footer login destination');
+    assert.match(new URL(page.url()).pathname, /^\/staff\/?$/, 'footer opens the staff login');
+    assert.equal(await page.locator('#login-title').textContent(), '임직원 로그인');
     // Actual menu under enlarged text, including utility subtitles and scroll reachability.
     await gotoPublicReady(page,base+'/',output);
     if(width===390){
@@ -157,11 +188,12 @@ export async function exercisePublicHeaders(browser, base, root, output) {
     await context.close();
   }
   for(const width of[1440,390]){
-    const context=await newPhotoSafeContext(browser, {viewport:{width,height:900},javaScriptEnabled:false});
+    const context=await newPhotoSafeContext(browser, {viewport:{width,height:900},javaScriptEnabled:false,reducedMotion:'reduce'});
     const page=await context.newPage();await page.goto(base+'/index.html');
     for(const selector of['.desktop-nav','[data-mobile-nav]'])assert.deepEqual((await page.locator(selector).evaluate(hrefs)).map(canonicalHref),order,'no-JS authored order including pretty URLs');
     assert.ok(await page.locator(width===390?'[data-mobile-nav]':'.desktop-nav').isVisible(),'no-JS navigation remains visible');
     if(width===390)assert.equal(await page.locator('[data-menu-button]').isVisible(),false,'no-JS fallback has no inactive toggle');
+    await exerciseHomePageJumps(page);
     await context.close();
   }
   // The resource hub is authored HTML: pending materials are not dead links,
@@ -184,7 +216,23 @@ export async function exercisePublicHeaders(browser, base, root, output) {
     assert.equal(await page.getByText('태장 업무수첩', {exact:true}).count(),1);
     assert.equal(await page.locator('.resource-card--pending a, .resource-card--pending button, .resource-card--pending [tabindex]').count(),0,'unpublished cards are not interactive');
     assert.equal(await page.locator('a[href="#"]').count(), 0);
-    assert.equal(await page.locator('main a[download]').count(), 0);
+    assert.deepEqual(await page.locator('main a[download]').evaluateAll(links => links.map(a => a.getAttribute('href'))),
+      ['/assets/downloads/taejang-classes.pdf', '/assets/downloads/taejang-print.pdf']);
+    if (javaScriptEnabled) {
+      const catalog = page.locator('.catalog');
+      assert.equal(await catalog.locator('.course-card').count(), 4);
+      await catalog.getByRole('link', {name:/테라리움 원데이/}).click();
+      const dialog = catalog.getByRole('dialog');
+      await dialog.waitFor();
+      await dialog.getByLabel('인원').fill('2');
+      assert.match(await dialog.locator('.total').innerText(), /146,000원/);
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({state:'hidden'});
+      await catalog.getByRole('link', {name:'기업·기관 상담'}).click();
+      await catalog.getByRole('link', {name:/규격·견적 문의/}).click();
+      await dialog.getByRole('heading', {name:'뉴질랜드 천일염',exact:true}).waitFor({state:'visible'});
+      await dialog.getByRole('button', {name:'닫기'}).click();
+    }
     await page.locator('footer').getByRole('link', {name:'자료실', exact:true}).click();
     assert.equal(await page.locator('h1').innerText(), '자료실');
     assert.equal(await page.getByText('회사소개서', {exact:false}).count(), 0);

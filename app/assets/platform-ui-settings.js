@@ -122,7 +122,7 @@
       if(!key) return;
       const item=registry()?.byKey?.(key);
       const wasRoleHidden=node.dataset?.roleHidden==='1';
-      const roleHidden=!item?.locked && state.hiddenMenuKeys.has(key);
+      const roleHidden=!item?.locked && (state.hiddenMenuKeys.has(key) || (item?.authorityKey && state.hiddenMenuKeys.has(item.authorityKey)));
       if(roleHidden) node.dataset.roleHidden='1';
       else delete node.dataset.roleHidden;
       if(roleHidden) {

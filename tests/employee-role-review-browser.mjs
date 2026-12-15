@@ -12,6 +12,7 @@ html=html.replaceAll('../../app/assets/','/app/assets/').replaceAll('../../staff
 html=html.replace('</body>',`<script>
 window.allowRole=true;window.roleFail=false;window.staleEmployee=false;window.saveCount=0;window.confirmed=false;
 window.confirm=()=>confirmed;
+employees[0].concurrent_work_assistant=false;
 fixtureContext.positions.push({id:'lead',name:'부서 팀장'},{id:'ops',name:'운영총괄'});
 const oldRpc=TaejangApp.rpc;
 TaejangApp.rpc=async(name,args)=>{
@@ -57,10 +58,39 @@ try{
     lastRoleSave.p_values.position_id,lastRoleSave.p_role_context.expected_role_codes]),
     ['가상시 역할주소로 21',true,true,'lead',['general_worker','promotion_staff']],
     'address, remote permission, position and approved role are sent in one write');
+  await open();await page.getByRole('button',{name:'수정',exact:true}).click();
+  const employment=form.getByLabel('재직상태',{exact:true});
+  const notice=form.getByText(/퇴사를 저장하면 연결 계정/);
+  assert.equal(await notice.isVisible(),false);
+  await form.getByLabel('직책',{exact:true}).selectOption('lead');
+  await form.getByLabel('근로지원인 겸임',{exact:true}).check();
+  assert.equal(await apply.isChecked(),false,'assistant designation does not grant a system role');
+  await apply.check();
+  await employment.selectOption('departed');
+  assert.equal(await apply.isVisible(),false);
+  assert.equal(await apply.isChecked(),false);
+  await notice.waitFor();
+  assert.match(await notice.innerText(),/가상직원 01/);
+  await employment.selectOption('active');
+  await apply.waitFor();
+  assert.equal(await apply.isChecked(),false,'restoring employment requires a fresh role decision');
+  await apply.check();
+  await employment.selectOption('departed');
+  await form.getByLabel('퇴사일',{exact:true}).fill('2026-12-15');
+  await page.screenshot({path:path.join(output,'departure-'+width+'.png'),fullPage:true});
+  await form.getByRole('button',{name:'퇴사 처리 저장',exact:true}).click();
+  await page.waitForFunction(()=>!document.querySelector('[data-employee-edit-form]'));
+  const write=await page.evaluate(()=>calls.find(c=>c.name==='update_employee_basic_with_remote')?.args);
+  assert.equal(write.p_values.employment_status,'departed');
+  assert.equal(write.p_values.concurrent_work_assistant,true);
+  assert.equal(write.p_role_context,undefined);
+  assert.equal(await page.evaluate(()=>saveCount),0,'no role write during departure');
   await open();await page.evaluate(()=>{allowRole=false;});await page.getByRole('button',{name:'수정',exact:true}).click();
   await page.getByText(/요청이 자동 전송되지는 않습니다/).waitFor();assert.equal(await apply.isVisible(),false,'ordinary editor cannot delegate roles');
   await open();await page.evaluate(()=>{staleEmployee=true;});await page.getByRole('button',{name:'수정',exact:true}).click();
   await page.getByText('직원정보가 변경되었습니다. 취소한 뒤 직원 목록을 다시 불러와 최신 정보로 수정해 주세요.',{exact:true}).waitFor();
+  await form.getByLabel('직책',{exact:true}).selectOption('lead');
+  assert.equal(await apply.isVisible(),false,'a position change cannot restore a stale role choice');
   assert.equal(await form.getByRole('button',{name:'직원정보 저장',exact:true}).isDisabled(),true,'stale form snapshot cannot overwrite newer employee');
   assert.deepEqual(errors,[]);await page.close();
  }

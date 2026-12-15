@@ -53,8 +53,9 @@
     const body = table.createTBody();
     rows.forEach(cells => {
       const row = body.insertRow();
-      cells.forEach(value => {
+      cells.forEach((value, index) => {
         const cell = row.insertCell();
+        if (value instanceof HTMLTextAreaElement || (value instanceof HTMLInputElement && value.type === 'text')) cell.dataset.label = headers[index];
         if (value instanceof Node) cell.append(value);
         else cell.textContent = value ?? '';
       });
@@ -381,12 +382,18 @@
       const bulkLabel = field('전체 선택',bulk);
       const selection = build('p',null,'pme-help');
       selection.setAttribute('aria-live','polite');
+      const reviewHint = build('p', null, 'pme-help');
       const checkboxes = [];
+      const needsReview = new Set();
       const eligible = draftRows.filter(row => !core.isReviewAccount(row));
       const syncSelection = () => {
         const selected = eligible.filter(selectedDraftRow);
         bulk.checked = Boolean(eligible.length && selected.length === eligible.length);
         bulk.indeterminate = selected.length > 0 && selected.length < eligible.length;
+        const pending = selected.filter(row => needsReview.has(row));
+        reviewHint.hidden = !pending.length;
+        reviewHint.textContent = pending.length
+          ? `선택한 직원 중 ${pending.length}명의 근태 확인이 필요합니다. 근태 열에서 날짜를 펼쳐 반차와 출퇴근 기록을 확인해 주세요.` : '';
         selection.textContent = `지급 대상 ${selected.length}/${eligible.length}명 선택 · 입력 확인 ${selected.filter(needsDraftInput).length}명`;
       };
       bulk.disabled = !eligible.length;
@@ -395,9 +402,11 @@
         change();
         syncSelection();
       });
-      body.append(build('p','당월 ERP 산출값을 우선 사용합니다. 이전 급여대장에서 가져온 금액은 참고값이므로 당월 변동을 확인해 주세요.','pme-help'),selection);
+      body.append(build('p','당월 ERP 산출값을 우선 사용합니다. 이전 급여대장에서 가져온 금액은 참고값이므로 당월 변동을 확인해 주세요.','pme-help'),selection,reviewHint);
       const editor = (row, prop, label, mode) => {
-        const box = input('text',row[prop] ?? '');
+        const box = prop === 'basis' ? build('textarea') : input('text');
+        box.value = row[prop] ?? '';
+        if (prop === 'basis') box.rows = 3;
         box.setAttribute('aria-label',row.name + ' ' + label);
         if (mode) box.inputMode = mode;
         box.maxLength = prop === 'basis' ? 600 : 18;
@@ -409,7 +418,7 @@
         });
         return box;
       };
-      body.append(table([bulkLabel,'직원','근태','세무 사번','지급합계','공제합계','산출 근거'], draftRows.map(row => {
+      const draftTable = table([bulkLabel,'직원','근태','세무 사번','지급합계','공제합계','산출 근거'], draftRows.map(row => {
         const employee = build('div',null,'pme-identity');
         employee.append(build('strong',row.name + (row.staff ? '' : ' · 임원')),build('span',row.employee_id));
         if (core.isReviewAccount(row)) return ['제외',employee,'심사 계정','','','',''];
@@ -420,13 +429,31 @@
         include.addEventListener('change', () => { row.selected = include.checked; change(); syncSelection(); });
         checkboxes.push({check:include,row});
         const details = build('details');
-        const pending = row.days.filter(day => day.label === '확인 필요').length;
-        const planned = row.days.filter(day => day.label.startsWith('예정')).length;
-        details.append(build('summary',`예정 ${planned}일 · 확인 ${pending}일`), build('p', row.days
-          .map(day => day.date.slice(5)+' '+day.label+(day.minutes == null?'':' '+day.minutes+'분')).join('\n'),'pme-days'));
+        const { pending, planned, priorPending } = core.attendanceSummary(row.days,month);
+        const labels = [];
+        if (pending) labels.push(`당월 확인 필요 ${pending}일`);
+        if (priorPending) labels.push(`전월 확인 필요 ${priorPending}일`);
+        if (planned) labels.push(`예정 ${planned}일`);
+        const summary = build('summary',labels.join(' · ') || '근태 상세');
+        if (pending || priorPending) {
+          needsReview.add(row);
+          summary.className = 'pme-alert';
+        }
+        details.append(summary);
+        const lines = build('div',null,'pme-days');
+        for (const day of row.days) {
+          const prefix = day.date.startsWith(month + '-') ? '' : '전월 ';
+          const line = build('div',prefix + day.date.slice(5) + ' ' + day.label + (day.minutes == null ? '' : ' ' + day.minutes + '분'));
+          if (day.label === '확인 필요') line.className = 'pme-difference';
+          lines.append(line);
+        }
+        if (!row.days.length) lines.textContent = '근태 자료 없음';
+        details.append(lines);
         return [include,employee,details,editor(row,'tax_id','세무 사번','numeric'),
           editor(row,'gross','지급합계','numeric'),editor(row,'deduction','공제합계','numeric'),editor(row,'basis','산출 근거')];
-      }), '급여대장 입력'));
+      }), '급여대장 입력');
+      draftTable.classList.add('pme-draft');
+      body.append(draftTable);
       syncSelection();
       const saveDraft = button('초안 저장·엑셀 다운로드', () => update(async () => {
         monthChanged();

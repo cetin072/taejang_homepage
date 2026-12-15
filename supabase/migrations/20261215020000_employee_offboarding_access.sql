@@ -54,6 +54,8 @@ execute function public.private_handle_departed_account_status();
 create function public.private_check_departed_employee_account_link()
 returns trigger language plpgsql security definer set search_path='' as $$
 begin
+  -- Serialize link creation with offboarding so neither misses the other.
+  perform pg_catalog.pg_advisory_xact_lock(77134001);
   if exists(select 1 from public.employees e where e.person_id=new.person_id
     and e.archived_at is null and e.employment_status='departed') then
     raise exception using errcode='22023', message='DEPARTED_EMPLOYEE_ACCOUNT_LINK_FORBIDDEN';

@@ -127,12 +127,18 @@ window.TaejangNoticeMedia={...realMedia,resolve:async items=>Promise.all(items.m
  const unbounded=[...el('notice-admin-list').children].find(card=>card.querySelector('h3')?.textContent==='종료일 없는 검수 공지');
  check(!!unbounded,'unbounded notice appears in list');unbounded.querySelector('button').click();await wait();
  check(el('notice-publish-end-date').value===''&&el('notice-publish-end-time').value==='','legacy no-expiry edits stay blank');
- await start();await photo(2);el('notice-media-editor').querySelector('.notice-media-edit-actions button:nth-child(2)').click();await wait();check(el('notice-preview').querySelector('img').alt==='사진1','reordered preview');el('notice-media-editor').querySelectorAll('.notice-media-edit-actions')[1].querySelector('button').click();await wait();failUploadAt=uploadCount+2;const adds=calls.filter(c=>c.name==='add_notice_media').length;await press('notice-publish');
+ await start();await photo(2);
+ el('notice-media-editor').querySelectorAll('input').forEach((input,index)=>{
+   check(!input.value && !input.required,'optional alternative text starts empty');
+   input.value='설명'+index;
+   input.dispatchEvent(new Event('input',{bubbles:true}));
+ });
+ el('notice-media-editor').querySelector('.notice-media-edit-actions button:nth-child(2)').click();await wait();check(el('notice-preview').querySelector('img').alt==='설명1','reordered preview');el('notice-media-editor').querySelectorAll('.notice-media-edit-actions')[1].querySelector('button').click();await wait();failUploadAt=uploadCount+2;const adds=calls.filter(c=>c.name==='add_notice_media').length;await press('notice-publish');
  const failedId=el('notice-id').value;check(rows.at(-1).status==='draft'&&failedId&&msg().includes('직원에게 공개·상신하지 않았습니다'),'photo failure cannot prematurely publish');
  check(el('notice-title-input').value==='직원 공지'&&rows.at(-1).media.length===1,'input and first registration kept');
  failUploadAt=0;const rowCount=rows.length;await press('notice-publish');check(el('notice-id').value===failedId&&rows.length===rowCount&&rows.at(-1).media.length===2,'retry no duplicate notice/media');
  check(calls.filter(c=>c.name==='add_notice_media').length===adds+2,'completed photo not reuploaded');
- check([...el('notice-preview').querySelectorAll('img')].map(i=>i.alt).join(',')==='사진0,사진1','preview media order');
+ check([...el('notice-preview').querySelectorAll('img')].map(i=>i.alt).join(',')==='설명0,설명1','preview media order');
  await photo(1);failUploadAt=uploadCount+1;await press('notice-save-existing');check(rows.at(-1).status==='published'&&msg().includes('이미 직원에게 반영됐을 수'),'existing public partial failure honest');failUploadAt=0;await press('notice-save-existing');const archivedBefore=calls.filter(c=>c.name==='archive_notice_media').length;el('notice-media-editor').querySelector('.notice-media-edit-actions button:last-child').click();await wait();await photo(1);failUploadAt=uploadCount+1;await press('notice-save-existing');failUploadAt=0;await press('notice-save-existing');check(calls.filter(c=>c.name==='archive_notice_media').length===archivedBefore+1,'completed removal not repeated after retry');
  // Registered object with a lost response must never be deleted/re-registered
  // merely because the capped/filtered management list omits its notice.
@@ -194,7 +200,7 @@ window.TaejangNoticeMedia={...realMedia,resolve:async items=>Promise.all(items.m
  check(msg().includes('전 직원 공지를 처리하지 못했습니다')&&el('notice-title-input').value==='직원 공지'&&(finalMissing?!!el('notice-id').value:!el('notice-id').value)&&rows.length===beforeMissing+(finalMissing?1:0),'missing RPC explicitly blocks without claiming save or losing input');
  if(finalMissing)check(msg().includes('공지 내용은 저장됐습니다')&&!msg().includes('공개 여부는 아직 확정'),'definitive missing final RPC reports saved draft and failed publication');
  check(el('notice-publish').hidden&&calls.filter(c=>c.name==='save_notice').length===beforeLegacy,'missing RPC never falls back to privileged publish');
- check(el('notice-preview').querySelector('img')?.alt==='사진0','missing RPC preserves pending photo');
+ check(el('notice-preview').querySelector('img')?.alt==='공지 사진','missing RPC preserves pending photo');
  // Existing legacy records keep their original target; new company records never silently fall back.
  const oldDraft={...rows.find(r=>r.id===leadFailedId),id:'legacy-draft-compat',title:'구 서버 초안',status:'draft',review_state:'none',lead_notice_mode:undefined,target_scope:'department',target_department_id:'dep',media:[]};rows.push(oldDraft);
  await press('refresh-notice-admin');window.TaejangNoticeAdmin.setView('manage');await wait();const legacyDraftCard=[...el('notice-admin-list').children].find(card=>card.querySelector('h3')?.textContent==='구 서버 초안');check(legacyDraftCard,'legacy draft listed');legacyDraftCard.querySelector('button').click();await wait();check(!el('notice-save-draft').disabled,'legacy response without new flag keeps draft editable');

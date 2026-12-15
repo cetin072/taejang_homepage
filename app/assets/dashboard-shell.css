@@ -671,3 +671,35 @@
     dialog.erp-record-review { width:100%;border:0; }
   }
 }
+
+/* Keep navigation controls separate from the sortable links. */
+#sidebar-close { display:none; }
+.menu-search { position:sticky; top:-24px; z-index:2; background:var(--sidebar-bg); padding:8px 0; }
+#menu-search {
+  width:100%; min-width:0; min-height:44px; padding:8px 12px; border:1px solid var(--sidebar-muted);
+  background:var(--sidebar-hover-bg); color:var(--sidebar-text); font:inherit; border-radius:6px;
+  color-scheme:dark;
+}
+#menu-search::placeholder { color:var(--sidebar-text); }
+#menu-search:focus-visible, #sidebar-close:focus-visible { outline:2px solid white; outline-offset:2px; }
+#menu-search-status:not(:empty) { display:block; margin-top:8px; font-size:.875rem; }
+#app-nav > .menu-filtered { display:none !important; }
+#app-nav > * { scroll-margin-top:96px; }
+#desktop-app-shell .app-user-actions [aria-current="page"] { background:var(--sidebar-active-bg); color:var(--sidebar-active-text); }
+@media (max-width:900px) {
+  .desktop-app-shell:not(.sidebar-open) .app-sidebar { visibility:hidden; box-shadow:none; }
+  .desktop-app-shell.sidebar-open::before { content:""; position:fixed; inset:0; z-index:29; background:rgba(15,23,42,.4); }
+  #sidebar-close {
+    display:block; position:absolute; top:24px; right:16px; min-height:44px; padding:0 12px;
+    background:transparent; color:inherit; border:1px solid var(--sidebar-muted); border-radius:6px; font:inherit;
+  }
+  #desktop-app-shell .app-topbar { flex-wrap:wrap; gap:8px; padding:10px 14px; }
+  #desktop-app-shell .app-topbar h1 { margin:0; word-break:keep-all; }
+  #sidebar-toggle { flex:0 0 44px; }
+  #desktop-app-shell .app-user-actions { flex-wrap:wrap; justify-content:flex-end; }
+  #desktop-app-shell .app-user-actions .button { white-space:nowrap; min-height:44px; padding:8px 12px; }
+}
+@media (max-width:620px) {
+  #desktop-app-shell .app-user-actions { width:100%; }
+  #desktop-app-shell .app-topbar h1 { font-size:1.2rem; }
+}

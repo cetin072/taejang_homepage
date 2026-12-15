@@ -244,7 +244,7 @@
     return panel;
   }
 
-  function roleEditControls(employee, position, department) {
+  function roleEditControls(employee, position, department, employment) {
     const panel = el('div', null, 'employee-role-summary');
     const status = el('p', '실제 시스템 역할을 불러오는 중입니다.', 'help'); status.setAttribute('role', 'status');
     const apply = input('checkbox'); apply.disabled = true;
@@ -258,9 +258,12 @@
       if (!info) return;
       const recommended = arr(info.recommendations).find(item => item.position_id === position.value);
       status.textContent = `현재 역할: ${arr(info.role_names).join(' · ') || '없음'}`;
-      const eligible = Boolean(info.profile_id && info.can_manage && recommended);
+      const departing = employment.value === 'departed';
+      const eligible = !stale && !departing && Boolean(info.profile_id && info.can_manage && recommended);
       apply.disabled = !eligible; choice.hidden = !eligible;
-      summary.textContent = !info.profile_id ? '연결 계정이 없어 직원정보만 저장합니다.'
+      summary.textContent = stale ? '직원정보가 변경되었습니다. 취소한 뒤 직원 목록을 다시 불러와 최신 정보로 수정해 주세요.'
+        : departing ? '퇴사 처리 시 추천 역할은 적용되지 않습니다.'
+        : !info.profile_id ? '연결 계정이 없어 직원정보만 저장합니다.'
         : !info.can_manage ? '직원정보만 저장합니다. 권한 변경은 운영총괄에게 확인을 요청해 주세요. 요청이 자동 전송되지는 않습니다.'
         : !recommended ? '이 직책은 자동 역할 추천 대상이 아닙니다. 권한 재위임이 필요한 역할은 기존 운영 역할 관리에서 별도로 확인합니다.'
         : `추천: ${recommended.role_name}. 선택하면 로그인 계정의 소속·직책도 함께 맞춥니다. 기존 겸직 역할은 모두 유지하며, 선택하지 않으면 직원정보만 저장합니다.`;
@@ -272,10 +275,9 @@
       stale = !info.employee_basic || keys.some(key => (employee[key] ?? null) !== (info.employee_basic[key] ?? null))
         || Boolean(employee.updated_at && employee.updated_at !== info.employee_updated_at);
       update();
-      if (stale) { apply.disabled = true; choice.hidden = true; summary.textContent = '직원정보가 변경되었습니다. 취소한 뒤 직원 목록을 다시 불러와 최신 정보로 수정해 주세요.'; }
     }).catch(() => { status.textContent = '역할 조회 실패: 이번 저장은 직원정보만 변경합니다. 시스템 역할은 변경하지 않습니다.'; }).finally(() => { loading = false; });
-    position.addEventListener('change', update); department.addEventListener('change', update);
-    return { panel, ready, get loading() { return loading; }, get stale() { return stale; }, get info() { return info; }, get apply() { return apply.checked; } };
+    for (const control of [position, department, employment]) control.addEventListener('change', update);
+    return { panel, ready, get loading() { return loading; }, get stale() { return stale; }, get info() { return info; }, get apply() { return apply.checked && !choice.hidden && employment.value !== 'departed'; } };
   }
 
   function makeEmployeeForm(context, employee = null, teamRequest = false) {
@@ -284,19 +286,34 @@
       && employee.can_edit_basic && employee.updated_at);
     const name = input('text', employee?.full_name || ''); name.required = true; name.maxLength = 80;
     const hired = input('date', employee?.hired_on || ''); hired.required = true;
-    const department = select(context.departments, employee?.department_id || context.department_id || context.departments?.[0]?.id || '');
+    const departments = employee ? arr(context.departments) : arr(context.departments).filter(dept =>
+      !/테스트|시험|test/i.test(dept.name || '') && !/(^|_)test(_|$)/i.test(dept.code || ''));
+    const assignedDepartment = employee?.department_id ?? (teamRequest ? context.department_id : null);
+    const currentDepartment = employee?.department_id && !departments.some(dept => dept.id === employee.department_id)
+      ? [{id:employee.department_id,name:employee.department_name || '현재 부서'}] : [];
+    const department = select([{id:'',name:'미배정'}, ...departments, ...currentDepartment], assignedDepartment || '');
+    if (!department.value) department.value = '';
+    const worksites = arr(context.worksites);
+    const worksite = !employee && worksites.length
+      ? select([{id:'',name:'미배정'}, ...worksites], worksites.find(site => site.name === '창원 본사')?.id)
+      : null;
     const positionItems = !employee && teamRequest ? arr(context.new_employee_positions) : arr(context.positions);
     const position = select(positionItems, employee?.position_id || positionItems?.[0]?.id || '');
+    const assistant = input('checkbox');
+    assistant.checked = !!employee?.concurrent_work_assistant;
+    const canSetAssistant = employee ? context.access_level === 'operations_manager' && typeof employee.concurrent_work_assistant === 'boolean' : !!worksite;
+    const assistantField = field('근로지원인 겸임', assistant, '주직책과 앱 권한은 그대로 유지됩니다.');
+    const syncAssistant = () => {
+      const primary = positionItems.find(item => item.id === position.value);
+      assistantField.hidden = !primary || primary.code === 'work_assistant' || primary.name === '근로지원인';
+    };
+    position.addEventListener('change', syncAssistant);
+    syncAssistant();
     const status = select([
       { id: 'active', name: '재직' }, { id: 'leave', name: '휴직' }, { id: 'departed', name: '퇴사' }
     ], employee?.employment_status || 'active');
     const departed = input('date', employee?.departed_on || '');
-    const departureHelp = el('p', teamRequest
-      ? '운영총괄이 퇴사 요청을 승인하면 연결 계정의 ERP·출근앱 접근이 종료됩니다.'
-      : '퇴사를 저장하면 연결 계정의 ERP·출근앱 접근과 기존 로그인 세션이 즉시 종료됩니다.', 'help');
-    const updateDeparture = () => { departureHelp.hidden = status.value !== 'departed'; };
-    status.addEventListener('change', updateDeparture);
-    updateDeparture();
+    const departureDateHelp = '재직상태를 퇴사로 변경하면 퇴사일을 입력해 주세요.';
     const attendance = input('checkbox'); attendance.checked = employee ? !!employee.attendance_required : true;
     if (teamRequest && !leadDirectEdit) department.disabled = true;
     if (!employee) { status.value = 'active'; status.disabled = true; departed.disabled = true; }
@@ -304,13 +321,21 @@
     if (!positionItems.length) position.disabled = true;
 
     const grid = el('div', null, 'employee-form-grid app-compact-fields');
+    const departureDateField = field('퇴사일', departed, !status.disabled ? departureDateHelp : null);
+    const departureDateHint = departureDateField.querySelector('.field-help');
+    if (departureDateHint) {
+      departureDateHint.id = 'employee-departure-date-help';
+      departed.setAttribute('aria-describedby', departureDateHint.id);
+    }
     grid.append(
       field('이름', name),
       field('입사일', hired),
       field('부서', department),
       field('직책', position, !employee && teamRequest ? '본인 직책보다 낮은 직책만 요청할 수 있습니다.' : null),
+      ...(canSetAssistant ? [assistantField] : []),
+      ...(worksite ? [field('근무지', worksite)] : []),
       field('재직상태', status),
-      field('퇴사일', departed),
+      departureDateField,
       field('근태 대상', attendance, '체크하면 출퇴근 관리 대상입니다.')
     );
     const actions = el('div', null, 'quick-links');
@@ -318,10 +343,26 @@
     submit.type = 'submit';
     if (!positionItems.length) submit.disabled = true;
     actions.append(submit);
-    const roleEdit = employee && !teamRequest ? roleEditControls(employee, position, department) : null;
-    form.append(grid, departureHelp); if (roleEdit) form.append(roleEdit.panel); form.append(actions);
+    const roleEdit = employee && !teamRequest ? roleEditControls(employee, position, department, status) : null;
+    const defaultLabel = submit.textContent;
+    const departureHelp = el('p', '', 'employee-protected-note');
+    departureHelp.setAttribute('role', 'status');
+    const syncDepartureDate = () => {
+      departed.required = !status.disabled && status.value === 'departed';
+      departureHelp.hidden = !departed.required;
+      submit.textContent = !departed.required ? defaultLabel : teamRequest ? '퇴사 요청 보내기' : '퇴사 처리 저장';
+      if (!departed.required) return;
+      const when = teamRequest ? '운영총괄이 요청을 승인하면' : '퇴사를 저장하면';
+      departureHelp.textContent = employee.full_name + ' 님의 ' + (teamRequest ? '퇴사 요청입니다. ' : '퇴사 처리입니다. ')
+        + when + ' 연결 계정의 ERP·출근앱 접근과 기존 로그인 세션이 즉시 종료됩니다.';
+    };
+    status.addEventListener('change', syncDepartureDate);
+    syncDepartureDate();
+    form.append(grid);
+    if (roleEdit) form.append(roleEdit.panel);
+    form.append(departureHelp, actions);
     if (!employee && teamRequest && !positionItems.length) {
-      form.prepend(el('p', '현재 권한으로 등록 요청할 수 있는 하위 직책이 없습니다.', 'message'));
+      return el('p', '현재 권한으로 등록 요청할 수 있는 하위 직책이 없습니다.', 'message error');
     }
 
     let remote = null;
@@ -360,19 +401,23 @@
       try {
         if (roleEdit) await roleEdit.ready;
         if (!form.isConnected || !allowedRoute()) return;
-        if (!saved && !teamRequest && status.value === 'departed' && !departed.value) {
-          throw new Error('퇴사일을 입력해 주세요.');
+        if (!saved && departed.required && !departed.value) {
+          throw new Error('DEPARTED_ON_REQUIRED');
         }
         const core = {
-          full_name: name.value.trim(), hired_on: hired.value, department_id: department.value,
+          full_name: name.value.trim(), hired_on: hired.value, department_id: department.value || null,
           position_id: position.value, employment_status: status.value,
           departed_on: status.value === 'departed' ? departed.value || null : null,
           attendance_required: attendance.checked
         };
+        const concurrent = canSetAssistant && !assistantField.hidden && assistant.checked;
+        const assistantChanged = employee && canSetAssistant && concurrent !== !!employee.concurrent_work_assistant;
+        const assistantArgs = concurrent ? { p_concurrent_work_assistant: true } : {};
         const remoteChanged = remote && (address.value.trim() !== (remote.address || '')
           || remoteEnabled.checked !== Boolean(remote.approved) || (remote.approved && !remote.remote_work && remoteToggled));
-        const remoteArgs = remote && {
-          p_employee_uuid: employee.id, p_values: core, p_revision: remote.revision || null,
+        const remoteArgs = (remote || assistantChanged) && {
+          p_employee_uuid: employee.id, p_values: assistantChanged ? { ...core, concurrent_work_assistant: concurrent } : core,
+          p_revision: remote?.revision || null,
           p_address: address.value.trim(), p_enabled: remoteEnabled.checked, p_update_remote: Boolean(remoteChanged)
         };
         if (!saved && roleEdit?.apply) {
@@ -382,7 +427,7 @@
             expected_updated_at: roleEdit.info.employee_updated_at, expected_profile_id: roleEdit.info.profile_id,
             expected_profile_updated_at: roleEdit.info.profile_updated_at, expected_role_codes: roleEdit.info.role_codes
           };
-          const result = remoteChanged
+          const result = remoteChanged || assistantChanged
             ? await app().rpc('update_employee_basic_with_remote', { ...remoteArgs, p_role_context: roleContext })
             : await app().rpc('update_employee_core_with_role', {
               p_employee_uuid: employee.id,
@@ -391,22 +436,31 @@
             });
           if (!result?.ok) throw new Error(result?.code || '직책·역할을 저장하지 못했습니다.');
         } else if (!saved && !employee && !teamRequest) {
-          await app().rpc(context.registration_only ? 'create_employee_from_registration' : 'create_employee', {
-            p_full_name: name.value.trim(), p_hired_on: hired.value, p_department_id: department.value,
+          const args = {
+            p_full_name: name.value.trim(), p_hired_on: hired.value, p_department_id: department.value || null,
             p_position_id: position.value, p_attendance_required: attendance.checked
-          });
+          };
+          const result = worksite
+            ? await app().rpc('create_employee_at_worksite', {
+              ...args, ...assistantArgs, p_worksite_id: worksite.value || null, p_registration_only: Boolean(context.registration_only)
+            })
+            : await app().rpc(context.registration_only ? 'create_employee_from_registration' : 'create_employee', args);
+          if (!result?.ok) throw new Error(result?.code || '직원을 등록하지 못했습니다.');
         } else if (!saved && !employee && teamRequest) {
-          await app().rpc('submit_employee_change_request', {
-            p_request_type: 'new_employee', p_employee_uuid: null,
-            p_requested_changes: { full_name: name.value.trim(), hired_on: hired.value, position_id: position.value, attendance_required: attendance.checked }
-          });
+          const changes = { full_name: name.value.trim(), hired_on: hired.value, position_id: position.value, attendance_required: attendance.checked };
+          const result = worksite
+            ? await app().rpc('request_employee_at_worksite', { p_requested_changes: changes, ...assistantArgs, p_worksite_id: worksite.value || null })
+            : await app().rpc('submit_employee_change_request', {
+              p_request_type: 'new_employee', p_employee_uuid: null, p_requested_changes: changes
+            });
+          if (!result?.ok) throw new Error(result?.code || '등록 요청을 보내지 못했습니다.');
         } else if (!saved && employee && leadDirectEdit) {
           await app().rpc('update_employee_field_audit_basic', {
             p_employee_uuid: employee.id,
             p_expected_updated_at: employee.updated_at,
             p_full_name: name.value.trim(),
             p_hired_on: hired.value,
-            p_department_id: department.value,
+            p_department_id: department.value || null,
             p_position_id: position.value,
             p_attendance_required: attendance.checked
           });
@@ -423,7 +477,7 @@
           await app().rpc('submit_employee_change_request', {
             p_request_type: 'employee_update', p_employee_uuid: employee.id,
             p_requested_changes: {
-              full_name: name.value.trim(), hired_on: hired.value, department_id: department.value,
+              full_name: name.value.trim(), hired_on: hired.value, department_id: department.value || null,
               position_id: position.value, employment_status: status.value,
               departed_on: status.value === 'departed' ? departed.value || null : null,
               attendance_required: attendance.checked
@@ -451,9 +505,10 @@
           ? '다른 곳에서 직원 또는 계정 정보가 바뀌었습니다. 입력은 유지했습니다. 변경 내용을 따로 보관한 뒤 취소하고 다시 열어 최신 정보를 확인해 주세요.'
           : /EMPLOYEE_ROLE_UPDATE_FORBIDDEN|POSITION_ROLE_REQUIRES_SEPARATE_REVIEW/.test(error?.message || '')
             ? '이 역할은 여기서 함께 저장할 수 없습니다. 권한 있는 운영총괄이 기존 운영 역할 관리에서 확인해야 합니다.' : null;
+        const editError = error?.message === 'DEPARTED_ON_REQUIRED' ? departureDateHelp : roleError;
         const departureError = /EMPLOYEE_DEPARTURE_ACCOUNT_BLOCK_FAILED|MENU_AUTHORITY_PROTECTED_ACCOUNT/.test(error?.message || '')
           ? '연결 계정을 차단할 수 없어 퇴사 처리를 저장하지 못했습니다. 운영총괄에서 계정 권한을 확인해 주세요.' : null;
-        window.alert(saved ? '저장은 처리됐으나 최신 정보를 불러오지 못했습니다. 다시 불러오기를 눌러 확인해 주세요.' : roleError || departureError || app().friendlyError?.(error) || error.message || '직원정보를 저장하지 못했습니다.');
+        window.alert(saved ? '저장은 처리됐으나 최신 정보를 불러오지 못했습니다. 다시 불러오기를 눌러 확인해 주세요.' : editError || departureError || app().friendlyError?.(error) || error.message || '직원정보를 저장하지 못했습니다.');
         controls.forEach((control, index) => { control.disabled = saved ? true : disabled[index]; });
         submit.disabled = false;
         if (saved) submit.textContent = '최신 정보 다시 불러오기';
@@ -1009,6 +1064,8 @@
     if (changes.full_name) bits.push(`이름: ${changes.full_name}`);
     if (changes.hired_on) bits.push(`입사일: ${changes.hired_on}`);
     if (changes.department_id) bits.push(`부서: ${optionName(context.departments, changes.department_id) || changes.department_id}`);
+    if (changes.concurrent_work_assistant) bits.push('근로지원인 겸임');
+    if (changes.worksite_id) bits.push(`근무지: ${optionName(context.worksites, changes.worksite_id) || '지정됨'}`);
     if (changes.position_id) bits.push(`직책: ${optionName(context.positions, changes.position_id) || changes.position_id}`);
     if (changes.employment_status) bits.push(`재직: ${statusLabel(changes.employment_status)}`);
     if (changes.attendance_required !== undefined) bits.push(`근태대상: ${changes.attendance_required ? '예' : '아니오'}`);
@@ -1368,55 +1425,9 @@
     });
   }
 
-  function organizationChart(context) {
-    const section = el('section', null, 'dashboard-section');
-    const title = el('h3', '조직도 · ERP 등록 기준');
-    title.tabIndex = -1;
-    title.dataset.employeeOrganizationHeading = '1';
-    section.append(title);
-    section.append(el('p', context.access_level === 'operations_manager'
-      ? '직원 관리에 등록된 부서와 직책을 표시합니다. 실제 업무 분장이나 보고 관계를 뜻하지 않습니다.'
-      : '현재 직원 관리에서 조회할 수 있는 범위만 표시합니다. 실제 업무 분장이나 보고 관계를 뜻하지 않습니다.', 'help'));
-
-    // Only the roster returned by the existing authorized RPC is used. No separate directory or hierarchy.
-    const employees = arr(context.employees).filter(item => ['active', 'leave'].includes(item.employment_status));
-    if (!employees.length) {
-      section.append(el('p', '이 범위에서 표시할 재직 직원이 없습니다.', 'message'));
-      return section;
-    }
-    const positions = new Map(arr(context.positions).map(item => [item.id, item]));
-    const groups = new Map(arr(context.departments).map(item => [item.id, { name: item.name, people: [] }]));
-    const unknown = { name: '부서 미지정·확인 필요', people: [] };
-    const leads = new Set(['ceo', 'representative_director', 'executive_director', 'department_lead', 'operations_manager', 'promotion_lead']);
-    const byName = (a, b) => String(a.full_name || '').localeCompare(String(b.full_name || ''), 'ko');
-    for (const item of employees) {
-      const position = positions.get(item.position_id);
-      const isVerified = Boolean(position?.name) && (!item.position_name || position.name === item.position_name);
-      const group = groups.get(item.department_id);
-      const matchDepartment = group?.name && (!item.department_name || group.name === item.department_name);
-      (matchDepartment ? group : unknown).people.push({
-        full_name: item.full_name,
-        position: isVerified ? position.name : item.position_id ? '직책 확인 필요' : '직책 미지정',
-        lead: isVerified && leads.has(position.code)
-      });
-    }
-
-    const grid = el('div', null, 'employee-request-grid');
-    for (const { name, people } of [...groups.values(), unknown]) {
-      if (!people.length) continue;
-      const card = el('article', null, 'dashboard-card');
-      card.append(el('h4', name), el('p', people.length + '명', 'help'));
-      for (const [title, members] of [['등록된 책임 직책', people.filter(item => item.lead)], ['구성원', people.filter(item => !item.lead)]]) {
-        if (!members.length) continue;
-        card.append(el('p', title, 'help'));
-        const list = el('ul');
-        members.sort(byName).forEach(item => list.append(el('li', (item.full_name || '이름 미지정') + ' · ' + item.position)));
-        card.append(list);
-      }
-      grid.append(card);
-    }
-    section.append(grid);
-    return section;
+  function employeeViewTitle() {
+    if (activeEmployeeView === 'organization') return '조직도';
+    return activeEmployeeView === 'new' ? '신규 직원 등록' : '직원 관리';
   }
 
   function renderEmployeeManagement(context) {
@@ -1454,30 +1465,40 @@
       selectedEmployeeId = null;
     }
     const intro = el('header', null, 'employee-toolbar');
-    const viewTitle = activeEmployeeView === 'new' ? '신규 직원 등록'
-      : activeEmployeeView === 'organization' ? '조직도' : '직원 관리';
+    const viewTitle = employeeViewTitle();
     intro.append(el('h2', viewTitle));
     const desktopTitle = document.getElementById('desktop-page-title');
     if (desktopTitle) desktopTitle.textContent = viewTitle;
     const changeView = (view) => {
+      if (window.TaejangDashboard?.openMenu && (view === 'organization' || activeEmployeeView === 'organization')) {
+        return window.TaejangDashboard.openMenu(view === 'organization' ? 'employee.organization' : 'employee.manage');
+      }
       activeEmployeeView = view;
       selectedEmployeeId = null;
       renderEmployeeManagement(currentContext);
       (target.querySelector('[data-employee-organization-heading]') || target.querySelector('.employee-toolbar button'))?.focus();
     };
-    if (!context.registration_only && activeEmployeeView !== 'new') {
-      intro.append(button(activeEmployeeView === 'organization' ? '← 직원 목록' : '조직도 보기',
-        () => changeView(activeEmployeeView === 'organization' ? 'existing' : 'organization'), true));
+    if (activeEmployeeView === 'organization') {
+      const chart = el('section', null, 'dashboard-section employee-organization');
+      shell.append(chart);
+      target.replaceChildren(shell);
+      if (!window.TaejangEmployeeOrganization) {
+        chart.append(el('p', '조직도 화면을 불러오지 못했습니다. 새로고침해 주세요.', 'message error'));
+        return;
+      }
+      return window.TaejangEmployeeOrganization.open(chart, () => {
+        if (window.TaejangDashboard?.openMenu || currentContext) changeView('existing');
+        else openEmployeeManagement('existing');
+      });
     }
-    if (!context.registration_only && activeEmployeeView !== 'organization') {
+    if (!context.registration_only && activeEmployeeView !== 'new') {
+      intro.append(button('조직도 보기', () => changeView('organization'), true));
+    }
+    if (!context.registration_only) {
       intro.append(button(activeEmployeeView === 'new' ? '← 직원 목록' : '+ 직원 등록',
         () => changeView(activeEmployeeView === 'new' ? 'existing' : 'new'), true));
     }
     shell.append(intro);
-    if (activeEmployeeView === 'organization') {
-      shell.append(organizationChart(context));
-      target.replaceChildren(shell); return;
-    }
     if (activeEmployeeView === 'new') {
       const createSection = el('section', null, 'dashboard-section');
       createSection.append(el('h2', isOps || isGlobalPromotionLead ? '신규 직원 등록' : '신규 직원 등록 요청'));
@@ -1532,13 +1553,14 @@
     if (!allowedRoute(menu)) return;
     activeEmployeeMenu = menu;
     clearEmployeeContext();
-    activeEmployeeView = ['existing', 'new'].includes(view) ? view : 'existing'; selectedEmployeeId = null;
+    activeEmployeeView = ['existing', 'new', 'organization'].includes(view) ? view : 'existing'; selectedEmployeeId = null;
     const sequence = ++loadSequence;
     const target = main(); if (!target) return;
-    document.getElementById('desktop-page-title').textContent = activeEmployeeView === 'new' ? '신규 직원 등록' : '직원 관리';
+    document.getElementById('desktop-page-title').textContent = employeeViewTitle();
     const loading = el('p', '직원 정보를 불러오고 있습니다.', 'message'); target.replaceChildren(loading);
     loading.dataset.employeeLoading = '1';
     try {
+      if (activeEmployeeView === 'organization') return await renderEmployeeManagement({});
       const context = await loadEmployeeContext();
       if (sequence !== loadSequence || !loading.isConnected || !allowedRoute()) return;
       currentContext = context; renderEmployeeManagement(context);
@@ -1552,10 +1574,14 @@
   function syncNavigation() {
     // Compatibility no-op. Sidebar ownership belongs to dashboard-shell.
   }
-  function loadEmployeeContext() {
+  async function loadEmployeeContext() {
     const registrationOnly = activeEmployeeMenu === 'employee.new'
       && window.TaejangMenuAuthority?.delegated?.('employee.new');
-    return app().rpc(registrationOnly ? 'get_employee_registration_context' : 'get_employee_management_context');
+    const context = await app().rpc(registrationOnly ? 'get_employee_registration_context' : 'get_employee_management_context');
+    if (!Array.isArray(context?.employees)) return context;
+    // Payroll uses the same account name to identify the Google Play review account.
+    const employees = context.employees.filter(employee => !/^\[PLAY-REVIEW\]\s+Google Play Reviewer$/i.test(employee.full_name?.trim() || ''));
+    return { ...context, employees };
   }
   document.addEventListener('taejang-menu-authority-changed', () => {
     if (window.TaejangMenuAuthority?.allowed(activeEmployeeMenu, true) !== false) return;

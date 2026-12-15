@@ -131,3 +131,6 @@
 .partner-company-list.home-partner-grid li:nth-child(even) { border-left: 1px solid var(--line); }
 .partner-company-list .home-partner-logo img { width: auto; height: auto; max-width: min(165px, 100%); }
 .partner-company-list .home-partner-logo--bumhan img { max-width: min(205px, 100%); }
+
+.partnership-contact #inquiry > .page-link { margin-bottom: 16px; }
+.partnership-page .faq-q { word-break: keep-all; text-wrap: balance; }

@@ -180,8 +180,9 @@
 /* Header entries and their reserved space come from static HTML / styles.css. */
 
 @media (max-width: 760px) {
-  .about-principle-strip { grid-template-columns: 1fr; }
-  .about-principle-strip li + li { border-left: 0; border-top: 1px solid var(--line); }
+  .about-principle-strip { display: grid; grid-template-columns: 1fr; gap: 6px; padding-inline-start: 1.3em; border: 0; list-style: disc; }
+  .about-principle-strip li { padding: 0; }
+  .about-principle-strip li + li { border: 0; }
   .minhwa-result { grid-template-columns: 1fr; }
   .minhwa-flow { grid-template-columns: 1fr 1fr; }
   .minhwa-result-graphic span { min-height: 82px; }

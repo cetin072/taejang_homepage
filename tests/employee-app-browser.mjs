@@ -92,10 +92,12 @@ try {
     const mobileOrder = await page.locator('header .mobile-nav > a').evaluateAll(els => els.map(el => ({
       label: el.textContent.trim(), href: el.getAttribute('href')
     })));
-    const mobileStaffIndex = mobileOrder.findIndex(item => item.href === 'staff/');
     const mobileGuideIndex = mobileOrder.findIndex(item => /resources(?:\.html)?$/.test(item.href || ''));
-    assert.equal(mobileGuideIndex, mobileStaffIndex - 1, name + ': mobile resources precedes staff login');
-    assert.equal(mobileGuideIndex, mobileOrder.length - 2, name + ': mobile resources is before staff login');
+    assert.equal(mobileGuideIndex, mobileOrder.length - 1, name + ': resources is the last mobile menu link');
+    assert.equal(mobileOrder.some(item => item.href === 'staff/'), false, name + ': mobile menu omits staff sign-in');
+    const footerLogin = page.locator('footer').getByRole('link', { name: '임직원', exact: true });
+    assert.equal(await footerLogin.count(), 1, name + ': one staff login link in the footer');
+    assert.equal(await footerLogin.getAttribute('href'), 'staff/');
     if (width > 1000) {
       const header = await page.locator('.desktop-nav').evaluate(el => {
         const links = [...el.querySelectorAll('a')].map(a => a.getBoundingClientRect());
@@ -207,8 +209,12 @@ try {
       });
       assert.equal(mobileStyle.background, 'rgba(0, 0, 0, 0)', name + ': app guide has no button fill');
       assert.equal(mobileStyle.borderLeftWidth, '0px', name + ': app guide has no nested-menu divider');
-      const alignment = await mobileAppLink.evaluate(el => ({ app: el.getBoundingClientRect().left, staff: el.closest('nav').querySelector('.staff-nav').getBoundingClientRect().left, padding: getComputedStyle(el).paddingLeft }));
-      assert.equal(alignment.app, alignment.staff, name + ': independent utility links align');
+      const alignment = await mobileAppLink.evaluate(el => ({
+        app: el.getBoundingClientRect().left,
+        previous: el.previousElementSibling.getBoundingClientRect().left,
+        padding: getComputedStyle(el).paddingLeft
+      }));
+      assert.equal(alignment.app, alignment.previous, name + ': public menu links align');
       assert.equal(alignment.padding, '0px', name + ': no app indentation');
       assert.equal(mobileStyle.color, 'rgb(27, 67, 50)', name + ': app guide readable');
       assert.equal(mobileStyle.contact, 'rgba(0, 0, 0, 0)', name + ': contact uses the standard mobile link');

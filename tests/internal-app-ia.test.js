@@ -81,7 +81,7 @@ test('promotion staff and lead share canonical categories with capability-filter
 test('operations master sidebar preserves functional grouping and official channels', () => {
   const { registry, sections, plain } = loadNavigationContract();
   const group = key => plain(registry.items()).filter(item => registry.sectionForItem(item)?.key === key).map(item => item.key);
-  assert.deepEqual(group('people-attendance').slice(0, 3), ['employee.manage', 'employee.new', 'account.approval']);
+  assert.deepEqual(group('people-attendance').slice(0, 4), ['employee.manage', 'employee.organization', 'employee.new', 'account.approval']);
   assert.deepEqual(group('official_channels'), ['public.homepage', 'public.blog', 'public.youtube']);
   assert.equal(sections.at(-1).key, 'official_channels');
   assert.doesNotMatch(nav, /작업 매뉴얼/);

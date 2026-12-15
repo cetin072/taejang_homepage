@@ -81,7 +81,8 @@
     if (!nav) return;
 
     [...nav.querySelectorAll('button, a')].forEach(node => {
-      const menuKey = node.dataset?.menuKey;
+      const key = node.dataset?.menuKey;
+      const menuKey = window.TaejangPlatformNavigationRegistry?.byKey?.(key)?.authorityKey || key;
       const authority = window.TaejangMenuAuthority;
       if (menuKey && authority?.decision(menuKey) !== undefined) {
         applyNavigationState(node, authority.allowed(menuKey, false), menuKey);

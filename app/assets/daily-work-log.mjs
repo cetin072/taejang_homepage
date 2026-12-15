@@ -6,6 +6,7 @@ const key='daily_work.manage';
 const specs=[['work_done','① 오늘의 업무 내용'],['staff_notes','② 근로자 특이사항'],['other_notes','③ 기타 · 보고가 필요한 내용']];
 const safety='긴급상황(사고·부상·무단결근·근로자 갈등·장비 고장)은 기록과 별도로 즉시 이사·대표에게 연락하세요.';
 const heading='태장 일일 작업기록지';
+const printSizes=[['13','기본 (13pt)'],['15','크게 (15pt)'],['17','아주 크게 (17pt)']];
 let active, stopPrint;
 const element=(tag,text='',className='')=>Object.assign(document.createElement(tag),{textContent:text,className});
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -16,7 +17,7 @@ const actor=()=>{
  if(!context?.id||context.account_status!=='active'||context.role_simulation?.active||
     !roles.some(r=>actual.includes(r))||!roles.some(r=>effective.includes(r))||
     window.TaejangMenuAuthority?.allowed(key,true)===false)return null;
- return {token:context.id+'|'+actual.slice().sort().join(',')+'|'+effective.slice().sort().join(','),
+ return {id:context.id,token:context.id+'|'+actual.slice().sort().join(',')+'|'+effective.slice().sort().join(','),
   readAll:supervisors.some(r=>actual.includes(r))&&supervisors.some(r=>effective.includes(r))};
 };
 
@@ -157,12 +158,25 @@ export function mountDailyWork(container){
  });
  function printCurrent(){
   if(!valid()||!current||state.dirty||state.scheduleEdits)return;stopPrint?.();cleanPrint();
-  const view=element('div','','dwl');view.id='daily-work-print';view.append(reportDocument(current));document.body.append(view);
+  const view=element('div','','dwl');view.id='daily-work-print';
+  if(printSize.value) view.style.setProperty('--dwl-print-font-size',printSize.value+'pt');
+  view.append(reportDocument(current));document.body.append(view);
   try {stopPrint=printErpPdf(workReportFilename(current),undefined,()=>{cleanPrint();stopPrint=null;});}
   catch{cleanPrint();report('PDF 인쇄창을 열지 못했습니다.',true);}
  }
  const pdf=btn(controls,'PDF 저장 / 인쇄',printCurrent);
  const saveAndPrint=element('button','저장 후 인쇄','button');saveAndPrint.type='submit';controls.append(saveAndPrint);
+ const printSize=labeled(controls,'인쇄 글자 크기','select');
+ printSize.parentElement.classList.add('dwl-print-size');
+ for(const [size,label] of printSizes) printSize.add(new Option(label,size));
+ const printSizeKey='taejang.dailyWork.printSize.'+session.id;
+ try{
+  const savedSize=localStorage.getItem(printSizeKey);
+  if(printSizes.some(([size])=>size===savedSize))printSize.value=savedSize;
+ }catch{/* Storage can be unavailable in private or restricted browsers. */}
+ printSize.addEventListener('change',()=>{
+  try{localStorage.setItem(printSizeKey,printSize.value);}catch{/* The choice still applies in this view. */}
+ });
  form.append(controls);root.append(form,filters);
  function canLeave(){return (!state.dirty&&!state.scheduleEdits)||window.confirm('저장하지 않은 수정 내용을 버릴까요?');}
  function update(){
@@ -179,7 +193,7 @@ export function mountDailyWork(container){
   report(row?'기록 No. '+row.id+' · '+row.author_name+(row.can_edit?'':' · 읽기 전용'):'');
  }
  date.addEventListener('input',resetSchedules);
- form.addEventListener('input',e=>{if(!schedulePanel.contains(e.target)){state.dirty=true;update();}});
+ form.addEventListener('input',e=>{if(e.target!==printSize&&!schedulePanel.contains(e.target)){state.dirty=true;update();}});
  form.addEventListener('submit',async e=>{
   e.preventDefault();if(!valid()||saving||loadingSchedules||current?.can_edit===false)return;
   if(!morning.checked&&!afternoon.checked){report('오전 또는 오후를 하나 이상 선택하세요.',true);morning.focus();return;}

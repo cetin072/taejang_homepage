@@ -132,6 +132,8 @@ try {
    return route.fulfill({contentType:u.pathname.endsWith('.css')?'text/css':'text/javascript',body:readFileSync('.'+u.pathname,'utf8')});
   });
   await p.goto('https://fixture.test/');
+  const printSize=p.getByLabel('인쇄 글자 크기',{exact:true});
+  await expect(printSize).toHaveValue('13');
   await p.getByLabel('작성일',{exact:true}).fill(date);
   await p.getByRole('checkbox',{name:'오전',exact:true}).check();
   await p.getByRole('checkbox',{name:'오후',exact:true}).check();
@@ -168,13 +170,41 @@ try {
   const xml=await file.file('word/document.xml').async('string');
   assert.match(xml,/검수용 업무 &amp; &lt;포장&gt;/);assert.match(xml,/둘째 줄/);assert.match(xml,/오전 · 오후/);assert.match(xml,/이사/);assert.match(xml,/대표/);
   if(width===1440)assert.match(xml,/다음 날 일정/);
-  await p.getByRole('button',{name:'PDF 저장 / 인쇄',exact:true}).click();
-  await expect(p.locator('#daily-work-print')).toHaveText(/검수용 업무 & <포장>/);
-  assert.equal(await p.title(),filename,'browser PDF save title uses report date and author');
-  const pdf=await p.pdf({preferCSSPageSize:true});
-  assert.equal(pdf.toString('ascii',0,4),'%PDF');
-  await p.evaluate(()=>dispatchEvent(new Event('afterprint')));
-  await expect(p.locator('#daily-work-print')).toHaveCount(0);
+  const printButton=p.getByRole('button',{name:'PDF 저장 / 인쇄',exact:true});
+  const printView=p.locator('#daily-work-print');
+  async function verifyPrint(size){
+   await p.emulateMedia({media:'print'});
+   await expect(printView).toHaveText(/검수용 업무 & <포장>/);
+   const actualPoints=await printView.locator('.dwl-text').first().evaluate(node=>parseFloat(getComputedStyle(node).fontSize)*.75);
+   assert.ok(Math.abs(actualPoints-size)<.01,'printed body uses '+size+'pt');
+   assert.equal(await p.title(),filename,'browser PDF save title uses report date and author');
+   const pdf=await p.pdf({preferCSSPageSize:true});
+   assert.equal(pdf.toString('ascii',0,4),'%PDF');
+   await p.evaluate(()=>dispatchEvent(new Event('afterprint')));
+   await expect(printView).toHaveCount(0);
+   await p.emulateMedia({media:'screen'});
+  }
+  await printButton.click();
+  await verifyPrint(13);
+  await printSize.selectOption(width===1440?'17':'15');
+  await expect(printButton).toBeEnabled();
+  await expect(p.getByRole('button',{name:'Word 다운로드',exact:true})).toBeEnabled();
+  if(width===1440){
+   await p.getByRole('button',{name:'저장 후 인쇄',exact:true}).click();
+   await expect(p.getByRole('status')).toContainText('일지를 저장했습니다.');
+   await verifyPrint(17);
+  }else{
+   await printButton.click();
+   await verifyPrint(15);
+  }
+  await p.reload();
+  await expect(printSize).toHaveValue(width===1440?'17':'15');
+  await p.evaluate(async()=>{
+   window.TaejangApp.getAccessContext=()=>({id:'alternate-account',account_status:'active'});
+   const {mountDailyWork}=await import('/app/assets/daily-work-log.mjs');
+   mountDailyWork(document.querySelector('main'));
+  });
+  await expect(printSize).toHaveValue('13');
   await p.evaluate(()=>{window.role='general_worker';document.dispatchEvent(new Event('taejang-capabilities-changed'));});
   await expect(p.getByLabel('① 오늘의 업무 내용')).toHaveCount(0);
   assert.deepEqual(errors,[]);

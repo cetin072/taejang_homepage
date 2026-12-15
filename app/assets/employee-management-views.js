@@ -24,6 +24,9 @@
     const profile = employee.linked_profile;
     const status = profile?.account_status;
     const linked = Boolean(profile);
+    if (employee.employment_status === 'departed' && status === 'active') {
+      return { linked, review: true, label: '퇴사 · 계정 활성' };
+    }
     const review = reviewIds.has(employee.id) || (linked && !['active', 'inactive', 'suspended', 'departed', 'deleted'].includes(status));
     const label = !linked ? '앱 미연결' : status === 'active' ? '앱 연결됨'
       : status === 'departed' ? '퇴사 · 접근 차단'
@@ -31,11 +34,16 @@
     return { linked, review, label };
   }
 
+  function positionLabel(employee, fallback = '미지정') {
+    const title = employee.position_name || fallback;
+    return employee.concurrent_work_assistant && title !== '근로지원인' ? title + ' · 근로지원인' : title;
+  }
+
   function filterEmployees(employees, state, reviewIds) {
     const query = state.search.trim().toLowerCase();
     return arr(employees).filter(employee => {
       const account = accountState(employee, reviewIds);
-      return (!query || [employee.full_name, employee.employee_id].some(value => String(value || '').toLowerCase().includes(query)))
+      return (!query || [employee.full_name, employee.employee_id, positionLabel(employee)].some(value => String(value || '').toLowerCase().includes(query)))
         && (!state.employment || (state.employment === 'departed' ? employee.employment_status === 'departed' : ['active', 'leave'].includes(employee.employment_status)))
         && (!state.account || (state.account === 'review' ? account.review : state.account === 'linked' ? account.linked : !account.linked))
         && (!state.photo || (state.photo === 'yes' ? Boolean(employee.profile_photo_path) : !employee.profile_photo_path));
@@ -60,7 +68,7 @@
     return '';
   }
 
-  const workerPositions = new Set(['staff', 'general_worker']);
+  const workerPositions = new Set(['staff', 'general_worker', 'intern']);
   const workShifts = ['오전반', '오후반', '근무반 미지정'];
   const workShift = employee => workShifts.includes(employee.work_shift) ? employee.work_shift : '근무반 미지정';
 
@@ -163,7 +171,7 @@
           row.append(avatar(employee, employee.profile_photo_path));
           [
             [employee.employee_id, 'id'], [employee.full_name, 'name'], [employee.department_name || '미배정', 'department'],
-            [issue || employee.position_name || ranks.get(employee.position_id)?.name || '미지정', 'position'], [statusLabel(employee.employment_status), 'employment']
+            [issue || positionLabel(employee, ranks.get(employee.position_id)?.name), 'position'], [statusLabel(employee.employment_status), 'employment']
           ].forEach(([value, name]) => row.append(el('span', value, `employee-list-${name}`)));
           const accountCell = el('span', null, 'employee-list-account'); accountCell.append(badge(account.label, account.review)); row.append(accountCell);
           row.append(el('span', employee.attendance_required ? '근태 대상' : '근태 제외', 'employee-list-attendance'));
@@ -186,7 +194,7 @@
       const back = button('← 직원 목록', backToList, true);
       const head = el('header', null, 'employee-profile-head');
       const title = el('div'); const heading = el('h2', employee.full_name); heading.tabIndex = -1; heading.dataset.employeeHeading = '1';
-      title.append(heading, el('p', employee.employee_id), el('p', `${employee.department_name || '미배정'} · ${employee.position_name || '미지정'}`));
+      title.append(heading, el('p', employee.employee_id), el('p', `${employee.department_name || '미배정'} · ${positionLabel(employee)}`));
       const badges = el('div', null, 'employee-badges'); badges.append(badge(statusLabel(employee.employment_status)), badge(account.label), badge(employee.attendance_required ? '근태 대상' : '근태 제외'));
       if (account.review) badges.append(badge('연결 확인 필요', true)); title.append(badges);
       const photoActions = el('div', null, 'employee-photo-actions employee-profile-photo-actions');
@@ -215,8 +223,8 @@
         && window.TaejangApp?.getRoute?.() === 'operations_manager';
       const canShowWorkTerms = ['operations_manager', 'promotion_lead_global'].includes(context.access_level);
       const values = meta([
-        ['이름', employee.full_name], ['직원번호', employee.employee_id], ['부서', employee.department_name || '미배정'], ['직책', employee.position_name],
-        ['입사일', employee.hired_on], ['퇴사일', employee.departed_on || '—'], ['재직상태', statusLabel(employee.employment_status)], ['근태대상', employee.attendance_required ? '대상' : '제외'],
+        ['이름', employee.full_name], ['직원번호', employee.employee_id], ['부서', employee.department_name || '미배정'], ['직책', positionLabel(employee)],
+        ['근무지', employee.worksite_name || '미배정'], ['입사일', employee.hired_on], ['퇴사일', employee.departed_on || '—'], ['재직상태', statusLabel(employee.employment_status)], ['근태대상', employee.attendance_required ? '대상' : '제외'],
         ...(canShowEmail ? [['이메일', profile?.work_email || '미등록']] : [])
       ]); basic.append(values);
       if (canShowWorkTerms) {
@@ -340,7 +348,9 @@
 
       const record = section('기록 / 점검', 'employee-section-record', 'records');
       record.append(el('p', `앱 계정: ${account.label}`));
-      if (account.review) record.append(el('p', '연결 확인 필요 — 같은 이름·입사일의 연결/미연결 기록 또는 확인되지 않은 계정 상태가 있습니다. 중복 확정이 아니며 별도 확인이 필요합니다.', 'employee-protected-note'));
+      if (employee.employment_status === 'departed' && profile?.account_status === 'active') {
+        record.append(el('p', '퇴사한 직원의 연결 계정이 활성 상태입니다. 운영총괄이 계정 상태를 확인해 주세요.', 'employee-protected-note'));
+      } else if (account.review) record.append(el('p', '연결 확인 필요 — 같은 이름·입사일의 연결/미연결 기록 또는 확인되지 않은 계정 상태가 있습니다. 중복 확정이 아니며 별도 확인이 필요합니다.', 'employee-protected-note'));
       else record.append(el('p', '현재 조회 가능한 정보에서 추가 연결 경고가 없습니다.', 'help'));
       const requests = arr(context.change_requests).filter(request => request.employee_uuid === employee.id);
       if (!requests.length) record.append(el('p', '현재 조회 가능한 직원정보 변경 요청이 없습니다.', 'help'));

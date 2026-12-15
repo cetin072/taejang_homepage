@@ -267,12 +267,11 @@
   }
 
   function pendingMedia(file) {
-    const base = String(file.name || '공지 사진').replace(/\.[^.]+$/, '').trim().slice(0, 240) || '공지 사진';
     return {
       kind: 'pending',
       key: crypto.randomUUID(),
       file,
-      alt_text: base,
+      alt_text: '공지 사진',
       signed_url: URL.createObjectURL(file),
     };
   }
@@ -353,14 +352,15 @@
       }
 
       const label = document.createElement('label');
-      label.textContent = '사진 설명';
+      label.textContent = '대체 텍스트 (화면 낭독용)';
       const input = document.createElement('input');
       input.type = 'text';
       input.maxLength = 240;
-      input.required = true;
-      input.value = item.alt_text || '';
+      input.placeholder = '공지 사진';
+      input.value = item.alt_text === '공지 사진' ? '' : item.alt_text;
       input.addEventListener('input', () => {
-        item.alt_text = input.value;
+        item.alt_text = input.value.trim() || '공지 사진';
+        syncBodyEditor();
         void renderPreview();
       });
       label.append(input);
@@ -893,7 +893,8 @@
         showMessage('공지를 조회할 권한이 없습니다. 운영총괄에게 권한을 확인해주세요.', true);
         return false;
       }
-      ui.element('notice-list-summary').textContent = '목록 조회 실패 — 이전 결과입니다. 검색 결과가 없다는 뜻이 아닙니다.';
+      ui.element('notice-list-summary').textContent = notices.length || preserveMessage
+        ? '목록 조회 실패 — 이전 결과입니다. 검색 결과가 없다는 뜻이 아닙니다.' : '';
       if (!preserveMessage) showMessage('공지 목록을 불러오지 못했습니다. 잠시 후 다시 시도하세요.', true);
       return false;
     } finally {
