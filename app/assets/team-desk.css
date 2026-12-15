@@ -154,10 +154,10 @@
  .td-interview-sheet .tis-head{padding-bottom:2mm;border-bottom:2pt solid #165a58;font-size:10pt}
  .td-interview-sheet .tis-top{margin-top:4mm}
  .td-interview-sheet h1{font-size:25pt;letter-spacing:.18em;font-weight:800}
- .td-interview-sheet h2{font-size:13pt;font-weight:700;color:#165a58;margin:5mm 0 2mm;white-space:pre;break-after:avoid}
+ .td-interview-sheet h2{font-size:13pt;font-weight:700;color:#165a58;margin:3mm 0 1.5mm;white-space:pre;break-after:avoid}
  .td-interview-sheet table{table-layout:fixed;width:100%;border-collapse:collapse;font:inherit;color:inherit}
  .td-interview-sheet tr:not(.tis-long){break-inside:avoid}
- .td-interview-sheet :is(th,td){border:.65pt solid #9eaeaf;padding:1.8mm 2.5mm;text-align:left;vertical-align:middle;white-space:pre-wrap;overflow-wrap:anywhere}
+ .td-interview-sheet :is(th,td){border:.65pt solid #9eaeaf;padding:1.35mm 2.5mm;text-align:left;vertical-align:middle;white-space:pre-wrap;overflow-wrap:anywhere}
  .td-interview-sheet th{font-size:10pt;background:#edf3f3;font-weight:700}
  .td-interview-sheet .tis-approval{width:68mm}
  .td-interview-sheet .tis-approval :is(th,td){text-align:center}
@@ -165,9 +165,9 @@
  .td-interview-sheet .tis-basic th{width:17%}
  .td-interview-sheet .tis-words th:first-child{width:30%}
  .td-interview-sheet .tis-words :is(td,th):nth-child(2){width:12%;text-align:center;padding-inline:1mm}
- .td-interview-sheet .tis-words td{height:16mm}
+ .td-interview-sheet .tis-words td{height:13mm}
  .td-interview-sheet .tis-words td:first-child{font-size:10.5pt}
  .td-interview-sheet .tis-action th{width:21%}
- .td-interview-sheet .tis-guide{font-size:9.5pt;line-height:1.55;margin-top:5mm;break-inside:avoid}
+ .td-interview-sheet .tis-guide{font-size:9.5pt;line-height:1.55;margin-top:3mm;break-inside:avoid}
  .td-interview-sheet .tis-guide p:nth-child(5){margin-top:2mm;padding-top:2mm;border-top:.65pt solid #9eaeaf;font-size:9pt}
 }
