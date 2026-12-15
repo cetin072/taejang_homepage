@@ -20,11 +20,14 @@
     return ids;
   }
 
+  const activeAfterDeparture = employee =>
+    employee.employment_status === 'departed' && employee.linked_profile?.account_status === 'active';
+
   function accountState(employee, reviewIds) {
     const profile = employee.linked_profile;
     const status = profile?.account_status;
     const linked = Boolean(profile);
-    if (employee.employment_status === 'departed' && status === 'active') {
+    if (activeAfterDeparture(employee)) {
       return { linked, review: true, label: '퇴사 · 계정 활성' };
     }
     const review = reviewIds.has(employee.id) || (linked && !['active', 'inactive', 'suspended', 'departed', 'deleted'].includes(status));
@@ -184,6 +187,21 @@
       [[search, 'search', 'input'], [employment, 'employment', 'change'], [account, 'account', 'change'], [photo, 'photo', 'change'], [sort, 'sort', 'change']].forEach(([control, key, event]) => {
         control.addEventListener(event, () => { listState[key] = control.value; render(); });
       });
+      // The default roster excludes departed staff. Check the original authorized
+      // list before applying personal filters, without requesting another directory.
+      if (context.access_level === 'operations_manager' && window.TaejangApp?.getRoute?.() === 'operations_manager') {
+        const pending = employees.filter(activeAfterDeparture);
+        if (pending.length) {
+          const notice = el('div', null, 'employee-protected-note employee-toolbar employee-departure-alert');
+          notice.append(el('strong', `퇴사자 ${pending.length}명 · 앱 계정 활성`));
+          for (const employee of pending) {
+            const review = button(employee.full_name + ' 계정 확인', () => selectEmployee(employee.id, 'account'), true);
+            review.setAttribute('aria-label', review.textContent + ' · ' + employee.employee_id);
+            notice.append(review);
+          }
+          section.append(notice);
+        }
+      }
       render(); section.append(count, filters, head, list); return section;
     }
 
@@ -274,7 +292,7 @@
         ['이메일', profile?.work_email || '표시 가능한 정보 없음'], ['연결 점검', account.review ? '연결 확인 필요' : '현재 조회 범위에서 추가 경고 없음']
       ]));
       if (!profile && employee.employment_status !== 'departed') appSection.append(el('p','계정 발급 필요','help'));
-      else if (profile?.account_status === 'active' && employee.employment_status === 'departed')
+      else if (activeAfterDeparture(employee))
         appSection.append(el('p','퇴사 기록에 활성 계정이 연결돼 있습니다. 계정 차단 상태를 확인해 주세요.','employee-protected-note'));
       else if (!account.review && profile?.account_status==='active' && employee.employment_status==='active' && passwordResetPanel)
         appSection.append(passwordResetPanel(employee));
@@ -348,7 +366,7 @@
 
       const record = section('기록 / 점검', 'employee-section-record', 'records');
       record.append(el('p', `앱 계정: ${account.label}`));
-      if (employee.employment_status === 'departed' && profile?.account_status === 'active') {
+      if (activeAfterDeparture(employee)) {
         record.append(el('p', '퇴사한 직원의 연결 계정이 활성 상태입니다. 운영총괄이 계정 상태를 확인해 주세요.', 'employee-protected-note'));
       } else if (account.review) record.append(el('p', '연결 확인 필요 — 같은 이름·입사일의 연결/미연결 기록 또는 확인되지 않은 계정 상태가 있습니다. 중복 확정이 아니며 별도 확인이 필요합니다.', 'employee-protected-note'));
       else record.append(el('p', '현재 조회 가능한 정보에서 추가 연결 경고가 없습니다.', 'help'));

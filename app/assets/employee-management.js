@@ -1453,6 +1453,8 @@
     const previous = selectedEmployeeId;
     selectedEmployeeId = null;
     dialog.close(); dialog.remove();
+    // Native dialogs return focus to the opener when the list is unchanged.
+    if (renderedListContext === currentContext && target.contains(document.activeElement)) return;
     if (renderedListContext !== currentContext) {
       const workspace = target.closest('.app-workspace');
       const scroll = workspace?.scrollTop ?? window.scrollY;
@@ -1468,7 +1470,7 @@
     if (!window.TaejangEmployeeViews) throw new Error('직원관리 화면 파일을 불러오지 못했습니다. 새로고침해 주세요.');
     return window.TaejangEmployeeViews.create({
       el, button, input, select, field, setAvatar, statusLabel, listState,
-      selectEmployee: id => { selectedEmployeeId = id; renderEmployeeManagement(currentContext); },
+      selectEmployee: (id, section) => { selectedEmployeeId = id; renderEmployeeManagement(currentContext, section); },
       backToList: closeEmployeeProfile,
       makeEmployeeForm, roleSummaryPanel, photoPicker, disabilityPanel, welfarePanel, sensitiveIdentityPanel, residentNumberPanel, insuranceDeductionPanel, passwordResetPanel,
       nationalPensionAgeLabel, employmentInsuranceAgeLabel, requestLabel, requestSummary,
@@ -1488,7 +1490,7 @@
     return activeEmployeeView === 'new' ? '신규 직원 등록' : '직원 관리';
   }
 
-  function renderEmployeeManagement(context) {
+  function renderEmployeeManagement(context, initialSection) {
     if (!allowedRoute()) return;
     const target = main(); if (!target) return;
     const views = getViews();
@@ -1503,7 +1505,7 @@
         const previous = dialog?.querySelector('[data-employee-profile]');
         const expanded = previous?.dataset.employeeProfile === employee.id
           ? [...previous.querySelectorAll('[data-employee-section][open]')].map(node => node.dataset.employeeSection)
-          : [];
+          : initialSection ? [initialSection] : [];
         if (!existing) return;
         if (!dialog) {
           dialog = el('dialog', null, 'erp-record-review erp-employee-review');
@@ -1518,7 +1520,10 @@
         dialog.replaceChildren(profile);
         editedProfileControls.set(dialog, new Set());
         if (!dialog.open) dialog.showModal();
-        heading.focus({ preventScroll:true }); return;
+        const summary = initialSection && profile.querySelector('[data-employee-section][open] > summary');
+        if (summary) summary.focus();
+        else heading.focus({ preventScroll:true });
+        return;
       }
       selectedEmployeeId = null;
     }
