@@ -50,6 +50,48 @@ window.TaejangApp={getRoute:()=>role,friendlyError:e=>e.message,rpc:async(name,a
  failLoad=false;await window.TaejangPublicationAdmin.openPublicationAdmin();click('게시글 수정');await settle();click('취소');await settle();assert(text().includes('공개 홍보글 관리'),'cancel back to list');
  role='promotion_lead';items[0].published_at=new Date(Date.now()-3600000).toISOString();await window.TaejangPublicationAdmin.openPublicationAdmin();
  assert(!text().includes('게시글 수정'),'lead gets no ops button');assert(text().includes('수정 요청')&&text().includes('수정'),'lead existing recent and late paths');
+ // Synthetic writes only. Hold replies to exercise duplicate submits and menu changes.
+ const originalRpc=TaejangApp.rpc,writes=[];
+ let finish;
+ window.prompt=()=>'합성 자료 정리';
+ TaejangApp.rpc=(name,args)=>{
+   if(name==='list_public_content_change_requests')return Promise.resolve([{id:'req',status:'pending',current_title:'수정 검수'}]);
+   if(['archive_promotion_content','lead_archive_recent_promotion_content','review_public_content_change_request','create_public_content_change_request'].includes(name)){
+     writes.push({name,args});
+     return new Promise(resolve=>{finish=resolve;});
+   }
+   return originalRpc(name,args);
+ };
+ const main=document.getElementById('dashboard-main');
+ const action=label=>[...main.querySelectorAll('button')].find(b=>b.textContent===label);
+ const send=action('운영총괄에게 수정 요청');
+ const fields=send.closest('form').querySelectorAll('input,textarea');
+ fields[0].value='https://example.test/news';fields[2].value='수정 제목 유지';fields[5].value='검수 요청';
+ send.click();send.click();
+ assert(writes.length===1&&send.disabled&&fields[2].disabled,'one change request');
+ finish({ok:false});await settle();
+ assert(send.isConnected&&!send.disabled&&!fields[2].disabled&&fields[2].value==='수정 제목 유지','rejected request keeps inputs');
+ const recent=action('24시간 내 삭제');
+ recent.click();recent.click();
+ assert(writes.length===2&&writes[1].name==='lead_archive_recent_promotion_content','recent archive once');
+ main.textContent='다른 메뉴';finish({ok:true});await settle();
+ assert(text()==='다른 메뉴','archive cannot reopen a departed screen');
+ role='operations_manager';
+ await TaejangPublicationAdmin.openPublicationAdmin();
+ const approve=action('승인'),reject=action('반려');
+ approve.click();reject.click();
+ assert(writes.length===3&&writes[2].args.p_action==='approve'&&reject.disabled,'opposing review blocked');
+ finish({ok:false});await settle();
+ assert(!approve.disabled&&!reject.disabled,'decision controls restored');
+ const remove=action('삭제');
+ remove.click();remove.click();
+ assert(writes.length===4&&writes[3].name==='archive_promotion_content'&&writes[3].args.p_content_id==='own','operations archive once on correct post');
+ const reads=()=>calls.filter(c=>c.name==='get_promotion_publication_admin').length;
+ const count=reads();finish({ok:true});await settle();
+ assert(reads()===count+1,'one fresh list after success');
+ const loading=TaejangPublicationAdmin.openPublicationAdmin();
+ main.textContent='다른 메뉴';await loading;
+ assert(text()==='다른 메뉴','late list ignored');
  role='promotion_staff';const before=text();await window.TaejangPublicationAdmin.openPublicationAdmin();assert(text()===before,'staff cannot open management');
  document.getElementById('result').textContent='OPERATIONS_PUBLIC_TEXT_EDIT_GATE_PASS';
 })().catch(e=>document.getElementById('result').textContent='FAIL: '+e.stack);

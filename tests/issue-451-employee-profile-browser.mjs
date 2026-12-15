@@ -106,6 +106,44 @@ try {
         [mode==='late-read'?1:0,[mode==='direct'?'update_employee_field_audit_basic':'submit_employee_change_request']]);
     }
     console.log('EMPLOYEE_EDIT_RECOVERY_PASS:'+device);
+    await load();
+    await page.evaluate(async()=>{
+      fixtureContext.change_requests=[{id:'edit',status:'pending',request_type:'employee_update',requested_changes:{full_name:'가상 직원'}}];
+      fixtureContext.self_service_contact_requests=[{id:'contact',kind:'employee_contact',status:'pending',request_type:'contact_update',proposed_phone:'010-0000-0000'}];
+      const original=TaejangApp.rpc;
+      window.prompt=()=>'합성 검수 사유';
+      window.decisions=[];
+      TaejangApp.rpc=(name,args)=>{
+        if(!name.startsWith('review_employee'))return original(name,args);
+        decisions.push([name,args.p_request_id,args.p_action]);
+        return new Promise(resolve=>{window.finishDecision=resolve;});
+      };
+      await TaejangEmployeeManagement.openEmployeeManagement();
+      document.querySelector('.employee-request-grid').closest('details').open=true;
+    });
+    const requests=page.locator('.employee-request-grid article');
+    const decide=card=>card.evaluate(node=>{
+      const [approve,change,reject]=node.querySelectorAll('button');
+      approve.click();change.click();reject.click();
+    });
+    assert.deepEqual(await requests.locator('h3').allTextContents(),['직원정보 수정','연락처 변경']);
+    await decide(requests.first());
+    assert.equal(await requests.first().locator('button:enabled').count(),0);
+    assert.equal(await requests.last().locator('button:enabled').count(),3);
+    await page.evaluate(()=>finishDecision({ok:false}));
+    assert.equal(await requests.first().locator('button:enabled').count(),3);
+    await decide(requests.last());
+    await requests.last().scrollIntoViewIfNeeded();
+    await page.screenshot({path:path.join(output,device+'-pending-request.png')});
+    await page.evaluate(()=>{window.fail='refresh';fixtureContext.self_service_contact_requests=[];finishDecision({ok:true});});
+    await requests.last().getByText('승인 완료 · 목록 조회 실패',{exact:true}).waitFor();
+    await requests.last().getByRole('button',{name:'목록 다시 조회'}).click();
+    await page.locator('.employee-list-row').first().waitFor();
+    assert.equal(await requests.count(),1);
+    assert.deepEqual(await page.evaluate(()=>decisions),[
+      ['review_employee_change_request','edit','approve'],['review_employee_contact_change_request','contact','approve']
+    ]);
+    console.log('EMPLOYEE_REVIEW_GUARD_PASS:'+device);
     // Opening multiple employee records must not refetch the entire directory.
     await load();
     const directoryReads=()=>page.evaluate(()=>calls.filter(c=>c.name==='get_employee_management_context').length);

@@ -96,32 +96,59 @@
     }
   }
 
-  async function archiveRecent(item) {
-    const reason = window.prompt(`“${item.title}” 글을 공개 후 24시간 안에 내리는 이유를 적어주세요.`, '')?.trim();
-    if (!reason) return;
-    if (!window.confirm('공개 목록에서 내립니다. 원문과 감사기록은 복원 가능하게 보존됩니다. 계속할까요?')) return;
-    try {
-      await app().rpc('lead_archive_recent_promotion_content', { p_content_id: item.content_id, p_reason: reason });
-      await openPublicationAdmin();
-    } catch (error) {
-      window.alert(friendly(error, '글을 정리하지 못했습니다.'));
-    }
+  function publicationContext(source) {
+    const client = app();
+    const role = route();
+    return () => source.isConnected && !main()?.hidden && app() === client && route() === role;
   }
 
-  async function archiveAsOperations(item) {
+  function guardedUpdate(send, failure, success) {
+    return async event => {
+      const source = event.currentTarget;
+      const group = source.closest('article, form');
+      if (!group || !group.isConnected || group.hasAttribute('aria-busy') || source.disabled) return;
+      const current = publicationContext(source);
+      const controls = group.querySelectorAll('button:enabled, input:enabled, textarea:enabled, select:enabled');
+      const label = source.textContent;
+      group.setAttribute('aria-busy', 'true');
+      controls.forEach(control => { control.disabled = true; });
+      source.textContent = label + ' 중…';
+      try {
+        const result = await send();
+        if (result === false || !current()) return;
+        if (result?.ok !== true) {
+          window.alert('처리 결과를 확인하지 못했습니다. 목록에서 상태를 확인해 주세요.');
+          return;
+        }
+        if (result.requires_code_apply) window.alert('수정안을 승인했습니다. 원본 사이트에 반영해야 공개됩니다.');
+        else if (success) window.alert(success);
+        await openPublicationAdmin();
+      } catch (error) {
+        if (current()) window.alert(friendly(error, failure));
+      } finally {
+        controls.forEach(control => { control.disabled = false; });
+        group.removeAttribute('aria-busy');
+        source.textContent = label;
+      }
+    };
+  }
+
+  function archiveRecent(item) {
+    const reason = window.prompt(`“${item.title}” 글을 공개 후 24시간 안에 내리는 이유를 적어주세요.`, '')?.trim();
+    if (!reason) return false;
+    if (!window.confirm('공개 목록에서 내립니다. 원문과 감사기록은 복원 가능하게 보존됩니다. 계속할까요?')) return false;
+    return app().rpc('lead_archive_recent_promotion_content', { p_content_id: item.content_id, p_reason: reason });
+  }
+
+  function archiveAsOperations(item) {
     const reason = window.prompt(`“${item.title || '제목 없음'}” 글을 삭제하는 사유를 입력해 주세요.`, '')?.trim();
-    if (!reason) return;
-    if (!window.confirm('삭제하면 사용자 화면과 발행 목록에서 내려가고, 휴지통에서 복원할 수 있습니다. 계속할까요?')) return;
-    try {
-      await app().rpc('archive_promotion_content', {
-        p_content_id: item.content_id,
-        p_confirm_title: item.title || '',
-        p_reason: reason
-      });
-      await openPublicationAdmin();
-    } catch (error) {
-      window.alert(friendly(error, '글을 삭제하지 못했습니다.'));
-    }
+    if (!reason) return false;
+    if (!window.confirm('삭제하면 사용자 화면과 발행 목록에서 내려가고, 휴지통에서 복원할 수 있습니다. 계속할까요?')) return false;
+    return app().rpc('archive_promotion_content', {
+      p_content_id: item.content_id,
+      p_confirm_title: item.title || '',
+      p_reason: reason
+    });
   }
 
   function openArchiveManager() {
@@ -131,19 +158,22 @@
   }
 
   async function submitChangeRequest(payload) {
-    await app().rpc('create_public_content_change_request', payload);
+    return app().rpc('create_public_content_change_request', payload);
   }
 
   async function openMissingPhotoCorrection(item) {
     const target = setPage('발행글 누락 사진 보완',
       '기존 사진이 없는 공개글에 실제 승인 사진 한 장만 추가합니다. 원문·게시일·이전 승인 이력은 보존되며 운영총괄의 정정 기록이 남습니다.');
     if (!target) return;
+    const current = publicationContext(target.firstElementChild);
 
     let detail;
     try {
       detail = await app().rpc('get_operations_missing_promotion_photo', { p_content_id: item.content_id });
+      if (!current()) return;
       if (!detail?.revision_id || detail.public_media_count !== 0) throw new Error('누락 사진 대상이 아니거나 최근 수정된 글입니다.');
     } catch (error) {
+      if (!current()) return;
       target.append(el('p', friendly(error, '사진 보완 대상을 불러오지 못했습니다.'), 'message error'),
         button('목록으로', openPublicationAdmin, true));
       return;
@@ -189,6 +219,7 @@
       save.disabled = true;
       try {
         await preview.decode();
+        if (!current()) return;
         if (!window.confirm('선택한 사진 한 장을 기존 발행글에 추가합니다. 승인 이력과 게시일은 보존됩니다. 계속할까요?')) return;
         await app().rpc('operations_add_missing_promotion_photo', {
           p_content_id: detail.content_id,
@@ -198,6 +229,7 @@
           p_reason: reason.value.trim(),
           p_confirm_source: accepted.checked
         });
+        if (!current()) return;
         window.alert('대표사진이 등록되었습니다. 공개 페이지의 본문·목록·공유 이미지에서 확인할 수 있습니다.');
         await openPublicationAdmin();
       } catch (error) {
@@ -306,13 +338,15 @@
       : '공개 후 24시간이 지난 글은 삭제하지 않고 운영총괄에게 수정 요청만 상신합니다.');
     if (!target) return;
 
-    const intro = target.firstElementChild;
-    if (await window.TaejangLoadArticleEditor?.() === false || target.firstElementChild !== intro) return;
+    const current = publicationContext(target.firstElementChild);
+    if (await window.TaejangLoadArticleEditor?.() === false || !current()) return;
     let detail;
     if (operations) {
       try {
         detail = await app().rpc('get_operations_public_promotion_edit', { p_content_id: item.content_id });
+        if (!current()) return;
       } catch (error) {
+        if (!current()) return;
         target.append(el('p', friendly(error, '수정할 글을 불러오지 못했습니다.'), 'message error'));
         target.append(button('목록으로', openPublicationAdmin, true));
         return;
@@ -325,7 +359,7 @@
     } else {
       detail = item?.content_id ? await fetchPublicDetail(item.content_id) : null;
     }
-    if (target.firstElementChild !== intro) return;
+    if (!current()) return;
     if (item.lifecycle === 'published' && !Array.isArray(detail?.public_media)) {
       target.append(el('p', '현재 글과 사진을 불러오지 못했습니다. 목록에서 다시 열어 주세요.', 'message error'),
         button('목록으로', openPublicationAdmin, true));
@@ -376,6 +410,7 @@
             p_public_body: body.value.trim() || null,
             p_reason: reason.value.trim() || '게시 후 문구 정정'
           });
+          if (!current()) return;
           window.alert('게시글 수정이 반영되었습니다. 목록의 공개 화면에서 확인할 수 있습니다.');
         } else if (direct) {
           await app().rpc('lead_update_recent_promotion_content', {
@@ -398,8 +433,9 @@
             p_published_at: item.published_at || null
           });
         }
-        await openPublicationAdmin();
+        if (current()) await openPublicationAdmin();
       } catch (error) {
+        if (!current()) return;
         window.alert(error?.message?.includes('PROMOTION_PUBLIC_EDIT_REVISION_CONFLICT')
           ? '다른 사람이 먼저 수정했습니다. 입력 내용은 유지됩니다. 목록에서 최신 글을 다시 불러와 내용을 비교해 주세요.'
           : friendly(error, '수정 내용을 저장하지 못했습니다.'));
@@ -446,56 +482,42 @@
       field('수정 본문 또는 요청 내용', nextBody),
       field('수정 사유', reason)
     );
-    form.append(button('운영총괄에게 수정 요청', async () => {
+    form.append(button('운영총괄에게 수정 요청', guardedUpdate(() => {
       if (!url.value.trim() || !reason.value.trim()) {
         window.alert('공개 글 주소와 수정 사유를 입력해 주세요.');
-        return;
+        return false;
       }
       if (!nextTitle.value.trim() && !nextSummary.value.trim() && !nextBody.value.trim()) {
         window.alert('수정할 제목, 요약, 본문 또는 요청 내용 중 하나를 입력해 주세요.');
-        return;
+        return false;
       }
-      try {
-        await submitChangeRequest({
-          p_target_kind: 'archive',
-          p_target_key: url.value.trim(),
-          p_current_title: currentTitle.value.trim() || null,
-          p_current_summary: null,
-          p_proposed_title: nextTitle.value.trim() || null,
-          p_proposed_summary: nextSummary.value.trim() || null,
-          p_proposed_body: nextBody.value.trim() || null,
-          p_reason: reason.value.trim(),
-          p_published_at: null
-        });
-        window.alert('운영총괄에게 수정 요청을 보냈습니다.');
-        await openPublicationAdmin();
-      } catch (error) {
-        window.alert(friendly(error, '수정 요청을 보내지 못했습니다.'));
-      }
-    }));
+      return submitChangeRequest({
+        p_target_kind: 'archive',
+        p_target_key: url.value.trim(),
+        p_current_title: currentTitle.value.trim() || null,
+        p_current_summary: null,
+        p_proposed_title: nextTitle.value.trim() || null,
+        p_proposed_summary: nextSummary.value.trim() || null,
+        p_proposed_body: nextBody.value.trim() || null,
+        p_reason: reason.value.trim(),
+        p_published_at: null
+      });
+    }, '수정 요청을 보내지 못했습니다.', '운영총괄에게 수정 요청을 보냈습니다.')));
     section.append(form);
     return section;
   }
 
-  async function reviewChangeRequest(request, action) {
-    let comment = null;
-    if (action === 'reject') {
-      comment = window.prompt('반려 이유를 적어주세요.', '')?.trim();
-      if (!comment) return;
-    }
-    try {
-      const result = await app().rpc('review_public_content_change_request', {
-        p_request_id: request.id,
-        p_action: action,
-        p_comment: comment
-      });
-      if (result?.requires_code_apply) {
-        window.alert('수정안을 승인했습니다. 원본 사이트에 반영해야 공개됩니다.');
+  function reviewChangeRequest(request, action) {
+    return guardedUpdate(() => {
+      let comment = null;
+      if (action === 'reject') {
+        comment = window.prompt('반려 이유를 적어주세요.', '')?.trim();
+        if (!comment) return false;
       }
-      await openPublicationAdmin();
-    } catch (error) {
-      window.alert(friendly(error, '수정 요청을 처리하지 못했습니다.'));
-    }
+      return app().rpc('review_public_content_change_request', {
+        p_request_id: request.id, p_action: action, p_comment: comment
+      });
+    }, '수정 요청을 처리하지 못했습니다.');
   }
 
   function requestCard(request, isOperations) {
@@ -511,8 +533,8 @@
       const actions = document.createElement('div');
       actions.className = 'quick-links';
       actions.append(
-        button('승인', () => reviewChangeRequest(request, 'approve')),
-        button('반려', () => reviewChangeRequest(request, 'reject'), true)
+        button('승인', reviewChangeRequest(request, 'approve')),
+        button('반려', reviewChangeRequest(request, 'reject'), true)
       );
       card.append(actions);
     }
@@ -549,12 +571,13 @@
     checkbox.addEventListener('change', update); order.addEventListener('change', update);
     form.addEventListener('submit', async event => {
       event.preventDefault(); if (save.disabled) return;
+      const current = publicationContext(form);
       const next = desired(); checkbox.disabled = true; order.disabled = true; save.disabled = true;
       status.textContent = '저장하고 있습니다.'; status.classList.remove('error'); reload.hidden = true;
       try {
         const result = await app().rpc('set_promotion_editorial_slot', { p_content_id: item.content_id, p_slot: next, p_expected_slot: original });
         if (result?.ok !== true) throw new Error('기획기사 설정 저장 결과를 확인하지 못했습니다.');
-        await openPublicationAdmin();
+        if (current()) await openPublicationAdmin();
       } catch (error) {
         const code = error?.message || '';
         const conflict = /PROMOTION_EDITORIAL_(CONFLICT|SLOT_OCCUPIED)/.test(code);
@@ -594,7 +617,7 @@
       if (recent) {
         actions.append(
           button('수정', () => openChangeForm(item, true), true),
-          button('24시간 내 삭제', () => archiveRecent(item), true)
+          button('24시간 내 삭제', guardedUpdate(() => archiveRecent(item), '글을 정리하지 못했습니다.'), true)
         );
       } else {
         actions.append(button('수정 요청', () => openChangeForm(item, false), true));
@@ -609,7 +632,7 @@
       if (isPublic && item.can_operations_add_missing_photo === true) {
         actions.append(button('누락 사진 보완', () => openMissingPhotoCorrection(item), true));
       }
-      actions.append(button('삭제', () => archiveAsOperations(item), true));
+      actions.append(button('삭제', guardedUpdate(() => archiveAsOperations(item), '글을 삭제하지 못했습니다.'), true));
     }
 
     card.append(actions);
@@ -627,12 +650,14 @@
     if (!target) return;
     const loading = el('p', '공개 홍보글을 불러오고 있습니다.', 'message');
     target.append(loading);
+    const current = publicationContext(loading);
 
     try {
       const results = await Promise.allSettled([
         app().rpc('get_promotion_publication_admin'),
         app().rpc('list_public_content_change_requests')
       ]);
+      if (!current()) return;
       const publication = results[0].status === 'fulfilled' ? results[0].value : {};
       if (results[0].status === 'rejected') throw results[0].reason;
       const requests = results[1].status === 'fulfilled' ? arr(results[1].value) : [];

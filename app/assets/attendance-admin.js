@@ -215,17 +215,40 @@
     document.getElementById('sidebar-toggle')?.setAttribute('aria-expanded', 'false');
   }
 
-  async function review(eventId, approve, button) {
+  function attendanceContext(source) {
+    const version = requestVersion;
+    const client = app();
+    return () => source.isConnected && version === requestVersion && client === app() && !main()?.hidden;
+  }
+
+  function bindDayAction(button, run, failure, progress) {
+    button.addEventListener('click', async () => {
+      if (!button.isConnected || button.disabled) return;
+      const current = attendanceContext(button);
+      const label = button.textContent;
+      const row = button.closest('.attendance-row');
+      const controls = row ? row.querySelectorAll('button:enabled, select:enabled') : [button];
+      controls.forEach(control => { control.disabled = true; });
+      button.textContent = progress || label + ' 중…';
+      button.setAttribute('aria-busy', 'true');
+      try {
+        const refresh = await run(current);
+        if (refresh && current()) await openAttendance(currentWorkDate);
+      } catch {
+        if (current()) window.alert(failure);
+      } finally {
+        controls.forEach(control => { control.disabled = false; });
+        button.textContent = label;
+        button.removeAttribute('aria-busy');
+      }
+    });
+  }
+
+  async function review(eventId, approve) {
     if (!can('attendance.exception_review')) return;
-    button.disabled = true;
-    try {
-      const result = await app().rpc('review_attendance_exception', { p_event_id: eventId, p_approve: approve });
-      if (!result?.ok) throw new Error(result?.code || 'REVIEW_FAILED');
-      await openAttendance(currentWorkDate);
-    } catch {
-      button.disabled = false;
-      window.alert('출근부 확인을 처리하지 못했습니다.');
-    }
+    const result = await app().rpc('review_attendance_exception', { p_event_id: eventId, p_approve: approve });
+    if (!result?.ok) throw new Error(result?.code || 'REVIEW_FAILED');
+    return true;
   }
 
   function reviewButtons(record) {
@@ -233,8 +256,8 @@
     const wrap = el('div', null, 'attendance-review-actions');
     const approve = el('button', '승인', 'button'); approve.type = 'button';
     const reject = el('button', '반려', 'button button-quiet'); reject.type = 'button';
-    approve.addEventListener('click', () => review(record.id, true, approve));
-    reject.addEventListener('click', () => review(record.id, false, reject));
+    bindDayAction(approve, () => review(record.id, true), '출근부 확인을 처리하지 못했습니다.');
+    bindDayAction(reject, () => review(record.id, false), '출근부 확인을 처리하지 못했습니다.');
     wrap.append(approve, reject);
     return wrap;
   }
@@ -257,7 +280,7 @@
     return box;
   }
 
-  async function saveDayStatus(row, workDate, select, button, confirmed) {
+  async function saveDayStatus(row, workDate, select, confirmed, current) {
     if (!can('attendance.correct')) return;
     if (confirmed) {
       window.alert('확정된 날짜는 먼저 “확정 재개방”을 한 뒤 근태 상태를 바꿀 수 있습니다.');
@@ -277,8 +300,6 @@
       select.value = currentStatus;
       return;
     }
-    button.disabled = true;
-    select.disabled = true;
     try {
       const result = await app().rpc('set_attendance_day_status', {
         p_employee_uuid: row.employee_uuid,
@@ -287,6 +308,7 @@
         p_reason: reason.trim(),
         p_note: null,
       });
+      if (!current()) return;
       if (!result?.ok) {
         if (result?.code === 'LEAVE_SOURCE_MANAGED') {
           window.alert('승인된 연차에 연결된 근태입니다. 연차 관리에서 확인해주세요.');
@@ -298,13 +320,10 @@
         select.value = currentStatus;
         return;
       }
-      await openAttendance(workDate);
-    } catch {
-      window.alert('근태 상태를 저장하지 못했습니다.');
-      select.value = currentStatus;
-    } finally {
-      button.disabled = false;
-      select.disabled = false;
+      return true;
+    } catch (error) {
+      if (current()) select.value = currentStatus;
+      throw error;
     }
   }
 
@@ -330,9 +349,8 @@
     const editable = can('attendance.correct') && !confirmed && !leaveManaged;
     select.disabled = !editable;
     button.disabled = !editable;
-    button.addEventListener('click', () => {
-      saveDayStatus(row, workDate, select, button, confirmed);
-    });
+    bindDayAction(button, isCurrent => saveDayStatus(row, workDate, select, confirmed, isCurrent),
+      '근태 상태를 저장하지 못했습니다.', '저장 중…');
     wrap.append(select);
     if (can('attendance.correct')) wrap.append(button);
 
@@ -438,6 +456,7 @@
 
   async function connectIdentities(items, workDate, automatic, panel) {
     if (identitySaving || !can('attendance.evidence_import')) return;
+    const current = attendanceContext(panel);
     identitySaving = true;
     const controls = [...panel.querySelectorAll('button,select')];
     controls.forEach(control => { control.disabled = true; });
@@ -450,6 +469,7 @@
       }
     } catch { failure = '통신 오류로 연결 결과가 불확실합니다. 새로 조회하여 확인해 주세요.'; }
     finally { identitySaving = false; controls.forEach(control => { control.disabled = false; }); }
+    if (!current()) return;
     window.alert('직원 연결 ' + saved + '명 완료 · 중지/미처리 ' + (items.length - saved) + '명' + (failure ? '\n' + failure : ''));
     if (saved > 0 || !failure) await openAttendance(workDate);
   }
@@ -555,7 +575,7 @@
       workDate,
       eventType: blocker.type === 'missing_clock_in' ? 'clock_in' : 'clock_out'
     });
-    if (saved) await openAttendance(workDate);
+    return saved;
   }
 
   async function resolveConfirmationBlocker(workDate, blocker) {
@@ -575,26 +595,26 @@
       p_reason: reason.trim(),
     });
     if (!result?.ok) throw new Error(result?.code || 'EXCEPTION_RESOLVE_FAILED');
-    await openAttendance(workDate);
+    return true;
   }
 
-  async function confirmAttendanceDay(workDate) {
+  async function confirmAttendanceDay(workDate, current) {
     if (!can('attendance.confirm')) return;
     if (!window.confirm('이 날짜의 출근부를 확정할까요? 나중에 수정하려면 확정을 풀고 사유를 남겨야 합니다.')) return;
     const result = await app().rpc('confirm_attendance_day', { p_work_date: workDate });
+    if (!current()) return;
     if (!result?.ok) {
       if (result?.code === 'CONFIRMATION_BLOCKED') {
         window.alert(`확정 전에 해결할 항목이 ${result.unresolved_count || 0}건 있습니다.`);
-        await openAttendance(workDate);
-        return;
+        return true;
       }
       throw new Error(result?.code || 'CONFIRMATION_FAILED');
     }
     window.alert(`출근부를 ${result.revision_no}차 확정했습니다.`);
-    await openAttendance(workDate);
+    return true;
   }
 
-  async function reopenAttendanceDay(workDate) {
+  async function reopenAttendanceDay(workDate, current) {
     if (!can('attendance.confirm')) return;
     const reason = window.prompt('확정을 푸는 사유를 5자 이상 입력하세요.');
     if (!reason || reason.trim().length < 5) {
@@ -605,9 +625,10 @@
       p_work_date: workDate,
       p_reason: reason.trim(),
     });
+    if (!current()) return;
     if (!result?.ok) throw new Error(result?.code || 'REOPEN_FAILED');
     window.alert(`${result.revision_no}차 확정을 풀었습니다. 수정한 뒤 다시 확정하세요.`);
-    await openAttendance(workDate);
+    return true;
   }
 
   function confirmationPanel(status, workDate) {
@@ -637,12 +658,9 @@
           const missingTime = isMissingTimeBlocker(blocker);
           const button = el('button', missingTime ? '누락 시간 입력' : '확인 사유 기록', 'button button-quiet');
           button.type = 'button';
-          button.addEventListener('click', () => {
-            const action = missingTime
-              ? fillMissingTimeBlocker(workDate, blocker)
-              : resolveConfirmationBlocker(workDate, blocker);
-            action.catch(() => window.alert(missingTime ? '누락 시간을 입력하지 못했습니다.' : '확정 예외를 기록하지 못했습니다.'));
-          });
+          const run = missingTime ? fillMissingTimeBlocker : resolveConfirmationBlocker;
+          bindDayAction(button, () => run(workDate, blocker),
+            missingTime ? '누락 시간을 입력하지 못했습니다.' : '확정 예외를 기록하지 못했습니다.');
           item.append(button);
         }
         list.append(item);
@@ -654,13 +672,13 @@
       if (confirmed) {
         const reopen = el('button', '확정 풀기', 'button button-quiet');
         reopen.type = 'button';
-        reopen.addEventListener('click', () => reopenAttendanceDay(workDate).catch(() => window.alert('확정을 풀지 못했습니다.')));
+        bindDayAction(reopen, current => reopenAttendanceDay(workDate, current), '확정을 풀지 못했습니다.', '확정 해제 중…');
         actions.append(reopen);
       } else {
         const confirm = el('button', '하루 전체 확정', 'button');
         confirm.type = 'button';
         confirm.disabled = pending.length > 0;
-        confirm.addEventListener('click', () => confirmAttendanceDay(workDate).catch(() => window.alert('일일 출근부를 확정하지 못했습니다.')));
+        bindDayAction(confirm, current => confirmAttendanceDay(workDate, current), '일일 출근부를 확정하지 못했습니다.');
         actions.append(confirm);
       }
       panel.append(actions);
@@ -736,7 +754,7 @@
     return panel;
   }
 
-  async function toggleHolidayWork(row, workDate, enabled) {
+  async function toggleHolidayWork(row, workDate, enabled, current) {
     if (!can('attendance.correct')) return;
     const action = enabled ? '휴일근무 지정' : '휴일근무 지정 해제';
     const reason = window.prompt(action + ' 사유를 입력하세요.');
@@ -750,11 +768,12 @@
       p_enabled: enabled,
       p_reason: reason.trim()
     });
+    if (!current()) return;
     if (!result?.ok) {
       window.alert('휴일근무 지정을 처리하지 못했습니다. ' + (result?.code || ''));
       return;
     }
-    await openAttendance(workDate);
+    return true;
   }
 
   function holidayWorkPanel(dayStatus, assignmentData, rows, workDate) {
@@ -784,9 +803,8 @@
       if (can('attendance.correct')) {
         const action = el('button', isAssigned ? '지정 해제' : '휴일근무 지정', 'button button-quiet');
         action.type = 'button';
-        action.addEventListener('click', () => {
-          toggleHolidayWork(row, workDate, !isAssigned).catch(() => window.alert('휴일근무 지정을 처리하지 못했습니다.'));
-        });
+        bindDayAction(action, current => toggleHolidayWork(row, workDate, !isAssigned, current),
+          '휴일근무 지정을 처리하지 못했습니다.');
         line.append(action);
       }
       list.append(line);
@@ -906,6 +924,7 @@
       if (!site.value.trim()) { formMessage.textContent = '현장명을 입력해주세요.'; site.focus(); return; }
       if (start.value >= end.value) { formMessage.textContent = '종료 시각은 시작 시각보다 늦어야 합니다.'; end.focus(); return; }
       if (!employeeIds.length) { formMessage.textContent = '직원을 한 명 이상 선택해주세요.'; return; }
+      const current = attendanceContext(form);
       const selectedDate = date.value;
       const data = {
         p_work_date: selectedDate, p_employee_uuids: employeeIds, p_action: 'save',
@@ -927,6 +946,7 @@
         controls.forEach(control => { control.disabled = false; });
         save.textContent = '현장근무 저장';
       }
+      if (!current()) return;
       dialog.close();
       activeTab = 'daily';
       await openAttendance(selectedDate, { fieldWorkSaved: true });
@@ -972,6 +992,7 @@
 
     async function change(action, employeeIds) {
       if (busy || !employeeIds.length) return;
+      const current = attendanceContext(message);
       busy = true;
       updateControls();
       message.textContent = '처리 중입니다.';
@@ -979,6 +1000,7 @@
         await app().rpc('manage_attendance_field_work', {
           p_work_date: workDate, p_employee_uuids: employeeIds, p_action: action
         });
+        if (!current()) return;
         message.textContent = action === 'review' ? '출퇴근을 확인했습니다.' : '현장근무 지정을 해제했습니다.';
         await openAttendance(workDate);
         const updatedPanel = main()?.querySelector('[data-field-work-panel]');
@@ -1329,7 +1351,11 @@
     const target = main();
     document.getElementById('desktop-page-title').textContent = '출근부';
     target.hidden = false;
-    const version = ++requestVersion;
+    ++requestVersion;
+    // A different menu replaces the contents of the same dashboard element.
+    const marker = document.createComment('attendance-request');
+    target.append(marker);
+    const current = attendanceContext(marker);
     // Keep the last screen and any selected inputs until the read succeeds.
     try {
       const today = new Intl.DateTimeFormat('en-CA', {
@@ -1345,7 +1371,7 @@
         can('attendance.correct') ? app().rpc('get_attendance_field_work', { p_work_date: requestedWorkDate }) : Promise.resolve(null),
       ]);
       if (rosterResult.status !== 'fulfilled') throw rosterResult.reason || new Error('ATTENDANCE_ROSTER_UNAVAILABLE');
-      if (version !== requestVersion) return;
+      if (!current()) return;
       const data = rosterResult.value;
       if (!Array.isArray(data?.rows)) throw new Error('ROSTER_UNAVAILABLE');
       const evidenceAvailable = evidenceResult.status === 'fulfilled';
@@ -1356,9 +1382,10 @@
       const confirmation = confirmationAvailable ? confirmationResult.value : null;
       const dayStatus = workdayAvailable ? dayStatusResult.value : null;
       const holidayAssignments = holidayAssignmentsAvailable ? holidayAssignmentsResult.value : null;
-      currentWorkDate = data?.work_date || requestedWorkDate;
-      const metadata=await classificationMetadata(currentWorkDate);
-      if(version!==requestVersion)return;
+      const loadedDate = data?.work_date || requestedWorkDate;
+      const metadata=await classificationMetadata(loadedDate);
+      if (!current()) return;
+      currentWorkDate = loadedDate;
       const rows=window.TaejangAttendanceRosterSort.sortRows(data.rows.map(row=>window.TaejangAttendanceMonthly.classify(row,metadata.get(String(row.employee_uuid)))));
       const fieldWork = Array.isArray(fieldWorkResult.value) ? fieldWorkResult.value : [];
       const fieldByEmployee = new Map(fieldWork.map(item => [String(item.employee_uuid), item]));
@@ -1454,7 +1481,7 @@
       target.replaceChildren(...pieces);
       if (fieldWorkSaved && fieldPanel) revealFieldWork(fieldPanel);
     } catch {
-      if (version !== requestVersion) return;
+      if (!current()) return;
       const message = fieldWorkSaved ? '현장근무를 등록했습니다. 내역을 보려면 해당 근무일을 다시 조회해주세요.'
         : '출근부를 불러오지 못했습니다. 이전 조회와 입력 상태는 유지됩니다.';
       target.querySelector('[data-attendance-retry]')?.remove();
@@ -1468,6 +1495,8 @@
       });
       recovery.append(el('p', message, 'message error'), retry);
       target.prepend(recovery);
+    } finally {
+      marker.remove();
     }
   }
 
