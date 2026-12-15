@@ -218,6 +218,20 @@ for (const width of [390,1440]) {
  await p.getByRole('button',{name:'다시 시도',exact:true}).click();
  await p.getByLabel('합성 입력').waitFor();
  assert.equal(await p.evaluate(()=>opens.length),2);
+ // A role downgrade hides the desktop shell. The notice belongs on the visible board.
+ await p.evaluate(async()=>{
+   window.role='general_worker';
+   TaejangMenuAuthority.hasDelegatedMenus=()=>false;
+   TaejangMenuAuthority.allowed=(_,fallback)=>fallback;
+   document.addEventListener('taejang-capabilities-ready',()=>{
+     window.scrubSawEditor=!!document.querySelector('main input');
+   },{once:true});
+   document.dispatchEvent(new CustomEvent('taejang-capabilities-ready'));
+ });
+ assert.equal(await p.evaluate(()=>scrubSawEditor),true);
+ assert.equal(await p.locator('#desktop-app-shell').isVisible(),false);
+ assert.equal(await p.getByLabel('합성 입력').count(),0);
+ await p.locator('#general-worker-board').getByText('접근 권한을 다시 확인해 주세요.',{exact:true}).waitFor();
  assert.deepEqual(errors,[]);
  await p.close();
  console.log(JSON.stringify({width,retry:true,sameAddressGrant:true,revokedPanel:true,removedGrant:true}));

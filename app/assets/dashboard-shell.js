@@ -819,6 +819,7 @@
     });
   }
   async function setup(event) {
+    el('worker-menu-status')?.remove();
     const route = event.detail.route; if (route === worker && !window.TaejangMenuAuthority?.hasDelegatedMenus()) return;
     el('desktop-app-shell').hidden = false;
     if (route === worker) {
@@ -847,6 +848,7 @@
     const authority = window.TaejangMenuAuthority;
     const route = window.TaejangApp?.getRoute?.();
     if (!route) return;
+    const previousView = activeView;
     if (activeView) {
       const item = masterMenuItems().find(candidate => candidate.key === activeView);
       const allowed = roleAllows(item, route);
@@ -859,14 +861,27 @@
     } else {
       el('app-nav')?.replaceChildren();
       if (el('desktop-app-shell')) el('desktop-app-shell').hidden = true;
-      if (el('general-worker-board')) el('general-worker-board').hidden = false;
+      const board = el('general-worker-board');
+      if (board) {
+        board.hidden = false;
+        // The administrator's access notice is inside the now hidden shell.
+        if (previousView && !activeView) {
+          const message = authority?.getSnapshot?.()?.unavailable ? accessUnavailable : '접근 권한을 다시 확인해 주세요.';
+          const status = text('p', message, 'message error');
+          status.id = 'worker-menu-status';
+          status.setAttribute('role', 'status');
+          el(status.id)?.remove();
+          board.prepend(status);
+        }
+      }
       document.body.classList.add('general-worker-mode');
       document.body.classList.remove('desktop-app-mode');
     }
   }
-  document.addEventListener('taejang-menu-authority-changed', refreshNavigation);
+  // Let each feature clear its own in-memory state before detaching its panel.
+  document.addEventListener('taejang-menu-authority-changed', () => queueMicrotask(refreshNavigation));
   document.addEventListener('taejang-capabilities-ready', () => {
-    if (el('desktop-app-shell')?.dataset.ready) refreshNavigation();
+    if (el('desktop-app-shell')?.dataset.ready) queueMicrotask(refreshNavigation);
   });
   document.addEventListener('taejang-app-ready', setup);
   document.addEventListener('taejang-dashboard-refresh', () => {
