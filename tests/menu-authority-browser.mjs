@@ -24,6 +24,7 @@ window.context={accounts:[
  {id:'00000000-0000-4000-8000-000000000005',display_name:'직책 미등록 계정',position:null},
  {id:'00000000-0000-4000-8000-000000000003',display_name:'가 합성 직원',position:worker}],
  menus:[{menu_key:'employee.manage',label:'직원 관리',scope_summary:'조회·수정·보관·복원, 권한 재위임 제외',sensitive_fields:['이메일','주민번호'],adapter_ready:true},
+ {menu_key:'support.radar',label:'지원사업 레이더',scope_summary:'공고 확인',sensitive_fields:[],adapter_ready:false},
  {menu_key:'payroll.manage',label:'급여 관리',scope_summary:'급여 조회·수정',sensitive_fields:['급여'],adapter_ready:false}],decisions:[]};
 const logistics={id:'00000000-0000-4000-8000-000000000006',code:'logistics_lead',name:'물류팀장',sort_order:41};
 const navigation={roles:[
@@ -75,6 +76,8 @@ try {
     page.on('dialog',dialog=>dialog.accept());
     await page.goto(`http://127.0.0.1:${server.address().port}`);
     await page.waitForFunction(()=>typeof window.TaejangPlatformUiSettings?.renderSettings==='function');
+    await page.evaluate(()=>window.TaejangFeatureModulesReady);
+    assert.equal(await page.locator('script[src*="support-radar"],link[href*="support-radar"]').count(),0);
     const formImports = await page.locator('link[href="/assets/dashboard-shell.css"]').evaluate(link=>
       Array.from(link.sheet.cssRules).filter(rule=>rule instanceof CSSImportRule
         && rule.href.endsWith('/admin-authoring.css') && rule.styleSheet?.cssRules.length).length);
@@ -87,6 +90,7 @@ try {
       group.label,...Array.from(group.children,option=>option.value.slice(-1))
     ])),[['부서 팀장','4'],['일반 근로자','3','2'],['직책 미지정','5']]);
     await accounts.selectOption('00000000-0000-4000-8000-000000000002');
+    assert.equal(await page.locator('.platform-settings-shell').getByText(/지원사업|기업 프로필/).count(),0);
     const employee=page.locator('fieldset').filter({has:page.locator('legend',{hasText:'직원 관리'})});
     const payroll=page.locator('fieldset').filter({has:page.locator('legend',{hasText:'급여 관리'})});
     assert.equal(await employee.evaluate(el=>getComputedStyle(el).display),'grid','permission cards load the ERP style');

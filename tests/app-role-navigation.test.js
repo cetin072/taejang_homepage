@@ -303,7 +303,7 @@ test('central navigation derives one order and the eight work categories from th
   assert.deepEqual(inSection('crm'), [], 'planned CRM must not create unusable menu entries');
 });
 
-test('menu regrouping preserves every existing canonical destination and restricted role contract', () => {
+test('menu regrouping preserves every active canonical destination and restricted role contract', () => {
   const { registry, plain } = loadNavigationContract();
   const expectedKeys = [
     'dashboard', 'daily_work.manage', 'strategy.reports', 'erp_sales.manage', 'erp_sales.quotation',
@@ -311,7 +311,7 @@ test('menu regrouping preserves every existing canonical destination and restric
     'employee.new', 'account.approval', 'attendance.view', 'attendance.correct', 'leave.manage',
     'payroll.manage', 'payslip.issue', 'notice.manage', 'daily_briefing.manage', 'promotion.write',
     'promotion.review', 'promotion.revision', 'promotion.sent', 'promotion.publication', 'promotion.existing',
-    'homepage.content', 'homepage.direct', 'support.radar', 'support.mywork', 'support.profile',
+    'homepage.content', 'homepage.direct',
     'platform.settings', 'public.homepage', 'public.blog', 'public.youtube'
   ];
   assert.deepEqual(plain(registry.items()).map(item => item.key).sort(), expectedKeys.sort());

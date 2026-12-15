@@ -13,6 +13,8 @@
     { key:'official_channels', label:'공식 채널' }
   ]);
 
+  // Keep the existing database and saved section order when discovery is paused.
+  const supportRadarEnabled = false;
   const ITEMS = Object.freeze([
     { key:'dashboard', label:'대시보드', section:null, locked:true },
     { key:'strategy.reports', label:'내 전략보고', section:'전략·경영관리', capabilities:[], visibleRoles:['operations_manager'] },
@@ -50,9 +52,11 @@
     { key:'homepage.content', label:'내용 수정 요청', section:'홍보·홈페이지', capabilities:['homepage.draft','homepage.review','homepage.approve_apply'] },
     { key:'homepage.direct', label:'직접 편집', section:'홍보·홈페이지', capabilities:['homepage.direct_edit'] },
 
-    { key:'support.radar', label:'지원사업 찾기', section:'지원사업 관리', capabilities:['support_radar.management_view'] },
-    { key:'support.mywork', label:'내 지원사업', section:'지원사업 관리', capabilities:['support_radar.assigned_work'] },
-    { key:'support.profile', label:'기업 프로필', section:'지원사업 관리', capabilities:['support_radar.management_view','support_radar.management_edit'] },
+    ...(supportRadarEnabled ? [
+      { key:'support.radar', label:'지원사업 찾기', section:'지원사업 관리', capabilities:['support_radar.management_view'] },
+      { key:'support.mywork', label:'내 지원사업', section:'지원사업 관리', capabilities:['support_radar.assigned_work'] },
+      { key:'support.profile', label:'기업 프로필', section:'지원사업 관리', capabilities:['support_radar.management_view','support_radar.management_edit'] },
+    ] : []),
 
     { key:'platform.settings', label:'설정', section:null, capabilities:['platform.navigation.manage'], locked:true },
 
@@ -169,6 +173,7 @@
   }
 
   window.TaejangPlatformNavigationRegistry = {
+    supportRadarEnabled,
     ITEMS,
     SECTIONS,
     ALIASES,
