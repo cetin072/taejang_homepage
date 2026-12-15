@@ -77,6 +77,11 @@ try{
   await apply.check();
   await employment.selectOption('departed');
   await form.getByLabel('퇴사일',{exact:true}).fill('2026-12-15');
+  for (const label of ['재택근무자','근로지원인 겸임']) {
+    const title=form.getByLabel(label,{exact:true}).locator('..').locator('span');
+    assert.ok(await title.evaluate(el=>el.clientHeight<=Math.ceil(parseFloat(getComputedStyle(el).lineHeight))),
+      label+' stays on one line with help below');
+  }
   await page.screenshot({path:path.join(output,'departure-'+width+'.png'),fullPage:true});
   await form.getByRole('button',{name:'퇴사 처리 저장',exact:true}).click();
   await page.waitForFunction(()=>!document.querySelector('[data-employee-edit-form]'));
