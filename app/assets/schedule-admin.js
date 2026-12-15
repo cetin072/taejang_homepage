@@ -148,12 +148,12 @@
     }
   }
 
-  function save() {
+  function payload() {
     const target = ui.targetPayload(ui.element('schedule-scope'), ui.element('schedule-target'));
     const startsAt = readDateTime('schedule-start', true);
     const endsAt = readDateTime('schedule-end');
     const vehicleAt = readDateTime('schedule-vehicle');
-    return window.TaejangApp.rpc('save_schedule_item', {
+    return {
       p_schedule_id: ui.element('schedule-id').value || null,
       p_schedule_type: ui.element('schedule-type').value,
       p_title: ui.element('schedule-title-input').value,
@@ -173,12 +173,12 @@
       p_external_event_id: editing?.external_event_id || null,
       p_last_synced_at: editing?.last_synced_at || null,
       p_sync_direction: editing?.sync_direction || 'none'
-    });
+    };
   }
 
   function bind() {
     replaceDraft = ui.bindAdminEditor({
-      key: 'schedule', save, reset: resetForm, message: showMessage,
+      key: 'schedule', rpc: 'save_schedule_item', payload, reset: resetForm, message: showMessage,
       load, afterSave: () => window.TaejangApp.refreshToday(),
       success: '일정을 저장했습니다.',
       failure: code => code === 'TARGET_REQUIRED' ? '대상을 선택해주세요.'
