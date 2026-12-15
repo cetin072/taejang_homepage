@@ -23,6 +23,12 @@
   const activeAfterDeparture = employee =>
     employee.employment_status === 'departed' && employee.linked_profile?.account_status === 'active';
 
+  function canReviewDeparture(context) {
+    const route = window.TaejangApp?.getRoute?.();
+    return context.access_level === 'operations_manager' && (route === 'operations_manager'
+      || (route === 'promotion_lead' && window.TaejangMenuAuthority?.delegated?.('employee.manage')));
+  }
+
   function accountState(employee, reviewIds) {
     const profile = employee.linked_profile;
     const status = profile?.account_status;
@@ -189,7 +195,7 @@
       });
       // The default roster excludes departed staff. Check the original authorized
       // list before applying personal filters, without requesting another directory.
-      if (context.access_level === 'operations_manager' && window.TaejangApp?.getRoute?.() === 'operations_manager') {
+      if (canReviewDeparture(context)) {
         const pending = employees.filter(activeAfterDeparture);
         if (pending.length) {
           const notice = el('div', null, 'employee-protected-note employee-toolbar employee-departure-alert');
@@ -292,9 +298,16 @@
         ['이메일', profile?.work_email || '표시 가능한 정보 없음'], ['연결 점검', account.review ? '연결 확인 필요' : '현재 조회 범위에서 추가 경고 없음']
       ]));
       if (!profile && employee.employment_status !== 'departed') appSection.append(el('p','계정 발급 필요','help'));
-      else if (activeAfterDeparture(employee))
+      else if (activeAfterDeparture(employee)) {
         appSection.append(el('p','퇴사 기록에 활성 계정이 연결돼 있습니다. 계정 차단 상태를 확인해 주세요.','employee-protected-note'));
-      else if (!account.review && profile?.account_status==='active' && employee.employment_status==='active' && passwordResetPanel)
+        if (canReviewDeparture(context) && profile.id && window.TaejangIssue146?.openOperationsSafety) {
+          appSection.append(button('퇴사자 계정 관리', () => {
+            if (!canReviewDeparture(context)) return;
+            backToList();
+            if (!card.isConnected) window.TaejangIssue146.openOperationsSafety({ employeeId: employee.id, profileId: profile.id });
+          }, true));
+        }
+      } else if (!account.review && profile?.account_status==='active' && employee.employment_status==='active' && passwordResetPanel)
         appSection.append(passwordResetPanel(employee));
       // Keep the staff audit inside the existing card instead of a second menu.
       if ((context.access_level === 'promotion_lead_global'

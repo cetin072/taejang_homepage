@@ -263,26 +263,102 @@
     ++safetySequence;
     document.querySelector('[data-employee-safety]')?.replaceChildren(el('p', '직원 관리 권한이 회수되었거나 확인되지 않습니다.', 'message'));
   });
-  async function openOperationsSafety() {
+  const statusNames = { active:'활성', inactive:'비활성', suspended:'정지', departed:'퇴사', deleted:'삭제', pending:'가입 승인 대기' };
+
+  function departureTarget(data, target) {
+    const employee = arr(data?.employees).find(e => e.id === target.employeeId);
+    const profile = arr(data?.profiles).find(p => p.id === target.profileId);
+    return employee && profile && !employee.archived && employee.employment_status === 'departed'
+      && employee.linked_profile_id === profile.id && profile.linked_employee_uuid === employee.id
+      ? { employee, profile } : null;
+  }
+
+  function accountStatusButton(profile, select, departure = null) {
+    const owner = app();
+    const current = () => save.isConnected && owner === app() && employeeSafetyAllowed();
+    const save = button(departure ? '퇴사 상태로 변경' : '계정 상태 저장', async () => {
+      if (!current() || save.disabled) return;
+      const next = departure ? 'departed' : select.value;
+      if (next === profile.account_status) return window.alert('현재 계정 상태와 같습니다.');
+      const who = departure ? departure.label : profile.display_name;
+      const warning = next === 'departed' ? '\nERP·출근앱 접근이 차단되고 기존 로그인 세션이 종료됩니다.' : '';
+      const reason = promptReason(`${who} · ${statusNames[profile.account_status]} → ${statusNames[next]}${warning}\n변경 사유를 입력해 주세요.`);
+      if (!reason || !current()) return;
+      save.disabled = true;
+      if (select) select.disabled = true;
+      try {
+        if (departure) {
+          const latest = departureTarget(await owner.rpc('get_operations_account_management'), departure);
+          if (!current()) return;
+          if (latest?.profile.account_status !== 'active') {
+            window.alert('퇴사 기록 또는 연결 계정이 달라졌습니다. 직원 목록에서 다시 확인해 주세요.');
+            return;
+          }
+        }
+        const result = await owner.rpc('change_account_status', {
+          p_target_profile_id: profile.id, p_new_status: next, p_reason_summary: reason
+        });
+        if (!current()) return;
+        if (result?.ok !== true) {
+          window.alert(result?.ok === false ? '계정 상태 변경이 거절됐습니다. 변경 권한과 보호 계정 여부를 확인해 주세요.'
+            : '저장 결과를 확인할 수 없습니다. 다시 저장하기 전에 계정 상태를 확인해 주세요.');
+          return;
+        }
+        await openOperationsSafety(departure);
+      } catch (error) {
+        if (current()) window.alert(friendly(error, '계정 상태를 확인하지 못했습니다. 다시 저장하기 전에 계정 상태를 확인해 주세요.'));
+      } finally {
+        if (current()) { save.disabled = false; if (select) select.disabled = false; }
+      }
+    }, !departure);
+    return save;
+  }
+
+  async function openOperationsSafety(departure = null) {
     closeSidebar();
     if (!employeeSafetyAllowed()) return;
     const sequence = ++safetySequence;
-    setPageTitle('직원 휴지통·계정 연결');
-    const target = showLoading('복원 및 계정 정보를 불러오고 있습니다.');
+    const owner = app();
+    setPageTitle(departure ? '퇴사자 계정 관리' : '직원 휴지통·계정 연결');
+    const target = showLoading('계정 정보를 불러오고 있습니다.');
     if (!target) return;
-
+    const loading = target.firstElementChild;
+    loading.dataset.employeeSafety = '1';
+    const current = () => loading.isConnected && sequence === safetySequence && owner === app() && employeeSafetyAllowed();
+    const back = button('← 직원 목록', () => window.TaejangEmployeeManagement.openEmployeeManagement(), true);
     try {
       const [archivedEmployees, accountData] = await Promise.all([
-        app().rpc('get_archived_employee_management'),
-        app().rpc('get_operations_account_management')
+        departure ? [] : owner.rpc('get_archived_employee_management'),
+        owner.rpc('get_operations_account_management')
       ]);
-      if (sequence !== safetySequence || !employeeSafetyAllowed()) return;
+      if (!current()) return;
       const shell = el('section', null, 'issue146-shell');
       shell.dataset.employeeSafety = '1';
+      if (departure) {
+        const match = departureTarget(accountData, departure);
+        const card = el('article', null, 'issue146-card app-authoring-inline');
+        shell.append(back, card);
+        if (match) {
+          const {employee, profile} = match;
+          const label = employee.full_name + ' · ' + employee.employee_id;
+          card.append(el('h2', label), el('p', '인사 기록 · 퇴사'),
+            el('p', '연결 계정 · ' + profile.display_name),
+            el('strong', '계정 상태 · ' + (statusNames[profile.account_status] || '확인 필요')));
+          if (profile.account_status === 'active') {
+            card.append(el('p', '퇴사 상태로 변경하면 ERP·출근앱 접근이 차단되고 기존 로그인 세션이 종료됩니다.'),
+              accountStatusButton(profile, null, { ...departure, label }));
+          }
+        } else {
+          card.append(el('p', '퇴사 기록과 연결 계정을 확인할 수 없습니다. 직원 목록에서 다시 확인해 주세요.', 'message error'));
+        }
+        target.replaceChildren(shell);
+        back.focus();
+        return;
+      }
       const canManageRoles = accountData?.can_manage_roles ?? (route() === 'operations_manager');
       const intro = el('header', null, 'dashboard-intro');
       intro.append(
-        el('p', '운영총괄', 'eyebrow'),
+        el('p', '직원 관리', 'eyebrow'),
         el('h2', '직원 휴지통·계정 연결'),
         el('p', '직원 삭제 복원, 계정 연결·해제, 상태·소속·직책을 관리합니다. 운영 역할 변경과 메뉴 권한 재위임은 운영총괄의 별도 권한입니다.')
       );
@@ -364,17 +440,20 @@
       const accountGrid = el('div', null, 'issue146-grid');
       profiles.forEach(profile => {
         const card = el('article', null, 'issue146-card app-authoring-inline');
-        card.append(el('span', profile.account_status, 'issue146-badge'), el('h3', profile.display_name || '이름 없음'));
+        card.append(el('span', statusNames[profile.account_status] || '확인 필요', 'issue146-badge'), el('h3', profile.display_name || '이름 없음'));
         if (profile.work_email) card.append(el('p', profile.work_email, 'issue146-muted'));
 
         const status = document.createElement('select');
-        ['active', 'suspended', 'departed', 'deleted'].forEach(value => {
-          const option = document.createElement('option'); option.value = value; option.textContent = ({ active: '활성', suspended: '정지', departed: '퇴사', deleted: '삭제' })[value]; option.selected = profile.account_status === value; status.append(option);
-        });
-        if (profile.account_status === 'pending') {
-          status.disabled = true;
-          const option = document.createElement('option'); option.value = 'pending'; option.textContent = '가입 승인 대기'; option.selected = true; status.prepend(option);
+        status.setAttribute('aria-label', '계정 상태');
+        const choices = ['active', 'suspended', 'departed', 'deleted'];
+        if (!choices.includes(profile.account_status)) {
+          const current = new Option(statusNames[profile.account_status] || '상태 확인 필요', profile.account_status);
+          current.disabled = true;
+          status.append(current);
+          status.disabled = profile.account_status !== 'inactive';
         }
+        for (const value of choices) status.append(new Option(statusNames[value], value));
+        status.value = profile.account_status;
 
         const department = document.createElement('select');
         const unassigned = document.createElement('option'); unassigned.value = ''; unassigned.textContent = '미배정'; department.append(unassigned);
@@ -392,11 +471,7 @@
         if (technicalRoles.length) card.append(el('p', '기술 최고관리자 역할은 이 화면에서 변경하지 않습니다.', 'issue146-muted'));
 
         const actions = el('div', null, 'quick-links');
-        if (profile.account_status !== 'pending') actions.append(button('계정 상태 저장', async () => {
-          const reason = promptReason('계정 상태 변경 사유를 입력해 주세요.'); if (!reason) return;
-          try { await app().rpc('change_account_status', { p_target_profile_id: profile.id, p_new_status: status.value, p_reason_summary: reason }); await openOperationsSafety(); }
-          catch (error) { window.alert(friendly(error, '계정 상태를 변경하지 못했습니다.')); }
-        }, true));
+        if (!status.disabled) actions.append(accountStatusButton(profile, status));
         actions.append(button('소속·직책 저장', async () => {
           const reason = promptReason('소속·직책 변경 사유를 입력해 주세요.'); if (!reason) return;
           try { await app().rpc('assign_profile_organization', { p_target_profile_id: profile.id, p_department_id: department.value || null, p_position_id: position.value || null, p_reason_summary: reason }); await openOperationsSafety(); }
@@ -417,8 +492,8 @@
       shell.append(accounts);
       target.replaceChildren(shell);
     } catch (error) {
-      if (sequence !== safetySequence) return;
-      target.replaceChildren(el('p', friendly(error, '복원·계정 정보를 불러오지 못했습니다.'), 'message error'));
+      if (!current()) return;
+      target.replaceChildren(back, el('p', friendly(error, '복원·계정 정보를 불러오지 못했습니다.'), 'message error'));
     }
   }
 

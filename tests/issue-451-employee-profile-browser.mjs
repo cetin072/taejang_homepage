@@ -601,7 +601,7 @@ try {
     });
     for (const delegatedRole of ['general_worker','promotion_staff','promotion_lead']) {
       await page.evaluate(async role=>{fixtureRoute=role;personalAllowed=true;await TaejangMenuAuthority.refresh();await TaejangEmployeeManagement.openEmployeeManagement();},delegatedRole);
-      assert.equal(await reviewDeparture.count(),0,'delegated view does not receive operations alerts');
+      assert.equal(await reviewDeparture.count(),delegatedRole==='promotion_lead'?1:0,'only the delegated operations lead receives the alert');
       await open();
       assert.equal(await page.locator('.employee-disability-section').count(),0,'delegated employee management does not reveal disability section');
       await page.locator('.employee-section-account > summary').click();
@@ -619,12 +619,71 @@ try {
       await page.evaluate(()=>TaejangEmployeeManagement.openEmployeeManagement());
       assert.equal(await page.evaluate(()=>calls.filter(c=>c.name==='get_employee_management_context').length),countBefore,'direct open after revoke cannot fetch');
     }
+    // Existing account authority. No write on opening, cancelling, or finding a stale link.
+    await page.addScriptTag({url:'http://127.0.0.1:'+server.address().port+'/app/assets/issue-146-end-to-end.js'});
+    await page.evaluate(async()=>{
+      window.personalAllowed=true;
+      await TaejangMenuAuthority.refresh();
+      const original=TaejangApp.rpc;
+      window.departure={writes:[],mode:'denied',reason:null};
+      window.prompt=()=>departure.reason;
+      TaejangApp.rpc=async(name,args)=>{
+        const e=fixtureContext.employees[48];
+        if(name==='get_operations_account_management')return {
+          profiles:[{...e.linked_profile,linked_employee_uuid:departure.mode==='stale'?null:e.id}],
+          employees:[{...e,linked_profile_id:e.linked_profile.id}]
+        };
+        if(name!=='change_account_status')return original(name,args);
+        departure.writes.push(args);
+        if(departure.mode==='denied')return {ok:false,code:'FORBIDDEN'};
+        if(departure.mode==='missing')return null;
+        await new Promise(resolve=>{departure.complete=resolve;});
+        e.linked_profile.account_status=args.p_new_status;
+        return {ok:true};
+      };
+      await TaejangEmployeeManagement.openEmployeeManagement();
+    });
+    await reviewDeparture.click();
+    await page.getByRole('button',{name:'퇴사자 계정 관리',exact:true}).click();
+    const block=page.getByRole('button',{name:'퇴사 상태로 변경',exact:true});
+    await block.waitFor(); await fits();
+    await page.screenshot({path:path.join(output,device+'-departure-account.png')});
+    await block.click();
+    assert.equal(await page.evaluate(()=>departure.writes.length),0);
+    await page.evaluate(()=>{departure.reason='합성 계정 확인';departure.mode='stale';});
+    await block.click();
+    await page.waitForFunction(()=>alerts.at(-1)?.includes('달라졌습니다'));
+    assert.equal(await page.evaluate(()=>departure.writes.length),0);
+    for(const [mode,copy] of [['denied','거절'],['missing','저장 결과']]){
+      await page.evaluate(mode=>{departure.mode=mode;},mode);
+      await block.click();
+      await page.waitForFunction(s=>alerts.at(-1)?.includes(s),copy);
+      await page.getByText('계정 상태 · 활성',{exact:true}).waitFor();
+    }
+    await page.evaluate(()=>{departure.mode='success';});
+    await block.evaluate(node=>{node.click();node.click();});
+    await page.waitForFunction(()=>departure.complete);
+    assert.equal(await block.isDisabled(),true);
+    assert.deepEqual(await page.evaluate(()=>departure.writes),Array(3).fill({
+      p_target_profile_id:'profile-48',p_new_status:'departed',p_reason_summary:'합성 계정 확인'
+    }));
+    await page.evaluate(()=>departure.complete());
+    await page.getByText('계정 상태 · 퇴사',{exact:true}).waitFor();
+    assert.equal(await block.count(),0);
+    await page.getByRole('button',{name:'← 직원 목록',exact:true}).click();
+    await page.locator('.employee-list-row').first().waitFor();
+    assert.equal(await reviewDeparture.count(),0);
+    await page.evaluate(()=>{fixtureContext.employees[48].linked_profile.account_status='active';});
+    console.log('DELEGATED_DEPARTURE_ACCOUNT_PASS:'+device);
     // Restore the legacy, undecided contract for the pre-existing team-lead cases.
     await page.evaluate(async()=>{
       const original=TaejangApp.rpc;
       TaejangApp.rpc=(name,args)=>name==='get_my_menu_authority'?Promise.resolve({version:1,can_manage:false,decisions:[]}):original(name,args);
       await TaejangMenuAuthority.refresh();
     });
+
+    await page.evaluate(()=>TaejangEmployeeManagement.openEmployeeManagement());
+    assert.equal(await reviewDeparture.count(),0,'operations lead without the explicit grant has no departure alert');
 
     // Team lead contract: no sensitive fields/email/private-photo disclosure, protected employee boundary, approval requests.
     await page.evaluate(()=>{
