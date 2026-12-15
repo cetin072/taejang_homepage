@@ -38,7 +38,10 @@ test('archive browser media returns fresh approved records without any blocking 
     onError(); assert.equal(image.src, photo('backup'));
     onError(); assert.equal(image.src, policy.DEFAULT_IMAGE);
     const preview = { ...image, ownerDocument: { location: { origin: 'https://preview.example' } } };
+    preview.naturalWidth = 1200;
     policy.bind(preview, [policy.DEFAULT_IMAGE]);
+    onError(); assert.equal(preview.src, policy.DEFAULT_IMAGE);
+    preview.naturalWidth = 0;
     onError(); assert.equal(preview.src, '/images/og-taejang.png');
     onError(); assert.equal(preview.src, '/images/og-taejang.png');
     published = false;
