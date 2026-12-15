@@ -73,14 +73,29 @@
     }
   }
 
-  async function confirmAndDelete({ kind, title, rpc, args, refresh, extraWarning = '' }) {
-    if (!(rpc === 'archive_employee' ? employeeAuthority() : isOperations())) return;
-    const target = title || kind;
-    const warning = extraWarning ? `\n${extraWarning}` : '';
-    if (!window.confirm(`${target}을(를) 삭제할까요?${warning}\n삭제 후 일반 관리 목록에서는 사라집니다. 직원 휴지통에서 복원할 수 있습니다.`)) return;
-    const reason = window.prompt(`${kind} 삭제 이유를 적어주세요.`, '테스트 자료 정리')?.trim();
+  async function confirmEmployeeDelete(id, card) {
+    if (!employeeAuthority() || card.dataset.employeeProfile !== id) return;
+    const owner = app();
+    // Check the latest protected and linked-account state only on delete intent.
+    let employee;
+    try {
+      const context = await owner.rpc('get_employee_management_context');
+      employee = context?.employees?.find(row => row.id === id);
+    } catch {
+      if (owner === app() && card.isConnected) window.alert('직원 정보를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+      return;
+    }
+    if (owner !== app() || !card.isConnected || card.dataset.employeeProfile !== id || !employeeAuthority()) return;
+    if (!employee || employee.protected) {
+      window.alert('삭제할 수 없는 직원입니다. 직원 목록을 새로고침해 주세요.');
+      return;
+    }
+    const warning = employee.linked_profile ? '\n연결된 업무플랫폼 계정도 즉시 접근 차단됩니다.' : '';
+    if (!window.confirm(`${employee.full_name} (${employee.employee_id}) 직원을 삭제할까요?${warning}\n삭제 후 일반 관리 목록에서는 사라집니다. 직원 휴지통에서 복원할 수 있습니다.`)) return;
+    const reason = window.prompt('직원 삭제 이유를 적어주세요.', '테스트 자료 정리')?.trim();
     if (!reason) return;
-    return changeRecord(rpc, args.p_employee_uuid, { ...args, p_reason: reason }, refresh);
+    return changeRecord('archive_employee', id, { p_employee_uuid: id, p_reason: reason },
+      () => card.isConnected && document.dispatchEvent(new CustomEvent('taejang-open-employee-management')));
   }
 
   async function archiveItem({ config, item, refresh }) {
@@ -161,48 +176,16 @@
     actions.append(history);
   }
 
-  async function decorateEmployees() {
-    if (!employeeAuthority() || busy.has('employees')) return;
-    const cards = [...document.querySelectorAll('[data-employee-profile]')];
-    if (!cards.length || cards.every(card => card.querySelector('[data-ops-employee-tools]'))) return;
-    busy.add('employees');
-    try {
-      const context = await app().rpc('get_employee_management_context');
-      const employees = Array.isArray(context?.employees) ? context.employees : [];
-      const byId = new Map(employees.map(employee => [employee.id, employee]));
-      cards.forEach(card => {
-        if (card.querySelector('[data-ops-employee-tools]')) return;
-        const employeeId = card.dataset.employeeProfile;
-        const employee = byId.get(employeeId);
-        if (!employee) return;
-        const actions = card.querySelector('[data-employee-record-actions]');
-        if (!actions) return;
-
-        const tools = document.createElement('span');
-        tools.hidden = true;
-        tools.dataset.opsEmployeeTools = '1';
-        card.append(tools);
-
-        if (!employee.protected) {
-          const node = actionButton('직원 삭제', () => confirmAndDelete({
-            kind: '직원',
-            title: `${employee.full_name} (${employee.employee_id})`,
-            rpc: 'archive_employee',
-            args: { p_employee_uuid: employee.id },
-            extraWarning: employee.linked_profile ? '연결된 업무플랫폼 계정도 즉시 접근 차단됩니다.' : '',
-            refresh: () => card.isConnected && document.dispatchEvent(new CustomEvent('taejang-open-employee-management'))
-          }), true);
-          node.dataset.opsDeleteEmployee = '1';
-          actions.append(node);
-        }
-
-        appendHistoryButton({ targetType: 'employee' }, employee, card, actions);
-      });
-    } catch {
-      // Recovery controls are optional; the underlying management screen remains usable.
-    } finally {
-      busy.delete('employees');
+  function decorateEmployeeCard(employee, card, actions) {
+    const id = employee.id;
+    if (!id || card.dataset.employeeProfile !== id || !employeeAuthority() || actions.hasAttribute('data-ops-employee-tools')) return;
+    actions.dataset.opsEmployeeTools = '1';
+    if (!employee.protected) {
+      const remove = actionButton('직원 삭제', () => confirmEmployeeDelete(id, card), true);
+      remove.dataset.opsDeleteEmployee = '1';
+      actions.append(remove);
     }
+    appendHistoryButton({ targetType: 'employee' }, { id }, card, actions);
   }
 
   function refreshRecords(config, value) {
@@ -299,7 +282,6 @@
   }
 
   function sync() {
-    decorateEmployees();
     if (!isOperations()) return;
     decorateRecordList({
       key: 'schedules', listId: 'schedule-admin-list', refreshId: 'refresh-schedule-admin',
@@ -326,8 +308,8 @@
     return records.some(record => [...record.addedNodes].some(node => {
       if (node.nodeType !== 1) return false;
       if (node.matches?.('[data-ops-archive-schedule], [data-ops-archive-notice], [data-ops-archive-guidance]')) return false;
-      if (node.matches?.('[data-employee-profile], .admin-record-card, #schedule-admin-list, #notice-admin-list, #guidance-admin-list')) return true;
-      return !!node.querySelector?.('[data-employee-profile], .admin-record-card');
+      if (node.matches?.('.admin-record-card, #schedule-admin-list, #notice-admin-list, #guidance-admin-list')) return true;
+      return !!node.querySelector?.('.admin-record-card');
     }));
   }
 
@@ -336,7 +318,6 @@
   document.addEventListener('taejang-dashboard-refresh', scheduleSync);
   document.addEventListener('taejang-schedule-admin-loaded', scheduleSync);
   document.addEventListener('taejang-guidance-admin-loaded', scheduleSync);
-  document.addEventListener('taejang-open-employee-management', () => setTimeout(scheduleSync, 120));
   document.addEventListener('taejang-open-app-panel', event => {
     if (['schedule-admin-panel', 'notice-admin-panel', 'guidance-admin-panel'].includes(event.detail?.id)) setTimeout(scheduleSync, 120);
   });
@@ -352,6 +333,7 @@
   else start();
 
   window.TaejangRecoveryControls = {
+    decorateEmployeeCard,
     decorateNoticeCard(item, card, refresh) {
       if (!isOperations()) return;
       const config = { kind: '공지', targetType: 'notice', archiveRpc: 'archive_notice', restoreRpc: 'restore_notice', idArg: 'p_notice_id' };

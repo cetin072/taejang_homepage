@@ -318,6 +318,57 @@ try{
   assert.equal(sentArgs.p_expected_revision_id,'32222222-2222-4222-8222-222222222222');
   assert.match(sentArgs.p_summary,/반송 글의 읽을 수 있는 본문/);
   assert.doesNotMatch(sentArgs.p_summary,/TAEJANG_ARTICLE_V1/);
+  // Identical titles must not let a second, reordered snapshot retarget actions.
+  await page.evaluate(async()=>{
+    const rows=['first','second'].map(content_id=>({
+      content_id,revision_id:'revision-'+content_id,stage:'lead',required_stage:'operations',
+      title:'환경정비 활동',content_type:'homepage_article'
+    }));
+    window.reviewReads={list:0,details:[],handoffs:[],submitters:[],archives:[]};
+    const original=TaejangApp.rpc;
+    window.confirm=()=>true;
+    window.prompt=()=>'합성 자료 정리';
+    TaejangApp.rpc=async(name,args)=>{
+      const id=args?.p_content_id;
+      if(name==='get_my_promotion_workspace'){
+        return {role:'promotion_lead',review_items:++reviewReads.list===1?rows:[...rows].reverse().filter(row=>!reviewReads.archives.includes(row.content_id))};
+      }
+      if(name==='get_promotion_review_detail'){
+        reviewReads.details.push(id);
+        return rows.find(row=>row.content_id===id);
+      }
+      if(name==='get_promotion_review_handoff'){
+        reviewReads.handoffs.push(id);
+        return id==='first'?{comment:'활동 장소를 확인해 주세요.'}:null;
+      }
+      if(name==='get_promotion_review_submitter'){
+        reviewReads.submitters.push(id);
+        return {owner_name:id==='first'?'작성 직원 A':'작성 직원 B'};
+      }
+      if(name==='archive_unpublished_promotion_content'){
+        reviewReads.archives.push(id);
+        return {ok:true};
+      }
+      return original(name,args);
+    };
+    document.getElementById('result').hidden=true;
+    await TaejangPromotionWorkspaceV2Api.openPromotion('review');
+    for(let index=0;index<3;index++)TaejangIssue181PromotionLiveUx.sync();
+  });
+  const reviewCards=page.locator('.phase-c-v2-grid .phase-c-v2-card');
+  await reviewCards.first().getByText(/작성 직원 A/).waitFor();
+  await reviewCards.last().getByText(/작성 직원 B/).waitFor();
+  assert.equal(await reviewCards.locator('[data-issue181-review-delete]').count(),2);
+  assert.match(await reviewCards.first().innerText(),/활동 장소를 확인/);
+  await page.screenshot({path:path.join(output,'review-'+width+'.png'),fullPage:true});
+  const ids=['first','second'];
+  assert.deepEqual(await page.evaluate(()=>reviewReads),{list:1,details:ids,handoffs:ids,submitters:ids,archives:[]});
+  await reviewCards.first().locator('[data-issue181-review-delete]').evaluate(el=>{el.click();el.click();});
+  await reviewCards.first().getByText(/작성 직원 B/).waitFor();
+  assert.equal(await reviewCards.count(),1);
+  assert.deepEqual(await page.evaluate(()=>reviewReads.archives),['first']);
+  assert.equal(await page.evaluate(()=>reviewReads.list),2,'exactly one fresh list after successful archive');
+  console.log('REVIEW_READ_REUSE_PASS:'+width);
   assert.deepEqual(errors,[]);
   console.log(`PROMOTION_COMPOSER_PASS:${width}:${preview?'PREVIEW':'LOCAL'}`);await context.close();
  }

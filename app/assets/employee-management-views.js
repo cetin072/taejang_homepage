@@ -360,7 +360,11 @@
       });
       if (context.access_level === 'operations_manager') {
         const tools = el('details'); tools.append(el('summary', '기존 변경 이력·직원 관리 도구'));
-        const actions = el('div', null, 'quick-links'); actions.dataset.employeeRecordActions = '1'; tools.append(actions); record.append(tools);
+        const actions = el('div', null, 'quick-links');
+        actions.dataset.employeeRecordActions = '1';
+        tools.append(actions);
+        record.append(tools);
+        window.TaejangRecoveryControls?.decorateEmployeeCard?.(employee, card, actions);
       }
       return card;
     }

@@ -309,8 +309,9 @@
         document.getElementById('desktop-page-title').textContent = '홍보 검토';
         const main = document.getElementById('dashboard-main');
         main.innerHTML = '<header class="dashboard-intro"><h2>홍보 검토</h2><p>검토</p></header><section class="phase-c-v2-grid"><article class="phase-c-v2-card"><h3>상신 후 반송</h3><div class="quick-links"><button type="button">직접 수정</button></div></article></section>';
-        window.TaejangIssue181PromotionLiveUx.sync();
-        await wait(120);
+        const reviewItem = (await TaejangApp.rpc('get_my_promotion_workspace')).review_items[0];
+        const handoff = await TaejangApp.rpc('get_promotion_review_handoff', { p_content_id: reviewItem.content_id });
+        window.TaejangIssue181PromotionLiveUx.attachReviewDelete(main.querySelector('.quick-links'), reviewItem, handoff);
         const returnedDelete = main.querySelector('[data-issue181-review-delete]');
         assert(returnedDelete, '운영총괄 보완요청 반송 글에 삭제 버튼 누락');
         assert(returnedDelete.textContent.trim() === '삭제', '반송 글 삭제 버튼 문구 불일치');

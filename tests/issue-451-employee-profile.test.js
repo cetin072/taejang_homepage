@@ -94,7 +94,9 @@ test('new view asset parses, is loaded, and optional recovery tools target the s
   assert.doesNotThrow(()=>new vm.Script(read('app/assets/employee-management-views.js')));
   assert.match(read('app/assets/app-ui.js'), /assets\/employee-management-views\.js/);
   const controls=read('app/assets/operations-delete-controls.js');
-  assert.match(controls, /querySelectorAll\('\[data-employee-profile\]'\)/);
+  assert.match(read('app/assets/employee-management-views.js'), /decorateEmployeeCard\?\.\(employee, card, actions\)/);
+  assert.doesNotMatch(controls, /querySelectorAll\('\[data-employee-profile\]'\)/);
+  assert.match(controls, /confirmEmployeeDelete\(id, card\)/);
   assert.match(controls, /card\.dataset\.employeeProfile/);
   assert.doesNotMatch(controls, /\.employee-grid \.employee-card/);
 });

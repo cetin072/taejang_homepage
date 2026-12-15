@@ -304,38 +304,24 @@
     }
   }
 
-  async function decorateReviewSubmitters() {
-    if (route() !== 'promotion_lead') return;
-    const target = main();
-    if (!target) return;
-    const cards = [...target.querySelectorAll('.phase-c-v2-grid .phase-c-v2-card')].slice(0, 20);
-    if (!cards.length) return;
+  async function decorateReviewSubmitter(card, contentId) {
+    if (route() !== 'promotion_lead' || !contentId || !card.isConnected) return;
+    const client = app();
     try {
-      const workspace = await app().rpc('get_my_promotion_workspace');
-      const items = arr(workspace?.review_items).slice(0, cards.length);
-      await Promise.all(items.map(async (item, index) => {
-        const card = cards[index];
-        if (!card || card.querySelector('[data-issue207-submitter]')) return;
-        try {
-          const info = await app().rpc('get_promotion_review_submitter', { p_content_id: item.content_id });
-          const owner = info?.owner_name || info?.revision_author_name || info?.submitted_by_name;
-          const submitter = info?.submitted_by_name;
-          const label = owner && submitter && owner !== submitter ? `작성자: ${owner} · 현재 상신: ${submitter}` : `상신 직원: ${owner || submitter || '확인 필요'}`;
-          const node = text('p', label, 'help'); node.dataset.issue207Submitter = '1';
-          card.querySelector('h3')?.after(node);
-        } catch { /* identity decoration is optional */ }
-      }));
-    } catch { /* review screen remains usable without decoration */ }
-  }
-
-  function scheduleReviewDecoration() {
-    [120, 400].forEach(delay => setTimeout(decorateReviewSubmitters, delay));
+      const info = await client.rpc('get_promotion_review_submitter', { p_content_id: contentId });
+      if (!card.isConnected || client !== app() || route() !== 'promotion_lead') return;
+      const owner = info?.owner_name || info?.revision_author_name || info?.submitted_by_name;
+      const submitter = info?.submitted_by_name;
+      const label = owner && submitter && owner !== submitter ? `작성자: ${owner} · 현재 상신: ${submitter}` : `상신 직원: ${owner || submitter || '확인 필요'}`;
+      const node = text('p', label, 'help');
+      node.dataset.issue207Submitter = '1';
+      card.querySelector('h3')?.after(node);
+    } catch { /* The review can proceed without optional identity information. */ }
   }
 
   document.addEventListener('taejang-open-promotion-workspace', event => {
     if (event.detail?.mode === 'write') scheduleWriteCleanup();
-    if (event.detail?.mode === 'review') scheduleReviewDecoration();
   });
 
-  window.TaejangIssue207Ux = { openSent, openInformationHub, openInformationRead, ensureNavigation, cleanupWriteScreen };
+  window.TaejangIssue207Ux = { decorateReviewSubmitter, openSent, openInformationHub, openInformationRead, ensureNavigation, cleanupWriteScreen };
 })();

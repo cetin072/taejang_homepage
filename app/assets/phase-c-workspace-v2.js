@@ -1397,6 +1397,9 @@
       actions.append(button('반려', () => reviewAction(detail, 'rejected'), true));
       actions.append(button('검토 보류', () => reviewAction(detail, 'on_hold'), true));
     }
+    if (workspace.role === 'promotion_lead') {
+      window.TaejangIssue181PromotionLiveUx?.attachReviewDelete?.(actions, item, handoff);
+    }
     card.append(actions);
     return card;
   }
@@ -1405,12 +1408,22 @@
     const target = main();
     const title = workspace.role === 'promotion_lead' ? '홍보 검토' : workspace.role === 'operations_manager' ? '홍보 승인 검토' : '대표이사 홍보 검토';
     document.getElementById('desktop-page-title').textContent = title;
-    target.replaceChildren(renderIntro('홍보 업무', title, '현재 검토해야 할 건만 카드로 표시합니다.'));
+    const owner = app();
+    const intro = renderIntro('홍보 업무', title, workspace.role === 'promotion_lead'
+      ? '검토할 글의 내용과 상신 직원을 확인해 주세요. 공개와 예약은 별도 발행 관리에서 진행합니다.'
+      : '현재 검토해야 할 건만 카드로 표시합니다.');
     const grid = el('section', null, 'phase-c-v2-grid');
+    target.replaceChildren(intro, grid);
     const items = arr(workspace.review_items);
     if (!items.length) grid.append(el('p', '현재 검토 대기 안건이 없습니다.', 'empty'));
-    for (const item of items) grid.append(await reviewCard(item, workspace));
-    target.append(grid);
+    for (const [index, item] of items.entries()) {
+      const card = await reviewCard(item, workspace);
+      if (!grid.isConnected || owner !== app()) return;
+      grid.append(card);
+      if (workspace.role === 'promotion_lead' && index < 20) {
+        void window.TaejangIssue207Ux?.decorateReviewSubmitter?.(card, item.content_id);
+      }
+    }
 
     const heldItems = arr(workspace.held_items);
     const heldSection = el('section', null, 'dashboard-section');
@@ -1445,17 +1458,18 @@
     closeSidebar();
     currentMode = mode;
     const target = main();
+    const owner = app();
     if (!target || !canAny(['promotion.write', 'promotion.review_lead', 'promotion.review_operations', 'promotion.review_ceo'], PROMOTION_ROLES.has(route()))) return;
     target.hidden = false;
     target.classList.add('phase-c-v2');
     const loading = el('p', '홍보 업무를 불러오고 있습니다.', 'message');
     target.replaceChildren(loading);
     try {
-      const workspace = await app().rpc('get_my_promotion_workspace');
+      const workspace = await owner.rpc('get_my_promotion_workspace');
+      if (!loading.isConnected || owner !== app()) return;
       const canWrite = can('promotion.write', WRITE_ROLES.has(workspace.role));
       const canEditOwn = can('promotion.edit_own', WRITE_ROLES.has(workspace.role));
       const canReview = canAny(['promotion.review_lead', 'promotion.review_operations', 'promotion.review_ceo'], REVIEW_ROLES.has(workspace.role));
-      if (!loading.isConnected) return;
       if (mode === 'publication') return renderPublication(workspace);
       if (mode === 'revision' && canEditOwn) return renderRevision(workspace);
       const editing = mode === 'edit' && canEditOwn;
@@ -1466,6 +1480,7 @@
       }
       return editing ? renderEdit(workspace) : renderWrite(workspace);
     } catch (error) {
+      if (!loading.isConnected || owner !== app()) return;
       target.replaceChildren(el('p', app().friendlyError?.(error) || '홍보 업무를 불러오지 못했습니다.', 'message error'));
     }
   }
