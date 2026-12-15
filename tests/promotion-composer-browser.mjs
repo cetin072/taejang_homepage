@@ -376,6 +376,79 @@ try{
   assert.deepEqual(await page.evaluate(()=>reviewReads.archives),['first']);
   assert.equal(await page.evaluate(()=>reviewReads.list),2,'exactly one fresh list after successful archive');
   console.log('REVIEW_READ_REUSE_PASS:'+width);
+  // Control completion order without timing assertions or a live backend.
+  await page.evaluate(()=>{
+    const rows=Array.from({length:5},(_,i)=>({
+      content_id:String(i),revision_id:'revision-'+i,stage:'lead',required_stage:'operations',
+      title:'홍보 활동 '+(i+1),content_type:'homepage_article'
+    }));
+    const pending=new Map();
+    const queue=window.reviewQueue={peak:0,calls:[]};
+    queue.release=(kind,i)=>{
+      const key=kind+i;
+      pending.get(key)();
+      pending.delete(key);
+    };
+    TaejangApp.rpc=async(name,args)=>{
+      if(name==='get_my_promotion_workspace')return {role:'promotion_lead',review_items:rows};
+      const kind=name.replace('get_promotion_review_',''),id=args.p_content_id;
+      queue.calls.push(kind+id);
+      await new Promise(resolve=>{
+        pending.set(kind+id,resolve);
+        queue.peak=Math.max(queue.peak,pending.size);
+      });
+      if(kind==='detail')return rows[id];
+      if(kind==='handoff')return id==='0'?{comment:'첫 글 보완 의견'}:null;
+      if(id==='2')throw Error('optional name unavailable');
+      return {owner_name:'작성 직원 '+(Number(id)+1)};
+    };
+    queue.open=()=>TaejangPromotionWorkspaceV2Api.openPromotion('review');
+    queue.finishCard=i=>{queue.release('handoff',i);queue.release('detail',i);};
+    queue.render=queue.open();
+  });
+  const waitRead=key=>page.waitForFunction(k=>reviewQueue.calls.includes(k),key,{timeout:3000});
+  await waitRead('handoff1');
+  await page.evaluate(()=>reviewQueue.finishCard(1));
+  assert.equal(await reviewCards.count(),0,'second response cannot take the first position');
+  await page.evaluate(()=>reviewQueue.finishCard(0));
+  await waitRead('submitter1');
+  await waitRead('handoff3');
+  assert.equal(await reviewCards.count(),2,'first two cards are usable before the rest arrive');
+  await page.evaluate(()=>{reviewQueue.finishCard(3);reviewQueue.finishCard(2);});
+  await waitRead('handoff4');
+  await page.evaluate(()=>{reviewQueue.finishCard(4);return reviewQueue.render;});
+  assert.deepEqual(await reviewCards.locator('h3').allTextContents(),[1,2,3,4,5].map(i=>'홍보 활동 '+i));
+  assert.match(await reviewCards.first().innerText(),/첫 글 보완 의견/);
+  assert.equal(await page.evaluate(()=>reviewQueue.calls.filter(k=>k.startsWith('submitter')).length),2);
+  const actionPositions=()=>reviewCards.locator('.quick-links').evaluateAll(rows=>rows.map(row=>row.getBoundingClientRect().top));
+  const pendingPositions=await actionPositions();
+  assert.equal(await reviewCards.getByText('상신 직원 확인 중…',{exact:true}).count(),5);
+  for(const i of [1,0,3,2,4]){
+    await waitRead('submitter'+i);
+    await page.evaluate(index=>reviewQueue.release('submitter',index),i);
+  }
+  await reviewCards.last().getByText(/작성 직원 5/).waitFor();
+  assert.deepEqual(await reviewCards.locator('[data-issue207-submitter]').allTextContents(),
+    ['상신 직원: 작성 직원 1','상신 직원: 작성 직원 2','상신 직원 이름 조회 실패',
+      '상신 직원: 작성 직원 4','상신 직원: 작성 직원 5']);
+  assert.deepEqual(await actionPositions(),pendingPositions,'loading one-line names must not move the action buttons');
+  assert.equal(await page.evaluate(()=>reviewQueue.peak),6,'four card reads plus at most two names');
+  assert.equal(await page.evaluate(()=>reviewQueue.calls.length),15);
+  // Navigate away with cards and names pending. Later batches must never start.
+  await page.evaluate(()=>{reviewQueue.calls=[];reviewQueue.render=reviewQueue.open();});
+  await waitRead('handoff1');
+  await page.evaluate(()=>{reviewQueue.finishCard(0);reviewQueue.finishCard(1);});
+  await waitRead('submitter1');
+  await waitRead('handoff3');
+  await page.evaluate(async()=>{
+    document.getElementById('dashboard-main').textContent='다른 메뉴';
+    reviewQueue.finishCard(2);reviewQueue.finishCard(3);
+    reviewQueue.release('submitter',0);reviewQueue.release('submitter',1);
+    await reviewQueue.render;
+  });
+  assert.equal(await page.locator('#dashboard-main').innerText(),'다른 메뉴');
+  assert.equal(await page.evaluate(()=>reviewQueue.calls.length),10);
+  console.log('REVIEW_BATCH_ORDER_PASS:'+width);
   assert.deepEqual(errors,[]);
   console.log(`PROMOTION_COMPOSER_PASS:${width}:${preview?'PREVIEW':'LOCAL'}`);await context.close();
  }

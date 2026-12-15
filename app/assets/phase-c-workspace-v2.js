@@ -1327,16 +1327,17 @@
   }
 
   async function reviewCard(item, workspace) {
-    let reviewDetail;
-    try { reviewDetail = await app().rpc('get_promotion_review_detail', { p_content_id: item.content_id }); }
-    catch { /* The card can still show the workspace summary. */ }
+    const client = app();
+    async function read(name) {
+      try { return await client.rpc(name, { p_content_id: item.content_id }); }
+      catch { return null; } // Keep the workspace summary if a supplementary read fails.
+    }
+    const [reviewDetail, handoff] = await Promise.all([
+      read('get_promotion_review_detail'),
+      workspace.role === 'promotion_lead' ? read('get_promotion_review_handoff') : null
+    ]);
     const detail = reviewDetail || item;
     const card = el('article', null, 'dashboard-card phase-c-v2-card');
-    let handoff = null;
-    if (workspace.role === 'promotion_lead') {
-      try { handoff = await app().rpc('get_promotion_review_handoff', { p_content_id: item.content_id }); }
-      catch { handoff = null; }
-    }
     const meta = reviewPublicationMeta(detail);
     meta.append(el('span', handoff ? '운영총괄 보완 요청' : `${STAGE_LABELS[detail.stage] || '검토'} 단계`, `phase-c-review-source${handoff ? ' returned' : ''}`));
     card.append(meta, el('h3', detail.title || item.title || '제목 없음'));
@@ -1416,12 +1417,20 @@
     target.replaceChildren(intro, grid);
     const items = arr(workspace.review_items);
     if (!items.length) grid.append(el('p', '현재 검토 대기 안건이 없습니다.', 'empty'));
-    for (const [index, item] of items.entries()) {
-      const card = await reviewCard(item, workspace);
+    // Two cards at a time, in workspace order. Optional names have their own
+    // two-request limit so a slow name lookup never holds up the next cards.
+    const batchSize = 2;
+    let names = Promise.resolve();
+    for (let start = 0; start < items.length; start += batchSize) {
+      const batch = items.slice(start, start + batchSize);
+      const cards = await Promise.all(batch.map(item => reviewCard(item, workspace)));
       if (!grid.isConnected || owner !== app()) return;
-      grid.append(card);
-      if (workspace.role === 'promotion_lead' && index < 20) {
-        void window.TaejangIssue207Ux?.decorateReviewSubmitter?.(card, item.content_id);
+      grid.append(...cards);
+      if (workspace.role === 'promotion_lead' && start < 20) {
+        const previousNames = names;
+        names = Promise.all(cards.slice(0, 20 - start).map((card, index) =>
+          window.TaejangIssue207Ux?.decorateReviewSubmitter?.(card, batch[index].content_id, previousNames)
+        ));
       }
     }
 
