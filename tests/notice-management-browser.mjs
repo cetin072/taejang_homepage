@@ -276,7 +276,7 @@ try {
    for(const [type,prefix] of [['schedule_item','schedule'],['staff_guidance','guidance']]){
     const list=document.createElement('div');list.id=prefix+'-admin-list';document.getElementById('desktop-app-shell').append(list);
     const refresh=document.createElement('button');refresh.id='refresh-'+prefix+'-admin';document.body.append(refresh);
-    const redraw=()=>{list.replaceChildren();if(!trashFixtures[type].archived_at){const card=document.createElement('article');card.className='admin-record-card';card.textContent=trashFixtures[type].title;list.append(card);}TaejangOperationsDeleteControls.sync();};
+    const redraw=()=>{list.replaceChildren();if(!trashFixtures[type].archived_at){const card=document.createElement('article');card.className='admin-record-card';card.dataset.recordId=trashFixtures[type].id;card.textContent=trashFixtures[type].title;list.append(card);}TaejangOperationsDeleteControls.sync();};
     refresh.addEventListener('click',redraw);
    }
    TaejangApp.rpc=async(name,args={})=>{

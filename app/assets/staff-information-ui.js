@@ -188,6 +188,100 @@
     }
   }
 
+  function adminRecordCard(item) {
+    const card = document.createElement('article');
+    card.className = 'admin-record-card';
+    if (item.id) card.dataset.recordId = item.id;
+    return card;
+  }
+
+  const recordRefresh = new WeakMap();
+  function refreshAdminList(list, success) {
+    return recordRefresh.get(list)?.(success);
+  }
+
+  // Schedule and guidance forms share one write boundary. After an acknowledged
+  // write, a failed list refresh is never a reason to submit the write again.
+  function bindAdminEditor({ key, save, reset, load, afterSave, message, success, failure }) {
+    const form = element(key + '-form');
+    const list = element(key + '-admin-list');
+    const submit = form.querySelector('button[type="submit"]');
+    const refresh = element('refresh-' + key + '-admin');
+    const status = element(key + '-admin-message');
+    const feedback = text('p', '', 'message');
+    feedback.hidden = true;
+    feedback.setAttribute('role', 'status');
+    form.after(feedback);
+    let dirty = false;
+    function showResult(value, error = false) {
+      feedback.textContent = value;
+      feedback.hidden = !value;
+      feedback.classList.toggle('error', error);
+    }
+    function warnStale(value) {
+      list.hidden = true;
+      message('');
+      status.hidden = false;
+      const retry = text('button', '목록 새로고침', 'button');
+      retry.type = 'button';
+      retry.addEventListener('click', () => refresh.click());
+      status.append(text('strong', value), text('span', '최신 목록을 불러오지 못했습니다.'), retry);
+      status.scrollIntoView({block: 'nearest'});
+    }
+    recordRefresh.set(list, async value => {
+      const owner = window.TaejangApp;
+      const loaded = await load();
+      if (loaded === undefined && window.TaejangApp === owner) warnStale(value);
+      return loaded;
+    });
+    form.addEventListener('input', () => {
+      dirty = true;
+      if (!form.inert) showResult('');
+    });
+    function replaceDraft(action) {
+      if (form.inert || (dirty && !window.confirm('저장하지 않은 입력을 버리고 계속할까요?'))) return;
+      action();
+      showResult('');
+      dirty = false;
+    }
+    element('reset-' + key + '-form').addEventListener('click', () => replaceDraft(reset));
+    refresh.addEventListener('click', load);
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (submit.disabled) return;
+      const owner = window.TaejangApp;
+      const label = submit.textContent;
+      submit.disabled = form.inert = list.inert = true;
+      submit.textContent = '저장 중…';
+      showResult('저장하고 있습니다.');
+      let saved = false;
+      try {
+        const result = await save();
+        if (owner !== window.TaejangApp) return;
+        if (result?.ok !== true) throw new Error(result?.code || 'SAVE_FAILED');
+        saved = true;
+        dirty = false;
+        reset();
+        const loaded = await refreshAdminList(list, success);
+        if (owner !== window.TaejangApp) return;
+        if (loaded) message(success);
+        showResult(success);
+        await afterSave?.();
+      } catch (error) {
+        if (owner !== window.TaejangApp) return;
+        if (saved) {
+          showResult(success + ' 화면을 새로고침해 최신 내용을 확인하세요.');
+        } else {
+          showResult(failure(error?.message || ''), true);
+        }
+      } finally {
+        submit.textContent = label;
+        submit.disabled = form.inert = list.inert = false;
+      }
+    });
+    return replaceDraft;
+  }
+
   function appendDetail(container, label, value) {
     if (!value) return;
     const row = document.createElement('div');
@@ -198,7 +292,7 @@
 
   return {
     SCHEDULE_TYPES, NOTICE_KINDS, IMPORTANCE, GUIDANCE_CATEGORIES, STATUS, GROUP_ORDER, GROUP_LABELS,
-    element, array, text, message, formatDate, formatTime, formatDateTime, formatRange,
+    adminRecordCard, bindAdminEditor, refreshAdminList, element, array, text, message, formatDate, formatTime, formatDateTime, formatRange,
     kstDate, kstTime, toKstIso, scheduleGroup, setWorkerScreen, fillSelect,
     fillScopeSelect, fillTargetSelect, targetPayload, targetId, safeHttpsUrl, appendDetail
   };
