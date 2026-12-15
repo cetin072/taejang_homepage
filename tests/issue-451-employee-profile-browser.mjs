@@ -181,6 +181,24 @@ try {
     await page.getByRole('button',{name:'← 직원 목록',exact:true}).click();
     console.log('EMPLOYEE_DIRECTORY_REUSE_PASS:'+device);
     await load(); await count(49); await fits();
+    const reviewDeparture=page.getByRole('button',{name:/가상직원 49 계정 확인/});
+    await reviewDeparture.waitFor();
+    await page.screenshot({path:path.join(output, device+'-departure-warning.png')});
+    await reviewDeparture.click();
+    await page.locator('[data-employee-profile="fixture-48"] .employee-section-account[open]').waitFor();
+    await page.getByText('퇴사 기록에 활성 계정이 연결돼 있습니다.',{exact:false}).waitFor();
+    await fits();
+    await page.keyboard.press('Escape');
+    await count(49);
+    assert.equal(await reviewDeparture.evaluate(node=>node===document.activeElement),true);
+    assert.equal(await page.evaluate(()=>calls.some(c=>c.name==='change_account_status')),false);
+    await page.evaluate(async()=>{
+      fixtureContext.employees[48].linked_profile.account_status='departed';
+      await TaejangEmployeeManagement.openEmployeeManagement();
+    });
+    await count(49);
+    assert.equal(await page.locator('.employee-departure-alert').count(),0,'resolved departures clear the alert');
+    await load();
     const employeeContextCalls = await page.evaluate(() => calls.filter(call => call.name === 'get_employee_management_context').length);
     await page.getByRole('button', {name:'조직도 보기',exact:true}).click();
     const chart = page.locator('.employee-management .dashboard-section');
@@ -583,6 +601,7 @@ try {
     });
     for (const delegatedRole of ['general_worker','promotion_staff','promotion_lead']) {
       await page.evaluate(async role=>{fixtureRoute=role;personalAllowed=true;await TaejangMenuAuthority.refresh();await TaejangEmployeeManagement.openEmployeeManagement();},delegatedRole);
+      assert.equal(await reviewDeparture.count(),0,'delegated view does not receive operations alerts');
       await open();
       assert.equal(await page.locator('.employee-disability-section').count(),0,'delegated employee management does not reveal disability section');
       await page.locator('.employee-section-account > summary').click();
@@ -613,7 +632,9 @@ try {
       fixtureContext.employees.forEach(employee=>{if(employee.linked_profile)employee.linked_profile.work_email=null;});
       fixtureContext.employees[3].protected=true;
     });
-    await page.evaluate(()=>TaejangEmployeeManagement.openEmployeeManagement()); await open(3);
+    await page.evaluate(()=>TaejangEmployeeManagement.openEmployeeManagement());
+    assert.equal(await reviewDeparture.count(),0,'no operations alert for team leaders');
+    await open(3);
     assert.equal(await page.getByText('일괄 작업',{exact:true}).count(),0);
     assert.equal(await page.getByRole('button',{name:'수정',exact:true}).count(),0);
     assert.equal(await page.getByRole('button',{name:'증명사진 변경',exact:true}).count(),0);
