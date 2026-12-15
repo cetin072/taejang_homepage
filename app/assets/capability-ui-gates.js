@@ -24,9 +24,7 @@
     '홈페이지 직접 수정': ['homepage.direct_edit'],
     '근태·급여관리': ['payroll.manage'],
     '출근부': ['attendance.admin_view'],
-    '근태 보정': ['attendance.correct'],
-    '지원사업 레이더': ['support_radar.management_view', 'support_radar.assigned_work'],
-    '기업 프로필': ['support_radar.management_view', 'support_radar.management_edit']
+    '근태 보정': ['attendance.correct']
   });
 
   const EMPLOYEE_ENTRY_CAPABILITIES = Object.freeze([

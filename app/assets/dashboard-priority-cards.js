@@ -25,13 +25,12 @@
     '홍보 상신 검토':'promotion.review',
     '홈페이지 수정 승인':'homepage.content',
     '오늘 출근부':'attendance.view',
-    '지원사업 레이더':'support.radar',
     '공지 등록':'notice.manage',
     '공지 관리':'notice.manage'
   });
   const DEFAULT_CARD_KEY_ORDER = Object.freeze({
-    operations_manager: ['payroll.manage','account.approval','employee.manage','promotion.review','homepage.content','support.radar'],
-    promotion_lead: ['employee.manage','promotion.review','promotion.write','attendance.view','support.radar'],
+    operations_manager: ['payroll.manage','account.approval','employee.manage','promotion.review','homepage.content'],
+    promotion_lead: ['employee.manage','promotion.review','promotion.write','attendance.view'],
     department_lead: ['employee.manage','attendance.view'],
     field_lead: ['attendance.view'],
     ceo: ['promotion.review'],
@@ -76,7 +75,6 @@
   function cardKey(node) {
     const title = node.dataset?.priorityDashboardCard || titleOf(node);
     const raw = node.dataset?.dashboardCardKey
-      || (node.dataset?.supportRadarShortcut ? 'support.radar' : null)
       || (node.dataset?.attendanceCard ? 'attendance.view' : null)
       || (node.dataset?.phaseCAccountApprovalCard ? 'account.approval' : null)
       || PRIORITY_CARD_KEYS[title]

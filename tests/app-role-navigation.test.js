@@ -278,11 +278,11 @@ test('operations mobile menu actions close the sidebar and dispatch one destinat
   assert.equal(operations.getApprovalOpens(), 1);
 });
 
-test('central navigation derives one order and the eight work categories from the canonical registry', () => {
+test('central navigation derives one order and the seven work categories from the canonical registry', () => {
   const { registry, navigation, plain, order, sections } = loadNavigationContract();
   assert.deepEqual(sections.map(section => section.label), [
     '전략·경영관리', '고객·영업관리', '매출·정산관리', '용역 관리',
-    '인사·근태관리', '업무·일정관리', '홍보·홈페이지', '지원사업 관리', '공식 채널'
+    '인사·근태관리', '업무·일정관리', '홍보·홈페이지', '공식 채널'
   ]);
   assert.deepEqual(sections.map(section => section.key), plain(registry.sections()).map(section => section.key));
   for (const [role, roleOrder] of Object.entries(navigation.ROLE_ORDER)) {
@@ -331,18 +331,18 @@ test('legacy personal category preferences migrate once without losing ordering 
     'work-reports', 'operations', 'services', 'support', 'unknown', 'homepage'
   ]);
   assert.deepEqual(plain(order), [
-    'promotion-homepage', 'people-attendance', 'sales-settlement', 'strategy', 'work-schedule', 'services', 'support'
+    'promotion-homepage', 'people-attendance', 'sales-settlement', 'strategy', 'work-schedule', 'services'
   ]);
   assert.deepEqual(plain(registry.normalizeSectionOrder(order)), plain(order), 'save/reload is idempotent');
   const partial = registry.normalizeCollapsedSections(['sales', 'payroll', 'promotion', 'work-reports', 'support']);
-  assert.deepEqual(plain(partial).sort(), ['strategy', 'support'], 'an expanded old child keeps its merged category expanded');
+  assert.deepEqual(plain(partial).sort(), ['strategy'], 'an expanded old child keeps its merged category expanded');
   const complete = registry.normalizeCollapsedSections([
     'sales', 'logistics', 'employee-account', 'payroll', 'promotion', 'homepage',
     'work-reports', 'operations', 'services', 'support', 'official_channels'
   ]);
   assert.deepEqual(plain(complete).sort(), [
     'sales-settlement', 'people-attendance', 'promotion-homepage', 'work-schedule',
-    'strategy', 'services', 'support', 'official_channels'
+    'strategy', 'services', 'official_channels'
   ].sort());
   assert.deepEqual(plain(registry.normalizeCollapsedSections(complete)), plain(complete), 'new collapsed keys survive later loads');
   assert.deepEqual(plain(registry.normalizeCollapsedSections(['sales-settlement', 'payroll', 'bogus'])), ['sales-settlement']);

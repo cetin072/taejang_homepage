@@ -16,7 +16,6 @@ const settings = read('app/assets/platform-ui-settings.js');
 const gates = read('app/assets/capability-ui-gates.js');
 const css = read('app/assets/dashboard-shell.css');
 const accent = read('app/assets/dashboard-accent-theme.css');
-const myWork = read('app/assets/support-radar-my-work.js');
 const migration = read('supabase/migrations/20260922001000_issue_325_sidebar_category_accordion.sql');
 
 function assertOrdered(source, labels) {
@@ -38,7 +37,7 @@ test('Issue 325 orders canonical menus by actual work flow', () => {
     '내용 수정 요청', '직접 편집'
   ];
   assert.deepEqual(order.filter(label => expected.includes(label)), expected);
-  for (const paused of ['지원사업 찾기', '내 지원사업', '기업 프로필']) assert.ok(!order.includes(paused));
+  for (const removed of ['지원사업 찾기', '내 지원사업', '기업 프로필']) assert.ok(!order.includes(removed));
 });
 
 test('Issue 325 uses real clickable category headings instead of tiny pseudo labels', () => {
@@ -96,14 +95,6 @@ test('Issue 325 section collapse composes with role and capability visibility', 
   assert.match(gates, /allowed && roleVisible && sectionVisible/);
   assert.match(settings, /dataset\.sectionCollapsed/);
   assert.match(settings, /refreshSectionVisibility/);
-});
-
-test('Issue 325 stops support my-work from injecting another sidebar group', () => {
-  const setup = myWork.slice(myWork.indexOf('function setup()'), myWork.indexOf("document.addEventListener('taejang-app-ready'"));
-  assert.doesNotMatch(setup, /injectNav/);
-  assert.match(shell, /key: 'support\.mywork'/);
-  assert.match(shell, /openSupport\('mywork'\)/);
-  assert.doesNotMatch(shell, /index\.html\?support=mywork/);
 });
 
 test('Issue 325 keeps public channels out of business menu builders and composes them as one canonical category', () => {

@@ -209,8 +209,7 @@
 #desktop-app-shell .dashboard-main :is(
   .phase-c-board-form,
   .operations-homepage-form form,
-  .operations-writer form,
-  .support-radar-form
+  .operations-writer form
 ) label {
   min-width: 0;
   margin: 0;

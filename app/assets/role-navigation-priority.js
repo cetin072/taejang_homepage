@@ -99,12 +99,6 @@
     menuNodes(nav).forEach(normalizeLabel);
   }
 
-  function removeLegacySupportGroups(nav) {
-    [...nav.children].forEach(node => {
-      if (node.dataset?.supportRadarNavGroup || node.dataset?.supportMyWorkNav) node.remove();
-    });
-  }
-
   function dedupeCanonicalEntries(nav) {
     const registry = window.TaejangPlatformNavigationRegistry;
     if (!registry || !nav) return false;
@@ -249,8 +243,6 @@
       !desired.includes(node)
       && node.dataset?.navSectionToggle !== '1'
       && !node.dataset?.officialChannelGroup
-      && !node.dataset?.supportRadarNavGroup
-      && !node.dataset?.supportMyWorkNav
     );
 
     return [...desired, ...other];
@@ -296,7 +288,6 @@
 
     composing = true;
     try {
-      removeLegacySupportGroups(nav);
       nav.querySelectorAll(':scope > [data-official-channel-group]').forEach(node => node.remove());
       ensureIssue207RoleContract(nav);
       menuNodes(nav).forEach(normalizeLabel);
