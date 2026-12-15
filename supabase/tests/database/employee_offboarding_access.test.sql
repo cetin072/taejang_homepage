@@ -47,9 +47,55 @@ select is(pg_temp.save_employment('TJ-984004','departed')->>'ok','true','unlinke
 select throws_ok($$insert into public.account_person_links(profile_id,person_id,linked_by)
  values ('98400000-0000-0000-0000-000000000002','98410000-0000-0000-0000-000000000003','98400000-0000-0000-0000-000000000001')$$,
  '22023','DEPARTED_EMPLOYEE_ACCOUNT_LINK_FORBIDDEN','no new account link for a departed HR record');
+
+-- Exercise the same linked employee across HR, chart, attendance, leave and payroll.
+insert into private.org_chart_editor(profile_id) values ('98400000-0000-0000-0000-000000000001')
+ on conflict (singleton) do update set profile_id=excluded.profile_id;
+update public.employees set worksite_id=(select id from private.org_chart_sites where replace(name,' ','')='창원본사' limit 1)
+ where employee_id='TJ-984002';
+select is(public.update_employee_basic_with_remote(e.id,jsonb_build_object(
+  'full_name',n.full_name,'hired_on',e.hired_on,'department_id',d.id,'position_id',p.id,
+  'employment_status','active','attendance_required',true,'concurrent_work_assistant',true
+ ),null,null,false,false)->>'ok','true','HR saves a department transfer, internship and concurrent duty together')
+ from public.employees e join public.people n on n.id=e.person_id
+ cross join public.positions p cross join public.departments d
+ where e.employee_id='TJ-984002' and p.code='intern' and d.code='minhwa';
+select is((select count(*) from jsonb_array_elements(public.get_employee_management_context()->'employees') item
+ where item->>'id'='98420000-0000-0000-0000-000000000002' and item->>'concurrent_work_assistant'='true'
+ and item->>'department_id'=(select id::text from public.departments where code='minhwa')),1::bigint,
+ 'directory returns the transfer and concurrent duty once');
+select is((select array_agg(r.code::text order by r.code) from public.profile_roles pr join public.roles r on r.id=pr.role_id
+ where pr.profile_id='98400000-0000-0000-0000-000000000002' and pr.revoked_at is null),
+ array['general_worker'],'concurrent duty does not implicitly grant account privileges');
+select is((select count(*) from jsonb_array_elements(public.get_employee_org_chart()->'people') item
+ where item->>'id'='98410000-0000-0000-0000-000000000002' and item->>'position_name'='인턴'
+ and item->>'worksite_id' is not null),1::bigint,'editor receives HR defaults before assigning a team');
+insert into private.org_chart_placements(unit_id,person_id,site_id,title)
+ select u.id,e.person_id,e.worksite_id,'수동 직책' from private.org_chart_units u cross join public.employees e
+ where u.name in ('운영팀','물류팀') and e.employee_id='TJ-984002';
+select is((select count(*) from jsonb_array_elements(public.get_employee_org_chart()->'placements') item
+ where item->>'person_id'='98410000-0000-0000-0000-000000000002' and item->>'title'='수동 직책'
+ and item->>'concurrent_work_assistant'='true'),2::bigint,'two team assignments retain their manual titles and duty');
+select is((select count(*) from jsonb_array_elements(public.get_attendance_admin_today(current_date)->'rows') item
+ where item->>'employee_id'='TJ-984002'),1::bigint,'two assignments produce one attendance row');
+select is((select count(*) from jsonb_array_elements(public.get_employee_leave_admin_context(null::uuid)->'employees') item
+ where item->>'id'='98420000-0000-0000-0000-000000000002' and item->>'position_name'='인턴'),
+ 1::bigint,'leave roster exposes the updated position once');
+select is((select count(*) from jsonb_array_elements(public.private_month_end_attendance(
+ date_trunc('month',current_date)::date,current_date)) item where item->>'employee_id'='TJ-984002'),
+ 1::bigint,'month-end attendance for payroll counts a concurrent employee once');
+
 select is(pg_temp.save_employment('TJ-984002','leave')->>'ok','true','ordinary leave can be saved');
 select is((select account_status::text from public.profiles where id='98400000-0000-0000-0000-000000000002'),'active','ordinary leave preserves account');
 select is(pg_temp.save_employment('TJ-984002','departed')->>'ok','true','employment ends successfully');
+select is((select count(*) from jsonb_array_elements(public.get_employee_org_chart()->'placements') item
+ where item->>'person_id'='98410000-0000-0000-0000-000000000002'),0::bigint,'departure hides both team assignments');
+select is((select count(*) from jsonb_array_elements(public.private_month_end_attendance(
+ date_trunc('month',current_date)::date,current_date)) item where item->>'employee_id'='TJ-984002'),
+ 1::bigint,'departure preserves the final month for payroll');
+select is((select count(*) from jsonb_array_elements(public.private_month_end_attendance(
+ (date_trunc('month',current_date)+interval '1 month')::date,(date_trunc('month',current_date)+interval '1 month')::date))
+ item where item->>'employee_id'='TJ-984002'),0::bigint,'departed employee is absent from next month payroll');
 select is((select account_status::text from public.profiles where id='98400000-0000-0000-0000-000000000002'),'departed','account follows HR departure');
 select ok(not exists(select 1 from auth.sessions where id='98430000-0000-0000-0000-000000000002'),'existing session terminated');
 select ok(not exists(select 1 from auth.refresh_tokens where token='fixture-offboarding-session-token'),'session refresh terminated');

@@ -133,6 +133,10 @@ select throws_ok($$select pg_temp.briefing_write('confirm')$$,'P0001','BRIEFING_
 select is(pg_temp.briefing_write('refresh','{"work":"수동 편집"}') #>> '{briefing,source,sections,staff,0}',
  '오전반 — 장애인 0명 · 연차 1명 (가상 오전반 등록)',
  'approved full-day leave shows the name and removes the employee from working headcounts');
+update public.employees set attendance_required=false where id='98010000-0000-4000-8000-000000000005';
+select is(pg_temp.briefing_write('refresh','{"work":"수동 편집"}') #>> '{briefing,source,sections,staff,0}',
+ '오전반 — 장애인 0명 · 연차 없음','removing attendance duty also removes the approved leave name from the briefing');
+update public.employees set attendance_required=true where id='98010000-0000-4000-8000-000000000005';
 update public.employee_leave_requests set status='cancelled' where id='98010000-0000-4000-8000-000000000006';
 select is(pg_temp.briefing_write('refresh','{"work":"수동 편집"}') #>> '{briefing,source,sections,staff,0}',
  '오전반 — 장애인 1명 · 연차 없음','cancelled leave restores the registered employee to working headcounts');
