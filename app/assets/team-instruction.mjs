@@ -25,7 +25,7 @@ export function parseInstruction(text,today){
  let line=String(text??'').normalize('NFC').replace(/\s+/g,' ').trim();
  const warnings=[];
  let seat='',due='';
- const roles=/(^|[\s,·:])(?:담당(?:자)?\s*[:：]\s*)?((?:운영(?:[·ㆍ/]홍보)?|홍보|물류|현장(?:\s*지원)?)\s*팀(?:\s*장)?|현장\s*지원|전무(?:이사)?)(?:님)?(?:에게|한테|께|에서|에|은|는|이|가|도|과|와|랑|하고|이나)?(?=$|[\s,:.])/g;
+ const roles=/(^|[\s,·:/])(?:담당(?:자)?\s*[:：]\s*)?((?:운영(?:[·ㆍ/]홍보)?|홍보|물류|현장(?:\s*지원)?)\s*팀(?:\s*장)?|현장\s*지원|전무(?:이사)?)(?:님)?(?:에게도?|한테도?|께도?|에서|에|은|는|이|가|도|과|와|이?랑|하고|이나)?(?=$|[\s,:.·/])/g;
  const roleKey=s=>s.startsWith('물류')?'shipping':s.startsWith('현장')?'field':s.startsWith('전무')?'director':'office';
  // Asking the assignee to report is distinct from requiring a second approval.
  const noReview=/(?:^|[\s.,])(?:전무(?:님)?\s*)?(?:별도\s*)?(?:재)?(?:검토|확인|승인|결재)\s*(?:불필요|필요\s*없(?:음|어|습니다)?|없이(?:\s*(?:종결|완료))?)[.! ]*$/;
@@ -38,7 +38,7 @@ export function parseInstruction(text,today){
  if(assignees.length&&new Set(assignees.map(m=>roleKey(m[2]))).size===1){
   const [match]=assignees;
   const rest=line.slice(match.index+match[0].length).trim();
-  const recipient=/(?:에게|한테|께|에)$/.test(match[0])&&/^(?:보고|공유|전달|문의|보내)/.test(rest);
+  const recipient=/(?:에게|한테|께|에)도?$/.test(match[0])&&/^(?:보고|공유|전달|문의|보내)/.test(rest);
   if(!recipient&&!/^(?:말고|제외|아니|빼고|대신)/.test(rest)){
    seat=roleKey(match[2]);
    line=line.replace(roles,' ');

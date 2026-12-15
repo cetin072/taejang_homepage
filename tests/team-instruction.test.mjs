@@ -20,7 +20,8 @@ test('assignees require a role, not personal details or keywords',()=>{
   ['현장지원팀장한테','field'],['물류 팀장에게','shipping'],['전무이사','director']]){
   assert.equal(parse(role+' 오늘 일정 정리').seat,seat,role);
  }
- for(const input of ['물류 재고 정리','운영팀장과 물류팀장','물류팀장 말고','운영팀 제외','현장지원팀 대신',
+ for(const input of ['물류 재고 정리','운영팀장과 물류팀장','운영팀장이랑 물류팀장에게 내일까지 확인',
+  '운영팀장하고 물류팀장한테도 보고','운영팀장·물류팀장에게 발주 요청','홍보팀장 또는 현장지원팀장에게 안내','물류팀장 말고','운영팀 제외','현장지원팀 대신',
   '내일 자료를 물류팀장에게 전달해 줘','다른 사람에게 발송']){
   assert.equal(parse(input).seat,'',input);
  }
