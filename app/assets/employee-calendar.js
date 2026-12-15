@@ -21,7 +21,7 @@
   if(!actor||preview())return;currentActor=actor;
   const epoch=generation;cleanup=new AbortController();const signal=cleanup.signal;
   const alive=()=>epoch===generation&&root.isConnected&&actor===app.getSession?.()?.user?.id&&!preview();
-  let month=day(new Date()).slice(0,7),request=0,data;
+  let month=day(new Date()).slice(0,7),request=0,data,expanded=false;
   root.hidden=false;root.className='personal-worklog employee-calendar';root.setAttribute('aria-label','내 캘린더');
   const heading=el('header');heading.append(el('h3','내 캘린더'),el('p','내 일정 · 회사 일정','help'));
   const status=el('p','','message');status.setAttribute('role','status');const controls=el('div','','worklog-controls');
@@ -104,6 +104,16 @@
    if(!today.length)todaySection.append(el('p',data.limited?'일부 일정만 표시 중입니다.':'오늘 일정이 없습니다.','help'));
    else {const ul=el('ul');for(const row of today){const li=el('li');li.append(button((row.status==='cancelled'?'[취소] ':'')+row.title,()=>openDay(data.today,today)),el('small',source(row)+' · '+(row.all_day?'종일':time(row.starts_at))));ul.append(li);}todaySection.append(ul);}sidebar.append(todaySection);
    if(data.tasks?.length){const tasks=el('details','','worklog-tasks'),summary=el('summary');summary.append(el('span','업무수첩 미완료·재확인 업무'),el('strong',data.tasks.length+'건','worklog-count'));tasks.append(summary);const ul=el('ul');for(const task of data.tasks)ul.append(el('li',task.title));tasks.append(ul);sidebar.append(tasks);}
+   const toggle=button('',()=>{expanded=!expanded;syncMonth()});
+   toggle.classList.add('td-month-toggle');
+   function syncMonth(){
+    const visible=expanded||month!==data.today.slice(0,7);
+    toggle.hidden=month!==data.today.slice(0,7);
+    toggle.textContent=visible?'월간 달력 접기':'월간 달력 보기';
+    toggle.setAttribute('aria-expanded',String(visible));
+    root.classList.toggle('td-agenda',!visible);
+   }
+   syncMonth();controls.prepend(toggle);
    const layout=el('div','','worklog-layout');layout.append(section,sidebar);content.replaceChildren(layout);
   }
   async function load(saved=''){

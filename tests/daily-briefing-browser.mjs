@@ -55,6 +55,7 @@ try {
         async rpc(name,args){
           calls.push({name,args});
           if(name==='get_daily_briefing')return payload();
+          if(name==='team_desk_v1'&&args.op==='briefing'&&args.data.date==='2026-11-30')return ['오후 수업 준비'];
           if(name==='write_daily_briefing'){
             if(mock.fail)throw Error('BRIEFING_SOURCE_CHANGED');
             if(args.p_action==='revise'){row.version++;row.confirmed_at=null;return payload();}
@@ -100,6 +101,10 @@ try {
       new Set(items.map(item=>item.getBoundingClientRect().top)).size),1,'mobile tabs share one row');
     assert.equal(await page.getByRole('textbox',{name:'근무 현황'}).getAttribute('readonly'),'');
     assert.equal(await element('카카오톡 공유').count(),0,'draft has no sharing action');
+    await element('팀 업무 공유문 가져오기').click();
+    await element('팀 업무 공유문 가져오기').click();
+    assert.equal((await text.textContent()).split('오후 수업 준비').length,2);
+    assert.match(await text.textContent(),/09:00 조례 및 기본 업무/);
     assert.ok((await text.textContent()).includes(defaultRules),'generated work rules use separate lines');
     await page.getByRole('textbox',{name:'기본 근무수칙'}).fill('조례 내용\n(1) 출퇴근 기록\n(2) 작업장 청소');
     assert.ok((await text.textContent()).includes(manualRules),'edited work rules preserve line breaks');
@@ -181,6 +186,60 @@ try {
     const roles=await page.evaluate(()=>['operations_manager','promotion_lead','general_worker'].map(role=>
       TaejangPlatformNavigationRegistry.visibleForRole('daily_briefing.manage',role)));
     assert.deepEqual(roles,[true,true,false]);
+    await page.clock.setFixedTime(new Date('2026-11-30T13:04:59+09:00'));
+    await page.evaluate(async()=>{
+      const original=TaejangApp.rpc;
+      mock.checks=0;
+      mock.role='promotion_lead';
+      TaejangApp.getAccessContext=()=>({id:'fixture',account_status:'active',role_simulation:{active:mock.simulating}});
+      TaejangApp.can=key=>key==='attendance.admin_view'&&!mock.blocked;
+      window.TaejangMenuAuthority={allowed:()=>!mock.denied};
+      window.TaejangDashboard={openMenu:key=>{mock.menu=key;}};
+      TaejangApp.rpc=async(name,args)=>{
+        if(name!=='get_management_attention_cards')return original(name,args);
+        mock.checks++;
+        if(mock.unavailable) throw Error('OFFLINE');
+        return {attendance_allowed:!mock.revoked,work_date:'2026-11-30',server_now:new Date().toISOString(),
+          missing_clock_ins:mock.clear?[]:['2026-11-30T00:00:00Z','2026-11-30T04:00:00Z','2026-11-29T04:00:00Z']
+            .map(starts_at=>({name:'비공개출근대상',starts_at}))};
+      };
+      await mountBriefing();
+    });
+    const check=element('오후반 출근 확인');
+    const openAttendance=element('출근부 열기');
+    assert.equal(await check.count(),0);
+    await page.clock.setFixedTime(new Date('2026-11-30T13:05:00+09:00'));
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await check.click();
+    await page.getByText(/출근 기록 확인 필요 1명/).waitFor();
+    assert.equal(await page.getByText('비공개출근대상').count(),0);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await page.screenshot({path:path.join(out,'attendance-'+width+'.png'),fullPage:true});
+    await openAttendance.click();
+    assert.equal(await page.evaluate(()=>mock.menu),'attendance.view');
+    await copy.click();
+    assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),copied);
+    await page.evaluate(()=>{mock.clear=true;});
+    await check.click();
+    await page.getByText(/출근 기록 확인 필요 0명/).waitFor();
+    assert.equal(await openAttendance.count(),0);
+    await element('수정본 작성').click();
+    await page.getByLabel('오늘 특이사항').fill('기존 내용 보존');
+    await page.evaluate(()=>{mock.unavailable=true;});
+    await check.click();
+    await page.getByText(/출근 정보를 불러오지 못했습니다/).waitFor();
+    assert.equal(await page.getByLabel('오늘 특이사항').inputValue(),'기존 내용 보존');
+    await page.evaluate(()=>{mock.unavailable=false;mock.revoked=true;});
+    await check.click();
+    await check.waitFor({state:'hidden'});
+    for(const guard of ['blocked','simulating','denied']){
+      await page.evaluate(async key=>{mock[key]=true;await mountBriefing();mock[key]=false;},guard);
+      assert.equal(await check.count(),0);
+    }
+    await page.evaluate(async()=>{mock.revoked=false;await mountBriefing();});
+    await page.getByLabel('브리핑 날짜').fill('2026-11-29');
+    assert.equal(await check.count(),0);
+    assert.equal(await page.evaluate(()=>mock.checks),4);
     assert.deepEqual(pageErrors,[]);
     console.log('PASS daily briefing browser '+width+'px');
     await page.close();
