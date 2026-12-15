@@ -30,7 +30,7 @@
  .tdesk-bar button:hover,.tdesk-window button:hover{background:#eff5ff}
  .tdesk .button.primary{background:#2454a0;color:white;border-color:#2454a0}
  .tdesk .button.primary:hover{background:#183e7b}
- .td-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:18px 0 22px}
+ .td-metrics{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin:18px 0 22px}
  .tdesk .td-metric{display:flex;justify-content:space-between;align-items:center;gap:4px;min-width:0;padding:14px 12px;background:#f3f6fa;color:#344b64;border:1px solid transparent;border-radius:11px;cursor:pointer;font:inherit;font-weight:650}
  .tdesk .td-metric[data-kind=mine]{color:#21569b;background:#edf4ff}
  .tdesk .td-metric:is([data-kind=late],[data-kind=issue]){color:#9d3c22;background:#fff2ec}
@@ -48,6 +48,10 @@
  .td-tag[data-stage=decision],.td-tag[data-stage=new]{background:#e9f1ff;color:#214e97}
  .td-tag[data-stage=issue]{background:#fff2ec;color:#9d3c22}
  .td-tag[data-stage=closed]{background:#eaf7f3;color:#11665e}
+ .td-tag[data-stage=idea]{background:#f3f0fb;color:#534092}
+ .td-cycle{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(152px,100%),1fr));gap:10px;align-items:end}
+ .td-cycle>div:empty{display:none}
+ .td-cycle label{min-width:0}
  .td-tag[data-stage=review]{background:#dff4ee;color:#11665e}
  .tdesk .td-detail{display:grid;text-align:left;gap:4px;font:inherit;color:inherit;background:transparent;padding:3px;cursor:pointer;border:none;min-width:0;min-height:44px}
  .td-detail>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -83,6 +87,7 @@
  #desktop-app-shell .dashboard-main:has(.tdesk[data-ready]) .management-attention-cards ul{flex:1;min-width:150px}
  @container (max-width:820px){
   .tdesk-bar{padding:15px}
+  .td-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
   .tdesk .td-metric{flex-direction:column;align-items:flex-start;padding:10px;font-size:.85rem}
   .td-row,.td-row:has(.td-actions>:nth-child(3)){grid-template-columns:auto minmax(0,1fr)}
   .td-meta{display:flex;gap:10px;justify-self:end;grid-row:1;grid-column:2}
@@ -95,7 +100,7 @@
  @container (max-width:520px){
   .tdesk-bar{padding:12px}
   .td-metrics{gap:7px;grid-template-columns:repeat(2,minmax(0,1fr));margin:12px 0}
-  .td-metrics>[data-kind=all]{grid-column:1/-1}
+  .tdesk .td-tools .button{white-space:nowrap}
   .td-actions>.button:first-child:nth-last-child(3){flex-basis:100%}
   .tdesk .td-metric{flex-direction:row;align-items:center}
   .td-metric strong{font-size:1.35rem}

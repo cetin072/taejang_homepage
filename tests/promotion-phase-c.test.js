@@ -75,7 +75,9 @@ test('V2 owns a separate approved-publication screen and queue after the legacy 
   assert.match(workspace, /queue_promotion_revision/);
   assert.match(workspace, /공개\/예약 설정/);
   assert.match(workspace, /공개 결과 경로 확인/);
-  assert.match(workspace, /role === 'promotion_lead' && can\('promotion\.queue_publication'/);
+  assert.match(workspace, /function canLeadPublish[\s\S]*?route\(\) === 'promotion_lead'[\s\S]*?getActualRoles[\s\S]*?can\('promotion\.queue_publication', false\)/);
+  assert.match(workspace, /queue.hidden = !canLeadPublish\('promotion.publication'\)/);
+  assert.match(workspace, /if \(!canLeadPublish\('promotion.publication'\)\) return;/);
   assert.doesNotMatch(workspace.slice(workspace.indexOf('async function renderReview'), workspace.indexOf('async function openPromotion')), /publicationQueue|queue_promotion_revision/);
   assert.match(publicationNavigation, /function openPublication\(\)[\s\S]*openPromotion\('publication'\)/);
   assert.doesNotMatch(publicationNavigation, /queue_promotion_revision/);

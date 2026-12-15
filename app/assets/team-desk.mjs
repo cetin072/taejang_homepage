@@ -1,5 +1,11 @@
 const seats={office:'운영·홍보',shipping:'물류',field:'현장지원',director:'전무'};
-const stages={new:'인수 대기',doing:'진행 중',decision:'결정 요청',issue:'문제 보고',review:'결과 검토',closed:'완료'};
+const stages={new:'인수 대기',doing:'진행 중',decision:'결정 요청',issue:'문제 보고',review:'결과 검토',closed:'완료',idea:'개선 제안',declined:'미채택'};
+const frequencies={daily:'매 근무일',weekly:'매주',monthly:'매월'};
+const weekdays={1:'월요일',2:'화요일',3:'수요일',4:'목요일',5:'금요일'};
+const cycle=r=>r.frequency==='weekly'?'매주 '+weekdays[r.slot]:r.frequency==='monthly'?'매월 '+r.slot+'일':frequencies.daily;
+const isIdea=t=>['idea','declined'].includes(t.stage);
+const finished=t=>['closed','declined'].includes(t.stage);
+const summary=t=>isIdea(t)?'제안한 실행 기한 '+t.due:(t.rule_id?'반복 · ':'')+modes[t.requires_review];
 const modes={false:'담당자 완료로 종결',true:'전무 검토 후 종결'};
 const kstDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'});
 function noteHeading(t){
@@ -100,6 +106,12 @@ export async function mountDesk(anchor){
   draw();
  }
  let filter='all',team='all';
+ // Refresh a dashboard left open overnight without disturbing unsaved forms.
+ const resumeDay=()=>{
+  if(board&&!document.hidden&&!dialog.open&&board.today<kstDay.format(new Date()))refresh();
+ };
+ document.addEventListener('visibilitychange',resumeDay,{signal:events.signal});
+ window.addEventListener('focus',resumeDay,{signal:events.signal});
  // The same transitions drive the dashboard and full history.
  function actionsFor(t){
   if(board.seat===t.seat){
@@ -110,6 +122,7 @@ export async function mountDesk(anchor){
    }
   }
   if(board.seat==='director'){
+   if(t.stage==='idea')return {new:'업무로 채택',declined:'미채택'};
    if(t.stage==='decision'||t.stage==='issue')return {doing:'결정 전달'};
    if(t.stage==='review')return {closed:'완료 확인',doing:'보완 요청'};
   }
@@ -160,7 +173,8 @@ export async function mountDesk(anchor){
   if(t.stage==='review'&&stage==='closed')return confirmReview(t);
   show(label);
   const f=el('form');
-  body.append(el('h3',t.title),el('p','완료 기준 · '+t.goal),el('small',modes[t.requires_review]));
+  body.append(el('h3',t.title),el('p','완료 기준 · '+t.goal),el('small',summary(t)));
+  if(stage==='new')body.append(el('p',seats[t.seat]+' 팀의 인수 대기로 전환합니다. 기존 제안과 결정 내용은 이력에 남습니다.'));
   if(taskNote(t))body.append(el('p',noteHeading(t)+taskNote(t),'td-note'));
   if(stage==='issue')body.append(el('p','승인 조건 변경, 예산 초과, 기한 지연 등 진행이 어려운 사유와 필요한 결정을 알려 주세요.'));
   if(stage==='closed')body.append(el('p','결과를 남기면 바로 종결됩니다. 조건이 바뀌었거나 처리하지 못했다면 문제 보고를 이용하세요.'));
@@ -170,12 +184,16 @@ export async function mountDesk(anchor){
  }
  function draw(){
   const director=board.seat==='director';
-  const open=board.tasks.filter(t=>t.stage!=='closed');
+  const open=board.tasks.filter(t=>!finished(t)&&!isIdea(t));
+  const ideas=board.tasks.filter(t=>t.stage==='idea');
   const done=board.tasks.filter(t=>t.stage==='closed'&&kstDay.format(new Date(t.last_event.at))===board.today);
   done.sort((a,b)=>Date.parse(b.last_event.at)-Date.parse(a.last_event.at));
-  const late=t=>t.stage!=='closed'&&t.due<board.today;
+  const late=t=>!finished(t)&&!isIdea(t)&&t.due<board.today;
+  const waiting=t=>['new','decision','issue','review'].includes(t.stage)
+   ?(Date.parse(board.today)-Date.parse(kstDay.format(new Date(t.last_event.at))))/86400000:0;
+  const stalled=open.filter(t=>waiting(t)>=2);
   const rank=t=>director
-    ?({issue:0,decision:1,review:2}[t.stage]??(late(t)?3:4))
+    ?({issue:0,decision:1,review:2}[t.stage]??(late(t)||waiting(t)>=2?3:4))
     :t.stage==='new'?0:late(t)?1:t.due===board.today?2:3;
   open.sort((a,b)=>rank(a)-rank(b)||a.due.localeCompare(b.due));
   const filters=[
@@ -189,11 +207,11 @@ export async function mountDesk(anchor){
     ['late','기한 초과',open.filter(late)],
     ['today','오늘 마감',open.filter(t=>t.due===board.today)]
    ]),
-   ['done','오늘 완료',done]
+   ['ideas','개선 제안',ideas],['done','오늘 완료',done]
   ];
   const head=el('div','','td-head'),metrics=el('div','','td-metrics'),rows=el('div','','td-rows');
   const title=el('h2',director?'팀 업무 현황':seats[board.seat]+' 업무');
-  head.append(title,button('새로고침',refresh),button('업무 등록',create,true));
+  head.append(title,button('새로고침',refresh),button('반복 업무',rules),button('업무 등록',()=>create(),true));
   for(const [id,label,items] of filters){
    const b=button('',()=>{filter=id;draw();bar.querySelector('[aria-pressed=true]')?.focus({preventScroll:true})});
    b.className='td-metric';b.dataset.kind=id;b.setAttribute('aria-pressed',String(filter===id));
@@ -202,6 +220,9 @@ export async function mountDesk(anchor){
   }
   const toolbar=el('div','','td-tools');
   toolbar.append(el('h3',filter==='all'?'우선 처리할 업무':filters.find(f=>f[0]===filter)[1]));
+  const waitingHere=stalled.filter(t=>team==='all'||t.seat===team);
+  if(filter==='all'&&waitingHere.length)toolbar.append(button('2일 이상 대기 '+waitingHere.length+'건',()=>list(null,waitingHere)));
+  if(filter==='ideas'&&!director)toolbar.append(button('새 개선 제안',()=>create('idea'),true));
   if(director){
    const pick=el('select');pick.setAttribute('aria-label','담당 팀');
    for(const [key,name] of Object.entries({all:'모든 팀',...seats})){
@@ -221,11 +242,13 @@ export async function mountDesk(anchor){
    const detail=button('',()=>list(task.id));detail.className='td-detail';
    const desc=el('span',taskNote(task)||task.goal);
    if(task.stage==='review')desc.className='td-result';
-   detail.append(el('strong',task.title),desc,el('small',modes[task.requires_review]));
+   detail.append(el('strong',task.title),desc,el('small',summary(task)));
    const due=task.stage==='closed'
     ?el('span',new Date(task.last_event.at).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'})+' 완료')
     :el('span',task.due===board.today?'오늘 마감':task.due.slice(5).replace('-','.')+(late(task)?' 초과':' 마감'),late(task)?'late':'');
-   const meta=el('div','','td-meta');meta.append(el('span',seats[task.seat]),due);
+   const meta=el('div','','td-meta');meta.append(el('span',seats[task.seat]));
+   if(!isIdea(task))meta.append(due);
+   if(waiting(task)>=2)meta.append(el('small',waiting(task)+'일 대기','late'));
    const links=el('div','','td-actions');
    for(const [stage,label] of Object.entries(actionsFor(task)))links.append(button(label,()=>move(task,stage,label)));
    if(!links.childElementCount)links.append(button('상세 보기',()=>list(task.id)));
@@ -237,6 +260,7 @@ export async function mountDesk(anchor){
     mine:director?'결정할 업무가 없습니다.':'인수할 업무가 없습니다.',
     issue:'보고된 문제나 지연된 업무가 없습니다.',
     review:'검토할 결과가 없습니다.',
+    ideas:director?'검토할 제안이 없습니다.':'개선할 점이 있다면 전무에게 제안해 보세요.',
     late:'기한이 지난 업무가 없습니다.',
     today:'오늘 마감할 업무가 없습니다.',
     done:'오늘 완료한 업무가 없습니다.'
@@ -271,37 +295,112 @@ export async function mountDesk(anchor){
     dirty=false;msg.textContent='';dialog.scrollTop=0;
     body.replaceChildren(el('p','저장했습니다.'));
     if(label==='결정 전달')body.append(el('p','결정이 전달되어 담당자의 진행 업무로 돌아갔습니다.'));
+    if(label==='업무로 채택')body.append(el('p','제안한 팀의 인수 대기 목록에 추가했습니다.'));
+    if(label==='담당 변경')body.append(el('p','새 담당자의 인수 대기 목록으로 옮겼습니다.'));
+    if(label==='반복 등록')body.append(button('반복 일정 확인',rules));
     try{await update()}catch{msg.textContent='저장은 완료됐습니다. 창을 닫고 업무 현황을 새로고침해 주세요.'}
    });
   }
   form.append(hint,button(label,submit,true));
   form.onsubmit=e=>{e.preventDefault();submit()};
  }
- function create(){
-  show('업무 등록');const form=el('form');body.append(form);
-  field(form,'seat','담당','text',board.seat==='director'?{'':'담당 선택',...seats}:{[board.seat]:seats[board.seat]});
-  field(form,'title','업무명').maxLength=160;
-  field(form,'goal','완료 기준과 제출할 결과','textarea').maxLength=1200;
-  field(form,'due','기한','date').value=localTime().slice(0,10);
-  field(form,'requires_review','완료 방식','text',modes);
+ function handoff(t){
+  show('담당 변경');
+  const f=el('form'),choices={...seats};delete choices[t.seat];
+  body.append(el('h3',t.title),el('p',seats[t.seat]+' 담당 업무입니다. 기존 처리 이력까지 새 담당자에게 전달합니다.'),
+   el('p','이 업무 한 건만 인수 대기로 바뀝니다. 반복 일정과 면담 권한은 유지됩니다.','td-note'),f);
+  field(f,'seat','새 담당','text',{'':'담당 선택',...choices});
+  field(f,'note','변경 이유와 이어서 할 일','textarea').maxLength=1200;
+  save(f,'담당 변경',data=>rpc('handoff',{id:t.id,revision:t.revision,...data}));
+ }
+ function rules(){
+  show('반복 업무');
+  const own=board.seat==='director';
+  const items=board.rules||[];
+  body.append(el('p','대시보드를 열거나 새로고침하면 해당 회차가 등록됩니다. 미완료 건이 있으면 그 업무를 이어서 처리합니다.','td-note'));
+  if(own)body.append(button('새 반복 업무',()=>create('rule'),true));
+  if(!items.length)body.append(el('p','등록된 반복 업무가 없습니다.'));
+  for(const r of items){
+   const card=el('article');
+   const pending=board.tasks.find(t=>t.rule_id===r.id&&!finished(t));
+   card.append(el('small',seats[r.seat]+' · '+cycle(r)),el('h3',r.title),
+    el('p',r.goal),el('strong',r.active?'다음 예정일 '+r.next_due:'일시 중지 중'),el('p',modes[r.requires_review]));
+   if(pending)card.append(button('진행 건 보기 · '+stages[pending.stage],()=>list(pending.id)));
+   if(own)card.append(button(r.active?'일시 중지':'다시 시작',()=>run(async()=>{
+    await rpc('toggle',{id:r.id,revision:r.revision,active:!r.active});
+    await update();if(valid())rules();
+   })));
+   body.append(card);
+  }
+  if(own)body.append(el('small','일시 중지해도 기존 업무는 남습니다. 중지 기간의 업무는 소급 등록하지 않습니다.'));
+ }
+ function create(op='create'){
+  const repeat=op==='rule',idea=op==='idea',director=board.seat==='director';
+  show(repeat?'새 반복 업무':idea?'개선 제안':'업무 등록');
+  const form=el('form');
+  if(idea)body.append(el('p','전무가 채택하면 우리 팀의 인수 대기로 전환됩니다.','td-note'));
+  body.append(form);
+  const seat=field(form,'seat','담당','text',director?{'':'담당 선택',...seats}:{[board.seat]:seats[board.seat]});
+  const title=field(form,'title',idea?'제안 제목':'업무명');title.maxLength=160;
+  const goal=field(form,'goal',idea?'바꾸고 싶은 점과 기대하는 결과':'완료 기준과 제출할 결과','textarea');goal.maxLength=1200;
+  if(repeat){
+   const group=el('div','','td-cycle');form.append(group);
+   const freq=field(group,'frequency','반복 주기','text',frequencies);
+   const pick=el('div');group.append(pick);
+   freq.onchange=()=>{
+    pick.replaceChildren();
+    if(freq.value==='weekly')field(pick,'slot','요일','text',weekdays);
+    if(freq.value==='monthly'){
+     const day=field(pick,'slot','날짜 (1~31일)','number');day.min=1;day.max=31;day.value=1;
+    }
+   };
+   const start=field(group,'starts','시작일','date');start.min=start.value=board.today;
+   form.append(el('small','근무일은 월~금 중 등록된 공휴일을 제외한 날입니다. 주·월간 일정이 휴일이면 다음 근무일로 옮기고, 짧은 달은 말일을 기준으로 합니다.'));
+   const examples=[
+    ['office','출근 현황 확인과 아침 브리핑','근태 누락을 확인하고 관리자 단톡에 오늘 일정과 지원 요청을 공유합니다.','daily',1],
+    ['office','환경정화 활동 계획','후보 장소와 일정, 참여 인원, 준비 사항을 정리해 상신합니다.','monthly',1],
+    ['shipping','주문·출고 마감 점검','플레이오토와 바로물류에서 미출고 건과 다음 조치만 기록합니다.','daily',1],
+    ['shipping','재고 실사','장부와 실물 재고를 비교해 차이와 보충 필요량을 기록합니다.','monthly',25],
+    ['field','1층 현장 안전 확인','작업 공간과 동선을 확인하고 필요한 조치와 지원 요청을 남깁니다.','daily',1],
+    ['field','주간 면담 점검','면담일지에서 미면담 인원과 다음 일정을 확인합니다. 업무에는 면담 원문과 이름을 적지 않습니다.','weekly',5]
+   ];
+   const example=field(form,'example','빠른 시작 · 선택한 예시로 아래 내용을 채웁니다','text',{'':'직접 작성',...Object.fromEntries(examples.map((v,i)=>['e'+i,v[1]]))},false);
+   form.prepend(example.parentElement);
+   example.onchange=()=>{
+    if(!example.value)return;
+    const [s,t,g,f,n]=examples[Number(example.value.slice(1))];
+    seat.value=s;title.value=t;goal.value=g;freq.value=f;freq.onchange();
+    if(form.elements.slot)form.elements.slot.value=n;
+   };
+  }else field(form,'due',idea?'희망 실행 기한':'기한','date').value=board.today;
+  if(!idea)field(form,'requires_review','완료 방식','text',modes);
   const id=crypto.randomUUID();
-  save(form,'등록',data=>rpc('create',{...data,id,requires_review:data.requires_review==='true'}));
+  save(form,repeat?'반복 등록':idea?'제안 보내기':'등록',async data=>{
+   delete data.example;
+   if(repeat)data.slot=Number(data.slot||1);
+   await rpc(op,{...data,id,requires_review:data.requires_review==='true'});
+   filter=idea?'ideas':'all';team='all';
+  });
  }
  function list(id,items=board.tasks){
   show(id!=null?'업무 상세':'팀 업무');
   if(!items.length)body.append(el('p','등록된 업무가 없습니다.'));
-  for(const t of items.filter(t=>id==null||t.id===id).sort((a,b)=>Number(a.stage==='closed')-Number(b.stage==='closed'))){
-   const card=el('article'),late=t.stage!=='closed'&&t.due<board.today;
+  for(const t of items.filter(t=>id==null||t.id===id).sort((a,b)=>Number(finished(a))-Number(finished(b)))){
+   const card=el('article'),late=!finished(t)&&!isIdea(t)&&t.due<board.today;
    card.append(el('strong',seats[t.seat]+' · '+stages[t.stage]+' · '+t.due+(late?' 기한 초과':''),late?'late':''),
-    el('h3',t.title),el('p','완료 기준 · '+t.goal),el('small',modes[t.requires_review]));
+    el('h3',t.title),el('p','완료 기준 · '+t.goal),el('small',summary(t)));
    if(taskNote(t))card.append(el('p',noteHeading(t)+taskNote(t),'td-note'));
    const history=el('details');history.append(el('summary','처리 이력'));
-   for(const event of t.events)history.append(el('p',[new Date(event.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}),event.undo?'완료 확인 취소':stages[event.stage],event.note].filter(Boolean).join(' · ')));
+   for(const event of t.events){
+    const state=event.from_seat?seats[event.from_seat]+' → '+seats[event.seat]:event.undo?'완료 확인 취소':stages[event.stage];
+    history.append(el('p',[new Date(event.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}),state,event.note].filter(Boolean).join(' · ')));
+   }
    card.append(history);
+   if(board.seat==='director'&&['new','doing'].includes(t.stage))card.append(button('담당 변경',()=>handoff(t)));
    for(const [stage,label] of Object.entries(actionsFor(t)))card.append(button(label,()=>move(t,stage,label)));
    body.append(card);
   }
-  body.append(el('small','완료한 업무는 최근 7일간 표시합니다.'));
+  body.append(el('small','완료 업무와 미채택 제안은 최근 7일간 표시합니다.'));
  }
  async function interview(){
   const roster=await rpc('roster');if(!valid())return;

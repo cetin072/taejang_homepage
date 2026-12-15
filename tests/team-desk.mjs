@@ -13,6 +13,7 @@ await db.exec(`
  create table employees(person_id uuid,position_id uuid,archived_at timestamp,employment_status text,hired_on date);
  create table account_person_links(profile_id uuid,person_id uuid,revoked_at timestamp);
  create table role_simulation_modes(profile_id uuid,expires_at timestamptz);
+ create table payroll_holidays(holiday_date date primary key);
  create function current_profile_is_active() returns boolean language sql as $$select active from public.profiles where id=auth.uid()$$;
  create function private_actual_role_codes() returns text[] language sql as $$select array[role_code] from public.profiles where id=auth.uid()$$;
  create function private_effective_role_codes() returns text[] language sql as $$select public.private_actual_role_codes()$$;
@@ -135,9 +136,126 @@ await assert.rejects(call('read',original));
 await db.exec(`reset role;update profiles set active=false where id='${successor}'`);
 await login(successor);
 assert.equal(await call('board'),null);
-if(process.env.TEAM_DESK_BROWSER==="1"){await db.exec("reset role;delete from role_simulation_modes;update profiles set active=true");await browserPass()}
+await db.exec("reset role;delete from role_simulation_modes;update profiles set active=true");
+if(process.env.TEAM_DESK_BROWSER==="1")await browserPass();
+await testIdeas();
+const realNow=Date.now;
+try{await testSchedules()}finally{Date.now=realNow}
 await db.close();
-console.log('Team desk permissions and handover passed');
+console.log('Team desk permissions, handover, proposals and recurrence passed');
+
+async function testIdeas(){
+ const idea={...purchase,id:randomUUID(),title:'재고 위치 표시'};
+ const adopt={id:idea.id,revision:1,stage:'new',note:'선반 한 곳에 시험 적용'};
+ await login(shipping);
+ await assert.rejects(call('idea',{...idea,seat:'office'}));
+ await call('idea',idea);
+ assert.equal((await readTask(idea.id)).stage,'idea');
+ await assert.rejects(call('move',adopt));
+ await login(office);
+ assert.equal(await readTask(idea.id),undefined);
+ await login(director);
+ await assert.rejects(call('move',{...adopt,note:'   '}));
+ await call('move',adopt);
+ await assert.rejects(call('move',adopt),/STALE/);
+ await login(shipping);
+ const adopted=await readTask(idea.id);
+ assert.deepEqual(adopted.events.map(e=>e.stage),['idea','new']);
+ assert.equal(adopted.last_event.note,adopt.note);
+ const other={...idea,id:randomUUID(),title:'출고표 재인쇄'};
+ await call('idea',other);
+ await login(director);
+ await call('move',{id:other.id,revision:1,stage:'declined',note:'기존 양식 사용'});
+ assert.ok(!(await journal()).includes(other.title));
+ await login(shipping);
+ assert.equal((await readTask(other.id)).stage,'declined');
+ assert.ok(!(await journal()).includes(other.title));
+}
+
+async function testSchedules(){
+ // PGlite reads the host clock. Exercise the unmodified SQL at 00:05 KST, still the prior UTC day.
+ const day=date=>{Date.now=()=>Date.parse(date+'T00:05:00+09:00')};
+ day('2026-02-26');
+ await db.exec("reset role;insert into payroll_holidays values ('2026-02-27'),('2026-03-02')");
+ const daily={id:randomUUID(),title:'재고 확인',goal:'수량 대조',seat:'shipping',requires_review:false,
+  frequency:'daily',slot:1,starts:'2026-02-26'};
+ const weekly={...daily,id:randomUUID(),title:'주간 현장 점검',seat:'field',frequency:'weekly',slot:5};
+ const monthly={...daily,id:randomUUID(),title:'정비 계획',seat:'office',frequency:'monthly',slot:31,requires_review:true};
+ const lookup=async rule=>(await call('board')).rules.find(r=>r.id===rule.id);
+ const occurrences=async rule=>(await call('board')).tasks.filter(t=>t.rule_id===rule.id);
+ await login(shipping);
+ await assert.rejects(call('rule',daily));
+ await login(director);
+ assert.equal((await call('board')).today,daily.starts);
+ await assert.rejects(call('rule',{...weekly,slot:6}));
+ await assert.rejects(call('rule',{...monthly,slot:32}));
+ await assert.rejects(call('rule',{...daily,starts:'2026-02-25'}));
+ for(const rule of [daily,weekly,monthly])await call('rule',rule);
+ await assert.rejects(call('rule',daily));
+ // Friday holiday, Saturday month-end and Monday holiday roll weekly/monthly tasks to Tuesday.
+ for(const rule of [daily,weekly,monthly])assert.equal((await lookup(rule)).next_due,'2026-03-03');
+ await login(shipping);
+ await assert.rejects(db.query('select * from team_desk.rules'));
+ assert.equal(await lookup(weekly),undefined);
+ const [first]=await occurrences(daily);
+ assert.equal(first.due,daily.starts);
+ await call('move',{id:first.id,revision:1,stage:'doing',note:'실사 시작'});
+ const transfer={id:first.id,revision:2,seat:'office',note:'휴가 대행'};
+ await assert.rejects(call('handoff',transfer));
+ await login(director);
+ await assert.rejects(call('handoff',{...transfer,note:''}));
+ await call('handoff',transfer);
+ await assert.rejects(call('handoff',transfer),/STALE/);
+ await login(shipping);
+ assert.equal(await readTask(first.id),undefined);
+ await login(office);
+ const delegated=await readTask(first.id);
+ assert.deepEqual(delegated.events.map(e=>e.stage),['new','doing','new']);
+ assert.equal(delegated.last_event.from_seat,'shipping');
+ await assert.rejects(call('read',original));
+ await login(director);
+ day('2026-03-02');
+ assert.equal((await occurrences(weekly)).length,0);
+ assert.equal((await occurrences(monthly)).length,0);
+ day('2026-03-03');
+ assert.deepEqual((await occurrences(weekly)).map(t=>t.due),['2026-03-03']);
+ const [inspection]=await occurrences(weekly);
+ assert.equal((await occurrences(monthly))[0].requires_review,true);
+ assert.equal((await lookup(monthly)).next_due,'2026-03-31');
+ assert.equal((await occurrences(daily)).length,1);
+ // Closing the delegated task after the next cycle started must not trigger a duplicate.
+ await login(office);
+ await call('move',{id:first.id,revision:3,stage:'doing',note:'대행 인수'});
+ await call('move',{id:first.id,revision:4,stage:'closed',note:'대조 완료'});
+ await login(shipping);
+ assert.equal((await occurrences(daily)).length,0);
+ day('2026-03-06');
+ assert.deepEqual((await occurrences(daily)).map(t=>t.due),['2026-03-06']);
+ const pause={id:daily.id,revision:(await lookup(daily)).revision,active:false};
+ await assert.rejects(call('toggle',pause));
+ await login(director);
+ await call('toggle',pause);
+ await assert.rejects(call('toggle',pause),/STALE/);
+ const paused=await lookup(daily);
+ assert.equal(paused.next_due,null);
+ const pending=(await occurrences(daily)).find(t=>t.stage==='new');
+ assert.equal(pending.seat,'shipping');
+ await login(shipping);
+ await call('move',{id:pending.id,revision:1,stage:'doing',note:'점검'});
+ await call('move',{id:pending.id,revision:2,stage:'closed',note:'완료'});
+ day('2026-03-12');
+ assert.equal((await occurrences(daily)).filter(t=>t.stage!=='closed').length,0);
+ await login(director);
+ await call('toggle',{id:daily.id,revision:paused.revision,active:true});
+ assert.deepEqual((await occurrences(daily)).filter(t=>t.stage==='new').map(t=>t.due),['2026-03-12']);
+ // Replacing the field lead retains the outstanding inspection, without granting interview access.
+ await db.exec(`reset role;update team_desk.seats set account='${field}' where seat='field'`);
+ await login(successor);
+ assert.equal(await call('board'),null);
+ await login(field);
+ assert.deepEqual((await occurrences(weekly)).map(t=>t.id),[inspection.id]);
+ await assert.rejects(call('read',original));
+}
 
 // Optional local browser pass using the same RPC and isolated database.
 async function browserPass(){
@@ -243,6 +361,25 @@ async function browserPass(){
    await click('최근 두 면담 비교');await fits();await click('목록');
    await page.getByText(/미확인/).first().click();await fits();await click('원문 확인 기록');
    await page.getByText('원문 확인 기록').waitFor({state:'detached'});
+   await mount(director);await click('반복 업무');await click('새 반복 업무');
+   await page.selectOption('[name=example]',{label:'주간 면담 점검'});await fits();
+   assert.equal(await page.inputValue('[name=slot]'),'5');
+   assert.equal(await page.inputValue('[name=seat]'),'field');
+   await click('반복 등록');await click('반복 일정 확인');await fits();
+   await click('일시 중지');await click('다시 시작');
+   await page.getByRole('button',{name:'일시 중지'}).waitFor();
+   await mount(shipping);await filter('ideas');await click('새 개선 제안');
+   await page.fill('[name=title]','선반 표시');await page.fill('[name=goal]','표본 한 곳부터');
+   await click('제안 보내기');await page.getByText('저장했습니다.').waitFor();
+   await mount(director);await filter('ideas');await fits();
+   await submitNote('업무로 채택','이번 주에 시범 적용');
+   await filter('all');await page.getByText('선반 표시',{exact:true}).click();
+   await click('담당 변경');await page.selectOption('dialog [name=seat]','office');
+   await page.fill('[name=note]','휴가 중 대행');await click('담당 변경');
+   await page.getByText('저장했습니다.').waitFor();
+   await mount(office);await filter('mine');await page.getByText('휴가 중 대행',{exact:true}).waitFor();
+   await submitNote('인수','시범 적용 예정');
+   await db.exec('reset role;delete from team_desk.tasks;delete from team_desk.rules');
    assert.deepEqual(errors,[]);await page.close();
   }
  }finally{await browser.close()}
