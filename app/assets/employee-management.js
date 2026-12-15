@@ -302,7 +302,7 @@
     const assistant = input('checkbox');
     assistant.checked = !!employee?.concurrent_work_assistant;
     const canSetAssistant = employee ? context.access_level === 'operations_manager' && typeof employee.concurrent_work_assistant === 'boolean' : !!worksite;
-    const assistantField = field('근로지원인 겸임', assistant, '주직책과 앱 권한은 그대로 유지됩니다.');
+    const assistantField = field('근로지원인 겸임', assistant, '겸임만으로 주직책이 바뀌거나 앱 권한이 추가되지 않습니다.');
     const syncAssistant = () => {
       const primary = positionItems.find(item => item.id === position.value);
       assistantField.hidden = !primary || primary.code === 'work_assistant' || primary.name === '근로지원인';

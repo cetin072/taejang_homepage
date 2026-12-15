@@ -30,6 +30,35 @@ try{
   const page=await browser.newPage({viewport:{width,height:960}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   const open=async()=>{await page.goto('http://127.0.0.1:'+server.address().port);await page.evaluate(()=>TaejangEmployeeManagement.openEmployeeManagement());await page.locator('[data-employee-id="fixture-0"]').click();await page.getByText('실제 시스템 역할: 일반 근로자 · 홍보 직원',{exact:true}).waitFor();};
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.evaluate(async()=>{
+    fixtureContext.worksites=[{id:'hq',name:'창원 본사'},{id:'other',name:'가상 농장'}];
+    fixtureContext.positions.push({id:'intern',name:'인턴'},{id:'assistant',name:'근로지원인',code:'work_assistant'});
+    fixtureContext.departments.push({id:'test',name:'시험 부서',code:'test_only'});
+    const prev=TaejangApp.rpc;
+    TaejangApp.rpc=async(n,a)=>{
+      if(n==='create_employee_at_worksite'){window.registrationArgs=a;return {ok:true}}
+      return prev(n,a)
+    };
+    await TaejangEmployeeManagement.openEmployeeManagement('new');
+  });
+  const field=name=>page.getByLabel(name,{exact:true});
+  await field('이름').fill('가상 등록 테스트');
+  await field('입사일').fill('2026-12-15');
+  assert.equal(await field('부서').locator('option[value=test]').count(),0);
+  assert.equal(await field('근무지').inputValue(),'hq');
+  await field('근무지').selectOption('other');
+  await field('직책').selectOption('assistant');
+  assert.equal(await field('근로지원인 겸임').isVisible(),false);
+  await field('직책').selectOption('intern');
+  await field('근로지원인 겸임').check();
+  await page.screenshot({path:path.join(output,'registration-'+width+'.png'),fullPage:true});
+  await page.getByRole('button',{name:'직원 등록',exact:true}).click();
+  await page.waitForFunction(()=>!!window.registrationArgs,null,{timeout:5000});
+  const registration=await page.evaluate(()=>registrationArgs);
+  assert.deepEqual([registration.p_position_id,registration.p_department_id,registration.p_worksite_id,
+    registration.p_concurrent_work_assistant,registration.p_role_code],['intern',null,'other',true,undefined],
+    'new intern with a concurrent designation has no implicit role');
   await open();await page.getByRole('button',{name:'수정',exact:true}).click();
   const form=page.locator('[data-employee-edit-form]'), apply=page.getByLabel('추천 역할을 확인하고 소속·직책과 함께 적용',{exact:true});
   await apply.waitFor();assert.equal(await apply.isChecked(),false);
