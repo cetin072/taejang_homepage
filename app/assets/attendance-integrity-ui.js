@@ -332,7 +332,10 @@
       node('p', '누락 출퇴근 추가, 시간 정정, 잘못된 기록 무효 처리를 합니다. GPS 원본 기록은 삭제하거나 덮어쓰지 않습니다.')
     );
     const back = correctionActionButton('대시보드로');
-    back.addEventListener('click', () => document.dispatchEvent(new CustomEvent('taejang-dashboard-refresh')));
+    back.addEventListener('click', () => {
+      if (window.TaejangDashboard?.returnToDashboard) return window.TaejangDashboard.returnToDashboard();
+      document.dispatchEvent(new CustomEvent('taejang-dashboard-refresh'));
+    });
     intro.append(back);
     const feedback = node('p', '', 'attendance-correction-feedback');
     feedback.setAttribute('role', 'status');

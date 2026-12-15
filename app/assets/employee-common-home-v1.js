@@ -158,6 +158,7 @@
     document.body.classList.remove('employee-home-mode');
     document.body.classList.toggle('desktop-app-mode', route() !== 'general_worker');
     shell.hidden = false;
+    if (window.TaejangDashboard?.returnToDashboard) return window.TaejangDashboard.returnToDashboard();
     document.dispatchEvent(new CustomEvent('taejang-dashboard-refresh'));
     document.getElementById('dashboard-main')?.scrollIntoView({ block: 'start' });
   }

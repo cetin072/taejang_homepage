@@ -176,6 +176,11 @@
     closeSidebar();
     const route = window.TaejangApp?.getRoute?.();
     if (route) setDashboardTopbar(route);
+    const workspace = document.querySelector('.app-workspace');
+    if (workspace) {
+      workspace.scrollTop = 0;
+      workspace.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+    }
     document.dispatchEvent(new CustomEvent('taejang-dashboard-refresh'));
     return dashboardRender;
   }
@@ -876,5 +881,11 @@
     if (window.TaejangEmployeeCalendar?.hasUnsavedChanges?.()) return;
     dashboardRender = render();
   });
-  window.TaejangDashboard = { render, dashboardData, classifyFailure, openMenu: key => openView(key, 'push') };
+  function returnToDashboard() {
+    // Employee home can temporarily cover a mounted dashboard. Refresh it
+    // without duplicating history, but route a real view change normally.
+    if (activeView === 'dashboard' && !openingView) return goDashboard();
+    return openView('dashboard', 'push');
+  }
+  window.TaejangDashboard = { render, dashboardData, classifyFailure, returnToDashboard, openMenu: key => openView(key, 'push') };
 })();
