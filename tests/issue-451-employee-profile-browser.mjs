@@ -44,6 +44,68 @@ try {
     const count = async(n)=>assert.equal(await page.locator('.employee-list-row').count(),n);
     const setFail = value=>page.evaluate(value=>{window.fail=value;},value);
     const file = ()=>page.locator('.employee-photo-actions input[type=file]').first().setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:image});
+    // An HTTP success is not necessarily a saved edit. Late requests must not
+    // replace a different profile, even if it is another edit of the same ID.
+    for (const mode of ['team','direct','late-write','late-read']) {
+      await load();
+      await page.evaluate(async mode=>{
+        const direct=mode==='direct';
+        window.fixtureRoute=direct?'promotion_lead':'department_lead';
+        fixtureContext.access_level=direct?'promotion_lead_global':'team_lead';
+        fixtureContext.can_manage_sensitive_identity=false;
+        fixtureContext.employees[0].can_edit_basic=true;
+        fixtureContext.employees[0].updated_at='2026-10-15T00:00:00Z';
+        window.confirm=()=>true;
+        await TaejangEmployeeManagement.openEmployeeManagement();
+        const original=TaejangApp.rpc;
+        window.editProbe={reads:0,writes:[]};
+        const hold=()=>new Promise(resolve=>{editProbe.release=resolve;});
+        TaejangApp.rpc=async(name,args)=>{
+          if(name==='get_employee_management_context'){
+            editProbe.reads++;
+            if(mode==='late-read')await hold();
+          }
+          if(name==='update_employee_field_audit_basic'||name==='submit_employee_change_request'){
+            editProbe.writes.push(name);
+            if(mode==='late-write')await hold();
+            if(mode.startsWith('late'))return {ok:true};
+            return {ok:false,code:direct?'FORBIDDEN':'REJECTED'};
+          }
+          return original(name,args);
+        };
+      },mode);
+      const editor=page.locator('[data-employee-edit-form]');
+      const name=editor.getByLabel('이름',{exact:true});
+      async function startEdit(index,value) {
+        await open(index);
+        await page.getByRole('button',{name:'수정',exact:true}).click();
+        await name.fill(value);
+      }
+      await startEdit(0,'수정 중인 직원');
+      await editor.evaluate(form=>{form.requestSubmit();form.requestSubmit();});
+      if(mode.startsWith('late')){
+        await page.waitForFunction(()=>editProbe.release);
+        await page.getByRole('button',{name:'← 직원 목록',exact:true}).click();
+        await startEdit(mode==='late-read'?0:1,'새 창 입력 보존');
+        await page.evaluate(async()=>{
+          editProbe.release();
+          await new Promise(resolve=>requestAnimationFrame(resolve));
+        });
+        assert.equal(await name.inputValue(),'새 창 입력 보존');
+      }else{
+        const feedback=editor.getByRole('alert').filter({hasText:/입력한 내용/});
+        await feedback.waitFor();
+        assert.match(await feedback.innerText(),mode==='direct'?/운영총괄/:/다시 시도/);
+        assert.ok(await editor.locator('button[type=submit]').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
+        assert.equal(await name.inputValue(),'수정 중인 직원');
+        assert.equal(await editor.locator('button[type=submit]').isEnabled(),true);
+        await fits();
+        await page.screenshot({path:path.join(output,device+'-'+mode+'-rejected.png')});
+      }
+      assert.deepEqual(await page.evaluate(()=>[editProbe.reads,editProbe.writes]),
+        [mode==='late-read'?1:0,[mode==='direct'?'update_employee_field_audit_basic':'submit_employee_change_request']]);
+    }
+    console.log('EMPLOYEE_EDIT_RECOVERY_PASS:'+device);
     await load(); await count(49); await fits();
     const employeeContextCalls = await page.evaluate(() => calls.filter(call => call.name === 'get_employee_management_context').length);
     await page.getByRole('button', {name:'조직도 보기',exact:true}).click();
