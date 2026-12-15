@@ -50,6 +50,11 @@ export async function verifyStaffRecords(browser, origin, options, output, width
             fixture.writes.push({name,id,args});
             await new Promise(resolve=>{fixture.release=resolve;});
             if (fixture.failWrite) return {ok:false,code:'FORBIDDEN'};
+            if (fixture.invalid) return null;
+            if (fixture.lost) {
+              if (!id) rows.push({...rows[0],id:'created',title:args.p_title});
+              throw new TypeError('Response lost after commit');
+            }
             const row=rows.find(row=>row.id===id);
             if (name.startsWith('archive_')) row.archived_at='2026-12-15T00:00:00Z';
             if (name.startsWith('restore_')) row.archived_at=null;
@@ -131,6 +136,62 @@ export async function verifyStaffRecords(browser, origin, options, output, width
       await submitTwice();
       assert.deepEqual(await page.evaluate(()=>fixture.writes.slice(5).map(w=>[w.id,w.args.p_title])),
         [[null,'새 교육 안내']],'only one create request');
+      await release();
+      await status.getByText(/저장했습니다/).waitFor();
+      assert.equal(await input.inputValue(),'');
+
+      await input.fill('직원 안전교육');
+      await page.locator('#'+key+'-scope').selectOption('company');
+      await page.locator('#'+key+'-reason').fill('교육 추가');
+      for (const field of await form.locator('textarea:required').all()) await field.fill('오전 교육입니다.');
+      const submit=form.locator('[type=submit]');
+      const resend=form.getByRole('button',{name:'다시 저장',exact:true});
+      const feedback=form.locator('[role=status]');
+      const writes=()=>page.evaluate(()=>fixture.writes.length);
+      const incomplete=page.locator(key==='schedule'?'#schedule-end-date':'#guidance-link-label');
+      await incomplete.fill(key==='schedule'?'2026-12-16':'교육 자료');
+      await submit.click();
+      await feedback.getByText(/함께 입력/).waitFor();
+      assert.equal(await writes(),6,'local validation does not start recovery');
+      await incomplete.fill('');
+      await page.evaluate(()=>{fixture.lost=true;fixture.failRead=true;window.confirm=()=>false;});
+      await submitTwice();
+      assert.equal(await writes(),7);
+      await release();
+      await feedback.getByText(/저장 여부/).waitFor();
+      assert.equal(await list.isVisible(),false);
+      assert.equal(await resend.isVisible(),false);
+      assert.equal(await input.inputValue(),'직원 안전교육');
+      await feedback.evaluate(el=>el.scrollIntoView({block:'center'}));
+      await page.screenshot({path:path.join(output,key+'-offline-'+width+'.png')});
+      await page.evaluate(()=>{fixture.failRead=false;});
+      await submit.click();
+      const created=list.locator('[data-record-id="created"]');
+      await created.waitFor();
+      await resend.waitFor();
+      await feedback.evaluate(el=>el.scrollIntoView({block:'center'}));
+      await page.screenshot({path:path.join(output,key+'-uncertain-'+width+'.png')});
+      await input.fill('새 교육 안내 수정');
+      await input.press('Enter');
+      await resend.click();
+      assert.equal(await writes(),7,'recheck, Enter and cancelled retry must never repeat a write');
+      assert.equal(await input.inputValue(),'새 교육 안내 수정');
+      await page.evaluate(()=>{fixture.lost=false;fixture.invalid=true;window.confirm=()=>true;});
+      await created.getByRole('button',{name:/수정$/}).click();
+      assert.equal(await resend.isVisible(),false);
+      await page.locator('#'+key+'-reason').fill('수정 사유');
+      await submit.click();
+      await release();
+      await feedback.getByText(/저장 응답/).waitFor();
+      assert.equal(await resend.isVisible(),false,'check the list before offering a retry');
+      await submit.click();
+      await resend.waitFor();
+      assert.equal(await page.locator('#'+key+'-target').inputValue(),'d2');
+      await page.evaluate(()=>{fixture.invalid=false;});
+      await resend.click();
+      await submitTwice();
+      assert.deepEqual(await page.evaluate(()=>fixture.writes.slice(7).map(w=>w.id)),
+        ['created','created'],'explicit retry keeps the same update ID and submits only once');
       await release();
       await status.getByText(/저장했습니다/).waitFor();
       assert.equal(await input.inputValue(),'');

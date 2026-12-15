@@ -34,7 +34,7 @@
     const app = window.TaejangApp;
     return app.hasCapabilityContract?.() ? app.can?.('guidance.manage') : app.isTodayManager();
   }
-  async function load() {
+  async function load({ preserveDraft = false } = {}) {
     if (!canManageGuidance()) return;
     const refresh = ui.element('refresh-guidance-admin');
     const request = ++revision;
@@ -44,14 +44,16 @@
       const data = options || await window.TaejangApp.rpc('get_today_board_admin_options');
       const [rows, scheduleRows] = await Promise.all([
         window.TaejangApp.rpc('list_manageable_staff_guidance', {p_limit: 200}),
-        window.TaejangApp.rpc('list_manageable_schedules', {p_include_past: true, p_limit: 200})
+        preserveDraft ? schedules : window.TaejangApp.rpc('list_manageable_schedules', {p_include_past: true, p_limit: 200})
       ]);
       if (request !== revision || !canManageGuidance()) return false;
       if (!Array.isArray(rows) || !Array.isArray(scheduleRows)) throw new Error('INVALID_LIST');
       options = data;
       guidance = rows;
-      schedules = ui.array(scheduleRows).map(item => ({id: item.id, title: item.title}));
-      renderOptions();
+      if (!preserveDraft) {
+        schedules = scheduleRows.map(item => ({id: item.id, title: item.title}));
+        renderOptions();
+      }
       renderList();
       document.dispatchEvent(new CustomEvent('taejang-guidance-admin-loaded'));
       message('');
@@ -59,12 +61,12 @@
     } catch { if (request === revision) message('안내 목록을 불러오지 못했습니다. 잠시 후 다시 시도하세요.', true); }
     finally { if (request === revision) refresh.disabled = false; }
   }
-  function save() {
+  function payload() {
     const linkUrl = ui.element('guidance-link-url').value.trim();
     const linkLabel = ui.element('guidance-link-label').value.trim();
     if (Boolean(linkUrl) !== Boolean(linkLabel)) throw new Error('LINK_PAIR_REQUIRED');
     if (linkUrl && !ui.safeHttpsUrl(linkUrl)) throw new Error('INVALID_HTTPS_LINK');
-    return window.TaejangApp.rpc('save_staff_guidance', {
+    return {
       p_guidance_id: ui.element('guidance-id').value || null,
       p_category: ui.element('guidance-category').value,
       p_title: ui.element('guidance-title-input').value,
@@ -84,12 +86,12 @@
       p_effective_from: ui.element('guidance-effective-from').value || null,
       p_effective_until: ui.element('guidance-effective-until').value || null,
       p_change_reason: ui.element('guidance-reason').value
-    });
+    };
   }
 
   function bind() {
     replaceDraft = ui.bindAdminEditor({
-      key: 'guidance', save, reset, load, message,
+      key: 'guidance', rpc: 'save_staff_guidance', payload, reset, load, message,
       success: '안내를 저장했습니다.',
       failure: code => code === 'TARGET_REQUIRED' ? '대상을 선택해주세요.'
         : code === 'LINK_PAIR_REQUIRED' ? '링크 표시명과 HTTPS 주소를 함께 입력해주세요.'
