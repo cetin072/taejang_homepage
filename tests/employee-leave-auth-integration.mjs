@@ -262,6 +262,14 @@ check(!missingAt(f4+'T13:04:59+09:00'),'afternoon worker not due before five min
 const roster=await rpc('get_attendance_admin_today',ops,{p_work_date:f1});equal(roster.data.rows.find(r=>r.employee_uuid===employee).attendance_status.leave_portion,'full','future attendance already shows approved leave');
 equal(roster.data.rows.find(r=>r.employee_uuid===employee).attendance_status.status,'paid_leave','future attendance uses paid leave before the date');
 const projected=monthly.buildMonth({month:f1.slice(0,7),daily:{[f1]:roster.data},ledger:{rows:[]},employees:roster.data.rows,queriedAt:today+'T00:00:00+09:00'});equal(projected.rows.find(r=>r.employee_uuid===employee).cells[Number(f1.slice(8))-1].label,'연차(승인)','actual monthly attendance renderer shows server approval before use date');
+// Use the isolated DB's real month-end projection without saving a payroll draft.
+function payrollDay(date) {
+  return JSON.parse(db(`select d from public.employees e
+    cross join jsonb_array_elements(public.private_month_end_attendance('${date.slice(0,7)}-01','${today}')) r
+    cross join lateral jsonb_array_elements(r->'days') d
+    where e.id='${employee}' and r->>'employee_id'=e.employee_id and d->>'date'='${date}'`));
+}
+equal(payrollDay(f1).label,'예정 연차','approved full leave reaches the draft');
 const remainingBefore=(await rpc('get_my_leave_context',worker)).data.remaining;const change=crypto.randomUUID();const changeArgs={p_id:change,p_request_id:pendingId,p_action:'amend',p_new_work_date:f2,p_new_portion:'first_half',p_reason:''};
 const changeTooSoon=await rpc('request_my_leave_change',worker,{...changeArgs,p_id:crypto.randomUUID(),p_new_work_date:add(2)});check(!changeTooSoon.ok&&String(changeTooSoon.data.message).includes('LEAVE_THREE_DAYS_REQUIRED'),'approved amendment validates three-day cutoff on server');equal(db(`select modification_count from public.employee_leave_requests where id='${pendingId}'`),'0','invalid request does not consume modification quota');
 check(!(await rpc('request_my_leave_change',outsider,changeArgs)).ok,'other employee cannot change leave');
@@ -281,6 +289,8 @@ await rpc('cancel_my_leave_request',worker,{p_request_id:conflicting});
 const reviews=await Promise.all([rpc('review_employee_leave_change',lead,{p_change_id:change,p_decision:'approved',p_note:'Approve modification'}),rpc('review_employee_leave_change',lead,{p_change_id:change,p_decision:'approved',p_note:'Retry modification'})]);check(reviews.every(x=>x.ok),'duplicate change approval idempotent');
 equal(JSON.parse(db(`select public.private_attendance_effective_status('${employee}','${f1}')`)).status,'work','old date restored immediately');
 equal(JSON.parse(db(`select public.private_attendance_effective_status('${employee}','${f2}')`)).leave_portion,'first_half','new date carries half leave');
+equal(payrollDay(f1).label,'예정 근무','amending restores the original work day in payroll');
+assert.deepEqual(payrollDay(f2),{date:f2,label:'확인 필요'},'a half day has no invented payroll duration');
 equal((await rpc('get_my_leave_context',worker)).data.remaining,remainingBefore+.5,'full-to-half change refunds exactly half');
 equal(db(`select modification_count from public.employee_leave_requests where id='${change}'`),'1','replacement inherits used quota');
 const quotaRaceBase=crypto.randomUUID();await rpc('submit_my_leave_request',worker,{p_id:quotaRaceBase,p_days:[{date:f4,portion:'full'}]});await rpc('review_employee_leave',ops,{p_request_id:quotaRaceBase,p_decision:'approved',p_note:'Quota concurrency fixture'});
@@ -302,6 +312,7 @@ check((await rpc('review_employee_leave_change',ops,{p_change_id:cancelAgain,p_d
 check((await rpc('review_employee_leave_change',ops,{p_change_id:cancelAgain,p_decision:'approved',p_note:'Repeated cancellation'})).ok,'cancellation review retry idempotent');
 equal((await rpc('get_my_leave_context',worker)).data.remaining,remainingBefore+1,'approved cancellation restores final half exactly once');
 check(!JSON.parse(db(`select public.private_attendance_effective_status('${employee}','${f2}')`)).leave_request_id,'cancelled leave no longer appears on attendance');
+equal(payrollDay(f2).label,'예정 근무','cancellation restores the work day in payroll');
 const cancelledRoster=await rpc('get_attendance_admin_today',ops,{p_work_date:f2});const cancelledMonth=monthly.buildMonth({month:f2.slice(0,7),daily:{[f2]:cancelledRoster.data},ledger:{rows:[]},employees:cancelledRoster.data.rows,queriedAt:today+'T00:00:00+09:00'});equal(cancelledMonth.rows.find(r=>r.employee_uuid===employee).cells[Number(f2.slice(8))-1].label,'근무 예정','manager approved cancellation removes leave in actual monthly renderer');
 // A fresh application never resets the employee's monthly usage.
 const rejectionBase=crypto.randomUUID();await rpc('submit_my_leave_request',worker,{p_id:rejectionBase,p_days:[{date:f3,portion:'full'}]});await rpc('review_employee_leave',ops,{p_request_id:rejectionBase,p_decision:'approved',p_note:'Quota fixture approved'});
