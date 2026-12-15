@@ -742,6 +742,7 @@
       approve.disabled=true;
       block.append(el('p','추가 승인할 영업비가 없습니다. 입금 조건과 기존 승인·지급 내역을 확인해 주세요.','help'));
      }
+     if(!approve.disabled)block.append(el('p','다음 화면에서 금액과 근거를 입력하고 ‘지급 승인 저장’을 누르면 승인됩니다.','help'));
      block.append(approve);
     }
     if(detail.entries.length)block.append(table(['금액','지급 목표일','주기','승인 근거','상태','결과 근거',''],detail.entries.map(entry=>{
@@ -1613,15 +1614,39 @@
   if(review)await drawCloseReview(review);
  }
  function draw(){if(!body)return;body.classList.toggle('erp-review-list',['sales','receivables'].includes(tab));body.replaceChildren();if(tab==='parties')drawMasters();else if(tab==='items')drawItems();else if(tab==='contracts')drawContracts();else if(tab==='sales')void run(loadSales);else if(tab==='receivables')void run(drawReceivables);else if(tab==='payouts')void run(drawPayoutQueue);else if(tab==='adjustments')void run(drawAdjustmentQueue);else if(tab==='purchases')void run(drawPurchases);else if(tab==='stock')void run(drawStock);else if(tab==='gifts')void run(drawGifts);else void run(drawMonthClose);}
+ // Only reuse positive feature probes. Bootstrap still checks access and loads
+ // current master records on every visit. Never retain balances or permissions.
+ const featureLifetime=60_000;
+ let features;
+ function featureChecks(owner,actor){
+  const now=performance.now();
+  if(!actor){
+   features=null;
+   return new Set();
+  }
+  if(!features||features.owner!==owner||features.actor!==actor||now>=features.until){
+   features={owner,actor,until:now+featureLifetime,available:new Set()};
+  }
+  return features.available;
+ }
  async function open(view){if(!allowed())return;payoutBack=null;
+  const owner=window.TaejangApp,actor=owner.getSession?.()?.user?.id;
+  const available=featureChecks(owner,actor);
   if(tab!=='contracts')salesTab=tab;
   tab=view==='contracts'?'contracts':salesTab;const generation=++epoch;const main=document.getElementById('dashboard-main');if(!main)return;root=el('section','','erp-sales');status=el('p','불러오는 중입니다.','message');status.setAttribute('role','status');status.tabIndex=-1;root.append(el('h2',view==='contracts'?'용역 계약·월 매출':'매출·정산'),status);main.replaceChildren(root);
   try{
    const failedChecks=[];
-   const readyCheck=(rpcName,label)=>rpc(rpcName).catch(error=>{
-    if(!/PGRST202|does not exist|Could not find the function/.test(String(error?.code)+' '+String(error?.message)))failedChecks.push(label);
-    return false;
-   });
+   const readyCheck=async(rpcName,label)=>{
+    if(available.has(rpcName))return true;
+    try{
+     const ready=await rpc(rpcName);
+     if(ready===true)available.add(rpcName);
+     return ready;
+    }catch(error){
+     if(!/PGRST202|does not exist|Could not find the function/.test(String(error?.code)+' '+String(error?.message)))failedChecks.push(label);
+     return false;
+    }
+   };
    const [bootstrap,ready,purchasingReady,adjustmentsReady,queueReady,monthLookupReady,adjustmentQueueReady,followupsReady,amountReady,productReady,settlementReady]=await Promise.all([
     rpc('erp_sales_bootstrap'),
     readyCheck('erp_sales_phase2_ready','미수금·지급'),
@@ -1635,7 +1660,7 @@
     readyCheck('erp_sales_product_automation_ready','상품 판매 자동 연결'),
     readyCheck('erp_sales_settlement_automation_ready','정산 자동 연결')
    ]);
-   if(generation!==epoch)return;
+   if(generation!==epoch||window.TaejangApp!==owner||owner.getSession?.()?.user?.id!==actor||!allowed())return;
    state=bootstrap;
    phase2=ready===true;
    phase3=purchasingReady===true;
@@ -1686,9 +1711,9 @@
    }
    if(view!=='contracts')root.append(tabs);
    root.append(body,editorDialog);report('');draw();
-  }catch(e){if(generation!==epoch)return;report(errorText(e,'목록을 불러오지 못했습니다. 잠시 후 다시 조회해 주세요.'),true);root.append(btn('다시 조회',()=>void open(view)));}
+  }catch(e){if(generation!==epoch)return;features=null;report(errorText(e,'목록을 불러오지 못했습니다. 잠시 후 다시 조회해 주세요.'),true);root.append(btn('다시 조회',()=>void open(view)));}
  }
- function scrub(){if(root?.isConnected&&!allowed()){epoch++;state=null;root.replaceChildren(el('p','접근 권한을 다시 확인해 주세요.','message error'));}}
+ function scrub(){features=null;if(root?.isConnected&&!allowed()){epoch++;state=null;root.replaceChildren(el('p','접근 권한을 다시 확인해 주세요.','message error'));}}
  for(const event of ['taejang-capabilities-ready','taejang-menu-authority-changed','taejang-app-ready'])document.addEventListener(event,scrub);
  window.TaejangErpSales={open,hasUnsavedChanges:()=>Boolean(root?.isConnected&&editor?.querySelector('form[data-dirty="true"]'))};
 })();

@@ -1,4 +1,5 @@
-import { spawn } from 'node:child_process';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
@@ -27,7 +28,7 @@ const terms = Object.freeze([{
 }]);
 
 const savedEntries = new Map();
-let acceptedBatchId = null;
+
 let calculated = false;
 
 function keyOf(entry) { return `${entry.employee_uuid}|${entry.work_date}`; }
@@ -156,7 +157,7 @@ const xlsxBase64 = zipStore([
 function editorContext() {
   return {
     payroll_month: `${TARGET_MONTH}-01`,
-    accepted_batch_id: acceptedBatchId,
+    accepted_batch_id: null,
     employees: [employee],
     terms,
     imported_rows: [],
@@ -226,7 +227,7 @@ const automationScript = `<script>
     const controls = [
       document.querySelector('label[for="payroll-attendance-file"]'),
       document.getElementById('payroll-attendance-save'),
-      document.getElementById('payroll-attendance-recalculate'),
+      document.getElementById('payroll-confirmed-calculate'),
     ];
     for (const control of controls) {
       if (!control) throw new Error('MOBILE_CONTROL_MISSING');
@@ -250,11 +251,14 @@ const automationScript = `<script>
   async function run() {
     try {
       const stage = sessionStorage.getItem(stageKey) || 'upload';
+      document.getElementById('payroll-attendance-editor').open = true;
       const row = await rowForTargetDate();
       if (!row) throw new Error('ATTENDANCE_ROW_MISSING');
       assertMobileLayout();
 
       if (stage === 'upload') {
+        await waitFor(() => !document.getElementById('payroll-live-empty').hidden, 'empty ledger');
+        if (document.getElementById('payroll-scroll-help').getBoundingClientRect().height) throw Error('EMPTY_LEDGER_SCROLL_HINT');
         const input = document.getElementById('payroll-attendance-file');
         if (input.getAttribute('accept') !== '.xlsx,.xls') throw new Error('EXCEL_ACCEPT_RUNTIME_NOT_NORMALIZED');
         const transfer = new DataTransfer();
@@ -272,13 +276,23 @@ const automationScript = `<script>
 
         clockOut.value = '13:00'; change(clockOut);
         hours.value = '4.5'; change(hours);
-        await waitFor(() => /변경\s+[1-9]\d*건/.test(document.getElementById('payroll-attendance-editor-summary')?.textContent || ''), 'xlsx post edit dirty');
+        await waitFor(() => /변경\\s+[1-9]\\d*건/.test(document.getElementById('payroll-attendance-editor-summary')?.textContent || ''), 'xlsx post edit dirty');
 
         document.getElementById('payroll-attendance-save').click();
         await waitFor(() => {
           const text = document.getElementById('payroll-attendance-editor-message')?.textContent || '';
-          return text.includes('저장 완료') && text.includes('재계산 완료');
-        }, 'xlsx save and recalculation');
+          return text.includes('보조 근태') && text.includes('저장했습니다');
+        }, 'fallback attendance save');
+
+        const calculate = await waitFor(() => {
+          const node = document.getElementById('payroll-confirmed-calculate');
+          return node && !node.disabled ? node : null;
+        }, 'confirmed payroll action ready');
+        calculate.click();
+        await waitFor(
+          () => document.querySelectorAll('#payroll-live-table-body tr').length === 1,
+          'confirmed payroll calculation and ledger rows'
+        );
         sessionStorage.setItem(stageKey, 'reload');
         location.reload();
         return;
@@ -323,17 +337,33 @@ const server = createServer(async (request, response) => {
       return json(response, 200, { url: `http://${request.headers.host}`, publishableKey: 'e2e-publishable-key', environmentLabel: 'CI 모바일 검수환경' });
     }
     if (request.method === 'POST' && url.pathname === '/rest/v1/rpc/get_payroll_operator_ledger_context') { await readJson(request); return json(response, 200, ledgerContext()); }
+    if (request.method === 'POST' && url.pathname === '/rest/v1/rpc/get_payroll_confirmed_attendance_readiness') {
+      await readJson(request);
+      return json(response, 200, {
+        payroll_month: `${TARGET_MONTH}-01`,
+        cutoff_date: TARGET_DATE,
+        boundary_start: `${TARGET_MONTH}-01`,
+        ready: true,
+        blockers: [],
+        readiness_fingerprint: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+      });
+    }
+
     if (request.method === 'POST' && url.pathname === '/rest/v1/rpc/get_payroll_attendance_editor_context') { await readJson(request); return json(response, 200, editorContext()); }
     if (request.method === 'POST' && url.pathname === '/rest/v1/rpc/save_payroll_attendance_manual_entries') {
       const body = await readJson(request);
       const entries = Array.isArray(body.p_entries) ? body.p_entries : [];
       for (const entry of entries) savedEntries.set(keyOf(entry), { ...entry, source_kind: entry.source_kind || 'manual_ui' });
-      acceptedBatchId = '00000000-0000-4000-8000-0000000000dd';
       return json(response, 200, { payroll_month: `${TARGET_MONTH}-01`, saved_count: entries.length });
     }
-    if (request.method === 'POST' && url.pathname === '/functions/v1/payroll-calculate') {
+    if (request.method === 'POST' && url.pathname === '/api/payroll-calculate') {
       const body = await readJson(request);
-      if (!acceptedBatchId || body.accepted_import_batch_id !== acceptedBatchId) return json(response, 409, { message: 'E2E_ACCEPTED_BATCH_MISMATCH' });
+      if (Object.prototype.hasOwnProperty.call(body, 'accepted_import_batch_id')) {
+        return json(response, 422, { code: 'E2E_CONFIRMED_NATIVE_MUST_NOT_SEND_BATCH' });
+      }
+      if (body.payroll_month !== `${TARGET_MONTH}-01` || !body.cutoff_date) {
+        return json(response, 422, { code: 'E2E_CONFIRMED_NATIVE_INPUT_INVALID' });
+      }
       calculated = true;
       return json(response, 200, { status: 'complete', employee_count: 1 });
     }
@@ -355,29 +385,41 @@ const server = createServer(async (request, response) => {
   }
 });
 
-function chromeBinary() {
-  const candidates = [process.env.CHROME_BIN, '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].filter(Boolean);
-  const found = candidates.find(candidate => existsSync(candidate));
-  if (!found) throw new Error(`CHROME_NOT_FOUND:${candidates.join(',')}`);
-  return found;
-}
-
 await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
-const port = server.address().port;
-const target = `http://127.0.0.1:${port}/app/payroll/live.html?month=${TARGET_MONTH}`;
-const child = spawn(chromeBinary(), [
-  '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--no-first-run', '--disable-background-networking',
-  '--window-size=390,844', '--force-device-scale-factor=1', '--virtual-time-budget=18000', `--user-data-dir=/tmp/taejang-payroll-mobile-e2e-${process.pid}`, '--dump-dom', target,
-], { stdio: ['ignore', 'pipe', 'pipe'] });
-let stdout = '';
-let stderr = '';
-child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
-child.stdout.on('data', chunk => { stdout += chunk; }); child.stderr.on('data', chunk => { stderr += chunk; });
-const exitCode = await new Promise(resolve => child.once('close', resolve));
-server.close();
-if (exitCode !== 0) throw new Error(`PAYROLL_MOBILE_EXCEL_CHROME_EXIT_${exitCode}\n${stderr.slice(-4000)}`);
-if (!stdout.includes('id="payroll-mobile-excel-e2e-result"') || !stdout.includes('data-status="pass"')) {
-  const result = stdout.match(/id="payroll-mobile-excel-e2e-result"[^>]*data-status="([^"]+)"[^>]*data-message="([^"]*)"/i);
-  throw new Error(`PAYROLL_MOBILE_EXCEL_PATH_FAILED:${result ? `${result[1]}:${result[2]}` : 'RESULT_MARKER_MISSING'}\n${stderr.slice(-2000)}`);
+const origin = 'http://127.0.0.1:' + server.address().port;
+const executablePath = process.env.CHROME_PATH || process.env.CHROME_BIN;
+let browser;
+try {
+  browser = await chromium.launch(executablePath ? { executablePath } : { channel: 'chrome' });
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.goto(origin + '/app/payroll/live.html?month=' + TARGET_MONTH);
+  const result = page.locator('#payroll-mobile-excel-e2e-result');
+  await result.waitFor({ state: 'attached' });
+  assert.equal(await result.getAttribute('data-status'), 'pass', await result.textContent());
+  const wrap = page.locator('#payroll-live-table-wrap');
+  const hint = page.locator('#payroll-scroll-help');
+  for (const width of [390, 320, 768, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    assert.ok(await page.locator('#payroll-live-empty').isHidden(), 'no empty state with ledger rows');
+    assert.ok(await hint.isVisible());
+    await page.locator('.payroll-main-card').evaluate(node => node.scrollIntoView({ block: 'start' }));
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'page fits ' + width);
+    await wrap.evaluate(node => { node.scrollLeft = 0; });
+    if (process.env.PAYROLL_QA_OUTPUT) await page.screenshot({path: join(process.env.PAYROLL_QA_OUTPUT, 'ledger-' + width + '.png')});
+    assert.ok(await wrap.evaluate(node => {
+      node.scrollLeft = node.scrollWidth;
+      const row = node.querySelector('tbody tr');
+      const last = row.lastElementChild.getBoundingClientRect();
+      const netPay = row.querySelector('td:nth-last-child(3)').getBoundingClientRect();
+      return node.scrollLeft > 0 && last.right <= node.getBoundingClientRect().right + 1
+        && netPay.left >= row.cells[1].getBoundingClientRect().right - 1;
+    }), 'visible net pay and payslip at ' + width);
+    if (process.env.PAYROLL_QA_OUTPUT) await page.screenshot({path: join(process.env.PAYROLL_QA_OUTPUT, 'end-' + width + '.png')});
+    console.log('Payroll ledger PASS ' + width + 'px');
+  }
+  console.log('Payroll mobile Excel PASS: prefill, edit, save, confirmed calculation, reload');
+} finally {
+  await browser?.close();
+  server.close();
 }
-console.log('Payroll mobile Excel path PASS: 390px layout -> XLSX prefill -> screen edit -> save -> recalculation -> reload persistence.');

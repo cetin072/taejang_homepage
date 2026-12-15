@@ -38,10 +38,29 @@ export async function mountDesk(anchor){
   document.addEventListener(e,()=>{if(!valid())dispose()},{signal:events.signal});
  document.getElementById('logout-button')?.addEventListener('click',dispose,{signal:events.signal});
  window.addEventListener('pagehide',dispose,{signal:events.signal});
- const close=()=>{if(!busy&&(!dirty||confirm('작성 중인 내용을 닫을까요?'))){dialog.close();body.replaceChildren();dirty=false}};
+ const discard=el('div','','td-discard');
+ discard.hidden=true;
+ const finish=()=>{
+  dialog.close();body.replaceChildren();dirty=false;discard.hidden=true;
+  body.hidden=false;closeButton.hidden=false;msg.textContent='';
+ };
+ const resume=()=>{
+  discard.hidden=true;body.hidden=false;closeButton.hidden=false;
+  body.querySelector('textarea,input,select')?.focus();
+ };
+ discard.append(el('h2','작성 중인 내용이 있습니다.'),
+  button('계속 작성',resume,true),button('저장하지 않고 닫기',finish));
+ const close=()=>{
+  if(busy){msg.textContent='처리 중입니다. 잠시 기다려 주세요.';return}
+  if(!dirty)return finish();
+  if(!discard.hidden)return resume();
+  body.hidden=true;discard.hidden=false;closeButton.hidden=true;dialog.scrollTop=0;
+  discard.querySelector('button').focus();
+ };
  dialog.oncancel=e=>{e.preventDefault();close()};
  dialog.oninput=()=>{dirty=true};
- dialog.append(button('닫기',close),msg,body);
+ const closeButton=button('닫기',close);
+ dialog.append(closeButton,msg,discard,body);
  async function run(fn){
   if(busy||!valid())return;
   busy=true;msg.textContent='';body.inert=true;bar.inert=true;
@@ -147,12 +166,28 @@ export async function mountDesk(anchor){
  }
  function refresh(){return run(update)}
  function save(form,label,fn){
-  const submit=el('button',label,'button primary');submit.type='submit';form.append(submit);
-  form.onsubmit=e=>{e.preventDefault();run(async()=>{
-   await fn(Object.fromEntries(new FormData(form)));
-   dirty=false;body.replaceChildren(el('p','저장했습니다.'));
-   try{await update()}catch{msg.textContent='저장은 완료됐습니다. 창을 닫고 업무 현황을 새로고침해 주세요.'}
-  })};
+  // Embedded previews may disallow form navigation and native confirmation dialogs.
+  const hint=el('p','','late');hint.setAttribute('role','alert');
+  function submit(){
+   if(busy)return;
+   const invalid=[...form.elements].find(n=>n.willValidate&&
+    (!n.validity.valid||(n.required&&!n.value.trim())));
+   if(invalid){
+    hint.textContent=invalid.name==='note'?'내용을 입력해 주세요.':'필수 항목을 확인해 주세요.';
+    invalid.focus();return;
+   }
+   hint.textContent='처리 중입니다…';
+   run(async()=>{
+    try{await fn(Object.fromEntries(new FormData(form)))}
+    finally{hint.textContent=''}
+    dirty=false;msg.textContent='';dialog.scrollTop=0;
+    body.replaceChildren(el('p','저장했습니다.'));
+    if(label==='결정 전달')body.append(el('p','결정이 전달되어 담당자의 진행 업무로 돌아갔습니다.'));
+    try{await update()}catch{msg.textContent='저장은 완료됐습니다. 창을 닫고 업무 현황을 새로고침해 주세요.'}
+   });
+  }
+  form.append(hint,button(label,submit,true));
+  form.onsubmit=e=>{e.preventDefault();submit()};
  }
  function create(){
   show('업무 등록');const form=el('form');body.append(form);
