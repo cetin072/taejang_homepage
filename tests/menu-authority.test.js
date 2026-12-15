@@ -65,3 +65,17 @@ test('late old-account response cannot install authority on a new account', asyn
   assert.equal(f.api.isManager(),false);
   assert.equal(f.api.allowed('employee.manage',false),false);
 });
+
+test('a pending click reads the final capability and cannot cross a login change', async () => {
+  const f=fixture();
+  let release, permitted=true;
+  f.window.TaejangApp.rpc=()=>new Promise(resolve=>{release=resolve;});
+  const pending=f.api.beforeOpen('notice.manage',permitted,()=>permitted);
+  permitted=false;
+  release({version:1,can_manage:false,decisions:[]});
+  assert.equal(await pending,false);
+  const old=f.api.beforeOpen('notice.manage',true);
+  f.window.TaejangApp={rpc:async()=>({version:1,can_manage:false,decisions:[]})};
+  release({version:1,can_manage:true,decisions:[]});
+  assert.equal(await old,false);
+});

@@ -92,12 +92,14 @@ test('routine promotion and office staff hide support-radar navigation without c
 });
 
 test('promotion staff starts from the shared master sidebar and capability-scoped promotion slots', () => {
-  assert.match(dashboard, /label: '홍보 글 작성'[\s\S]*openPromotion\('write'\)/);
+  assert.match(dashboard, /label: '홍보 글 작성',\s*run: openPromotionWrite/);
+  assert.match(dashboard, /function openPromotionWrite\(\)\s*\{[^}]*openPromotion\('write'\)/);
+  assert.match(dashboard, /label: '새 태장 소식 작성', run: \(\) => openView\('promotion\.write', 'push'\)/);
   assert.match(dashboard, /label: '보완 요청받은 글'[\s\S]*openPromotion\('revision'\)/);
   assert.match(dashboard, /promotion\.write/);
   assert.match(dashboard, /promotion\.edit_own/);
   assert.match(dashboard, /card\(\s*'보완 요청받은 글'/);
-  assert.match(dashboard, /label: '보완 글 확인', run: \(\) => openPromotion\('revision'\)/);
+  assert.match(dashboard, /label: '보완 글 확인', run: \(\) => openView\('promotion\.revision', 'push'\)/);
   assert.match(roleNavigation, /const MASTER_ORDER = Object\.freeze/);
   const { order } = loadNavigationContract();
   for (const label of ['홍보 글 작성', '승인 검토', '보완 요청받은 글', '보낸 글', '공지 관리']) assert.ok(order.includes(label));
@@ -139,9 +141,12 @@ test('external metadata returns channel identity for YouTube page ownership chec
 });
 
 test('upper approval history blocks promotion-lead deletion in UI and server contract', () => {
-  assert.match(issue181, /get_promotion_review_handoff/);
-  assert.match(issue181, /existingDelete\.textContent = handoff \? '삭제' : '삭제'/);
-  assert.match(issue181, /archiveReviewItem\(item, Boolean\(handoff\)\)/);
+  const workspace = read('app/assets/phase-c-workspace-v2.js');
+  assert.match(workspace, /get_promotion_review_handoff/);
+  assert.match(workspace, /attachReviewDelete\?\.\(actions, item, handoff\)/);
+  assert.doesNotMatch(issue181, /get_my_promotion_workspace|get_promotion_review_handoff/);
+  assert.match(issue181, /remove\.textContent = '삭제'/);
+  assert.match(issue181, /archiveReviewItem\(item, Boolean\(handoff\), remove\)/);
   assert.match(issue181, /PROMOTION_UNPUBLISHED_ARCHIVE_UPPER_REVIEW_LOCKED/);
   assert.match(migration, /review\.stage in \('operations', 'ceo'\)/);
   assert.match(migration, /PROMOTION_UNPUBLISHED_ARCHIVE_UPPER_REVIEW_LOCKED/);

@@ -7,6 +7,8 @@ import { buildPublicRss } from './build-public-rss.mjs';
 import { localizeOfficialThumbnails } from './localize-official-thumbnails.mjs';
 import { generateArchiveSnapshot } from './generate-archive-snapshot.mjs';
 import { renderPublicLibrary } from './render-public-library.mjs';
+import { bundleHomeStyles } from './bundle-home-styles.mjs';
+import { syncPublicShell } from './public-shell.mjs';
 import { inlinePublicNavigation } from './inline-public-navigation.mjs';
 
 const repoRoot = process.cwd();
@@ -63,6 +65,8 @@ const REQUIRED_BINARY_FILES = Object.freeze([
   'assets/downloads/joint-investment-consultation.docx',
   'assets/downloads/joint-investment-consultation.hwp',
   'assets/downloads/joint-investment-consultation.pdf',
+  'assets/downloads/taejang-classes.pdf',
+  'assets/downloads/taejang-print.pdf',
   'assets/downloads/taejang-visit-request.docx'
 ]);
 const ALLOWED_STATIC_EXTENSIONS = new Set([
@@ -110,6 +114,7 @@ async function copyRequiredDirectory(relativePath) {
   });
 }
 
+await syncPublicShell(repoRoot);
 await rm(outputRoot, { recursive: true, force: true });
 await mkdir(outputRoot, { recursive: true });
 
@@ -120,6 +125,7 @@ for (const file of REQUIRED_BINARY_FILES) await copyRequiredFile(file);
 await renderPublicLibrary(outputRoot);
 const generated = await generatePublicArticles({ repoRoot, outputRoot });
 const navigationPages = await inlinePublicNavigation(outputRoot);
+await bundleHomeStyles(outputRoot);
 await preparePublicInquiry(outputRoot, ['deploy-preview', 'branch-deploy'].includes(process.env.CONTEXT));
 await localizeOfficialThumbnails({ outputRoot });
 const archive = await generateArchiveSnapshot({ outputRoot });

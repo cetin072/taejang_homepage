@@ -10,8 +10,7 @@
     sidebarMenuOrder: [],
     hiddenMenuKeys: new Set(),
     navSettings: null,
-    editingDashboard: false,
-    dashboardSnapshot: [],
+    get editingDashboard() { return dashboardGrid()?.dataset.layoutEditing === '1'; },
     editingSidebar: false,
     sidebarSnapshot: null
   };
@@ -197,7 +196,10 @@
       p_sidebar_section_order:Object.prototype.hasOwnProperty.call(partial,'sidebarSectionOrder') ? partial.sidebarSectionOrder : null,
       p_sidebar_menu_order:Object.prototype.hasOwnProperty.call(partial,'sidebarMenuOrder') ? partial.sidebarMenuOrder : null
     };
-    const result=await app().rpc('save_my_ui_preferences',payload);
+    const owner=app();
+    const result=await owner.rpc('save_my_ui_preferences',payload);
+    if(owner!==app() || role!==currentRole()) return null;
+    preferenceRevision++;
     state.dashboardOrder=dashboardOrder(result?.dashboard_order);
     state.dashboardCustomized=dashboardCustomized(result?.dashboard_order);
     state.sidebarSectionOrder=sectionOrder(result?.sidebar_section_order);
@@ -418,46 +420,49 @@
     return wrap;
   }
 
-  async function saveDashboardLayout() {
+  async function persistDashboardLayout(order, reset) {
+    const grid=dashboardGrid();
+    const actions=dashboardEditorActions();
+    if(!grid || !actions || !state.editingDashboard || actions.inert) return;
+    const owner=app();
+    const current=()=>owner===app() && dashboardGrid()===grid;
+    actions.inert=grid.inert=true;
     try {
-      const order=cardOrder();
-      const savedOrder=currentRole()==='operations_manager'
-        ? [DASHBOARD_CUSTOM_SENTINEL,...order]
-        : order;
-      await savePersonal({dashboardOrder:savedOrder});
-      state.editingDashboard=false;
+      await savePersonal({dashboardOrder:order});
+      if(!current()) return;
       clearEditableCards();
-      window.TaejangDashboardPriorityCards?.sync?.();
-      injectDashboardEditor();
+      if(reset) {
+        document.dispatchEvent(new CustomEvent('taejang-dashboard-refresh'));
+      } else {
+        window.TaejangDashboardPriorityCards?.sync?.();
+        injectDashboardEditor();
+      }
     } catch(error) {
-      window.alert(app()?.friendlyError?.(error) || '대시보드 순서를 저장하지 못했습니다.');
+      if(current()) window.alert(app()?.friendlyError?.(error) || (reset
+        ? '대시보드 기본값을 복원하지 못했습니다.' : '대시보드 순서를 저장하지 못했습니다.'));
+    } finally {
+      actions.inert=grid.inert=false;
     }
   }
 
+  function saveDashboardLayout() {
+    const order=cardOrder();
+    return persistDashboardLayout(currentRole()==='operations_manager'
+      ? [DASHBOARD_CUSTOM_SENTINEL,...order] : order, false);
+  }
+
   function cancelDashboardLayout() {
-    state.editingDashboard=false;
     clearEditableCards();
     document.dispatchEvent(new CustomEvent('taejang-dashboard-refresh'));
   }
 
-  async function resetDashboardLayout() {
-    try {
-      await savePersonal({dashboardOrder:[]});
-      state.editingDashboard=false;
-      clearEditableCards();
-      // Re-render the dashboard immediately so removed/conditional default cards
-      // are rebuilt now rather than only appearing after a manual page refresh.
-      document.dispatchEvent(new CustomEvent('taejang-dashboard-refresh'));
-    } catch(error) {
-      window.alert(app()?.friendlyError?.(error) || '대시보드 기본값을 복원하지 못했습니다.');
-    }
+  function resetDashboardLayout() {
+    return persistDashboardLayout([], true);
   }
 
   function startDashboardLayout() {
     const grid=dashboardGrid();
     if(!grid) return;
-    state.dashboardSnapshot=cardOrder();
-    state.editingDashboard=true;
     grid.dataset.layoutEditing='1';
     decorateEditableCards();
     injectDashboardEditor();
@@ -925,18 +930,25 @@
     applyRoleVisibility();
   }
 
+  // Ignore reads that started before a newer read or a completed layout save.
+  let preferenceRevision=0;
   async function loadPersonalPreferences() {
+    const owner=app();
+    const revision=++preferenceRevision;
+    const current=()=>owner===app() && revision===preferenceRevision && role===currentRole();
     const role=currentRole();
     if(!role) return;
     state.roleCode=role;
     try {
-      const result=await app().rpc('get_my_ui_preferences',{p_role_code:role});
+      const result=await owner.rpc('get_my_ui_preferences',{p_role_code:role});
+      if(!current()) return;
       state.collapsedSections=new Set(collapsedSections(result?.collapsed_sections));
       state.dashboardOrder=dashboardOrder(result?.dashboard_order);
       state.dashboardCustomized=dashboardCustomized(result?.dashboard_order);
       state.sidebarSectionOrder=sectionOrder(result?.sidebar_section_order);
       state.sidebarMenuOrder=normalizeLegacySidebarMenuOrder(result?.sidebar_menu_order);
     } catch {
+      if(!current()) return;
       state.collapsedSections=new Set();
       state.dashboardOrder=[];
       state.dashboardCustomized=false;

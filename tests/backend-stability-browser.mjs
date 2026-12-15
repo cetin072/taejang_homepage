@@ -1,3 +1,4 @@
+import {verifyStaffRecords} from './helpers/staff-record-browser.mjs';
 // Synthetic API boundary, real app HTML/transport/controllers in Chromium.
 // Never sends requests to Supabase or creates real accounts/employee records.
 import assert from 'node:assert/strict';
@@ -107,6 +108,7 @@ async function boot(width,role='operations_manager'){
 }
 try{
   for(const width of [1440,390]){
+    await verifyStaffRecords(browser,origin,options,output,width);
     for(const role of ['operations_manager','promotion_lead','promotion_staff','department_lead','field_lead','super_admin','ceo','general_worker']){
       const {context,page,calls,errors}=await boot(width,role);
       if(role==='general_worker')await page.waitForFunction(()=>document.getElementById('today-date').textContent);

@@ -386,7 +386,9 @@ test('operations dashboard is approval-focused and hides routine lookup cards', 
   assert.match(dashboardPriority, /currentRoute === 'operations_manager' && !requests\.length/);
   assert.match(dashboardPriority, /get_employee_management_context/);
   assert.match(dashboardPriority, /get_homepage_change_requests/);
-  assert.match(dashboardPriority, /TaejangIssue146\?\.openHomepageSlots/);
+  assert.match(source, /TaejangIssue146\?\.openHomepageSlots/);
+  assert.match(dashboardPriority, /TaejangDashboard\.openMenu\('homepage\.content'\)/);
+  assert.match(dashboardPriority, /TaejangDashboard\.openMenu\('employee\.manage'\)/);
   assert.doesNotMatch(dashboardPriority, /TaejangHomepageContent\?\.open/);
 });
 

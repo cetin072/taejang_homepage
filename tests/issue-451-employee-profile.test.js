@@ -70,6 +70,11 @@ test('linked, unlinked, inactive and unknown profile states remain separate from
   assert.equal(views.accountState(rows[1],ids).label, '앱 미연결');
   assert.equal(views.accountState(rows[2],ids).label, '계정 비활성');
   assert.equal(views.accountState(rows[3],ids).review, true);
+  const exception = {...rows[2],employment_status:'departed',linked_profile:{account_status:'active'}};
+  assert.deepEqual(views.accountState(exception,ids), { linked:true, review:true, label:'퇴사 · 계정 활성' });
+  assert.deepEqual(views.filterEmployees([exception],{search:'',employment:'departed',account:'review'},ids),[exception]);
+  assert.deepEqual(views.accountState({...rows[2],linked_profile:{account_status:'departed'}},ids),
+    { linked:true, review:false, label:'퇴사 · 접근 차단' });
 });
 test('search and combined employment, account and photo filters keep null-safe context semantics', () => {
   const ids=views.connectionReviewIds(rows), base={search:'',employment:'',account:'',photo:''};
@@ -89,7 +94,21 @@ test('new view asset parses, is loaded, and optional recovery tools target the s
   assert.doesNotThrow(()=>new vm.Script(read('app/assets/employee-management-views.js')));
   assert.match(read('app/assets/app-ui.js'), /assets\/employee-management-views\.js/);
   const controls=read('app/assets/operations-delete-controls.js');
-  assert.match(controls, /querySelectorAll\('\[data-employee-profile\]'\)/);
+  assert.match(read('app/assets/employee-management-views.js'), /decorateEmployeeCard\?\.\(employee, card, actions\)/);
+  assert.doesNotMatch(controls, /querySelectorAll\('\[data-employee-profile\]'\)/);
+  assert.match(controls, /confirmEmployeeDelete\(id, card\)/);
   assert.match(controls, /card\.dataset\.employeeProfile/);
   assert.doesNotMatch(controls, /\.employee-grid \.employee-card/);
+});
+
+test('근로지원인 검색은 전담과 겸임을 한 번씩 포함하고 원래 직책을 유지한다', () => {
+  const lead = { ...rows[0], position_name:'팀장', position_id:'lead', concurrent_work_assistant:true };
+  const primary = { ...rows[2], position_name:'근로지원인' };
+  const roster = [lead, primary, rows[4]];
+  const search = value => views.filterEmployees(roster, {search:value}, new Set());
+  assert.deepEqual(search('근로지원인'), [lead, primary]);
+  assert.deepEqual(search('팀장'), [lead]);
+  assert.equal(lead.position_id, 'lead');
+  lead.concurrent_work_assistant = false;
+  assert.deepEqual(search('근로지원인'), [primary]);
 });

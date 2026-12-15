@@ -103,6 +103,16 @@
       [data-composer-layout="writing-first"] .phase-c-board-form>h3 { margin:0; }
       .phase-c-composer-options { align-items:start; }
       .phase-c-schedule-field { max-width:360px; }
+      .phase-c-publish[hidden], .phase-c-publish [hidden], .phase-c-youtube[hidden] { display:none; }
+      .phase-c-publish { padding:16px; background:var(--app-soft,#f5f9f6); border:1px solid var(--app-border); border-radius:12px; }
+      .phase-c-publish button:disabled { opacity:.55; cursor:not-allowed; }
+      .phase-c-publish small { word-break:keep-all; }
+      .phase-c-publish h3 { margin:0 0 10px; }
+      .phase-c-publish p { margin:4px 0 10px; }
+      .phase-c-publish .phase-c-reserve { display:flex; align-items:end; gap:12px; flex-wrap:wrap; border-top:1px solid var(--app-border); padding-top:14px; margin-top:14px; }
+      .phase-c-reserve label { flex:1 1 240px; min-width:0; }
+      .phase-c-reserve input { width:100%; min-width:0; }
+      @media(max-width:600px){.phase-c-publish .button{width:100%}.phase-c-reserve label{max-width:none}}
       .phase-c-board-form .phase-c-schedule-field[hidden] { display:none; }
       .phase-c-composer-options>label[hidden] { display:none; }
       .phase-c-composer-preview { overflow-wrap:anywhere; }
@@ -355,6 +365,28 @@
     return (globalThis.TAEJANG_ARTICLE_DOCUMENT?.plain(body) ?? body ?? '').replace(/\s+/g, ' ').trim().slice(0, 220) || null;
   }
 
+  // Recheck the active account on both render and click, including role previews.
+  function canLeadPublish(menu = 'promotion.write') {
+    return route() === 'promotion_lead' && app()?.getActualRoles?.()?.includes('promotion_lead')
+      && can('promotion.queue_publication', false)
+      && (menu !== 'promotion.write' || can('promotion.write', false))
+      && window.TaejangMenuAuthority?.allowed(menu, true) !== false;
+  }
+
+  // Keep the current draft and date intact when grants change in another tab.
+  function bindPublicationControls(node, update) {
+    node.dataset.publicationControls = '1';
+    node.addEventListener('publication-access-change', update);
+    update();
+  }
+  function refreshPublicationControls() {
+    main()?.querySelectorAll('[data-publication-controls]').forEach(node =>
+      node.dispatchEvent(new Event('publication-access-change')));
+  }
+  for (const event of ['taejang-capabilities-ready', 'taejang-menu-authority-changed']) {
+    document.addEventListener(event, refreshPublicationControls);
+  }
+
   function directBlogPost(state, item) {
     const key = officialBlogKey(state.external.value);
     const body = state.body.value.trim();
@@ -363,10 +395,7 @@
       && ['homepage_article', 'external_content'].includes(item.content_type)
       && !item.public_body?.trim() && item.byline_kind === 'company'
       && item.number_or_amount === 'no' && !item.requested_publish_date);
-    const actualRoles = app()?.getActualRoles?.();
-    if (route() !== 'promotion_lead' || (actualRoles && !actualRoles.includes('promotion_lead'))
-        || !can('promotion.queue_publication', true)
-        || !originalDraft || !/^\d{10,14}$/.test(key)
+    if (!canLeadPublish() || !originalDraft || !/^\d{10,14}$/.test(key)
         || !['homepage_article', 'external_content'].includes(state.type.value)
         || state.date.value || state.numberOrAmount.value !== 'no'
         || (body && (state.importedBlogBody?.key !== key || state.importedBlogBody.body !== body))
@@ -431,7 +460,7 @@
     const submitAfterSave = action === true;
     if (formState.saving || formState.uploading || formState.autoPhotoPending) return;
     const directAction = action === 'publish' || action === 'schedule';
-    if (directAction && route() === 'promotion_lead' && !formState.canLeadDirectPublish?.()) return;
+    if (directAction && (!formState.title.isConnected || !formState.canDirectPublish?.())) return;
     if (action === 'schedule' && (!formState.scheduleDate.value || new Date(publicationSchedule(formState.scheduleDate.value)).getTime() <= Date.now())) {
       window.alert('실제 예약일은 미래 날짜로 선택해 주세요.'); return;
     }
@@ -440,7 +469,7 @@
     const title = formState.title.value.trim();
     if (!title) { window.alert('제목을 입력해 주세요.'); return; }
     const blogPost = directBlogPost(formState, existingItem);
-    if (action === 'publish_blog' && (!blogPost || formState.savedContentId)) return;
+    if (action === 'publish_blog' && (!formState.title.isConnected || !blogPost || formState.savedContentId)) return;
     if (!blogPost && !body.trim() && !formState.media.length && formState.type.value !== 'external_content') {
       window.alert('본문이나 사진을 입력해 주세요.'); return;
     }
@@ -466,7 +495,7 @@
     };
     try {
       formState.saving = true;
-      formState.saveButtons.forEach(node => { node.disabled = true; });
+      formState.syncSaving();
       if (formState.leadReview) {
         await app().rpc('lead_replace_promotion_revision', {
           p_content_id: existingItem.content_id,
@@ -501,7 +530,7 @@
         main()?.querySelector('[data-promotion-composer]')?.before(notice);
         return;
       }
-      if (directAction && formState.canLeadDirectPublish?.()) {
+      if (directAction && route() === 'promotion_lead') {
         // Keep a new draft's slug if the request has to be retried.
         formState.savedSlug = payload.p_slug;
         await app().rpc('publish_promotion_lead_owned_draft', {
@@ -510,8 +539,14 @@
           p_expected_updated_at: existingItem?.updated_at || null,
           p_scheduled_for: action === 'schedule' ? publicationSchedule(formState.scheduleDate.value) : null
         });
+        if (!formState.title.isConnected || !canLeadPublish()) return;
         editingContentId = null;
-        await openPromotion('publication');
+        if (window.TaejangMenuAuthority?.allowed('promotion.publication', true) === false) {
+          await openPromotion('write');
+          const notice = el('p', action === 'schedule' ? '공개 예약을 마쳤습니다.' : '홈페이지에 공개했습니다.', 'message');
+          notice.setAttribute('role', 'status');
+          main()?.querySelector('[data-promotion-composer]')?.before(notice);
+        } else await openPromotion('publication');
         return;
       }
       const isOperations = can('promotion.edit_any_unpublished', route() === 'operations_manager');
@@ -541,6 +576,7 @@
         CEO_APPROVAL_REQUIRED: '대표이사 확인이 필요한 글입니다. 대표이사 승인 요청 후 공개해 주세요.',
         PROMOTION_BLOG_DUPLICATE: '이미 등록된 블로그 링크입니다. 공개 기록이나 발행·승인 현황을 확인해 주세요.',
         PROMOTION_BLOG_DRAFT_CHANGED: '임시저장한 글이 다른 화면에서 변경되었습니다. 최신 글을 다시 열어 주세요.',
+        PROMOTION_LEAD_DIRECT_FORBIDDEN: '게시 권한을 다시 확인해 주세요. 작성한 내용은 이 화면에 남아 있습니다.',
         PROMOTION_LEAD_DIRECT_DRAFT_CHANGED: '임시저장한 글이 다른 화면에서 변경되었습니다. 최신 글을 다시 열어 주세요.',
         PROMOTION_LEAD_DIRECT_REQUIRES_REVIEW: '이 글은 운영총괄 승인 요청으로 제출해 주세요.',
         PROMOTION_BLOG_REQUIRES_REVIEW: '운영총괄 승인 요청으로 제출해 주세요.',
@@ -550,8 +586,8 @@
       window.alert(messages[match] || app().friendlyError?.(error) || error.message || '저장하지 못했습니다.');
     } finally {
       formState.saving = false;
-      formState.saveButtons.forEach(node => { node.disabled = false; });
-      formState.refreshBlogPublication?.();
+      formState.syncSaving();
+      formState.refreshPublication?.();
     }
   }
 
@@ -562,7 +598,8 @@
     section.dataset.promotionComposer = 'v2';
     section.dataset.composerLayout = 'writing-first';
     section.append(el('h2', leadReview ? '홍보자료 직접 수정' : existingItem ? '홍보자료 수정' : currentRole === 'promotion_staff' ? '새 태장 소식 작성' : '새 홍보자료 작성'));
-    section.append(el('p', existingItem ? '보완할 내용을 고쳐 새 수정본으로 저장합니다. 이전 제출본은 그대로 보존됩니다.' : '제목과 본문을 작성한 뒤 저장하거나 승인 요청하세요.', 'help'));
+    const guidance = el('p', existingItem ? '보완할 내용을 고쳐 새 수정본으로 저장합니다. 이전 제출본은 그대로 보존됩니다.' : '제목과 본문을 작성한 뒤 저장하거나 승인 요청하세요.', 'help');
+    section.append(guidance);
     if (feedback) section.append(el('p', `운영총괄 보완 의견\n${feedback}`, 'phase-c-review-note'));
 
     const form = document.createElement('form');
@@ -601,8 +638,6 @@
     if (operationsAuthor) topRow.append(field('작성 명의', bylineKind, '대표이사 명의는 대표이사 확인 후 공개합니다.'));
     const operationsOwnPublication = roleUi.publishOwn && (!existingItem || existingItem.is_owner === true);
     const leadOwnPublication = currentRole === 'promotion_lead' && !leadReview
-      && app()?.getActualRoles?.()?.includes('promotion_lead')
-      && can('promotion.queue_publication', false)
       && (!existingItem || (existingItem.is_owner === true && existingItem.lifecycle === 'draft'
         && existingItem.revision_no === 1 && existingItem.minimum_review_stage === 'lead'
         && ['homepage_article', 'external_content'].includes(existingItem.content_type)
@@ -691,6 +726,15 @@
     const savedCover = existingItem?.hero_image_url;
     const mediaGrid = el('div', null, 'phase-c-photo-grid');
     const state = { type, title, date, numberOrAmount, bylineKind: operationsAuthor ? bylineKind : null, scheduleDate, uploading: false, external, body, media, leadReview, coverFromMedia: false, heroImage: media.find(entry => entry.url === savedCover)?.url || media[0]?.url || null, saveButtons: [] };
+    const syncSaving = () => {
+      const busy = Boolean(state.saving || state.uploading || state.autoPhotoPending);
+      for (const button of state.saveButtons) button.disabled = busy;
+      if (state.reserveButton) {
+        state.reserveButton.disabled = busy || !scheduleDate.value ||
+          !(Date.parse(publicationSchedule(scheduleDate.value)) > Date.now());
+      }
+    };
+    state.syncSaving = syncSaving;
     let articleEditor;
     const cover = document.createElement('select');
     cover.className = 'article-cover-select';
@@ -715,8 +759,7 @@
         hero_image_url: state.heroImage, public_media: media,
         external_url: external.value.trim(), requested_publish_date: date.value
       }, { live: true }));
-      state.refreshBlogPublication?.();
-      state.refreshLeadPublication?.();
+      state.refreshPublication?.();
     }
     function mediaChanged() {
       state.mediaEdited = true;
@@ -727,7 +770,7 @@
     function setUploadBusy(busy) {
       state.uploading = busy;
       uploadButton.disabled = fileInput.disabled = cover.disabled = mediaGrid.inert = busy;
-      state.saveButtons.forEach(node => { node.disabled = busy || state.autoPhotoPending; });
+      syncSaving();
     }
     // One in-flight import per composer; generation invalidates results on every URL edit.
     const importedLinks = new Set(media.map(entry => entry.official_blog_post).filter(Boolean));
@@ -784,7 +827,7 @@
       importGeneration += 1;
       state.autoPhotoPending = !!officialBlogKey(external.value) && !importedLinks.has(officialBlogKey(external.value));
       if (state.autoPhotoPending) metaStatus.textContent = '공식 블로그 사진을 확인할 준비 중입니다.';
-      state.saveButtons.forEach(node => { node.disabled = state.autoPhotoPending || state.uploading; });
+      syncSaving();
       clearTimeout(autoTimer);
       autoTimer = setTimeout(importOfficialPhoto, 600);
     });
@@ -870,7 +913,7 @@
       form.append(field('연결 링크 (선택)', external, '네이버 블로그·유튜브·인터넷 기사 등 관련 주소를 연결할 수 있습니다.'), field('게시 희망일 (선택)', date));
     } else {
       form.append(topRow);
-      if (scheduleField) form.append(scheduleField);
+      if (operationsOwnPublication) form.append(scheduleField);
       form.append(externalWrap);
     }
 
@@ -888,45 +931,76 @@
         : operationsAuthor
           ? '운영팀장 검토 요청'
           : (existingItem ? '저장 후 다시 승인 요청' : '저장 후 승인 요청');
-      const submit = button(submitLabel, () => savePromotion(state, true, existingItem));
+      const submit = button(submitLabel, () => savePromotion(state, true, existingItem), leadAuthor);
       state.saveButtons.push(submit);
       actions.append(submit);
     }
-    if (leadAuthor && !leadReview) {
+    const direct = leadAuthor && !leadReview ? el('section', null, 'phase-c-publish') : null;
+    if (direct) {
+      direct.append(el('h3', '홈페이지 직접 공개'));
       const publishBlog = button('블로그 링크 즉시 게시', () => savePromotion(state, 'publish_blog', existingItem));
       const blogHelp = el('p', '홈페이지에는 제목·대표사진과 블로그 원문 링크가 표시됩니다.', 'field-help');
       state.refreshBlogPublication = () => {
-        publishBlog.hidden = blogHelp.hidden = !!state.savedContentId || !directBlogPost(state, existingItem);
+        state.blogLink = !state.savedContentId && directBlogPost(state, existingItem);
+        publishBlog.hidden = blogHelp.hidden = !state.blogLink;
       };
       state.saveButtons.push(publishBlog);
-      actions.append(publishBlog);
-      form.append(blogHelp);
+      direct.append(blogHelp, publishBlog);
     }
-    if (operationsOwnPublication) {
-      const publish = button('바로 공개', () => savePromotion(state, 'publish', existingItem));
-      const ceo = button('대표이사 승인 요청', () => savePromotion(state, 'ceo', existingItem));
-      const schedule = button('예약 공개', () => savePromotion(state, 'schedule', existingItem));
-      state.saveButtons.push(publish, ceo, schedule);
-      actions.append(publish, ceo, schedule);
-      const syncCeoGate = () => {
-        const needsCeo = bylineKind.value === 'ceo' || existingItem?.minimum_review_stage === 'ceo';
-        ceo.hidden = !needsCeo; publish.hidden = needsCeo; schedule.hidden = needsCeo; scheduleField.hidden = needsCeo;
-      };
-      bylineKind.addEventListener('change', syncCeoGate); syncCeoGate();
-    }
-    if (leadOwnPublication) {
+    if (operationsOwnPublication || leadOwnPublication) {
       const publish = button('바로 공개', () => savePromotion(state, 'publish', existingItem));
       const schedule = button('예약 공개', () => savePromotion(state, 'schedule', existingItem));
-      state.canLeadDirectPublish = () => ['homepage_article', 'external_content'].includes(type.value)
-        && numberOrAmount.value === 'no';
-      state.refreshLeadPublication = () => {
-        publish.hidden = schedule.hidden = scheduleField.hidden = !state.canLeadDirectPublish();
-      };
+      const ceo = operationsOwnPublication ? button('대표이사 승인 요청', () => savePromotion(state, 'ceo', existingItem)) : null;
+      const needsCeo = () => bylineKind.value === 'ceo' || existingItem?.minimum_review_stage === 'ceo';
+      state.canDirectPublish = () => route() === currentRole && (operationsOwnPublication
+        ? can('promotion.edit_any_unpublished', true) && !needsCeo()
+        : canLeadPublish() && !state.savedContentId
+          && ['homepage_article', 'external_content'].includes(type.value) && numberOrAmount.value === 'no');
       state.saveButtons.push(publish, schedule);
-      actions.append(publish, schedule);
+      if (ceo) {
+        state.saveButtons.push(ceo);
+        actions.append(publish, ceo, schedule);
+      } else {
+        const reserve = el('div', null, 'phase-c-reserve');
+        reserve.append(scheduleField, schedule);
+        direct.append(publish, reserve);
+        state.reserveButton = schedule;
+        const updateTime = () => {
+          syncSaving();
+          const [year,month,day] = scheduleDate.value.split('-');
+          scheduleField.querySelector('small').textContent = year
+            ? (Date.parse(publicationSchedule(scheduleDate.value)) > Date.now()
+              ? year + '.' + month + '.' + day + ' 한국 시간 0시 공개'
+              : '미래 날짜를 선택하세요.')
+            : '게시 희망일과 별개로 한국 시간 0시에 공개합니다.';
+        };
+        scheduleDate.addEventListener('input', updateTime);
+        updateTime();
+      }
+      state.refreshDirectPublication = () => {
+        const allowed = state.canDirectPublish();
+        const blog = leadOwnPublication && state.blogLink;
+        publish.hidden = !allowed || Boolean(blog && !body.value.trim());
+        publish.textContent = blog && body.value.trim() ? '본문 바로 공개' : '바로 공개';
+        schedule.hidden = scheduleField.hidden = !allowed;
+        if (ceo) ceo.hidden = !needsCeo();
+      };
     }
+    state.refreshPublication = () => {
+      state.refreshBlogPublication?.();
+      state.refreshDirectPublication?.();
+      if (direct) {
+        direct.hidden = !direct.querySelector('button:not([hidden])');
+        if (!existingItem) guidance.textContent = direct.hidden
+          ? '임시저장하거나 운영총괄에게 승인을 요청하세요.'
+          : '운영총괄에게 승인을 요청할 수 있습니다. 직접 공개하려면 아래에서 바로 공개 또는 예약 공개를 선택하세요.';
+      }
+    };
+    bindPublicationControls(form, state.refreshPublication);
+    if (operationsOwnPublication) bylineKind.addEventListener('change', state.refreshDirectPublication);
     if (existingItem && !leadReview) actions.append(button('수정 취소', () => { editingContentId = null; openPromotion('revision'); }, true));
     form.append(actions);
+    if (direct) form.append(direct);
     section.append(form);
 
     form.addEventListener('input', renderLivePreview);
@@ -1104,7 +1178,7 @@
     form.addEventListener('submit', event => { event.preventDefault(); check(false); });
 
     async function check(publish) {
-      if (busy || !url.reportValidity() || (publish && !version)) return;
+      if (busy || !form.isConnected || !canLeadPublish() || !url.reportValidity() || (publish && !version)) return;
       if (!publish) clearPreview();
       busy = url.disabled = previewButton.disabled = publishButton.disabled = true;
       form.setAttribute('aria-busy', 'true');
@@ -1164,9 +1238,11 @@
     const role = workspace.role;
     document.getElementById('desktop-page-title').textContent = '홍보 작성';
     target.replaceChildren();
-    const actualRoles = app()?.getActualRoles?.();
-    if (role === 'promotion_lead' && (!actualRoles || actualRoles.includes('promotion_lead'))
-      && can('promotion.queue_publication', true)) target.append(buildYouTubePublisher());
+    if (role === 'promotion_lead') {
+      const video = buildYouTubePublisher();
+      bindPublicationControls(video, () => { video.hidden = !canLeadPublish(); });
+      target.append(video);
+    }
     target.append(buildComposer());
     const mine = arr(workspace.my_items).filter(item => item.lifecycle === 'draft');
     const section = el('section', null, 'dashboard-section');
@@ -1203,7 +1279,30 @@
     target.replaceChildren(renderIntro('홍보 업무', '홍보자료 수정·보완', '이 글만 별도 화면에서 수정합니다. 저장하면 새 수정본으로 이어집니다.'), buildComposer(item));
   }
 
-  async function reviewAction(detail, action) {
+  async function submitReview(actions, name, args) {
+    if (!actions.isConnected || actions.hasAttribute('aria-busy') || actions.querySelector('[data-issue181-review-delete]:disabled')) return;
+    const client = app();
+    const current = () => actions.isConnected && !actions.closest('[hidden]') && client === app();
+    const controls = actions.querySelectorAll('button:enabled');
+    actions.setAttribute('aria-busy', 'true');
+    controls.forEach(control => { control.disabled = true; });
+    try {
+      const result = await client.rpc(name, args);
+      if (!current()) return;
+      if (result?.ok !== true) {
+        window.alert('검토 처리 결과를 확인하지 못했습니다. 목록에서 상태를 확인해 주세요.');
+        return;
+      }
+      await openPromotion('review');
+    } catch (error) {
+      if (current()) window.alert(client.friendlyError?.(error) || '검토 처리 결과를 확인하지 못했습니다. 목록에서 상태를 확인해 주세요.');
+    } finally {
+      controls.forEach(control => { control.disabled = false; });
+      actions.removeAttribute('aria-busy');
+    }
+  }
+
+  function reviewAction(actions, detail, action) {
     let comment = null;
     let revisit = null;
     if (action === 'changes_requested') {
@@ -1222,13 +1321,12 @@
       if (!reason?.trim()) return;
       comment = `요약: ${summary.trim()}\n확인 이유: ${reason.trim()}`;
     }
-    await app().rpc('review_promotion_revision', {
+    return submitReview(actions, 'review_promotion_revision', {
       p_content_id: detail.content_id,
       p_action: action,
       p_comment: comment?.trim() || null,
       p_revisit_at: revisit
     });
-    await openPromotion('review');
   }
 
   function publicationSchedule(raw) {
@@ -1238,6 +1336,7 @@
   }
 
   async function queuePublication(item) {
+    if (!canLeadPublish('promotion.publication')) return;
     try {
       const raw = window.prompt('게시 예약일이 있으면 YYYY-MM-DD로 입력하세요. 지금 공개하려면 비워두세요.', item.requested_publish_date || '');
       if (raw === null) return;
@@ -1291,15 +1390,17 @@
       tools.append(button('휴지통·영구삭제', openPromotionArchiveManager, true));
       target.append(tools);
     }
-    target.append(el('p', '발행 현황을 불러오고 있습니다.', 'message'));
+    const loading = el('p', '발행 현황을 불러오고 있습니다.', 'message');
+    target.append(loading);
     try {
       const items = arr(await app().rpc('get_promotion_publication_overview'));
+      if (!loading.isConnected || route() !== role) return;
       const ownItems = new Map(arr(workspace.my_items).map(item => [item.content_id, item]));
       const section = el('section', null, 'dashboard-section phase-c-publication-page');
       section.append(el('h2', `발행 대상 ${items.length}건`));
       const grid = el('div', null, 'phase-c-v2-grid');
       if (!items.length) grid.append(el('p', '현재 최종 승인된 발행 대상이 없습니다.', 'empty'));
-      const canQueue = role === 'promotion_lead' && can('promotion.queue_publication', true);
+
       items.forEach(item => {
         const card = el('article', null, 'dashboard-card phase-c-publication-card');
         const status = item.lifecycle === 'scheduled' ? '예약됨' : item.queue_status === 'queued' ? '발행 대기' : '최종 승인';
@@ -1315,8 +1416,10 @@
         if (item.requested_publish_date) card.append(el('p', `게시 희망일 ${item.requested_publish_date}`));
         if (item.scheduled_for) card.append(el('p', `예약 ${item.scheduled_for}`));
         const actions = el('div', null, 'quick-links');
-        if (canQueue && item.queue_status !== 'queued' && item.lifecycle !== 'scheduled') {
-          actions.append(button('공개/예약 설정', () => queuePublication(item)));
+        if (role === 'promotion_lead' && item.queue_status !== 'queued' && item.lifecycle !== 'scheduled') {
+          const queue = button('공개/예약 설정', () => queuePublication(item));
+          bindPublicationControls(queue, () => { queue.hidden = !canLeadPublish('promotion.publication'); });
+          actions.append(queue);
         }
         if (role === 'operations_manager' && ownItems.get(item.content_id)?.operations_owned_publication === true && ownItems.get(item.content_id)?.is_owner === true && item.lifecycle === 'approved') {
           const actualDate = input('date');
@@ -1350,6 +1453,7 @@
         target.replaceChildren(intro, section);
       }
     } catch (error) {
+      if (!loading.isConnected || route() !== role) return;
       target.replaceChildren(intro, el('p', app().friendlyError?.(error) || '발행 현황을 불러오지 못했습니다.', 'message error'));
     }
   }
@@ -1363,16 +1467,17 @@
   }
 
   async function reviewCard(item, workspace) {
-    let reviewDetail;
-    try { reviewDetail = await app().rpc('get_promotion_review_detail', { p_content_id: item.content_id }); }
-    catch { /* The card can still show the workspace summary. */ }
+    const client = app();
+    async function read(name) {
+      try { return await client.rpc(name, { p_content_id: item.content_id }); }
+      catch { return null; } // Keep the workspace summary if a supplementary read fails.
+    }
+    const [reviewDetail, handoff] = await Promise.all([
+      read('get_promotion_review_detail'),
+      workspace.role === 'promotion_lead' ? read('get_promotion_review_handoff') : null
+    ]);
     const detail = reviewDetail || item;
     const card = el('article', null, 'dashboard-card phase-c-v2-card');
-    let handoff = null;
-    if (workspace.role === 'promotion_lead') {
-      try { handoff = await app().rpc('get_promotion_review_handoff', { p_content_id: item.content_id }); }
-      catch { handoff = null; }
-    }
     const meta = reviewPublicationMeta(detail);
     meta.append(el('span', handoff ? '운영총괄 보완 요청' : `${STAGE_LABELS[detail.stage] || '검토'} 단계`, `phase-c-review-source${handoff ? ' returned' : ''}`));
     card.append(meta, el('h3', detail.title || item.title || '제목 없음'));
@@ -1386,52 +1491,53 @@
     }, true));
 
     if (workspace.role === 'promotion_lead' && item.operations_owned_publication === true) {
-      actions.append(button('보완 요청', () => reviewAction(detail, 'changes_requested'), true));
-      actions.append(button(detail.required_stage === 'ceo' ? '검토 완료·대표이사 확인' : '검토 완료', () => reviewAction(detail, 'approve')));
+      actions.append(button('보완 요청', () => reviewAction(actions, detail, 'changes_requested'), true));
+      actions.append(button(detail.required_stage === 'ceo' ? '검토 완료·대표이사 확인' : '검토 완료', () => reviewAction(actions, detail, 'approve')));
     } else if (workspace.role === 'promotion_lead') {
       if (reviewDetail?.revision_id) {
         const isOwner = arr(workspace.my_items).some(row => row.content_id === item.content_id && row.is_owner === true);
         actions.append(button('직접 수정', () => renderLeadEdit({ ...detail, is_owner: isOwner }, handoff?.comment), true));
       }
       if (handoff) {
-        actions.append(button('홍보직원에게 보완 전달', async () => {
+        actions.append(button('홍보직원에게 보완 전달', () => {
           const comment = window.prompt('직원에게 전달할 보완 내용을 적어주세요.', handoff.comment || '');
           if (!comment?.trim()) return;
-          try {
-            await app().rpc('review_promotion_revision', { p_content_id: detail.content_id, p_action: 'changes_requested', p_comment: comment.trim(), p_revisit_at: null });
-            await openPromotion('review');
-          } catch (error) { window.alert(app().friendlyError?.(error) || '보완 요청을 전달하지 못했습니다.'); }
+          return submitReview(actions, 'review_promotion_revision', {
+            p_content_id: detail.content_id, p_action: 'changes_requested', p_comment: comment.trim(), p_revisit_at: null
+          });
         }, true));
       } else {
-        actions.append(button('보완 요청', () => reviewAction(detail, 'changes_requested'), true));
+        actions.append(button('보완 요청', () => reviewAction(actions, detail, 'changes_requested'), true));
         if (detail.required_stage === 'lead') {
-          actions.append(button('최종 승인', () => reviewAction(detail, 'approve')));
-          actions.append(button('운영총괄 상신', () => reviewAction(detail, 'escalate_to_operations'), true));
+          actions.append(button('최종 승인', () => reviewAction(actions, detail, 'approve')));
+          actions.append(button('운영총괄 상신', () => reviewAction(actions, detail, 'escalate_to_operations'), true));
         } else {
-          actions.append(button('승인·운영총괄 검토', () => reviewAction(detail, 'approve')));
+          actions.append(button('승인·운영총괄 검토', () => reviewAction(actions, detail, 'approve')));
         }
       }
     } else if (workspace.role === 'operations_manager') {
       const requiredStage = detail.minimum_review_stage ?? item.required_stage;
       const approvalLabel = requiredStage === 'ceo' ? '승인·대표이사 검토' : '최종 승인·홈페이지 즉시 공개';
-      actions.append(button(approvalLabel, () => reviewAction(detail, 'approve')));
-      actions.append(button('운영팀장에게 보완 요청', async () => {
+      actions.append(button(approvalLabel, () => reviewAction(actions, detail, 'approve')));
+      actions.append(button('운영팀장에게 보완 요청', () => {
         const comment = window.prompt('운영팀장에게 내려보낼 보완 내용을 적어주세요.', '');
         if (!comment?.trim()) return;
-        try {
-          await app().rpc('request_promotion_changes_via_lead', { p_content_id: detail.content_id, p_comment: comment.trim() });
-          await openPromotion('review');
-        } catch (error) { window.alert(app().friendlyError?.(error) || '보완 요청을 처리하지 못했습니다.'); }
+        return submitReview(actions, 'request_promotion_changes_via_lead', {
+          p_content_id: detail.content_id, p_comment: comment.trim()
+        });
       }, true));
       if (requiredStage !== 'ceo') {
-        actions.append(button('대표이사 상신', () => reviewAction(detail, 'escalate_to_ceo'), true));
+        actions.append(button('대표이사 상신', () => reviewAction(actions, detail, 'escalate_to_ceo'), true));
       }
-      actions.append(button('검토 보류', () => reviewAction(detail, 'on_hold'), true));
+      actions.append(button('검토 보류', () => reviewAction(actions, detail, 'on_hold'), true));
     } else {
-      actions.append(button('최종 승인', () => reviewAction(detail, 'approve')));
-      actions.append(button('보완 요청', () => reviewAction(detail, 'changes_requested'), true));
-      actions.append(button('반려', () => reviewAction(detail, 'rejected'), true));
-      actions.append(button('검토 보류', () => reviewAction(detail, 'on_hold'), true));
+      actions.append(button('최종 승인', () => reviewAction(actions, detail, 'approve')));
+      actions.append(button('보완 요청', () => reviewAction(actions, detail, 'changes_requested'), true));
+      actions.append(button('반려', () => reviewAction(actions, detail, 'rejected'), true));
+      actions.append(button('검토 보류', () => reviewAction(actions, detail, 'on_hold'), true));
+    }
+    if (workspace.role === 'promotion_lead') {
+      window.TaejangIssue181PromotionLiveUx?.attachReviewDelete?.(actions, item, handoff);
     }
     card.append(actions);
     return card;
@@ -1441,12 +1547,30 @@
     const target = main();
     const title = workspace.role === 'promotion_lead' ? '홍보 검토' : workspace.role === 'operations_manager' ? '홍보 승인 검토' : '대표이사 홍보 검토';
     document.getElementById('desktop-page-title').textContent = title;
-    target.replaceChildren(renderIntro('홍보 업무', title, '현재 검토해야 할 건만 카드로 표시합니다.'));
+    const owner = app();
+    const intro = renderIntro('홍보 업무', title, workspace.role === 'promotion_lead'
+      ? '검토할 글의 내용과 상신 직원을 확인해 주세요. 공개와 예약은 별도 발행 관리에서 진행합니다.'
+      : '현재 검토해야 할 건만 카드로 표시합니다.');
     const grid = el('section', null, 'phase-c-v2-grid');
+    target.replaceChildren(intro, grid);
     const items = arr(workspace.review_items);
     if (!items.length) grid.append(el('p', '현재 검토 대기 안건이 없습니다.', 'empty'));
-    for (const item of items) grid.append(await reviewCard(item, workspace));
-    target.append(grid);
+    // Two cards at a time, in workspace order. Optional names have their own
+    // two-request limit so a slow name lookup never holds up the next cards.
+    const batchSize = 2;
+    let names = Promise.resolve();
+    for (let start = 0; start < items.length; start += batchSize) {
+      const batch = items.slice(start, start + batchSize);
+      const cards = await Promise.all(batch.map(item => reviewCard(item, workspace)));
+      if (!grid.isConnected || owner !== app()) return;
+      grid.append(...cards);
+      if (workspace.role === 'promotion_lead' && start < 20) {
+        const previousNames = names;
+        names = Promise.all(cards.slice(0, 20 - start).map((card, index) =>
+          window.TaejangIssue207Ux?.decorateReviewSubmitter?.(card, batch[index].content_id, previousNames)
+        ));
+      }
+    }
 
     const heldItems = arr(workspace.held_items);
     const heldSection = el('section', null, 'dashboard-section');
@@ -1461,14 +1585,9 @@
         if (item.decision_comment) card.append(el('p', `보류 메모: ${item.decision_comment}`, 'phase-c-review-note'));
         if (item.held_at) card.append(el('p', `보류 ${new Date(item.held_at).toLocaleString('ko-KR')}`, 'help'));
         const actions = el('div', null, 'quick-links');
-        actions.append(button('검토 재개', async () => {
-          try {
-            await app().rpc('resume_promotion_review', { p_content_id: item.content_id });
-            await openPromotion('review');
-          } catch (error) {
-            window.alert(app().friendlyError?.(error) || '검토를 재개하지 못했습니다.');
-          }
-        }));
+        actions.append(button('검토 재개', () =>
+          submitReview(actions, 'resume_promotion_review', { p_content_id: item.content_id })
+        ));
         card.append(actions);
         heldGrid.append(card);
       });
@@ -1481,17 +1600,18 @@
     closeSidebar();
     currentMode = mode;
     const target = main();
+    const owner = app();
     if (!target || !canAny(['promotion.write', 'promotion.review_lead', 'promotion.review_operations', 'promotion.review_ceo'], PROMOTION_ROLES.has(route()))) return;
     target.hidden = false;
     target.classList.add('phase-c-v2');
     const loading = el('p', '홍보 업무를 불러오고 있습니다.', 'message');
     target.replaceChildren(loading);
     try {
-      const workspace = await app().rpc('get_my_promotion_workspace');
+      const workspace = await owner.rpc('get_my_promotion_workspace');
+      if (!loading.isConnected || owner !== app()) return;
       const canWrite = can('promotion.write', WRITE_ROLES.has(workspace.role));
       const canEditOwn = can('promotion.edit_own', WRITE_ROLES.has(workspace.role));
       const canReview = canAny(['promotion.review_lead', 'promotion.review_operations', 'promotion.review_ceo'], REVIEW_ROLES.has(workspace.role));
-      if (!loading.isConnected) return;
       if (mode === 'publication') return renderPublication(workspace);
       if (mode === 'revision' && canEditOwn) return renderRevision(workspace);
       const editing = mode === 'edit' && canEditOwn;
@@ -1502,6 +1622,7 @@
       }
       return editing ? renderEdit(workspace) : renderWrite(workspace);
     } catch (error) {
+      if (!loading.isConnected || owner !== app()) return;
       target.replaceChildren(el('p', app().friendlyError?.(error) || '홍보 업무를 불러오지 못했습니다.', 'message error'));
     }
   }

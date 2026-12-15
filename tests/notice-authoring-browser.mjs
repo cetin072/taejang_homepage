@@ -40,7 +40,7 @@ async function verifyPortraitPhoto(page) {
   await page.locator('#notice-photo-input').setInputFiles({ name: '세로 포스터.png', mimeType: 'image/png',
     buffer: Buffer.from(dataUrl.split(',')[1], 'base64') });
   const preview = page.locator('#notice-preview');
-  const button = preview.getByRole('button', { name: '세로 포스터 크게 보기' });
+  const button = preview.getByRole('button', { name: '공지 사진 크게 보기' });
   const thumbnail = button.locator('img');
   await thumbnail.scrollIntoViewIfNeeded();
   await thumbnail.evaluate(image => image.decode());
@@ -109,12 +109,24 @@ try {
   await body.fill('교육 안내');
   await body.press('End');
   await body.press('Enter');
-  await page.locator('#notice-photo-input').setInputFiles({name:'교육.png',mimeType:'image/png',buffer:Buffer.from('photo')});
+  await page.locator('#notice-photo-input').setInputFiles({name:'a_clean_bold_poster.png',mimeType:'image/png',buffer:Buffer.from('photo')});
   const picker = page.getByLabel('본문에 넣을 사진');
   await picker.locator('option').nth(1).waitFor({state:'attached'});
   await picker.selectOption({index:1});
   await page.getByRole('button',{name:'본문에 사진 넣기',exact:true}).click();
-  await body.press('End');
+  const caption = body.getByLabel('사진 캡션 (선택)');
+  assert.equal(await caption.inputValue(), '');
+  const previewCaption = page.locator('#notice-preview figcaption');
+  assert.equal(await previewCaption.count(), 0);
+  assert.ok(!(await page.locator('#notice-body').inputValue()).includes('a_clean_bold_poster'));
+  await caption.fill('첫 설명');
+  await previewCaption.waitFor();
+  assert.equal(await previewCaption.innerText(), '첫 설명');
+  await caption.fill('');
+  await previewCaption.waitFor({state:'detached'});
+  await caption.fill('현장 <교육> & 안내');
+  // End alone targets the current line, which can precede the image after caption editing.
+  await body.press('Control+End');
   await body.press('Enter');
   await page.evaluate(() => { window.prompt = () => 'https://example.org/class'; });
   await page.getByRole('button',{name:'링크',exact:true}).click();
@@ -127,11 +139,13 @@ try {
     const link = detail.querySelector('a');
     const img = detail.querySelector('img');
     const old = TaejangNoticeMedia.detailBody({body_easy:'기존 안내 https://example.org/old.'});
-    return {href:link?.href,ordered:!!(img?.compareDocumentPosition(link)&Node.DOCUMENT_POSITION_FOLLOWING),
+    return {caption:detail.querySelector('figcaption')?.textContent,href:link?.href,ordered:!!(img?.compareDocumentPosition(link)&Node.DOCUMENT_POSITION_FOLLOWING),
       inlineButton:img?.closest('button')?.getAttribute('aria-label'),
       photos:detail.querySelectorAll('img').length, old:old.querySelector('a')?.href,
       serialized:item.body_document,plain:item.body_easy};
   });
+  assert.equal(result.caption,'현장 <교육> & 안내');
+  assert.ok(!result.serialized.includes('a_clean_bold_poster'));
   assert.equal(result.href,'https://example.org/class');
   assert.equal(result.old,'https://example.org/old');
   assert.equal(result.photos,1);
@@ -139,6 +153,19 @@ try {
   assert.match(result.inlineButton, /크게 보기/);
   assert.ok(!result.serialized.includes('blob:') && !result.serialized.includes('token='));
   assert.match(result.plain,/교육 안내/);
+  await page.locator('#notice-admin-list').getByRole('button',{name:'공지 수정',exact:true}).first().click();
+  await caption.waitFor();
+  assert.equal(await caption.inputValue(),'현장 <교육> & 안내');
+  await caption.fill('   ');
+  await previewCaption.waitFor({state:'detached'});
+  await page.locator('#notice-save-existing').click();
+  await page.waitForFunction(() => !rows.at(-1).body_document.includes('현장'));
+  const cleared = await page.evaluate(async () => {
+    const detail = TaejangNoticeMedia.detailBody(rows.at(-1));
+    await new Promise(resolve => setTimeout(resolve,20));
+    return [detail.querySelectorAll('img').length,detail.querySelectorAll('figcaption').length,rows.at(-1).media[0].alt_text];
+  });
+  assert.deepEqual(cleared,[1,0,'공지 사진']);
   console.log('NOTICE_VISUAL_AUTHORING_PASS');
 } finally {
   await browser.close();

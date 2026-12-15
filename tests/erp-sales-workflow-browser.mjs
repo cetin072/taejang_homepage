@@ -16,12 +16,14 @@ try {
  await page.evaluate(()=>{
   const sale={id:'synthetic-salt-sale',kind:'product',status:'confirmed',party_id:'customer',party_snapshot:{name:'검수용 고객'},supplier_id:'supplier',supplier_snapshot:{name:'검수용 공급처'},sales_date:'2026-11-17',order_date:'2026-11-17',shipping_status:'preparing',order_channel:'phone',supply_amount:22727,tax_amount:2273,total_amount:25000,commission:{kind:'none',value:0},lines:[{item_id:'salt',item_snapshot:{name:'검수용 천일염',unit:'포'},quantity:1,unit_price:22727,tax_class:'taxable',tax_amount:2273,total_amount:25000}],history:[]};
   window.salesCalls=[];
-  window.TaejangApp={hasCapabilityContract:()=>true,can:()=>true,getActualRoles:()=>['operations_manager'],getEffectiveRoles:()=>['operations_manager'],getAccessContext:()=>({}),rpc:async (name,args)=>{
+  window.actor='sales-a';
+  window.TaejangApp={getSession:()=>({user:{id:window.actor}}),hasCapabilityContract:()=>true,can:()=>true,getActualRoles:()=>['operations_manager'],getEffectiveRoles:()=>['operations_manager'],getAccessContext:()=>({}),rpc:async (name,args)=>{
    window.salesCalls.push({name,args});
+   if(name==='erp_sales_bootstrap' && window.failBootstrap)throw Error('Synthetic offline');
    if(name==='erp_sales_bootstrap')return {canWrite:true,canConfirm:true,parties:[{id:'customer',name:'검수용 고객',active:true,relationships:['customer']}],agents:[],assignments:[],items:[{id:'salt',name:'검수용 천일염',unit:'포',active:true,kind:'product',base_price:25000,pricing_basis:'inclusive',automation:{supplier_id:'supplier',fulfillment:'supplier_direct'}}],contracts:[]};
    if(name==='erp_sales_phase2_ready'){if(window.failReadiness)throw new Error('Synthetic readiness timeout');return true;}
    if(['erp_sales_adjustments_ready','erp_sales_product_automation_ready'].includes(name))return true;
-   if(name.endsWith('_ready'))return false;
+   if(name.endsWith('_ready'))return Boolean(window.allReady);
    if(name==='erp_sales_preview_product')return {supply:22727,tax:2273,total:25000,snapshot:{purchase_supply:10000,purchase_tax:0,commission_amount:0}};
    if(name==='erp_sales_get_month_close')return {closed:false,events:[]};
    if(name==='erp_sales_list')return {items:[{...sale,party_name:'검수용 고객'}],total:1,limit:100};
@@ -36,9 +38,13 @@ try {
  await page.evaluate(()=>{window.failReadiness=true;return window.TaejangErpSales.open();});
  await page.getByText('일부 기능의 상태를 확인하지 못했습니다:',{exact:false}).waitFor();
  assert.equal(await page.getByRole('tab',{name:'미수금',exact:true}).count(),0);
- await page.evaluate(()=>{window.failReadiness=false;});
+ await page.evaluate(()=>{window.failReadiness=false;window.salesCalls.length=0;});
  await page.getByRole('button',{name:'기능 상태 다시 확인',exact:true}).click();
  await page.getByRole('tab',{name:'미수금',exact:true}).waitFor();
+ const retried=await page.evaluate(()=>window.salesCalls.map(call=>call.name));
+ assert.ok(retried.includes('erp_sales_phase2_ready'),'failed checks are retried');
+ assert.ok(retried.includes('erp_sales_phase3_ready'),'false is never cached');
+ assert.ok(!retried.includes('erp_sales_adjustments_ready'),'verified features survive a partial retry');
  assert.equal(await page.getByRole('tab',{name:'매출·판매',exact:true}).getAttribute('aria-selected'),'true');
  await page.getByRole('button',{name:'상품 판매 등록',exact:true}).click();
  const entry=page.getByRole('dialog',{name:'상품 판매 등록',exact:true});
@@ -96,7 +102,10 @@ try {
  await detailsAgain().click();
  await flow.getByRole('button',{name:'공급처 지급·영업비',exact:true}).click();
  const payoutDialog=page.locator('dialog.erp-editor-dialog[open]');
+ await payoutDialog.getByText(/‘지급 승인 저장’을 누르면 승인됩니다/).waitFor();
+ await page.screenshot({path:'admin-ui-qa-artifacts/erp-workflow/payout-mobile.png'});
  await payoutDialog.getByRole('button',{name:'공급처 지급 승인',exact:true}).click();
+ assert.equal(await page.evaluate(()=>window.salesCalls.some(c=>c.name==='erp_sales_approve_payout')),false);
  await payoutDialog.locator('[name=payout_amount]').fill('500');
  page.once('dialog',dlg=>dlg.dismiss());
  const closeScreen=payoutDialog.getByRole('button',{name:'월 마감 화면 보기',exact:true});
@@ -132,5 +141,36 @@ try {
  await popup.waitFor({state:'hidden'});
  assert.equal(await page.locator('[name=receivable_to]').inputValue(),cutoff);
  assert.equal(await details.evaluate(el=>el===document.activeElement),true);
+ // Open both menus under one synthetic account. Only readiness checks may be reused.
+ async function visit(view) {
+  return page.evaluate(async view=>{
+   window.salesCalls.length=0;
+   await window.TaejangErpSales.open(view);
+   return window.salesCalls.map(call=>call.name);
+  },view);
+ }
+ const checks=calls=>calls.filter(name=>name.endsWith('_ready')).length;
+ await page.clock.install();
+ await page.evaluate(()=>{window.allReady=true;document.dispatchEvent(new Event('taejang-capabilities-ready'));});
+ assert.equal(checks(await visit('contracts')),10);
+ const returning=await visit('sales');
+ console.log('Returning sales requests:', returning.join(', '));
+ assert.equal(checks(returning),0);
+ assert.equal(returning.filter(name=>name==='erp_sales_bootstrap').length,1,'fresh rights and master records');
+ assert.equal(returning.filter(name=>name==='erp_sales_list_receivables').length,1,'fresh receivables');
+ await page.clock.fastForward(61_000);
+ assert.equal(checks(await visit('contracts')),10,'readiness expires after one minute');
+ await page.evaluate(()=>{window.actor='sales-b';});
+ assert.equal(checks(await visit('contracts')),10,'account switch');
+ await page.evaluate(()=>document.dispatchEvent(new Event('taejang-menu-authority-changed')));
+ assert.equal(checks(await visit('contracts')),10,'role or menu change');
+ await page.evaluate(()=>{window.failBootstrap=true;});
+ await visit('contracts');
+ await page.getByRole('button',{name:'다시 조회',exact:true}).waitFor();
+ await page.evaluate(()=>{window.failBootstrap=false;});
+ assert.equal(checks(await visit('contracts')),10,'no reuse after failed bootstrap');
+ await page.evaluate(()=>{window.actor=undefined;});
+ assert.equal(checks(await visit('contracts')),10,'no sharing with unknown user');
+ assert.equal(checks(await visit('contracts')),10,'unknown user never reuses checks');
  assert.deepEqual(errors,[]);console.log('PASS: synthetic confirmed sale workflow order, keyboard focus, desktop/mobile bounds; no database writes');
 } finally {await browser.close();}

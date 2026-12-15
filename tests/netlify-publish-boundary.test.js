@@ -52,6 +52,8 @@ test('Netlify publish build keeps public homepage and internal app entry points'
       'assets/downloads/joint-investment-consultation.docx',
       'assets/downloads/joint-investment-consultation.hwp',
       'assets/downloads/joint-investment-consultation.pdf',
+      'assets/downloads/taejang-classes.pdf',
+      'assets/downloads/taejang-print.pdf',
       'assets/downloads/taejang-visit-request.docx',
       'images/logo.png',
       'app/index.html',
@@ -92,8 +94,24 @@ test('Netlify publish build keeps public homepage and internal app entry points'
           .map(file => path.join(directory, file)));
       }
     }
+    assert.equal(home.match(/<link rel="stylesheet"/g).length, 2);
+    const bundle = home.match(/href="\/(assets\/css\/home-[a-f0-9]{12}\.css)"/);
+    assert.ok(bundle, 'home style bundle');
+    assertPresent(outputRoot, bundle[1]);
+    const menuLinks = (html, type) => {
+      const menu = html.match(new RegExp('<nav class="' + type + '-nav"[^>]*>(.*?)</nav>', 's'));
+      return [...menu[1].matchAll(/href="([^"]+)"/g)].map(match => match[1]);
+    };
+    const links = menuLinks(home, 'desktop');
+    assert.equal(new Set(links).size, 7);
+    for (const link of links) assertPresent(outputRoot, link.slice(1) + '.html');
     for (const file of publicHtml) {
-      assert.doesNotMatch(readFileSync(file, 'utf8'), phonePattern,
+      const html = readFileSync(file, 'utf8');
+      for (const type of ['desktop', 'mobile']) assert.deepEqual(menuLinks(html, type), links, file);
+      for (const [, id] of html.matchAll(/aria-controls="([^"]+)"/g)) {
+        assert.ok(html.includes('id="' + id + '"'), file + ': missing button target ' + id);
+      }
+      assert.doesNotMatch(html, phonePattern,
         path.relative(outputRoot, file) + ': no public telephone in published HTML');
     }
   } finally {

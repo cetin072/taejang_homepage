@@ -11,6 +11,7 @@ const manifestPath = path.join(root, 'scripts', 'test-manifest.mjs');
 const workflowsDir = path.join(root, '.github', 'workflows');
 // Imported helpers execute through a registered runner; verify every import edge.
 const IMPORTED_HELPERS = new Map([
+  ['tests/helpers/staff-record-browser.mjs', 'tests/backend-stability-browser.mjs'],
   ['tests/helpers/navigation-contract.js', 'tests/app-role-navigation.test.js'],
   ['tests/helpers/erp-sales-isolated-db.mjs', 'tests/erp-sales-isolated.mjs'],
   ['tests/helpers/erp-sales-browser-server.mjs', 'tests/erp-sales-browser.mjs'],

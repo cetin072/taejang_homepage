@@ -6,7 +6,7 @@ import { closeHistory } from '@tiptap/pm/history';
 
 const format = () => globalThis.TAEJANG_ARTICLE_DOCUMENT;
 
-const ArticleImage = Image.extend({
+const articleImage = (notice, getMedia) => Image.extend({
   addNodeView() {
     return ({node, getPos, editor}) => {
       const dom = document.createElement('figure');
@@ -21,15 +21,20 @@ const ArticleImage = Image.extend({
       caption.maxLength = 300;
       caption.placeholder = '사진 아래에 표시할 설명';
       const text = document.createElement('span');
-      text.textContent = '사진 캡션';
+      text.textContent = notice ? '사진 캡션 (선택)' : '사진 캡션';
       label.append(text, caption);
       dom.append(image, label);
 
       function update(next) {
         if (next.type !== node.type) return false;
-        if (image.getAttribute('src') !== next.attrs.src) image.src = next.attrs.src;
-        image.alt = next.attrs.alt || '';
-        if (caption.value !== image.alt) caption.value = image.alt;
+        const value = next.attrs.alt || '';
+        const media = notice && getMedia().find(entry => entry.url === next.attrs.src);
+        const src = notice ? media?.previewUrl : next.attrs.src;
+        if (notice) image.dataset.noticePhoto = next.attrs.src;
+        if (!src) image.removeAttribute('src');
+        else if (image.getAttribute('src') !== src) image.src = src;
+        image.alt = value || media?.alt || '';
+        if (caption.value !== value) caption.value = value;
         return true;
       }
       caption.addEventListener('input', () => {
@@ -68,7 +73,6 @@ function mount(textarea, {
   const status = document.createElement('p'); status.className = 'article-editor-status'; status.setAttribute('role','status');
   const imageTools = document.createElement('div'); imageTools.className = 'article-editor-images';
   const picker = document.createElement('select'); picker.setAttribute('aria-label','본문에 넣을 사진');
-  const caption = document.createElement('input'); caption.type = 'text'; caption.maxLength = 300; caption.placeholder = '사진 설명 (선택)'; caption.setAttribute('aria-label','선택한 사진 설명');
   const previewTools = document.createElement('div'); previewTools.className = 'article-editor-toolbar';
   const output = document.createElement('div'); output.className = 'article-editor-preview'; output.hidden = true;
   shell.append(toolbar, surface, imageTools, status, previewTools, output);
@@ -81,10 +85,6 @@ function mount(textarea, {
   const style = document.createElement('select'); style.setAttribute('aria-label','문단 스타일');
   function syncControls() {
     if (!editor) return;
-    if (notice) {
-      const active=editor.isActive('image');caption.disabled=!active;
-      if(document.activeElement!==caption)caption.value=active ? editor.getAttributes('image').alt || '' : '';
-    }
     style.value=editor.isActive('heading') ? String(editor.getAttributes('heading').level) : 'p';
     for(const [b,type] of toggleButtons)b.setAttribute('aria-pressed',String(editor.isActive(type)));
   }
@@ -102,6 +102,9 @@ function mount(textarea, {
   }
   function updated() {
     const doc = editor.getJSON();
+    if (notice) for (const node of doc.content || []) {
+      if (node.type === 'image') node.attrs = {...node.attrs, alt: (node.attrs.alt || '').trim()};
+    }
     const value = editor.isEmpty ? '' : f.PREFIX + JSON.stringify(doc);
     textarea.value = value; synchronized = value;
     textarea.setCustomValidity(value.length > 30000 ? '본문이 저장 가능한 분량을 넘었습니다. 글을 나누거나 줄여 주세요.' : '');
@@ -126,19 +129,7 @@ function mount(textarea, {
     const clean=node=>({...node,...(node.content ? {content:node.content.filter(child=>child.type!=='image'||allowed.has(child.attrs.src)).map(clean)} : {})});
     return clean(doc);
   }
-  const imageExtension = notice ? Image.extend({
-    addNodeView() {
-      return ({node}) => {
-        const dom = document.createElement('img');
-        dom.dataset.noticePhoto = node.attrs.src;
-        dom.alt = node.attrs.alt || '공지 사진';
-        const url = getMedia().find(entry => entry.url === node.attrs.src)?.previewUrl;
-        if (url) dom.src = url;
-        return {dom};
-      };
-    }
-  }) : ArticleImage;
-  editor = new Editor({element:surface, extensions:[StarterKit.configure({heading:{levels:[2,3]},codeBlock:false,code:false,link:{openOnClick:false,autolink:notice,protocols:['https','http']}}),imageExtension.configure({allowBase64:false})],
+  editor = new Editor({element:surface, extensions:[StarterKit.configure({heading:{levels:[2,3]},codeBlock:false,code:false,link:{openOnClick:false,autolink:notice,protocols:['https','http']}}),articleImage(notice, getMedia).configure({allowBase64:false})],
     content:approvedDocument(originalDoc),
     editorProps:{attributes:{role:'textbox','aria-label':notice ? '공지 내용' : '기사 본문','aria-multiline':'true'},handlePaste(view,event){
       // Pasted remote images never bypass the approved attachment/upload path.
@@ -157,11 +148,7 @@ function mount(textarea, {
   } else editor.chain().focus().setLink({href}).run(); });
   button(toolbar,'실행 취소',()=>editor.chain().focus().undo().run()); button(toolbar,'다시 실행',()=>editor.chain().focus().redo().run());
   imageTools.append(picker);
-  button(imageTools,'본문에 사진 넣기',()=>{ const entry=getMedia().find(m=>m.url===picker.value); if(entry){editor.chain().focus().setImage({src:entry.url,alt:entry.alt || ''}).run();} else status.textContent='먼저 아래 사진 추가 버튼으로 사진을 첨부해 주세요.'; });
-  if (notice) {
-    imageTools.append(caption); caption.disabled = true;
-    caption.addEventListener('input',()=> { if(editor.isActive('image'))editor.commands.updateAttributes('image',{alt:caption.value}); });
-  }
+  button(imageTools,'본문에 사진 넣기',()=>{ const entry=getMedia().find(m=>m.url===picker.value); if(entry){editor.chain().focus().setImage({src:entry.url,alt:notice ? '' : entry.alt || ''}).run();} else status.textContent='먼저 아래 사진 추가 버튼으로 사진을 첨부해 주세요.'; });
   function move(delta) {
     const selection=editor.state.selection;
     const index=selection.$from.index(0); const doc=editor.getJSON(); const target=index+delta;
