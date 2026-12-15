@@ -399,13 +399,13 @@
         '홍보 글 작성', '보낸 글', '승인 검토', '발행 현황', '공개 글 관리',
         '내용 수정 요청', '직접 편집',
         '공지 관리', '급여 관리', '출근부', '근태 기록 보정',
-        '기업 프로필', '지원사업 찾기', '내 지원사업'
       ]) {
         assert(current.includes(required), `운영총괄 필수 메뉴 누락: ${required}`);
       }
-      for (const hidden of ['보완 요청받은 글', '발행 관리', '외부 급여초안 상신', '외부 급여초안 검토']) {
+      for (const hidden of ['지원사업 찾기', '기업 프로필', '내 지원사업', '보완 요청받은 글', '발행 관리', '외부 급여초안 상신', '외부 급여초안 검토']) {
         assert(!current.includes(hidden), `운영총괄 1차 메뉴에서 숨겨야 할 업무가 노출됨: ${hidden}`);
       }
+      assert(!document.querySelector('#app-nav [data-nav-section-toggle][data-section-key="support"]:not([hidden])'), '비활성 지원사업 그룹 노출');
       assert(current.filter(label => label.startsWith('공지')).join('|') === '공지 관리', '공지 등록/관리가 sidebar에 중복 노출됨');
       assertRetiredAbsent(current, 'operations_manager');
       assertNoDuplicateLeafLabels('operations_manager');
@@ -416,7 +416,7 @@
       assert(find('물류 견적·거래')?.dataset.navSection === 'sales-settlement', '물류 메뉴가 매출·정산관리 아래에서 누락됨');
       assert(find('일일 브리핑')?.dataset.navSection === 'work-schedule', '일일 브리핑이 업무·일정관리에서 누락됨');
       assert(find('월간 용역 서류')?.dataset.navSection === 'services', '월간 용역 서류가 용역에 속해야 함');
-      assertOrdered(current, ['매출·정산', '물류 견적·거래', '용역 계약·월 매출', '월간 용역 서류', '직원 관리', '출근부', '근태 기록 보정', '연차 관리', '급여 관리', '공지 관리', '승인 검토', '내용 수정 요청', '지원사업 찾기', '내 지원사업', '기업 프로필'], '운영총괄 기본 메뉴 순서');
+      assertOrdered(current, ['매출·정산', '물류 견적·거래', '용역 계약·월 매출', '월간 용역 서류', '직원 관리', '출근부', '근태 기록 보정', '연차 관리', '급여 관리', '공지 관리', '승인 검토', '내용 수정 요청'], '운영총괄 기본 메뉴 순서');
       assertOrdered(current, ['출근부', '근태 기록 보정', '급여 관리'], '운영총괄 근태·급여');
       assert(!document.getElementById('desktop-user-label').textContent.includes('undefined'), '운영총괄 상단 사용자 역할명이 undefined로 표시됨');
     }

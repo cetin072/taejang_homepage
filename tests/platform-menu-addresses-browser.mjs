@@ -168,23 +168,25 @@ for (const width of [1440,390]) {
   const picker=p.locator('[data-dashboard-card-picker]');
   const choice=key=>picker.locator('[data-dashboard-add-card="'+key+'"]');
   await choice('promotion.write').waitFor();
+  assert.equal(await p.locator('#app-nav [data-menu-key^="support."]').count(),0);
+  assert.equal(await p.locator('[data-dashboard-card-key^="support."]').count(),0);
   if(process.env.DASHBOARD_SYNC_OUTPUT) {
     await picker.evaluate(node=>node.scrollIntoView({block:'start'}));
     await p.screenshot({path:process.env.DASHBOARD_SYNC_OUTPUT+'/picker-'+width+'.png'});
   }
-  const excluded=['employee.organization','promotion.revision','payslip.issue'];
+  const excluded=['support.radar','support.mywork','support.profile','employee.organization','promotion.revision','payslip.issue'];
   assert.deepEqual(await picker.locator('[data-dashboard-add-card]').evaluateAll((buttons,keys)=>
     buttons.map(b=>b.dataset.dashboardAddCard).filter(k=>keys.includes(k)),excluded),[],
     'a broad capability set cannot create cards for missing org membership or another role');
-  const toggleSupport=enabled=>p.evaluate(enabled=>{
-    TaejangApp.can=code=>enabled || code!=='support_radar.management_view';
+  const toggleCorrection=enabled=>p.evaluate(enabled=>{
+    TaejangApp.can=code=>enabled || code!=='attendance.correct';
     document.dispatchEvent(new CustomEvent('taejang-capabilities-ready'));
   },enabled);
-  await choice('support.radar').waitFor();
-  await toggleSupport(false);
-  await choice('support.radar').waitFor({state:'detached'});
-  await toggleSupport(true);
-  await choice('support.radar').waitFor();
+  await choice('attendance.correct').waitFor();
+  await toggleCorrection(false);
+  await choice('attendance.correct').waitFor({state:'detached'});
+  await toggleCorrection(true);
+  await choice('attendance.correct').waitFor();
   const salesKeys=['erp_sales.manage','erp_sales.quotation','erp_sales.contracts'];
   const setSales=allowed=>p.evaluate(async allowed=>{
     probe.decisions=allowed?[]:[{menu_key:'erp_sales.manage',allowed:false}];
@@ -360,17 +362,17 @@ await p.evaluate(()=>{window.asked=[];let release;
 });
 await p.locator('[data-menu-key="promotion.review"]').click();
 await p.locator('[data-menu-key="homepage.content"]').click();
-await p.locator('[data-menu-key="support.radar"]').click();
+await p.locator('[data-menu-key="attendance.view"]').click();
 assert.equal(await p.locator('main h2').innerText(),'employee.existing','in-flight access check does not retire the open view');
 await p.evaluate(()=>releaseAuthority());
-await p.getByRole('heading',{name:'support.dashboard',exact:true}).waitFor();
-assert.deepEqual(await p.evaluate(()=>asked),['promotion.review','support.radar'],'last click survives; superseded pages are not opened');
-assert.deepEqual(await p.evaluate(()=>opens),['employee.existing','support.dashboard']);
-assert.equal(new URL(p.url()).searchParams.get('view'),'support.radar');
-assert.equal(await p.locator('#desktop-page-title').innerText(),'지원사업 찾기');
-assert.equal(await p.locator('#app-nav [aria-current="page"]').getAttribute('data-menu-key'),'support.radar');
+await p.getByRole('heading',{name:'attendance.view',exact:true}).waitFor();
+assert.deepEqual(await p.evaluate(()=>asked),['promotion.review','attendance.view'],'last click survives; superseded pages are not opened');
+assert.deepEqual(await p.evaluate(()=>opens),['employee.existing','attendance.view']);
+assert.equal(new URL(p.url()).searchParams.get('view'),'attendance.view');
+assert.equal(await p.locator('#desktop-page-title').innerText(),'출근부');
+assert.equal(await p.locator('#app-nav [aria-current="page"]').getAttribute('data-menu-key'),'attendance.view');
 await p.goBack();await p.getByRole('heading',{name:'employee.existing',exact:true}).waitFor();
-await p.goForward();await p.getByRole('heading',{name:'support.dashboard',exact:true}).waitFor();
+await p.goForward();await p.getByRole('heading',{name:'attendance.view',exact:true}).waitFor();
 
 // A queued native Back keeps the browser-selected history entry, including
 // its query; no late click may insert its own stale history entry.
@@ -384,7 +386,7 @@ await p.getByRole('heading',{name:'employee.existing',exact:true}).waitFor();
 assert.equal(new URL(p.url()).searchParams.get('view'),'employee.manage');
 assert.equal(await p.locator('#app-nav [aria-current="page"]').getAttribute('data-menu-key'),'employee.manage');
 await p.goForward();
-await p.getByRole('heading',{name:'support.dashboard',exact:true}).waitFor();
+await p.getByRole('heading',{name:'attendance.view',exact:true}).waitFor();
 
 // A committed view may still be fetching. Old content is retired, and a
 // later action cannot race a feature which is settling into the shared DOM.

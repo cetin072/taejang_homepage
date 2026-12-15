@@ -93,6 +93,7 @@
       rows.replaceChildren(); status.textContent = '';
       if (!accounts.value) return;
       for (const menu of context.menus || []) {
+        if (menu.menu_key.startsWith('support.') && !window.TaejangPlatformNavigationRegistry?.supportRadarEnabled) continue;
         const state = (context.decisions || []).find(row => row.profile_id === accounts.value && row.menu_key === menu.menu_key);
         const card = text('fieldset', '', 'platform-settings-group menu-authority-menu');
         card.append(text('legend', menu.label), text('p', menu.scope_summary));

@@ -129,7 +129,8 @@
   window.TaejangFeatureHealth = featureHealth;
 
   loadStyleOnce('assets/dashboard-accent-theme.css', 'dashboard-accent-theme');
-  loadStyleOnce('assets/support-radar.css', 'support-radar');
+  const supportRadarEnabled = window.TaejangPlatformNavigationRegistry?.supportRadarEnabled === true;
+  if (supportRadarEnabled) loadStyleOnce('assets/support-radar.css', 'support-radar');
   loadStyleOnce('../assets/css/promotion-document.css', 'promotion-document');
   // Start independent feature requests together, but do not release app-ready until
   // every module has registered or failed. `async = false` keeps dynamically
@@ -188,7 +189,7 @@
     ['assets/issue-207-promotion-information-ux.js', 'issue-207-promotion-information-ux'],
     ['assets/role-screen-polish.js', 'role-screen-polish'],
     ['assets/navigation-visual-stability.js', 'navigation-visual-stability']
-  ];
+  ].filter(([, key]) => supportRadarEnabled || !key.startsWith('support-radar'));
 
   window.TaejangLoadArticleEditor = async () => {
     if (window.TaejangArticleEditor?.mount) return true;
