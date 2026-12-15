@@ -90,7 +90,12 @@ export async function mountDesk(anchor){
   try{await fn()}
   catch(e){
    if(!valid()||e?.code==='42501'){dispose();return}
-   const error=e?.message==='UNSTAFFED'?'해당 팀에 연결된 재직자가 없습니다. 다른 담당을 선택하세요.':
+   const error=e?.message==='OVER_LIMIT'?'승인 한도를 넘었습니다. 변경 금액을 재상신해 주세요.':
+    e?.message==='INVALID_RECEIPT'?'웹 주소나 카드번호 없이 증빙의 보관 위치만 적어 주세요.':
+    e?.message==='INVALID'?'날짜와 입력 내용을 확인하세요. 카드번호 등 긴 숫자는 입력할 수 없습니다.':
+    e?.message==='CHECKS_REQUIRED'?'완료 전 네 항목을 모두 확인해 주세요.':
+    e?.code==='23505'?'이미 등록된 업무입니다. 새로고침 후 기존 업무를 열어 주세요.':
+    e?.message==='UNSTAFFED'?'해당 팀에 연결된 재직자가 없습니다. 다른 담당을 선택하세요.':
     e?.message==='STALE'?'다른 담당자가 먼저 변경했습니다. 창을 닫고 최신 내용을 확인하세요.':'처리 결과를 확인하지 못했습니다. 다시 열어 저장 여부를 확인하세요.';
    if(dialog.open)msg.textContent=error;
    else if(board&&bar.childElementCount){
@@ -173,6 +178,299 @@ export async function mountDesk(anchor){
    line.scrollIntoView({block:'nearest'});
   });
  }
+ const purchases=(op,data={})=>app.rpc('purchase_desk_v1',{op,data});
+ const money=n=>Number(n).toLocaleString('ko-KR')+'원';
+ const buyStages={pending:'승인 대기',approved:'구매 진행',closed:'구매 완료',declined:'반려·취소'};
+ const buyOps={request:'구매 요청',approve:'승인',decline:'반려',revise:'조건 변경',finish:'입고 완료',cancel:'취소',card:'법인카드'};
+ const cards={director:'전무 보관',held:'사용 중',returned:'반납 완료'};
+ function officeBar(director){
+  const row=el('div','','td-office');
+  const status=button(director?'구매 관리':'구매 내역',openPurchases);
+  row.append(status);
+  if(!director)row.append(button('구매 요청',()=>buyForm('request')));
+  if(director||board.seat==='office')row.append(button('인사·행정',officeDesk));
+  const tip=el('span','구매 현황 확인 중…');
+  row.append(tip);bar.querySelector('.td-metrics').before(row);
+  const snapshot=board;
+  snapshot.buyCounts??=purchases('summary');
+  snapshot.buyCounts.then(counts=>{
+   if(!valid()||!row.isConnected)return;
+   const {pending,approved,held}=counts;
+   tip.textContent=[pending&&(director?'구매 승인 필요 ':'구매 승인 대기 ')+pending+'건',approved&&'구매 진행 '+approved+'건',held&&'카드 미반납 '+held+'건'].filter(Boolean).join('  ·  ')||'진행 중인 구매 없음';
+   if(director&&pending||!director&&approved||held)tip.className='td-attention';
+  }).catch(()=>{tip.textContent='구매 현황 미확인 · 새로고침해 주세요.'});
+ }
+ function openPurchases(){
+  return run(async()=>{
+   const items=await purchases('list');
+   if(valid())purchaseList(items);
+  });
+ }
+ function purchaseList(items){
+  const director=board.seat==='director';
+  show(director?'구매 관리':'구매 내역');
+  const nav=el('div','','td-report-tabs'),report=el('div'),results=el('div');
+  const totals=el('div','','td-buy-totals');
+  const inProgress=p=>['pending','approved'].includes(p.stage);
+  const sets={open:['진행',inProgress],held:['카드 미반납',p=>p.card==='held'],closed:['완료',p=>p.stage==='closed'],declined:['반려·취소',p=>p.stage==='declined']};
+  let tab='open';
+  const months=[...new Set([board.today.slice(0,7),...items.filter(p=>p.paid_on).map(p=>p.paid_on.slice(0,7))])].sort().reverse();
+  const month=field(report,'month','지출 기준월','text',Object.fromEntries(months.map(m=>[m,m.replace('-','년 ')+'월'])));
+  month.value=board.today.slice(0,7);
+  const teamPick=director?field(report,'team','팀','text',{all:'전체 팀',office:seats.office,shipping:seats.shipping,field:seats.field}):null;
+  function render(){
+   const subset=items.filter(p=>!teamPick||teamPick.value==='all'||teamPick.value===p.seat);
+   const paid=subset.filter(p=>p.stage==='closed'&&p.paid_on.slice(0,7)===month.value);
+   totals.replaceChildren(el('strong',money(paid.reduce((sum,p)=>sum+p.actual,0))),el('span','법인카드 지출 · '+paid.length+'건'));
+   nav.replaceChildren();results.replaceChildren();
+   for(const [key,[name,test]] of Object.entries(sets)){
+    const rows=key==='closed'?paid:subset.filter(test);
+    const b=button(name+' '+rows.length,()=>{tab=key;render()});
+    b.setAttribute('aria-pressed',String(tab===key));b.classList.toggle('primary',tab===key);nav.append(b);
+    if(tab!==key)continue;
+    if(!rows.length)results.append(el('p',name+' 건이 없습니다.','td-note'));
+    if(key==='closed')rows.sort((a,b)=>b.paid_on.localeCompare(a.paid_on));
+    if(key==='open')rows.sort((a,b)=>Number(a.stage===(director?'approved':'pending'))-Number(b.stage===(director?'approved':'pending')));
+    for(const p of rows)results.append(purchaseCard(p));
+   }
+  }
+  report.className='td-cycle';report.onchange=()=>{dirty=false;render()};
+  if(!director)body.append(button('구매 요청',()=>buyForm('request'),true));
+  body.append(report,totals,el('small','기준월은 완료 건과 지출 합계에만 적용됩니다. 이곳에서 완료한 구매의 결제일 기준입니다.'),nav,results);
+  render();
+ }
+ function purchaseCard(p){
+  const card=el('article'),links=el('div','','td-actions');
+  const director=board.seat==='director',held=p.card==='held';
+  const pending=p.stage==='pending',approved=p.stage==='approved';
+  const date=p.paid_on?'결제 '+p.paid_on:'결정 기한 '+p.due;
+  card.append(el('strong',seats[p.seat]+' · '+buyStages[p.stage]+' · '+date,pending&&p.due<board.today?'late':''),
+   el('h3',p.item+'  '+p.qty+' · '+money(p.actual??p.amount)),el('p',p.vendor+(p.stock?' · 재고 '+p.stock:'')));
+  const requested=p.events.findLast(e=>['request','revise'].includes(e.op));
+  if(approved&&requested?.note)card.append(el('p','요청 · '+requested.note));
+  if(p.note)card.append(el('p',p.note,'td-note'));
+  if(p.receipt)card.append(el('p','영수증 보관 위치 · '+p.receipt));
+  if(held||approved||p.stage==='closed')card.append(el('p','법인카드 · '+cards[p.card],held?'late':''));
+  const action=(name,op,primary=false)=>links.append(button(name,()=>buyForm(op,p),primary));
+  if(director&&pending){action('구매 승인','approve',true);action('반려','decline')}
+  if(!director&&approved){action('구매 완료','finish',true);action('조건 변경·재상신','revise')}
+  if(approved||held)action(held?'카드 반납':'카드 인계','card');
+  if(!director&&(pending||approved))action('요청 취소','cancel');
+  if(!director&&!pending&&!approved)action('같은 품목 재구매','request');
+  const log=el('details');log.append(el('summary','구매 이력'));
+  for(const e of p.events){
+   const terms=['request','revise'].includes(e.op)?[e.item,e.qty,e.vendor,'재고 '+(e.stock||'미입력'),'기한 '+e.due]:[];
+   log.append(el('p',[new Date(e.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}),seats[e.seat],buyOps[e.op],
+    e.op==='card'?cards[e.card]:money(e.actual??e.amount),...terms,e.note].filter(Boolean).join(' · ')));
+  }
+  card.append(links,log);return card;
+ }
+ function buyForm(op,p={},revised){
+  const request=op==='request',edit=request||op==='revise',close=op==='finish';
+  const ref=request?{id:crypto.randomUUID()}:{id:p.id,revision:p.revision};
+  const returning=p.card==='held';
+  const title={request:'구매 요청',approve:'구매 승인',decline:'구매 반려',revise:'조건 변경·재상신',finish:'구매 완료',card:returning?'카드 반납':'카드 인계',cancel:'요청 취소'}[op];
+  show(title);
+  if(!request)body.append(el('h3',p.item+' · '+p.qty),el('p',p.vendor+' · '+(p.approved?'승인 한도 ':'요청 금액 ')+money(p.amount)));
+  const f=el('form');
+  body.append(el('small','법인카드 구매 기록용입니다. 카드번호와 개인정보는 입력하지 마세요.'),f);
+  const pair=()=>{const group=el('div','','td-cycle');f.append(group);return group};
+  const text=(group,key,name,limit,required=true)=>{
+   const x=field(group,key,name,'text',null,required);x.maxLength=limit;x.value=p[key]||'';return x;
+  };
+  const amount=(group,key,name,value)=>{
+   const x=field(group,key,name,'number');x.min=1;x.max=999999999;x.step=1;x.inputMode='numeric';x.value=value||'';return x;
+  };
+  if(edit){
+   if(p.id&&request)f.append(el('p','기존 품목을 불러왔습니다. 재고와 금액을 다시 확인하세요. 새 승인이 필요합니다.','td-note'));
+   text(f,'item','품목',120);text(f,'vendor','구매처',120);
+   const q=pair();const stock=text(q,'stock','현재 재고 (선택)',60,false);if(request)stock.value='';
+   text(q,'qty','구매 수량과 단위',60);
+   const group=pair();amount(group,'amount','예상 총액 (원)',revised||p.amount);
+   const due=field(group,'due','결정 기한','date');due.min=board.today;due.value=request||p.due<board.today?board.today:p.due;
+  }else if(close){
+   f.append(el('p','구매처·수량·금액 조건이 달라지면 결제 전에 재상신하세요. 한도 이내에서 더 저렴하게 구매한 경우에는 바로 완료할 수 있습니다.','td-note'));
+   const group=pair(),actual=amount(group,'actual','실제 결제액 (원)');
+   const paid=field(group,'paid_on','결제일','date');paid.min=p.approved_on;paid.max=paid.value=board.today;
+   const warning=el('p','','late');warning.setAttribute('role','status');f.append(warning);
+   actual.oninput=()=>{
+    warning.textContent=Number(actual.value)>p.approved?'승인 한도를 초과했습니다. 결제 전 승인을 다시 받으세요.':'';
+    actual.setCustomValidity(warning.textContent);
+   };
+   f.append(button('금액·조건 재상신',()=>{
+    const memo=f.elements.note.value;
+    buyForm('revise',p,actual.value);
+    if(memo)body.querySelector('[name=note]').value=memo;
+    dirty=true;
+   }));
+   text(f,'receipt','영수증 보관 위치',120).placeholder='예) 12월 물류 증빙철 4쪽';
+   for(const [id,label] of [['received','입고 확인'],['stocked','재고 반영 확인']]){
+    const check=field(f,id,label,'checkbox');check.parentElement.prepend(check);
+   }
+  }else if(op==='card'){
+   f.append(el('p',returning?'이 구매 건의 카드 반납을 기록합니다.':seats[p.seat]+' 담당자에게 카드를 전달한 뒤 기록하세요. 승인 금액은 유지됩니다.'));
+  }else if(op==='approve')f.append(el('p','승인한 조건대로 처리하면 추가 확인 없이 종결됩니다.','td-note'));
+  const required=['decline','cancel','revise'].includes(op);
+  const note=field(f,'note',required?'사유':'메모 (선택)','textarea',null,required);note.maxLength=600;
+  if(revised>p.amount)note.value='예상 금액이 '+money(p.amount)+'에서 '+money(revised)+'으로 변경되었습니다.';
+  save(f,title,async values=>{
+   if(close){values.received=values.received==='on';values.stocked=values.stocked==='on'}
+   if(op==='card')values.card=returning?'returned':'held';
+   await purchases(op,{...values,...ref});
+  },()=>{
+   if(close)body.append(el('p','구매가 종결됐습니다. 추가 승인은 필요 없습니다.'+(returning?' 카드 반납을 기록해 주세요.':'')));
+   body.append(button('구매 내역 보기',openPurchases));
+  });
+ }
+ // Checklist positions are stable across handoffs. Keep names, leave reasons and source
+ // documents in their own ERP modules. The team board only needs a date and case number.
+ const officePlans={
+  입사:{title:'입사 준비',links:['employee.new','account.approval'],steps:[
+   '계약서 작성·서명 확인','직원 등록과 소속·근무반 확인','직원앱 계정과 출퇴근 대상 확인','첫 업무와 안내 담당자 지정']},
+  퇴사:{title:'퇴사 인계',links:['employee.manage','attendance.view'],steps:[
+   '퇴사일과 마지막 근무일 확인','남은 업무를 이관하고 인수 확인','퇴사 처리와 계정 접근 종료 확인','퇴사 이후 출근 알림 제외 확인']},
+  근태:{title:'근태 확인',links:['attendance.view','attendance.correct'],steps:[
+   '출근부와 실제 근무조 대조','퇴사·연차·외근 여부 확인','누락 기록 확인 및 필요시 보정 요청','출근부에 최종 반영 확인']},
+  연차:{title:'연차 대조',links:['leave.manage','attendance.view'],steps:[
+   '수기 신청과 앱 신청 내역 대조','동일인·날짜·시간대 중복 확인','기존 신청 처리 또는 누락 건 등록','승인 결과와 출근부 반영 확인']},
+  공단:{title:'공단 서류 제출',links:[],steps:[
+   '대상 기간과 제출 기한 확인','제출 서류와 서명 대조','공단에 제출하고 접수 여부 확인','접수증 보관과 보완 요청 확인']},
+  환경정화:{title:'환경정화 용역',links:['monthly_client_documents.manage','daily_briefing.manage'],steps:[
+   '후보지·추천 이유·일정·인원·준비물·비용 정리','결정 요청 후 전무의 장소·일정 확정 확인','현장 담당자에게 일정과 준비 사항 전달','실행 후 용역 결과 보고서 확인']},
+  홍보:{title:'홍보물 제작',links:['promotion.write','promotion.publication'],steps:[
+   '게시처와 제작·발행 마감 확인','원고와 이미지 사용 범위 확인','시안 검토와 필요한 승인 확인','게시 주소 또는 납품 결과 확인']}
+ };
+ function officeType(t){
+  return Object.keys(officePlans).find(key=>t.title.startsWith('['+key+'] '));
+ }
+ function officeRepeats(){
+  return ['공단','환경정화','홍보'].map(key=>['office','['+key+'] '+officePlans[key].title,
+   officePlans[key].steps.join(' → '),'monthly',1]);
+ }
+ function officeState(t){
+  return t.events?.findLast(evt=>Array.isArray(evt.checks))?.checks||[];
+ }
+ function officeDesk(){
+  if(!['director','office'].includes(board.seat))return;
+  show('인사·행정');
+  const current=board.tasks.filter(t=>officeType(t)&&!finished(t)&&!isIdea(t)).sort((a,b)=>a.due.localeCompare(b.due));
+  const choices=el('div','','td-roster');
+  const follow=el('div','','td-office');
+  body.append(follow,el('h3','새 업무 시작'),choices);
+  // Reuse the original management card permissions. Leave details stay in that menu.
+  const allowed=(menu,capability)=>['operations_manager','promotion_lead'].includes(app.getRoute?.())&&
+   app.can?.(capability)===true&&window.TaejangMenuAuthority?.allowed(menu,true)!==false;
+  const attendance=()=>allowed('attendance.view','attendance.admin_view');
+  const leave=()=>allowed('leave.manage','leave.manage');
+  if(attendance()||leave()){
+   follow.textContent='출근·연차 확인 중…';
+   app.rpc('get_management_attention_cards').then(data=>{
+    if(!follow.isConnected||!valid())return;
+    follow.replaceChildren();
+    if(data.work_date!==board.today)return;
+    if(attendance()&&data.attendance_allowed&&data.missing_clock_ins.length)
+     follow.append(button('출근 미기록 '+data.missing_clock_ins.length+'명 확인',()=>officeNew('근태')));
+    if(leave()&&data.leave_allowed&&data.pending_leaves.length){
+     const seen=new Set();
+     const duplicate=data.pending_leaves.some(r=>{
+      if(!r.employee_uuid||!r.work_date)return false;
+      const key=r.employee_uuid+'|'+(r.new_work_date||r.work_date);
+      if(seen.has(key))return true;
+      seen.add(key);return false;
+     });
+     follow.append(button('연차 대기 '+data.pending_leaves.length+'건 대조',()=>officeNew('연차')));
+     if(duplicate)follow.append(el('small','같은 직원·날짜의 요청이 겹칩니다. 연차 관리에서 확인하세요.','late'));
+    }
+   }).catch(()=>{if(follow.isConnected)follow.textContent='출근·연차 현황은 해당 메뉴에서 확인하세요.'});
+  }
+  for(const [key,plan] of Object.entries(officePlans))choices.append(button(plan.title,()=>officeNew(key)));
+  if(board.seat==='director')choices.append(button('매월 반복 설정',()=>create('rule')));
+  body.append(el('h3','진행 업무 '+current.length+'건'));
+  if(!current.length)body.append(el('p','처리 중인 행정 업무가 없습니다.'));
+  for(const t of current){
+   const line=button('',()=>list(t.id));line.className='td-report-row';
+   line.append(el('strong',t.title),el('span',seats[t.seat]+' · '+stages[t.stage]+' · '+officeState(t).length+'/4 확인'),
+    el('small',t.due+(t.due<board.today?' 기한 초과':' 마감'),t.due<board.today?'late':''));
+   body.append(line);
+  }
+ }
+ function officeNew(key){
+  const plan=officePlans[key];
+  show(plan.title);
+  body.append(el('p','운영·홍보팀에 등록합니다. 이름·사유는 원래 메뉴에만 보관하고 같은 날 여러 건이면 건 번호를 구분하세요.','td-note'));
+  const form=el('form'),group=el('div','','td-cycle'),preview=el('p');
+  body.append(form);form.append(group);
+  const date=field(group,'date','기준일 또는 제출일','date');
+  date.value=board.today;date.min='0001-01-01';date.max='9999-12-31';
+  const days=field(group,'days','업무 마감','text',{'0':'당일','1':'1일 전','3':'3일 전','7':'7일 전','14':'14일 전'});
+  const seq=field(group,'seq','건 번호','number');seq.min=1;seq.max=99;seq.value=1;
+  const checklist=el('ol','','td-office-preview');
+  for(const step of plan.steps)checklist.append(el('li',step));
+  form.append(preview,checklist);
+  const duplicate=el('div');form.append(duplicate);
+  const id=crypto.randomUUID();
+  let title,due;
+  save(form,'행정 업무 등록',async()=>{
+   predict();if(submit.disabled)throw Error('STALE');
+   await rpc('create',{id,seat:'office',title,due,requires_review:false,goal:plan.steps.join(' → ')+'\n기준일 '+date.value+' · '+days.selectedOptions[0].text});
+   filter='all';team='all';
+  },()=>body.append(button('등록한 업무 보기',()=>list(id))));
+  const submit=form.querySelector('button.primary');
+  function predict(){
+   duplicate.replaceChildren();preview.textContent='';submit.disabled=true;
+   if(!date.validity.valid||!seq.validity.valid)return;
+   title='['+key+'] '+plan.title+' · '+date.value+' · '+Number(seq.value)+'번';
+   const when=new Date(date.valueAsNumber-Number(days.value)*86400000);
+   if(when.getUTCFullYear()<1)return;
+   due=when.toISOString().slice(0,10);
+   preview.textContent='업무 마감 '+due+' · 달력일 기준'+(due<board.today?' · 기한 초과':'');
+   preview.className=due<board.today?'late':'';
+   const existing=board.tasks.find(t=>t.title===title&&!isIdea(t));
+   if(existing){
+    duplicate.append(el('p','같은 업무가 있습니다. '+stages[existing.stage]+' · '+existing.due),
+     button('기존 업무 보기',()=>list(existing.id)));
+   }else submit.disabled=false;
+  }
+  group.oninput=group.onchange=predict;predict();
+ }
+ function officeBoxes(t,form,required){
+  const box=el('fieldset','','td-office-steps'),checked=officeState(t);
+  box.append(el('legend',required?'완료 전 모두 확인해 주세요':'처리한 항목만 선택하세요'));
+  officePlans[officeType(t)].steps.forEach((step,index)=>{
+   const input=el('input'),label=el('label');
+   Object.assign(input,{type:'checkbox',name:'office'+index,value:String(index),checked:checked.includes(index),required});
+   label.append(input,el('span',step));box.append(label);
+  });
+  form.append(box);
+ }
+ function checkCompletion(t,form){
+  if(officeType(t))officeBoxes(t,form,true);
+ }
+ function officeChecks(t,card){
+  const key=officeType(t);
+  if(!key)return;
+  const plan=officePlans[key],checked=officeState(t),details=el('details');
+  details.append(el('summary','처리 항목 '+checked.length+'/4 확인'));
+  plan.steps.forEach((step,index)=>details.append(el('p',(checked.includes(index)?'확인 · ':'남음 · ')+step)));
+  card.append(details);
+  if(t.stage==='doing'&&t.seat===board.seat)card.append(button('진행 기록',()=>{
+   show('진행 기록');
+   const form=el('form');
+   body.append(el('h3',t.title),form);officeBoxes(t,form,false);
+   save(form,'진행 저장',values=>app.rpc('office_check_v1',{op:'progress',data:{id:t.id,revision:t.revision,
+    checks:plan.steps.map((_,i)=>i).filter(i=>Object.hasOwn(values,'office'+i))}}),
+    ()=>body.append(button('업무로 돌아가기',()=>list(t.id))));
+  }));
+  for(const menu of plan.links){
+   const link=document.querySelector('#app-nav [data-menu-key="'+menu+'"]');
+   if(!window.TaejangDashboard?.openMenu||!link||link.dataset.capabilityDenied||link.dataset.roleHidden==='1'||
+    link.dataset.navSuppressed==='1'||link.getAttribute('aria-disabled')==='true'||(link.hidden&&link.dataset.sectionCollapsed!=='1'))continue;
+   card.append(button(link.textContent.trim()+' 열기',()=>{
+    if(!valid()||dirty||busy)return;
+    finish();window.TaejangDashboard.openMenu(menu);
+   }));
+  }
+ }
  function move(t,stage,label){
   if(t.stage==='review'&&stage==='closed')return confirmReview(t);
   show(label);
@@ -184,7 +482,11 @@ export async function mountDesk(anchor){
   if(stage==='closed')body.append(el('p','결과를 남기면 바로 종결됩니다. 조건이 바뀌었거나 처리하지 못했다면 문제 보고를 이용하세요.'));
   body.append(f);
   field(f,'note',t.stage==='new'?'이해한 내용과 첫 행동':label+' 내용','textarea').maxLength=1200;
-  save(f,label,values=>rpc('move',{id:t.id,revision:t.revision,stage,...values}));
+  if(officeType(t)&&t.stage==='doing'&&['closed','review'].includes(stage)){
+   checkCompletion(t,f);
+   save(f,label,values=>app.rpc('office_check_v1',{op:'complete',data:{id:t.id,revision:t.revision,
+    stage,note:values.note,checks:[0,1,2,3].filter(i=>Object.hasOwn(values,'office'+i))}}));
+  }else save(f,label,values=>rpc('move',{id:t.id,revision:t.revision,stage,...values}));
  }
  function draw(){
   const director=board.seat==='director';
@@ -260,6 +562,13 @@ export async function mountDesk(anchor){
    if(!links.childElementCount)links.append(button('상세 보기',()=>list(task.id)));
    row.append(tag,detail,meta,links);rows.append(row);
   }
+  if(filter==='done')rows.append(button('오늘 종결한 구매 보기',()=>run(async()=>{
+   const items=(await purchases('list')).filter(p=>p.stage==='closed'&&(team==='all'||p.seat===team)&&
+    p.events.some(e=>e.op==='finish'&&kstDay.format(new Date(e.at))===board.today));
+   if(!valid())return;
+   show('오늘 종결한 구매 '+items.length+'건');
+   for(const p of items)body.append(purchaseCard(p));
+  })));
   if(!subset.length){
    const empty={
     all:'진행 중인 업무가 없습니다.',
@@ -283,6 +592,7 @@ export async function mountDesk(anchor){
    if(held.length)alert.append(button('남은 업무 '+held.length+'건',()=>list(null,held)));
    head.after(alert);
   }
+  officeBar(director);
   if(['director','field'].includes(board.seat))fieldPanel(director);
  }
  function refresh(){return run(update)}
@@ -377,7 +687,7 @@ export async function mountDesk(anchor){
    form.append(el('small','근무일은 월~금 중 등록된 공휴일을 제외한 날입니다. 주·월간 일정이 휴일이면 다음 근무일로 옮기고, 짧은 달은 말일을 기준으로 합니다.'));
    const examples=[
     ['office','출근 현황 확인과 아침 브리핑','근태 누락을 확인하고 관리자 단톡에 오늘 일정과 지원 요청을 공유합니다.','daily',1],
-    ['office','환경정화 활동 계획','후보 장소와 일정, 참여 인원, 준비 사항을 정리해 상신합니다.','monthly',1],
+    ...officeRepeats(),
     ['shipping','주문·출고 마감 점검','플레이오토와 바로물류에서 미출고 건과 다음 조치만 기록합니다.','daily',1],
     ['shipping','재고 실사','장부와 실물 재고를 비교해 차이와 보충 필요량을 기록합니다.','monthly',25],
     ['field','1층 현장 안전 확인','작업 공간과 동선을 확인하고 필요한 조치와 지원 요청을 남깁니다.','daily',1],
@@ -419,6 +729,7 @@ export async function mountDesk(anchor){
     const state=event.from_seat?seats[event.from_seat]+' → '+seats[event.seat]:event.undo?'완료 확인 취소':stages[event.stage];
     history.append(el('p',[new Date(event.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}),state,event.note].filter(Boolean).join(' · ')));
    }
+   officeChecks(t,card);
    card.append(history);
    if(board.seat==='director'&&['new','doing'].includes(t.stage))card.append(button('담당 변경',()=>handoff(t)));
    for(const [stage,label] of Object.entries(actionsFor(t)))card.append(button(label,()=>move(t,stage,label)));

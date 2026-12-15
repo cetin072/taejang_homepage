@@ -36,6 +36,9 @@ assert.deepEqual((await db.query(`select due=(now() at time zone 'Asia/Seoul')::
 await db.exec('delete from team_desk.followups;delete from team_desk.interviews');
 await db.exec(`update team_desk.seats set account=(case seat when 'director' then '${director}' when 'office' then '${office}' when 'shipping' then '${shipping}' when 'field' then '${field}' end)::uuid`);
 async function login(id){await db.exec(`reset role;set test.actor='${id}';set role authenticated`)}
+await db.exec(readFileSync('supabase/migrations/20261215130000_team_purchase_desk.sql','utf8'));
+const buyCall=async(op,data={})=>(await db.query('select public.purchase_desk_v1($1,$2) as val',[op,JSON.stringify(data)])).rows[0].val;
+const officeCall=async(op,data={})=>(await db.query('select public.office_check_v1($1,$2) as val',[op,JSON.stringify(data)])).rows[0].val;
 const call=async(op,data={})=>(await db.query('select public.team_desk_v1($1,$2) as val',[op,JSON.stringify(data)])).rows[0].val;
 const fieldCall=async(op,data={})=>(await db.query('select public.field_desk_v1($1,$2) as val',[op,JSON.stringify(data)])).rows[0].val;
 const task={id:randomUUID(),title:'작업',goal:'교부 확인',due:'2026-12-15',seat:'field',requires_review:true};
@@ -173,6 +176,174 @@ await testIdeas();
 const realNow=Date.now;
 try{await testSchedules()}finally{Date.now=realNow}
 await testFieldSupport();
+await testPurchases();
+
+async function testPurchases(){
+ await login(shipping);
+ const today=(await call('board')).today,id=randomUUID();
+ const order={id,item:'시험 상자',vendor:'시험 공급처',stock:'35개',qty:'100개',amount:50000,due:today,note:'stock-order'};
+ const list=()=>buyCall('list');
+ async function checkSummary(){
+  const rows=await list();
+  assert.deepEqual(await buyCall('summary'),{
+   pending:rows.filter(r=>r.stage==='pending').length,
+   approved:rows.filter(r=>r.stage==='approved').length,
+   held:rows.filter(r=>r.card==='held').length
+  });
+ }
+ const get=async(key=id)=>(await list()).find(p=>p.id===key);
+ const change=(op,revision,values={})=>buyCall(op,{id,revision,...values});
+ const payment={actual:49000,paid_on:today,receipt:'paper-test-A',received:true,stocked:true,note:'입고 완료'};
+ await assert.rejects(db.query('select * from team_desk.purchases'),{code:'42501'});
+ for(const override of [{seat:'office'},{stage:'approved'},{approved:50000},{qty:' '},{vendor:' '},
+  {note:'0'.repeat(16)},{amount:0},{amount:1.5},{amount:1000000000},{amount:'10e3'},{amount:null}])
+  await assert.rejects(buyCall('request',{...order,...override}));
+ await buyCall('request',order);
+ await assert.rejects(buyCall('request',order));
+ assert.equal((await get()).seat,'shipping');
+ assert.equal((await get()).stage,'pending');
+ await checkSummary();
+ await assert.rejects(change('approve',1));
+ await assert.rejects(change('finish',1,payment));
+ await assert.rejects(change('card',1,{card:'held'}));
+ // Even a change of director cannot turn a request into a self-approval.
+ await db.exec(`reset role;update team_desk.seats set account=null where seat='shipping';update profiles set role_code='operations_manager' where id='${shipping}'`);
+ await replaceDirector(shipping);
+ await assert.rejects(change('approve',1),{code:'42501'});
+ await replaceDirector(director);
+ await db.exec(`reset role;update profiles set role_code='logistics_lead' where id='${shipping}';update team_desk.seats set account='${shipping}' where seat='shipping'`);
+ await login(office);
+ assert.equal(await get(),undefined);
+ await checkSummary();
+ await assert.rejects(change('cancel',1,{note:'잘못된 팀'}));
+ await login(director);
+ await assert.rejects(buyCall('request',{...order,id:randomUUID()}));
+ await assert.rejects(change('decline',1,{note:' '}));
+ await change('approve',1,{note:'승인'});
+ await assert.rejects(change('approve',1),/STALE/);
+ assert.equal((await get()).approved,order.amount);
+ assert.equal((await get()).approved_on,today);
+ await assert.rejects(change('finish',2,payment));
+ await login(office);
+ await assert.rejects(change('finish',2,payment));
+ await assert.rejects(change('card',2,{card:'held'}));
+ await login(shipping);
+ for(const override of [{actual:0},{actual:'1.5'},{stocked:false},{received:'true'},{receipt:' '},
+  {paid_on:'2001-01-01'},{paid_on:'2099-01-01'},{receipt:'https://example.invalid/test'},{receipt:'0'.repeat(16)}])
+  await assert.rejects(change('finish',2,{...payment,...override}));
+ // Crossing the approved limit must not change the order or count any payment.
+ await assert.rejects(change('finish',2,{...payment,actual:50001}),/OVER_LIMIT/);
+ assert.equal((await get()).actual,null);
+ assert.equal((await get()).revision,2);
+ const revised={...order,amount:55000,vendor:'대체 공급처',note:'납기 변경'};
+ await assert.rejects(change('revise',2,{...revised,note:''}));
+ await change('revise',2,revised);
+ assert.equal((await get()).stage,'pending');
+ await assert.rejects(change('finish',3,payment));
+ await login(director);
+ await assert.rejects(change('approve',2),/STALE/);
+ await change('approve',3);
+ await change('card',4,{card:'held'});
+ await checkSummary();
+ await login(shipping);
+ const paid={...payment,actual:revised.amount};
+ await change('finish',5,paid);
+ await checkSummary();
+ await assert.rejects(change('finish',5,paid),/STALE/);
+ await change('card',6,{card:'returned'});
+ await checkSummary();
+ await login(director);
+ const closed=await get();
+ assert.equal(closed.stage,'closed');
+ assert.equal(closed.actual,revised.amount);
+ assert.equal(closed.receipt,paid.receipt);
+ assert.equal(closed.paid_on,today);
+ assert.equal(closed.card,'returned');
+ assert.deepEqual(closed.events.filter(e=>e.op==='approve').map(e=>[e.amount,e.vendor]),
+  [[order.amount,order.vendor],[revised.amount,revised.vendor]]);
+ assert.doesNotMatch(JSON.stringify(closed),new RegExp(director+'|'+shipping));
+ await assert.rejects(change('approve',closed.revision));
+ await db.exec('reset role');
+ const audit=await db.query('select action,actor from team_desk.access_log where item=$1 and action=$2',[id,'purchase_finish']);
+ assert.deepEqual(audit.rows,[{action:'purchase_finish',actor:shipping}]);
+ // A repeat starts without previous payment or approval. A cancelled request can still return a card.
+ await login(office);
+ const repeat={...order,id:randomUUID()};
+ await buyCall('request',repeat);
+ assert.equal((await get(repeat.id)).stage,'pending');
+ assert.equal((await get(repeat.id)).actual,null);
+ await login(director);
+ await buyCall('decline',{id:repeat.id,revision:1,note:'보류'});
+ assert.equal((await get(repeat.id)).stage,'declined');
+ // A normal purchase needs only one decision and no confirmation from the director.
+ const normal=randomUUID();
+ await login(shipping);
+ await buyCall('request',{...order,id:normal});
+ await login(director);
+ await buyCall('approve',{id:normal,revision:1});
+ await login(shipping);
+ await buyCall('finish',{id:normal,revision:2,...payment});
+ const result=await get(normal);
+ assert.equal(result.stage,'closed');
+ assert.deepEqual(result.events.map(e=>e.op),['request','approve','finish']);
+ await login(field);
+ const other=randomUUID();
+ await buyCall('request',{...order,id:other});
+ await login(director);
+ await buyCall('approve',{id:other,revision:1});
+ await login(field);
+ await buyCall('card',{id:other,revision:2,card:'held'});
+ await buyCall('cancel',{id:other,revision:3,note:'재고 확보'});
+ await buyCall('card',{id:other,revision:4,card:'returned'});
+ assert.equal((await get(other)).stage,'declined');
+ for(const actor of [shipping,office,director]){
+  await login(actor);
+  const publicData=[await call('board'),await call('draft',{date:today}),await call('journal',{date:today})];
+  if(actor!==shipping)publicData.push(await call('briefing',{date:today}));
+  assert.doesNotMatch(JSON.stringify(publicData),/paper-test-A|stock-order/);
+ }
+ await login(staff);await assert.rejects(list());
+ await db.exec('reset role;set role anon');await assert.rejects(list(),{code:'42501'});
+ await db.exec(`reset role;insert into role_simulation_modes values ('${director}',now()+interval '1 hour')`);
+ await login(director);await assert.rejects(list());
+ await db.exec(`reset role;delete from role_simulation_modes;update employees set employment_status='departed' where person_id='${shipping}'`);
+ await login(shipping);await assert.rejects(list());
+ await db.exec(`reset role;update employees set employment_status='active' where person_id='${shipping}'`);
+}
+
+await testOffice();
+async function testOffice(){
+ await login(office);
+ const id=randomUUID();
+ const data={id,title:'[공단] 공단 서류 제출 · 2026-12-15 · 1번',seat:'office',goal:'접수증 보관',due:'2026-12-14',requires_review:false};
+ await call('create',data);
+ await assert.rejects(call('create',{...data,id:randomUUID()}),{code:'23505'});
+ await call('move',{id,revision:1,stage:'doing',note:'대상 확인'});
+ const update={id,revision:2,checks:[1,0]};
+ await login(shipping);await assert.rejects(officeCall('progress',update));
+ await login(office);
+ await assert.rejects(officeCall('progress',{...update,checks:[1,1]}));
+ await assert.rejects(officeCall('progress',{...update,checks:[4]}));
+ await officeCall('progress',update);
+ await assert.rejects(officeCall('progress',update),/STALE/);
+ const end={id,revision:3,stage:'closed',note:'접수 완료'};
+ await assert.rejects(call('move',end),/CHECKS_REQUIRED/);
+ await assert.rejects(officeCall('complete',{...end,checks:[0,1]}),/CHECKS_REQUIRED/);
+ await login(director);
+ await call('handoff',{...end,seat:'shipping',note:'남은 항목 인계'});
+ await login(shipping);
+ await call('move',{id,revision:4,stage:'doing',note:'인수'});
+ const record=async()=>(await call('board')).tasks.find(t=>t.id===id);
+ assert.deepEqual((await record()).events.find(e=>e.checks).checks,[0,1]);
+ const close={...end,revision:5,checks:[0,1,2,3]};
+ await assert.rejects(officeCall('complete',{...close,note:''}));
+ assert.equal((await record()).revision,5);
+ await officeCall('complete',close);
+ assert.equal((await record()).stage,'closed');
+ await assert.rejects(officeCall('complete',close));
+ await login(staff);await assert.rejects(officeCall('progress',update),{code:'42501'});
+}
+
 await db.close();
 console.log('Team desk permissions, handover, proposals, recurrence and field support passed');
 
@@ -426,7 +597,7 @@ async function browserPass(){
     if(!/^\/app\/assets\/(team-desk|daily-work-log|erp-pdf)\.(mjs|css)$/.test(path))return route.abort();
     return route.fulfill({path:'.'+path,contentType:path.endsWith('css')?'text/css':'application/javascript'});
    });
-   await page.exposeFunction('rpc',(name,args)=>(name==='field_desk_v1'?fieldCall:call)(args.op,args.data));
+   await page.exposeFunction('rpc',(name,args)=>(name==='purchase_desk_v1'?buyCall:name==='office_check_v1'?officeCall:name==='field_desk_v1'?fieldCall:call)(args.op,args.data));
    async function mount(id){
     await login(id);
     await page.goto('http://localhost/');
@@ -576,6 +747,54 @@ async function browserPass(){
    await follow();await page.locator('dialog summary').click();
    await page.getByText('정리 완료',{exact:true}).first().waitFor();await fits();
    await db.exec('reset role;delete from team_desk.tasks;delete from team_desk.rules');
+   await db.exec('delete from team_desk.purchases');
+   const saved6=async()=>{await page.getByText('저장했습니다.',{exact:true}).waitFor();await click('닫기')};
+   await mount(shipping);await click('구매 요청');await fits();
+   for(const [k,v] of Object.entries({item:'인쇄용지',vendor:'문구점',qty:'2묶음',amount:'20000'}))await page.fill('[name='+k+']',v);
+   await click('구매 요청');await saved6();
+   await mount(director);await click('구매 관리');await fits();
+   await click('구매 승인');await click('구매 승인');await saved6();
+   await mount(shipping);await click('구매 내역');await click('카드 인계');await click('카드 인계');await saved6();
+   await click('구매 내역');await click('구매 완료');await fits();
+   await page.fill('[name=actual]','22000');await click('구매 완료');
+   await page.getByText(/승인 한도를 초과/).waitFor();
+   await click('금액·조건 재상신');assert.equal(await page.inputValue('[name=amount]'),'22000');
+   await click('조건 변경·재상신');await saved6();
+   await mount(director);await click('구매 관리');await click('구매 승인');await click('구매 승인');await saved6();
+   await mount(shipping);await click('구매 내역');await click('구매 완료');
+   await page.fill('[name=actual]','21000');await page.fill('[name=receipt]','증빙철 1장');
+   for(const name of ['received','stocked'])await page.check('[name='+name+']');
+   await click('구매 완료');await saved6();
+   await click('구매 내역');await click('카드 미반납 1');await click('카드 반납');await click('카드 반납');await saved6();
+   await mount(director);await click('구매 관리');
+   assert.equal(await page.locator('.td-buy-totals strong').textContent(),'21,000원');
+   await click('완료 1');await fits();assert.equal(await page.getByRole('button',{name:'구매 승인'}).count(),0);
+   await click('닫기');await filter('done');await click('오늘 종결한 구매 보기');
+   await page.getByText('오늘 종결한 구매 1건').waitFor();
+   await mount(office);
+   await page.evaluate(()=>{
+    const app=window.TaejangApp,original=app.rpc;
+    app.getRoute=()=>'promotion_lead';app.can=()=>true;
+    app.rpc=async(name,args)=>name==='get_management_attention_cards'?{
+     work_date:(await original('team_desk_v1',{op:'board',data:{}})).today,
+     attendance_allowed:true,leave_allowed:true,missing_clock_ins:[{}],
+     pending_leaves:[1,2].map(()=>({employee_uuid:'fixture',work_date:'2026-12-01',name:'protected-name'}))
+    }:original(name,args);
+   });
+   await click('인사·행정');await page.getByText(/요청이 겹칩니다/).waitFor();
+   assert.doesNotMatch(await page.locator('dialog').innerText(),/protected-name/);
+   await click('출근 미기록 1명 확인');await click('닫기');await click('인사·행정');await click('퇴사 인계');await fits();
+   await page.selectOption('[name=days]','3');await click('행정 업무 등록');await click('등록한 업무 보기');
+   await submitNote('인수','확인 중');
+   await click('인사·행정');await page.locator('dialog .td-report-row').first().click();await click('진행 기록');
+   await page.check('[name=office0]');await click('진행 저장');await click('업무로 돌아가기');
+   await click('업무 완료');await fits();
+   await page.fill('[name=note]','처리 확인');await click('업무 완료');
+   assert.ok(await page.isChecked('[name=office0]'));
+   for(const key of [1,2,3])await page.check('[name=office'+key+']');
+   await click('업무 완료');await saved6();
+   await db.exec('reset role;delete from team_desk.tasks;delete from team_desk.purchases');
+
    assert.deepEqual(errors,[]);await page.close();
   }
  }finally{await browser.close()}
