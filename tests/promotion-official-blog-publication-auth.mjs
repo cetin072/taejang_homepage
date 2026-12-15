@@ -19,14 +19,29 @@ export async function officialBlogPublicationChecks({apiUrl, rpc, sql, binaryApi
     p_draft_updated_at: sql(`select updated_at::text from public.promotion_contents where id='${item.content_id}'`)
   });
   const postId = '224420000020';
+  const leadOwnDraft = (token, fields = {}, extra = {}) => rpc('publish_promotion_lead_owned_draft', token, {
+    p_draft: {
+      p_slug: 'lead-ci-' + randomUUID(),
+      p_title: 'CI 운영팀장 직접 공개',
+      p_public_body: '일반 홈페이지 소식',
+      p_content_type: 'homepage_article',
+      p_people_photo: 'no',
+      p_number_or_amount: 'no',
+      p_byline_kind: 'company',
+      ...fields
+    },
+    ...extra
+  });
 
   for (const token of [null, staff.token, admin.token]) {
     check(!(await publish(token, postId)).ok, 'direct RPC requires the promotion lead role');
+    check(!(await leadOwnDraft(token)).ok, 'own publication also requires the actual promotion lead role');
   }
   const simulation = await rpc('set_role_simulation_mode', admin.token, {p_role_code: 'promotion_lead'});
   check(simulation.ok, 'administrator enters existing lead role simulation');
   try {
     check(!(await publish(admin.token, postId)).ok, 'simulated role cannot publish a real blog link');
+    check(!(await leadOwnDraft(admin.token)).ok, 'simulation cannot publish an own draft');
   } finally {
     check((await rpc('set_role_simulation_mode', admin.token, {p_role_code: null})).ok, 'exit role simulation');
   }
@@ -54,6 +69,22 @@ export async function officialBlogPublicationChecks({apiUrl, rpc, sql, binaryApi
 
   const other = await save(staff.token);
   check(!(await publish(lead.token, '224420000021', draftInput(other))).ok, 'foreign draft is denied');
+  check(!(await leadOwnDraft(lead.token, {}, {p_content_id: other.content_id})).ok,
+    'own publication rejects a foreign draft');
+  for (const fields of [{p_content_type: 'press_release'}, {p_byline_kind: 'ceo'}, {p_number_or_amount: 'yes'}]) {
+    check(!(await leadOwnDraft(lead.token, fields)).ok, 'review-required articles cannot be directly published');
+  }
+  const leadSlug = 'lead-ci-' + randomUUID();
+  const immediate = await leadOwnDraft(lead.token, {p_slug: leadSlug});
+  check(immediate.ok, 'lead can publish own ordinary news directly');
+  const repeated = await leadOwnDraft(lead.token, {p_slug: leadSlug});
+  equal(repeated.data?.content_id, immediate.data?.content_id, 'retry returns the same post');
+  const future = new Date(Date.now() + 86400000 * 2).toISOString();
+  const scheduled = await leadOwnDraft(lead.token, {}, {p_scheduled_for: future});
+  check(scheduled.ok, 'lead can reserve own ordinary news');
+  equal(sql(`select public.promotion_revision_is_fully_approved(id,current_revision_id)
+    from public.promotion_contents where current_revision_id='${scheduled.data.revision_id}' and lifecycle='scheduled'`), 't',
+    'existing scheduler recognizes the locked lead revision');
   for (const fields of [
     {p_public_body: '새 홈페이지 본문'},
     {p_content_type: 'press_release'},

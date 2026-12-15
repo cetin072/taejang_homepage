@@ -99,7 +99,8 @@
     linkTools.hidden = false;
     const linkLabel = urlInput.closest?.('label')?.querySelector?.('span');
     if (linkLabel) linkLabel.textContent = '연결 링크 (선택)';
-    urlInput.placeholder = '태장 홈페이지·블로그·유튜브·외부 기사 주소를 붙여넣으세요';
+    urlInput.placeholder = '링크 주소 붙여넣기';
+    urlInput.title = '태장 홈페이지·블로그·유튜브·외부 기사 주소를 붙여넣으세요';
     const metaButton = [...linkTools.querySelectorAll('button')]
       .find(node => node.textContent.includes('링크'));
     if (metaButton) metaButton.textContent = '링크 정보 가져오기';
