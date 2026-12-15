@@ -97,7 +97,7 @@ test('promotion staff starts from the shared master sidebar and capability-scope
   assert.match(dashboard, /label: '새 태장 소식 작성', run: \(\) => openView\('promotion\.write', 'push'\)/);
   assert.match(dashboard, /label: '보완 요청받은 글'[\s\S]*openPromotion\('revision'\)/);
   assert.match(dashboard, /promotion\.write/);
-  assert.match(dashboard, /promotion\.edit_own/);
+  assert.ok(loadNavigationContract().registry.byKey('promotion.revision').capabilities.includes('promotion.edit_own'));
   assert.match(dashboard, /card\(\s*'보완 요청받은 글'/);
   assert.match(dashboard, /label: '보완 글 확인', run: \(\) => openView\('promotion\.revision', 'push'\)/);
   assert.match(roleNavigation, /const MASTER_ORDER = Object\.freeze/);

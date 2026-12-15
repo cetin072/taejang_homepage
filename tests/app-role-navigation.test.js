@@ -163,6 +163,24 @@ test('dashboard hierarchy shows brand in sidebar, role in topbar and dashboard o
   assert.equal(qa.document.getElementById('desktop-role-label').textContent, '');
 });
 
+test('menu access follows the registry for each role with no capability or a single grant', () => {
+  const { registry } = loadNavigationContract();
+  const roles = ['general_worker', 'super_admin', 'ceo', 'operations_manager', 'department_lead', 'field_lead', 'promotion_lead', 'promotion_staff'];
+  const grants = new Set([null, ...registry.items().flatMap(item => item.capabilities || [])]);
+  for (const grant of grants) {
+    const app = { getContext: () => ({ can_view_org_chart: true }), hasCapabilityContract: () => true, can: code => code === grant };
+    for (const item of registry.items().filter(item => !item.public && item.key !== 'platform.settings')) {
+      for (const role of roles) {
+        const expected = (!item.visibleRoles || item.visibleRoles.includes(role))
+          && (!item.capabilities?.length || item.capabilities.includes(grant));
+        assert.equal(registry.roleAllows(item, role, app), expected, [item.key, role, grant].join(' / '));
+      }
+    }
+  }
+  assert.equal(registry.roleAllows(registry.byKey('employee.organization'), 'operations_manager', {}), false);
+  assert.equal(registry.roleAllows(registry.byKey('payroll.manage'), 'operations_manager', { can: () => true }), false);
+});
+
 test('promotion sidebar visibility follows role work while retaining capabilities and one canonical destination per item', async () => {
   const promotion = await makeDashboard('promotion_staff');
   const lead = await makeDashboard('promotion_lead');
@@ -171,6 +189,10 @@ test('promotion sidebar visibility follows role work while retaining capabilitie
 
   const visible = qa => new Set(menuLabels(qa.nav));
   for (const qa of [promotion, lead, operations, ceo]) {
+    for (const node of qa.nav.children) {
+      const item = qa.window.TaejangPlatformNavigationRegistry.byKey(node.dataset.menuKey);
+      assert.equal(node.dataset.capabilityAny || '', (item?.capabilities || []).join('|'), node.dataset.menuKey);
+    }
     const keys = qa.nav.children.map(item => item.dataset.menuKey).filter(Boolean);
     assert.equal(keys.length, new Set(keys).size, 'a role has no duplicated canonical menu key');
   }
@@ -408,8 +430,9 @@ test('optional authoring and direct homepage editing are capability-driven but d
   assert.match(operationsHomepage, /hasCapabilityContract/);
   assert.match(operationsHomepage, /homepage\.direct_edit/);
   assert.doesNotMatch(operationsHomepage, /new MutationObserver/);
-  assert.match(source, /key: 'promotion\.write'[\s\S]*promotion\.edit_any_unpublished/);
-  assert.match(source, /key: 'homepage\.direct'[\s\S]*homepage\.direct_edit/);
+  const {registry,plain}=loadNavigationContract();
+  assert.deepEqual(plain(registry.byKey('promotion.write').capabilities), ['promotion.write','promotion.edit_any_unpublished']);
+  assert.deepEqual(plain(registry.byKey('homepage.direct').capabilities), ['homepage.direct_edit']);
 });
 
 test('attendance navigation is capability-driven with legacy role fallback only', () => {
