@@ -304,19 +304,27 @@
     }
   }
 
-  async function decorateReviewSubmitter(card, contentId) {
+  async function decorateReviewSubmitter(card, contentId, previousNames) {
     if (route() !== 'promotion_lead' || !contentId || !card.isConnected) return;
     const client = app();
-    try {
-      const info = await client.rpc('get_promotion_review_submitter', { p_content_id: contentId });
-      if (!card.isConnected || client !== app() || route() !== 'promotion_lead') return;
-      const owner = info?.owner_name || info?.revision_author_name || info?.submitted_by_name;
-      const submitter = info?.submitted_by_name;
-      const label = owner && submitter && owner !== submitter ? `작성자: ${owner} · 현재 상신: ${submitter}` : `상신 직원: ${owner || submitter || '확인 필요'}`;
-      const node = text('p', label, 'help');
-      node.dataset.issue207Submitter = '1';
-      card.querySelector('h3')?.after(node);
-    } catch { /* The review can proceed without optional identity information. */ }
+    const node = text('p', '상신 직원 확인 중…', 'help');
+    node.dataset.issue207Submitter = '1';
+    card.querySelector('h3')?.after(node);
+    const current = () => node.isConnected && client === app() && route() === 'promotion_lead';
+    await previousNames;
+    if (!current()) return;
+    let info;
+    try { info = await client.rpc('get_promotion_review_submitter', { p_content_id: contentId }); }
+    catch {
+      if (current()) node.textContent = '상신 직원 이름 조회 실패';
+      return;
+    }
+    if (!current()) return;
+    const owner = info?.owner_name || info?.revision_author_name || info?.submitted_by_name;
+    const submitter = info?.submitted_by_name;
+    node.textContent = owner && submitter && owner !== submitter
+      ? `작성자: ${owner} · 현재 상신: ${submitter}`
+      : `상신 직원: ${owner || submitter || '확인 필요'}`;
   }
 
   document.addEventListener('taejang-open-promotion-workspace', event => {

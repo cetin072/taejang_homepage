@@ -48,8 +48,8 @@ test('role review UI follows Contract v1: CEO rejection, structured escalation, 
   assert.match(workspace, /확인 이유/);
   assert.match(workspace, /운영총괄 보완 의견/);
   assert.match(workspace, /workspace\.role === 'operations_manager'/);
-  assert.match(workspace, /button\('반려', \(\) => reviewAction\(detail, 'rejected'\)/);
-  assert.match(workspace, /button\('검토 보류', \(\) => reviewAction\(detail, 'on_hold'\)/);
+  assert.match(workspace, /button\('반려', \(\) => reviewAction\(actions, detail, 'rejected'\)/);
+  assert.match(workspace, /button\('검토 보류', \(\) => reviewAction\(actions, detail, 'on_hold'\)/);
 });
 
 test('promotion routes prioritize review, hide unfinished manager manual, and separate new business planning', () => {
