@@ -2,6 +2,8 @@ export const testGroups = Object.freeze({
   platformStatic: Object.freeze([
     'tests/employee-leave-errors.test.mjs',
     'tests/personal-worklog.test.mjs',
+    'tests/team-instruction.test.mjs',
+    'tests/team-query.test.mjs',
     'tests/strategy-reports.test.mjs',
     'tests/strategy-report-sql.test.mjs',
     'tests/google-identity-link.test.mjs',
