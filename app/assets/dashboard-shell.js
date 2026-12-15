@@ -487,6 +487,40 @@
     }
     await navigateView({ key, historyMode, serviceDocument, address });
   }
+  function roleAllows(item, role) {
+    const registry = window.TaejangPlatformNavigationRegistry;
+    const app = window.TaejangApp;
+    return Boolean(item && registry?.visibleForRole(registry.byKey(item.key) || item, role) !== false
+      && (!item.capabilities?.length || (app.hasCapabilityContract?.() && item.capabilities.some(code => app.can?.(code) === true))));
+  }
+  function showAccessNotice(message, retry) {
+    const notice = text('section', '', 'dashboard-section');
+    notice.setAttribute('role', 'status');
+    notice.append(text('h2', message));
+    const actions = text('div', '', 'quick-links');
+    if (retry) {
+      const retryButton = button('다시 시도', retry);
+      retryButton.classList.remove('button-quiet');
+      actions.append(retryButton);
+    }
+    actions.append(button('대시보드로', () => openView('dashboard', 'push')));
+    notice.append(actions);
+    el('dashboard-main').replaceChildren(notice);
+  }
+  const accessUnavailable = '일시적으로 권한을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+  function showRevokedView(key) {
+    if (key === 'payroll.manage' || key === 'payslip.issue') window.TaejangMonthEndPayroll?.close();
+    activeView = null;
+    activeViewAddress = null;
+    viewDirty = false;
+    window.TaejangAppWorkspaceSurface?.showDashboard?.();
+    selectView(null, '업무 접근 안내');
+    if (window.TaejangMenuAuthority?.getSnapshot?.()?.unavailable) {
+      showAccessNotice(accessUnavailable, () => openView(key));
+    } else {
+      showAccessNotice('이 메뉴의 접근 권한이 변경되었습니다.');
+    }
+  }
   async function navigateView({ key, historyMode, serviceDocument, address }) {
     if (key === activeView && (!serviceDocument && historyMode !== 'pop' || address === activeViewAddress)) {
       closeSidebar();
@@ -504,15 +538,15 @@
     const item = masterMenuItems().find(candidate => candidate.key === key && candidate.run);
     const registryItem = window.TaejangPlatformNavigationRegistry?.byKey(key);
     const role = window.TaejangApp.getRoute();
-    const legacyAllowed = item && window.TaejangPlatformNavigationRegistry?.visibleForRole(registryItem || item, role) !== false
-      && (!item.capabilities?.length || (window.TaejangApp.hasCapabilityContract?.() && item.capabilities.some(code => window.TaejangApp.can?.(code) === true)));
+    const app = window.TaejangApp;
+    const checkRole = () => roleAllows(item, role);
     let committed = false;
     openingView = true;
     syncSettingsActionAvailability();
     try {
       const allowed = item && (window.TaejangMenuAuthority
-        ? await window.TaejangMenuAuthority.beforeOpen(viewMenuKey(key), legacyAllowed) : legacyAllowed);
-      if (pendingView || role !== window.TaejangApp.getRoute()) return;
+        ? await window.TaejangMenuAuthority.beforeOpen(viewMenuKey(key), checkRole(), checkRole) : checkRole());
+      if (pendingView || app !== window.TaejangApp || role !== app.getRoute()) return;
       if (historyMode === 'push' && currentAddress() !== address) history.pushState({taejangMenuView:true}, '', address);
       if (activeView === 'payroll.manage' || activeView === 'payslip.issue') window.TaejangMonthEndPayroll?.close();
       closeSidebar();
@@ -522,29 +556,30 @@
       main.replaceChildren();
       window.TaejangAppWorkspaceSurface?.showDashboard?.();
       viewDirty = false;
-      activeView = key;
-      activeViewAddress = address;
+      // A denied URL is not a mounted view. Never suppress its first allowed click.
+      activeView = allowed ? key : null;
+      activeViewAddress = allowed ? address : null;
       committed = true;
       const title = allowed ? (registryItem?.roleLabels?.[role] || registryItem?.label || item.label) : '업무 접근 안내';
-      selectView(key, title);
+      selectView(activeView, title);
       if (!allowed) {
-        const notice = text('section', '', 'dashboard-section');
-        notice.append(text('h2', item ? '이 화면에 접근할 권한이 없습니다.' : '찾을 수 없는 업무 주소입니다.'), button('대시보드로', () => openView('dashboard', 'push')));
-        main.replaceChildren(notice);
+        showAccessNotice(item ? '이 화면에 접근할 권한이 없습니다.' : '찾을 수 없는 업무 주소입니다.');
       } else {
         await item.run(address);
+        if (app !== window.TaejangApp) return;
         if (activeView === key) selectView(key, title);
+        else if (!activeView) showRevokedView(key);
       }
     } catch {
+      if (app !== window.TaejangApp) return;
       if (!pendingView || committed) {
         activeView = null;
         activeViewAddress = null;
         viewDirty = false;
         window.TaejangAppWorkspaceSurface?.showDashboard?.();
         selectView(null, '업무 접근 안내');
-        el('dashboard-main').replaceChildren(text('p', committed ? '화면을 불러오지 못했습니다. 다시 열어 주세요.' : '권한을 확인하지 못했습니다. 다시 열어 주세요.', 'message error'),
-          button('다시 열기', () => openView(key, historyMode, serviceDocument)),
-          button('대시보드로', () => openView('dashboard', 'push')));
+        showAccessNotice(committed ? '화면을 불러오지 못했습니다.' : accessUnavailable,
+          () => openView(key, historyMode, serviceDocument));
       }
     } finally {
       openingView = false;
@@ -652,7 +687,7 @@
         });
       }
       markMenuNode(node, item);
-      if (item.key === (activeView || (openingView ? null : 'dashboard'))) node.setAttribute('aria-current', 'page');
+      if (item.key === activeView) node.setAttribute('aria-current', 'page');
       nav.append(node);
     });
 
@@ -784,6 +819,7 @@
     });
   }
   async function setup(event) {
+    el('worker-menu-status')?.remove();
     const route = event.detail.route; if (route === worker && !window.TaejangMenuAuthority?.hasDelegatedMenus()) return;
     el('desktop-app-shell').hidden = false;
     if (route === worker) {
@@ -808,15 +844,15 @@
     await new Promise(resolve => window.setTimeout(resolve, 0));
     await openView(new URL(location.href).searchParams.get('view') || 'dashboard');
   }
-  document.addEventListener('taejang-menu-authority-changed', () => {
+  function refreshNavigation() {
     const authority = window.TaejangMenuAuthority;
     const route = window.TaejangApp?.getRoute?.();
     if (!route) return;
-    if (activeView && authority?.allowed(viewMenuKey(activeView), true) === false) {
-      viewDirty = false;
-      activeView = null;
-      activeViewAddress = null;
-      el('dashboard-main')?.replaceChildren(text('p', '메뉴 권한이 회수되었거나 확인되지 않습니다.', 'message'));
+    const previousView = activeView;
+    if (activeView) {
+      const item = masterMenuItems().find(candidate => candidate.key === activeView);
+      const allowed = roleAllows(item, route);
+      if (!(authority?.allowed(viewMenuKey(activeView), allowed) ?? allowed)) showRevokedView(activeView);
     }
     if (route !== worker) menu(route);
     else if (authority?.hasDelegatedMenus()) {
@@ -825,10 +861,27 @@
     } else {
       el('app-nav')?.replaceChildren();
       if (el('desktop-app-shell')) el('desktop-app-shell').hidden = true;
-      if (el('general-worker-board')) el('general-worker-board').hidden = false;
+      const board = el('general-worker-board');
+      if (board) {
+        board.hidden = false;
+        // The administrator's access notice is inside the now hidden shell.
+        if (previousView && !activeView) {
+          const message = authority?.getSnapshot?.()?.unavailable ? accessUnavailable : '접근 권한을 다시 확인해 주세요.';
+          const status = text('p', message, 'message error');
+          status.id = 'worker-menu-status';
+          status.setAttribute('role', 'status');
+          el(status.id)?.remove();
+          board.prepend(status);
+        }
+      }
       document.body.classList.add('general-worker-mode');
       document.body.classList.remove('desktop-app-mode');
     }
+  }
+  // Let each feature clear its own in-memory state before detaching its panel.
+  document.addEventListener('taejang-menu-authority-changed', () => queueMicrotask(refreshNavigation));
+  document.addEventListener('taejang-capabilities-ready', () => {
+    if (el('desktop-app-shell')?.dataset.ready) queueMicrotask(refreshNavigation);
   });
   document.addEventListener('taejang-app-ready', setup);
   document.addEventListener('taejang-dashboard-refresh', () => {
