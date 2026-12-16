@@ -125,6 +125,7 @@ export async function mountDesk(anchor){
     e?.message==='OVER_LIMIT'?'승인 한도를 넘었습니다. 변경 금액을 재상신해 주세요.':
     e?.message==='INVALID_RECEIPT'?'웹 주소나 카드번호 없이 증빙의 보관 위치만 적어 주세요.':
     e?.message==='INVALID'?'날짜와 입력 내용을 확인하세요. 카드번호 등 긴 숫자는 입력할 수 없습니다.':
+    e?.message==='CHECKLIST_TYPE'?'체크리스트가 연결된 업무 분류는 바꿀 수 없습니다. 제목 앞의 분류를 확인하세요.':
     e?.message==='CHECKS_REQUIRED'?'완료 전 네 항목을 모두 확인해 주세요.':
     e?.code==='23505'?'이미 등록된 업무입니다. 새로고침 후 기존 업무를 열어 주세요.':
     e?.message==='UNSTAFFED'?'해당 팀에 연결된 재직자가 없습니다. 다른 담당을 선택하세요.':
@@ -659,6 +660,7 @@ export async function mountDesk(anchor){
    const links=el('div','','td-actions');
    for(const [stage,label] of Object.entries(actionsFor(task)))links.append(button(label,()=>move(task,stage,label)));
    if(!links.childElementCount)links.append(button('상세 보기',()=>list(task.id)));
+   if(canEdit(task))links.append(button('지시 수정',()=>editInstruction(task)));
    row.append(tag,detail,meta,links);rows.append(row);
   }
   if(filter==='done')rows.append(button('오늘 종결한 구매 보기',()=>run(async()=>{
@@ -724,6 +726,20 @@ export async function mountDesk(anchor){
   }
   form.append(hint,button(label,submit,true));
   form.onsubmit=e=>{e.preventDefault();submit()};
+ }
+ function canEdit(t){
+  return board.seat==='director'&&['new','doing'].includes(t.stage);
+ }
+ function editInstruction(t){
+  show('지시 수정');
+  const form=el('form');
+  body.append(el('p',seats[t.seat]+' · '+t.due+' 마감 · '+stages[t.stage]),
+   el('p','담당자와 진행 상태는 그대로 유지됩니다.'+(t.rule_id?' 이번 회차에만 적용됩니다.':''),'td-note'),form);
+  const title=field(form,'title','업무명'),goal=field(form,'goal','지시 내용 및 완료 기준','textarea');
+  title.maxLength=160;title.value=t.title;
+  goal.maxLength=1200;goal.rows=6;goal.value=t.goal;
+  save(form,'수정 저장',data=>app.rpc('edit_team_instruction_v1',{data:{id:t.id,revision:t.revision,...data}}));
+  title.focus();
  }
  function handoff(t){
   show('담당 변경');
@@ -951,6 +967,7 @@ export async function mountDesk(anchor){
    }
    officeChecks(t,card);
    card.append(history,updatesButton(t));
+   if(canEdit(t))card.append(button('지시 수정',()=>editInstruction(t)));
    if(board.seat==='director'&&['new','doing'].includes(t.stage))card.append(button('담당 변경',()=>handoff(t)));
    for(const [stage,label] of Object.entries(actionsFor(t)))card.append(button(label,()=>move(t,stage,label)));
    body.append(card);
