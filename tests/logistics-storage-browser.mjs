@@ -88,6 +88,7 @@ try{
   await tab.click();
   await expect(page.getByText('보관 중인 물품이 없습니다.')).toBeVisible();
   await page.getByRole('button',{name:'+ 보관 등록',exact:true}).click();
+  await expect(page.getByRole('button',{name:'보관 중',exact:true})).toHaveCount(0);
   const customer=page.getByLabel('고객',{exact:true});
   const itemName=page.getByLabel('상품명',{exact:true});
   const start=page.getByLabel('보관 시작일',{exact:true});
@@ -116,6 +117,16 @@ try{
   assert.equal(writes.length,2);
   assert.equal(writes[0].request,writes[1].request);
   assert.equal(writes[0].p.expectedOn,'');
+  await card.getByRole('button',{name:'수정',exact:true}).click();
+  await expect(card).toHaveCount(0);
+  await page.getByLabel('선반 위치',{exact:true}).fill('미저장');
+  await page.getByRole('button',{name:'취소',exact:true}).click();
+  await expect(page.getByLabel('선반 위치',{exact:true})).toHaveValue('미저장');
+  confirmRelease=true;
+  await page.getByRole('button',{name:'취소',exact:true}).click();
+  confirmRelease=false;
+  await expect(card).toContainText('선반 위치 · A-02');
+  await expect(itemName).toHaveCount(0);
   await card.getByRole('button',{name:'수정',exact:true}).click();
   await page.getByLabel('선반 위치',{exact:true}).fill('B-03');
   const planned=await start.inputValue();

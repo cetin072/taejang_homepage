@@ -13,6 +13,7 @@ const pendingKey=()=>`taejang-logistics-pending-v1:${actor()}`;
 const clone=C.copy;
 let cancelPrint, reviewDialog, reviewOpener, reviewListStale;
 let balanceStale=false;
+let walletHistoryDraft=null;
 let storageData, storageDraft, storageDirty=false, storageView={released:false,page:0};
 function report(text,error=false,nearWallet=false){
  if(!root?.isConnected)return;
@@ -55,8 +56,8 @@ async function mutate(action,payload){
   if(storageAction){storageDraft=null;storageDirty=false;}
   try{
    if(storageAction&&tab==='storage'){storageData=null;await readStorage();}else if(!storageAction)await read();
-   render();report(done==='storage.release'?'출고를 완료했습니다.':'저장했습니다.',false,action.startsWith('wallet.'));
-  }catch(e){render();report('저장은 완료됐습니다. 목록은 새로고침으로 다시 확인하세요.',true,action.startsWith('wallet.'));}
+   render(done==='wallet.reverse');report(done==='storage.release'?'출고를 완료했습니다.':'저장했습니다.',false,action.startsWith('wallet.'));
+  }catch(e){render(done==='wallet.reverse');report('저장은 완료됐습니다. 목록은 새로고침으로 다시 확인하세요.',true,action.startsWith('wallet.'));}
  }catch(e){
   if(generation!==epoch||owner!==actor())return;
   // Only a definite server rejection clears the idempotency key. Network/5xx keeps it.
@@ -65,7 +66,10 @@ async function mutate(action,payload){
   report(message(e),true,action.startsWith('wallet.'));showRetry();
  }finally{busy=false;if(root){root.removeAttribute('aria-busy');content.inert=false;}}
 }
-function showRetry(){root?.querySelector('[data-logistics-retry]')?.remove();if(!pending)return;const retry=button('저장 결과 확인 / 같은 요청 재시도',()=>mutate(pending.action,pending.payload));retry.dataset.logisticsRetry='1';(root.querySelector('dialog[open] [data-customer-feedback],dialog[open] [data-quote-review-feedback]')||(pending.action.startsWith('wallet.')&&root.querySelector('[data-wallet-feedback]'))||status).after(retry);}
+function showRetry(){
+ const wallet=root?.querySelector('.lg-wallet-editor');
+ wallet?.querySelectorAll(':scope > .lg-wallet-switch,:scope > form,:scope > [data-wallet-history]').forEach(node=>node.inert=!!pending);
+ root?.querySelector('[data-logistics-retry]')?.remove();if(!pending)return;const retry=button('저장 결과 확인 / 같은 요청 재시도',()=>mutate(pending.action,pending.payload));retry.dataset.logisticsRetry='1';(root.querySelector('dialog[open] [data-customer-feedback],dialog[open] [data-quote-review-feedback]')||(pending.action.startsWith('wallet.')&&root.querySelector('[data-wallet-feedback]'))||status).after(retry);}
 function newQuote(nextCustomer=customer){if(dirty&&!confirm('작성 중인 입력을 버리고 새 견적을 만들까요?'))return;customer=nextCustomer;quoteReturn=null;quote=C.draft(state.settings.data);quote.customerId=customer;confirmed=null;dirty=false;tab='quote';render();}
 async function changeTab(next){
  if(busy||next===tab)return;
@@ -103,7 +107,7 @@ function loadInquiry(request){
  customer='';confirmed=null;quoteReturn=null;dirty=true;tab='quote';render();
  report('현재 ERP 단가로 계산했습니다. 고객·발송지·수량·단가를 확인한 뒤 확정하세요.');
 }
-function render(){if(!permitted()||!root?.isConnected)return;
+function render(keepWalletHistory=false){if(!permitted()||!root?.isConnected)return;
  if(reviewDialog?.isConnected){
   if(confirmed&&tab==='quote'){
    reviewListStale=true;
@@ -111,7 +115,11 @@ function render(){if(!permitted()||!root?.isConnected)return;
   }
   dismissReview();
  }
- walletDirty=false;tabs.querySelectorAll('button').forEach(b=>{const selected=b.dataset.tab===tab;b.classList.toggle('active',selected);b.setAttribute('aria-selected',String(selected));});content.replaceChildren();if(tab==='quote')renderQuote();else if(tab==='customers')renderCustomers();else if(tab==='history')renderHistory();else if(tab==='storage')renderStorage();else if(tab==='topups')void topups(content,siteRpc);else if(tab==='members')void members(content,siteRpc,state.customers,read);else if(tab==='inbox')void inbox(content,siteRpc,loadInquiry,C);else renderSettings();showRetry();}
+ // A copied quote can temporarily replace the history it was opened from.
+ const returningToWallet=tab==='quote'&&quoteReturn==='customers';
+ if(!returningToWallet&&(!keepWalletHistory||tab!=='customers'||walletHistoryDraft?.id!==customer))walletHistoryDraft=null;
+ walletDirty=tab==='customers'&&!!walletHistoryDraft?.dirty;
+ tabs.querySelectorAll('button').forEach(b=>{const selected=b.dataset.tab===tab;b.classList.toggle('active',selected);b.setAttribute('aria-selected',String(selected));});content.replaceChildren();if(tab==='quote')renderQuote();else if(tab==='customers')renderCustomers();else if(tab==='history')renderHistory();else if(tab==='storage')renderStorage();else if(tab==='topups')void topups(content,siteRpc);else if(tab==='members')void members(content,siteRpc,state.customers,read);else if(tab==='inbox')void inbox(content,siteRpc,loadInquiry,C);else renderSettings();showRetry();}
 const wrapPaid = 'wrap-paid';
 const wrapFree = 'wrap-free:';
 const wrapRate = 200;
@@ -336,12 +344,17 @@ function renderQuote(target=content){
  totals();
 }
 function customerChoices(parent,onchange){field(parent,'고객',customer,v=>{customer=v;page=0;void reload();},{options:[['','전체 고객'],...state.customers.map(c=>[c.id,c.name])]});}
-async function reload(){
- if(busy||!mayDiscardInputs())return;
+async function reload(pageIndex=page){
+ const paging=tab==='customers'&&pageIndex!==page;
+ if(busy||content.querySelector('dialog[data-customer-editor][open]'))return;
+ if(tab==='customers'&&pending){report('먼저 저장 결과를 확인하세요.',true,true);return;}
+ if(!paging&&!mayDiscardInputs())return;
  if(tab==='storage'){await loadStorage(storageView,true);return;}
  busy=true;content.inert=true;
- try{await read();settingsDirty=false;render();report('');}
- catch(e){report(message(e),true);}
+ try{
+  await read({pageIndex});page=pageIndex;settingsDirty=false;render(paging);report('');
+  if(paging){content.inert=false;content.querySelector('[data-wallet-heading]')?.focus();}
+ }catch(e){report(message(e),true,paging);}
  finally{busy=false;content.inert=false;}
 }
 const customerInputsDirty=()=>walletDirty||Boolean(root?.querySelector('[data-customer-editor][data-dirty="true"]'));
@@ -366,7 +379,7 @@ function renderCustomers(){
  const panel=el('section','','lg-panel'),head=el('div','','lg-toolbar');head.append(el('h3','고객 관리'),button('+ 고객 등록',()=>customerEditor()));panel.append(head);
  const stats=el('div','','lg-fields');for(const [label,value] of [['등록 고객',state.customers.length+'명'],['충전금 잔액 합계',money(state.customers.reduce((s,c)=>s+Number(c.balance),0))]]){const box=el('div','','lg-card');box.append(el('span',label,'lg-muted'),el('div',value,'lg-stat'));stats.append(box);}panel.append(stats);
  const low=state.customers.filter(lowBalance).length;if(low)panel.append(el('p','충전 안내 필요 '+low+'명 · 잔액 30,000원 이하','lg-low-balance'));
- panel.append(el('p','고객 행을 누르면 충전·사용 내역을 볼 수 있습니다.','lg-help'));
+ panel.append(el('p','고객을 선택한 뒤 충전·차감하거나 거래 이력을 확인하세요.','lg-help'));
  const search=el('input');search.type='search';search.placeholder='고객명 검색';search.setAttribute('aria-label','고객명 검색');search.className='lg-search';search.value=customerSearch;panel.append(search);
  const list=el('div');panel.append(list);
  const profiles=new Map();
@@ -434,7 +447,7 @@ function walletEditor(c){
  const amountDisplay=balanceDisplay(c);amountDisplay.classList.add('lg-stat');
  head.append(heading,amountDisplay);panel.append(head);
  const form=el('form'),fields=el('div','','lg-fields');form.addEventListener('input',()=>walletDirty=true);form.addEventListener('change',()=>walletDirty=true);
- let type='deposit',amount='',memo='',preset='';
+ let {type='deposit',amount='',memo='',preset=''}=walletHistoryDraft||{};
  field(fields,'거래 종류',type,value=>{
   type=value;amountInput.value=amount=preset='';update();
  },{options:[['deposit','입금 확인 · 충전'],['manual','건별 작업비 차감']]});
@@ -479,13 +492,31 @@ function walletEditor(c){
  }
  form.addEventListener('submit',event=>{
   event.preventDefault();
-  if(busy||!form.reportValidity())return;
+  if(busy||pending||form.hidden||!form.reportValidity())return;
   const note=memo.trim()||(type==='deposit'?'입금 확인 · 충전':'');
   if(!note){memoInput.focus();report('작업 내용을 입력하세요.',true,true);return;}
   if(confirm(`${c.name}\n${type==='deposit'?'입금 확인 · 충전':'작업비 차감'} ${money(amount)}\n저장할까요?`))
    void mutate(type==='deposit'?'wallet.deposit':'wallet.manual',{customerId:c.id,amount:Number(amount),memo:note});
  });
- update();form.append(fields,actions,feedback);panel.append(form);content.append(panel);renderEntries(panel);pager(panel);
+ const modes=el('div','','lg-wallet-switch'),history=el('div');
+ history.dataset.walletHistory='1';
+ modes.setAttribute('role','group');modes.setAttribute('aria-label','충전금 업무');
+ const write=button('충전·차감',()=>switchView(false)),list=button('거래 이력',()=>switchView(true));
+ function switchView(showHistory){
+  // Capture only while browsing history. Never reuse these inputs on another customer or a completed payment.
+  walletHistoryDraft=showHistory?{id:c.id,type,amount,memo,preset,dirty:walletDirty}:null;
+  form.hidden=showHistory;history.hidden=!showHistory;
+  write.setAttribute('aria-pressed',String(!showHistory));
+  list.setAttribute('aria-pressed',String(showHistory));
+  if(showHistory&&!history.childElementCount){
+   if(state.entries.length)renderEntries(history);
+   else history.append(el('p','거래 이력이 없습니다.','lg-muted'));
+   if(page||state.entryCount>50)pager(history);
+  }
+ }
+ modes.append(write,list);update();form.append(fields,actions);
+ panel.append(modes,form,history,feedback);content.append(panel);
+ switchView(!!walletHistoryDraft);
 }
 
 function dismissReview(){
@@ -497,7 +528,7 @@ function returnToQuoteList(){
  if(dirty&&!confirm('작성 중인 견적을 버리고 거래 목록으로 돌아갈까요?'))return;
  const retain=reviewDialog?.isConnected&&!reviewListStale;
  dismissReview();tab=quoteReturn;quoteReturn=null;dirty=false;
- if(!retain)render();
+ if(!retain)render(true);
  const opener=reviewOpener?.isConnected?reviewOpener:root.querySelector('[data-wallet-heading],#lg-history-title');
  opener?.focus({preventScroll:true});reviewOpener=null;
 }
@@ -619,7 +650,7 @@ function renderStorageForm(target){
 function renderStorage(){
  if(!storageData)return;
  const {released,page}=storageView;
- if(storageDraft)renderStorageForm(content);
+ if(storageDraft)return renderStorageForm(content);
  const panel=el('section','','lg-panel'), toolbar=el('div','','lg-toolbar'), filters=el('div','','lg-actions');
  for(const [value,label] of [[false,'보관 중'],[true,'출고 완료']]){
   const filter=button(label,()=>{if(value!==released)return loadStorage({released:value,page:0});},value===released);
@@ -628,7 +659,7 @@ function renderStorage(){
  }
  const add=button('+ 보관 등록',()=>editStorage(),true);
  add.dataset.storageAdd='1';
- add.disabled=!!pending||!!storageDraft||!state.customers.length;
+ add.disabled=!!pending||!state.customers.length;
  toolbar.append(filters,add);
  panel.append(toolbar);
  if(!state.customers.length)panel.append(el('p','고객 관리에서 고객을 먼저 등록하세요.','lg-muted'));
@@ -652,7 +683,7 @@ function renderStorage(){
      return mutate('storage.release',{id:item.id,revision:item.revision});
     }
    });
-   edit.disabled=release.disabled=!!pending||!!storageDraft;
+   edit.disabled=release.disabled=!!pending;
    actions.append(edit,release);card.append(actions);
   }
   list.append(card);
@@ -669,7 +700,7 @@ function renderStorage(){
  content.append(panel);
 }
 
-function pager(parent){const bar=el('div','','lg-pager'),back=button('이전',()=>{if(tab==='customers'&&!leaveCustomerInputs())return;page--;void reload();}),next=button('다음',()=>{if(tab==='customers'&&!leaveCustomerInputs())return;page++;void reload();});back.disabled=page===0;next.disabled=(page+1)*50>=(tab==='customers'?state.entryCount:Math.max(state.quoteCount,state.entryCount));bar.append(back,el('span',(page+1)+'페이지'),next);parent.append(bar);}
+function pager(parent){const bar=el('div','','lg-pager'),back=button('이전',()=>reload(page-1)),next=button('다음',()=>reload(page+1));back.disabled=page===0;next.disabled=(page+1)*50>=(tab==='customers'?state.entryCount:Math.max(state.quoteCount,state.entryCount));bar.append(back,el('span',(page+1)+'페이지'),next);parent.append(bar);}
 function renderSettings(){
  const panel=el('section','','lg-panel');panel.append(el('h3','기본 단가 설정'),el('p','새 견적부터 적용','lg-muted'));const data=clone(state.settings.data),fields=el('div','','lg-fields');
  for(const [key,label] of [['shelf','선반 1칸 · 월'],['repack','재포장'],['individualLabel','개별 운송장'],['bundle','합포장'],['photo','사진·실측']])field(fields,label,data[key],v=>{data[key]=Number(v);settingsDirty=true;},{type:'number'});
@@ -711,7 +742,7 @@ function printConfirmed(onClose){
 }
 function clearPrint(){cancelPrint=null;document.body.classList.remove('lg-printing');document.getElementById('logistics-print')?.remove();}
 function resetStorage(){storageData=null;storageDraft=null;storageDirty=false;storageView={released:false,page:0};}
-function revoke(){if(permitted()&&sessionOwner===actor())return;epoch++;pending=null;state=null;quote=null;confirmed=null;dirty=false;resetStorage();dismissReview();reviewOpener=null;root?.replaceChildren(el('p','이 메뉴를 사용할 권한이 없습니다.'));cancelPrint?.();}
+function revoke(){if(permitted()&&sessionOwner===actor())return;epoch++;pending=null;walletHistoryDraft=null;state=null;quote=null;confirmed=null;dirty=false;resetStorage();dismissReview();reviewOpener=null;root?.replaceChildren(el('p','이 메뉴를 사용할 권한이 없습니다.'));cancelPrint?.();}
 for(const event of ['taejang-app-ready','taejang-capabilities-changed','taejang-menu-authority-changed'])document.addEventListener(event,revoke);
 window.addEventListener('storage',event=>{if(event.key==='taejang-staff-session-v1')revoke();});
 async function open(){

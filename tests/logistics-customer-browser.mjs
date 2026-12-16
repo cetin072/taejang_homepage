@@ -43,7 +43,7 @@ window.TaejangApp={getAccessContext:()=>({id:'fixture',account_status:'active'})
  const id=args.p_customer_id;
  const hasEntries=id==='a'||id==='b';
  const entry=c=>({id:'entry-'+c,customer_id:c,customer_name:c==='a'?'변경된 고객 A':'고객 B',type:'debit',source:'quote',amount:savedTotal,memo:'사용 '+c,quote_id:'quote-'+c,created_at:'2026-11-16',actor:'검수',reversed:false});
- return {settings:{data:{...C.copy(C.DEFAULTS),repack:999999},revision:2},customers:C.copy(customers),entries:hasEntries?[entry(id),{...entry(id),id:'manual',quote_id:null,source:'manual',memo:'수기 사용'}]:[],quoteCount:id==='a'?51:0,entryCount:hasEntries?2:0,
+ return {settings:{data:{...C.copy(C.DEFAULTS),repack:999999},revision:2},customers:C.copy(customers),entries:hasEntries?[entry(id),{...entry(id),id:'manual',quote_id:null,source:'manual',memo:'수기 사용'}]:[],quoteCount:id==='a'?51:0,entryCount:id==='b'?51:hasEntries?2:0,
  quotes:id==='a'&&(args.p_page===1||args.p_query==='LQ-HISTORIC')&&!missing?[{id:'quote-a',number:'LQ-HISTORIC',customer_id:'a',snapshot:C.copy(snapshot),total:savedTotal,charged:true}]:[]};
 }};await import('/app/assets/logistics.js');await TaejangLogistics.open();</script>`;
 try{for(const width of [1440,390]){
@@ -65,7 +65,7 @@ try{for(const width of [1440,390]){
  await expect(rowB().locator('.lg-low-balance')).toHaveCount(0);
  await expect(p.getByText('충전 안내 필요 1명 · 잔액 30,000원 이하',{exact:true})).toBeVisible();
  const heading=()=>p.locator('[data-wallet-heading]');
- await rowA().getByRole('cell').nth(2).click();await expect(heading()).toHaveText('변경된 고객 A · 충전금');await expect(heading()).toBeFocused();await expect(rowA()).toHaveClass(/is-selected/);await expect(p.getByRole('cell',{name:'사용 a',exact:true})).toBeVisible();
+ await rowA().getByRole('cell').nth(2).click();await expect(heading()).toHaveText('변경된 고객 A · 충전금');await expect(heading()).toBeFocused();await expect(rowA()).toHaveClass(/is-selected/);await expect(p.getByRole('cell',{name:'사용 a',exact:true})).toHaveCount(0);
  const payment=p.getByLabel('금액 (원)',{exact:true});
  const wallet=p.locator('.lg-wallet-editor');
  const walletForm=wallet.locator('form');
@@ -74,8 +74,14 @@ try{for(const width of [1440,390]){
  const direct=preset('직접 입력');
  const checkWallet=async(mode,label,after)=>{
   await expect(walletForm).toContainText('저장 후 잔액 '+after);
-  const action=await preset(label).boundingBox(),history=await wallet.locator('table').boundingBox();
-  assert.ok(action && history && history.y-action.y-action.height>=12,mode+' 저장 버튼과 내역 사이 간격');
+  await expect(preset(label)).toBeVisible();
+  const before=await payment.inputValue();
+  await preset('거래 이력').click();
+  await expect(walletForm).toBeHidden();
+  await expect(wallet.getByRole('cell',{name:'사용 a',exact:true})).toBeVisible();
+  await preset('충전·차감').click();
+  await expect(wallet.locator('table')).toBeHidden();
+  await expect(payment).toHaveValue(before);
   assert.ok(await walletForm.evaluate(form=>form.scrollWidth<=form.clientWidth),mode+' 입력 영역 넘침');
   await wallet.screenshot({path:output+'/wallet-'+mode+'-'+width+'.png'});
  };
@@ -101,12 +107,13 @@ try{for(const width of [1440,390]){
  const memo=wallet.getByLabel('작업 내용 (필수)',{exact:true});
  await memo.fill('포장 작업');
  await checkWallet('debit','작업비 차감 저장','26,400원');
+ await expect(memo).toHaveValue('포장 작업');
  await memo.clear();await transaction.selectOption('deposit');
  await expect(payment).toHaveValue('');
  await expect(direct).toHaveAttribute('aria-pressed','true');
  assert.equal(await p.evaluate(()=>window.walletSubmits),0);
  assert.equal(await p.evaluate(()=>writes),0);
- console.log('PASS '+width+'px: wallet presets, custom amount, safe type changes, transaction preview and spacing');
+ console.log('PASS '+width+'px: wallet presets, custom amount, safe type changes, transaction preview and separate history');
  await payment.fill('99999');assert.equal(await payment.evaluate(n=>n.validity.rangeUnderflow),true);
  await payment.fill('100000');assert.equal(await payment.evaluate(n=>n.validity.valid),true);
  // Selecting the already selected customer keeps typed input.
@@ -131,11 +138,21 @@ try{for(const width of [1440,390]){
  await expect(edit).toHaveCount(0);await expect(heading()).toHaveText('변경된 고객 A · 충전금');
  // Search survives selection; failed reads preserve the selected customer's inputs.
  await p.getByLabel('고객명 검색').fill('고객');await p.evaluate(()=>fail=true);await rowB().getByRole('button',{name:'충전·사용',exact:true}).click();await expect(p.locator('.lg-status.error')).toBeVisible();await expect(heading()).toHaveText('변경된 고객 A · 충전금');await p.evaluate(()=>{fail=false;slow=true;});
- await rowB().getByRole('cell').nth(2).click();await rowA().getByRole('cell').nth(2).dispatchEvent('click');await expect(heading()).toHaveText('고객 B · 충전금');await expect(p.getByRole('cell',{name:'사용 b',exact:true})).toBeVisible();
+ await rowB().getByRole('cell').nth(2).click();await rowA().getByRole('cell').nth(2).dispatchEvent('click');await expect(heading()).toHaveText('고객 B · 충전금');await payment.fill('150000');
+ await preset('거래 이력').click();await expect(p.getByRole('cell',{name:'사용 b',exact:true})).toBeVisible();
+ await p.evaluate(()=>fail=true);await preset('다음').click();
+ await expect(wallet.locator('[data-wallet-feedback]')).toBeVisible();
+ await expect(wallet).toContainText('1페이지');
+ await p.evaluate(()=>fail=false);await preset('다음').click();await expect(wallet).toContainText('2페이지');
+ await preset('충전·차감').click();await expect(payment).toHaveValue('150000');
  await rowA().getByRole('cell').nth(2).click();await expect(heading()).toHaveText('변경된 고객 A · 충전금');await expect(p.getByLabel('고객명 검색')).toHaveValue('고객');await p.evaluate(()=>slow=false);
+ await p.getByRole('button',{name:'새로고침',exact:true}).click();
+ await expect(heading()).toHaveText('변경된 고객 A · 충전금');
+ assert.equal(await p.evaluate(()=>reads.at(-1).p_page),0);
  await p.screenshot({path:output+'/customers-'+width+'.png',fullPage:true});
  // Linked quote is on a different API page, uses the old customer and frozen totals.
  const writesBefore=await p.evaluate(()=>writes);
+ await preset('거래 이력').click();
  const originAction=p.getByRole('button',{name:'확정 견적 / PDF',exact:true});await originAction.evaluate(node=>window.originalQuoteTrigger=node);
  await p.getByRole('cell',{name:'사용 a',exact:true}).click();const quoteReview=p.getByRole('dialog',{name:'물류 견적서',exact:true});await expect(quoteReview).toBeVisible();
  const reviewBounds=await quoteReview.boundingBox();assert.ok(reviewBounds&&reviewBounds.x+reviewBounds.width>=width-1&&(width===390?reviewBounds.x<1:reviewBounds.x>0));
@@ -207,6 +224,8 @@ try{for(const width of [1440,390]){
  }
  await rowC.getByRole('button',{name:'충전·사용',exact:true}).click();
  await expect(heading()).toHaveText('신규 고객 C · 충전금');
+ await preset('거래 이력').click();
+ await expect(wallet.getByText('거래 이력이 없습니다.')).toBeVisible();
  await expect(p.locator('.lg-entry-row')).toHaveCount(0);
  await rowC.getByRole('button',{name:'새 견적',exact:true}).click();
  const quoteCustomer=p.getByLabel('고객명',{exact:true});
