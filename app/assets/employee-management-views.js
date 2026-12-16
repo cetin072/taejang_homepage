@@ -208,6 +208,13 @@
           section.append(notice);
         }
       }
+      const instructors = arr(context.external_instructors);
+      if (instructors.length) {
+        const group = el('details', null, 'employee-protected-note');
+        group.append(el('summary', '외부 강사 · ' + instructors.length + '명'));
+        group.append(meta(instructors.map(person => [person.full_name, person.assignment])));
+        section.append(group);
+      }
       render(); section.append(count, filters, head, list); return section;
     }
 
