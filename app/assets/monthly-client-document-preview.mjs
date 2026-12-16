@@ -21,6 +21,11 @@ export async function previewWord(frame, bytes, filename) {
     p.style.marginTop=points(attr(sp,'before')); p.style.marginBottom=points(attr(sp,'after'));
     p.style.lineHeight=attr(sp,'line')?points(attr(sp,'line')):'1.35';
     p.style.textAlign=attr(child(pr,'jc'),'val') || 'left';
+    const ind=child(pr,'ind');
+    if(ind){
+      p.style.paddingLeft=points(attr(ind,'left'));
+      p.style.textIndent=points(-Number(attr(ind,'hanging')||0));
+    }
     if(child(pr,'pBdr')) p.style.borderBottom='1.2pt solid #222';
     for(const run of Array.from(node.children).filter(x=>x.localName==='r')){
       const span=doc.createElement('span'),rp=child(run,'rPr');

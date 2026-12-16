@@ -74,3 +74,25 @@ for (const [stage,plan,count] of [['notice','three_step',1],['quote','three_step
   }
   console.log(stage,plan,count+' pages');
 }
+
+// One advance notice can cover different sites. Result dates must follow their own rows.
+const activities=[
+  {date:'2026-11-19',place:'검수 운동장',title:'환경정화',detail:'합성 보행로 정비'},
+  {date:'2026-11-25',place:'검수 급식소',title:'급식 봉사',detail:'배식 보조'}
+];
+const mixed={...common,activities,perfDates:activities.map(row=>row.date),actualPerfDates:['2026-11-20','2026-11-26'],
+  reportDate:'2026-11-27',quoteDate:'2026-11-13',serviceType:'custom',customService:{item:'정기 용역',report:'11월 정기 용역',work:[]},
+  completedActivities:[activities[0],{...activities[1],detail:'식탁 정리'}],safetySummary:'본사 실내 안전교육'};
+for(const stage of ['notice','advance','result']){
+  const pair=await renderCompanyDocuments({common:mixed,company:companies[0],stage,plan:'three_step',settings});
+  const pageText=execFileSync('pdftotext',['-layout','-','-'],{input:pair.pdf,encoding:'utf8'}).replace(/\s/g,'');
+  assert.match(pageText,/5,439,000/);
+  if(stage==='result'){
+    assert.match(pageText,/26일.*검수급식소.*식탁정리/);
+    assert.doesNotMatch(pageText,/배식보조|서명징구|안전조끼/);
+  }else{
+    assert.match(pageText,/19일.*검수운동장.*25일.*검수급식소.*배식보조/);
+    assert.doesNotMatch(pageText,/식탁정리/);
+  }
+}
+await assert.rejects(renderCompanyDocuments({...afterWork,common:{...mixed,actualPerfDates:['2026-11-20']},plan:'three_step'}),/활동마다/);
