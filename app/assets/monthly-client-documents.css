@@ -86,3 +86,15 @@
   border: 1px solid #c7d7cd;
   background: white;
 }
+.mcd-document-picks {
+  display:flex;flex-wrap:wrap;gap:8px 20px;min-width:0;margin:4px 0 0;
+  padding:8px 12px;border:1px solid var(--line,#d8dfdb);border-radius:10px;
+}
+.mcd-document-picks legend {font-size:.86rem;font-weight:600;padding:0 4px}
+.mcd-document-picks label {cursor:pointer;min-height:38px}
+.mcd-document-picks input {accent-color:#215d45}
+.mcd-document-hint,.mcd-sent p {font-size:.9rem;line-height:1.55;color:var(--sub,#495950);margin:0 0 8px}
+.mcd-sent {border-top:1px solid var(--line,#d8dfdb);padding-top:12px;margin-top:16px}
+.mcd-sent summary {cursor:pointer;font-weight:650;margin-bottom:10px}
+.mcd-sent label {margin-block:10px}
+.mcd-sent input[type=file] {box-sizing:border-box}

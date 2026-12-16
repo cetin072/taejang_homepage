@@ -1,3 +1,4 @@
+import { prepareMonthlyPdf } from './build-monthly-pdf.mjs';
 import './build-promotion-editor.mjs';
 import { publishSearch } from './public-search.mjs';
 import { cp, mkdir, rm, stat } from 'node:fs/promises';
@@ -121,6 +122,7 @@ await mkdir(outputRoot, { recursive: true });
 for (const file of PUBLIC_ROOT_FILES) await copyRequiredFile(file);
 for (const directory of PUBLIC_DIRECTORIES) await copyRequiredDirectory(directory);
 for (const file of REQUIRED_BINARY_FILES) await copyRequiredFile(file);
+await prepareMonthlyPdf(outputRoot);
 
 await renderPublicLibrary(outputRoot);
 const generated = await generatePublicArticles({ repoRoot, outputRoot });
