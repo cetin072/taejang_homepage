@@ -11,7 +11,7 @@ import { usePlatform } from '@/src/providers/platform-provider';
 import type { PlatformSupabaseClient } from '@/src/platform/supabase';
 import {
   actionsFor, addPost, approvals, decide, type Purchase, checklist, closed, createTask, isLate, labels, listPosts, loadDesk,
-  loadPhoto, rowsFor, seats, sendMove, undoReview,
+  listCount, loadPhoto, rowsFor, seats, sendMove, undoReview,
   type Board, type Filter, type Post, type Seat, type Stage, type Task,
 } from '@/src/features/team/desk';
 import { selectPhoto } from '@/src/features/team/photo';
@@ -46,7 +46,7 @@ function Desk({ client }: { client: PlatformSupabaseClient }) {
   const [board, setBoard] = useState<Board|null>(null);
   const [filter, setFilter] = useState<Filter>('action');
   const [taskId, setTaskId] = useState('');
-  const [pending, setPending] = useState<Purchase[]|null>([]);
+  const [pending, setPending] = useState<Purchase[]|null|undefined>(undefined);
   const [purchase, setPurchase] = useState<Purchase>();
   const [creating, setCreating] = useState(false);
   const [action, setAction] = useState<Op|null>(null);
@@ -79,6 +79,7 @@ function Desk({ client }: { client: PlatformSupabaseClient }) {
       identity.current=next?.seat;
       setBoard(next);setVisible(true);
       if(next?.seat==='director') {
+        if (!quiet) setPending(undefined);
         const list=await approvals(client).catch(()=>null);
         if(n===sequence.current)setPending(list);
       } else setPending([]);
@@ -157,6 +158,8 @@ function Desk({ client }: { client: PlatformSupabaseClient }) {
   }
   const available=visible&&board;
   const tasks=board?rowsFor(board,filter):[];
+  const countFor = (key:Filter) => board && listCount(board.seat,key,
+    key===filter ? tasks.length : rowsFor(board,key).length,pending);
   return <KeyboardAvoidingView style={[s.page,{paddingTop:insets.top}]} behavior={Platform.OS==='ios'?'padding':undefined}>
     <View style={s.bar}>
       <Action label={creating||taskId||purchase?'뒤로':'직원 홈'} onPress={back} disabled={busy}/>
@@ -197,9 +200,12 @@ function Desk({ client }: { client: PlatformSupabaseClient }) {
             <Text style={[s.bold,s.fill]}>{seats[board.seat]} · {board.today}</Text>
             {board.seat==='director'?<Action label="업무 지시" primary onPress={()=>{setCreating(true);setNotice('');setUndo(null);scroll.current?.scrollTo({y:0})}}/>:null}
           </View>
-          <View style={s.row}>{(Object.keys(tabs) as Filter[]).map(key=>
-            <Action key={key} label={tabs[key]+' '+(rowsFor(board,key).length+(key==='action'?(pending?.length||0):0))} primary={filter===key} onPress={()=>setFilter(key)} />)}</View>
-          {filter==='action'&&board.seat==='director'?pending===null?
+          <View style={s.row}>{(Object.keys(tabs) as Filter[]).map(key=>{
+            const count=countFor(key);
+            return <Action key={key} label={count===null ? tabs[key] : tabs[key]+' '+count} primary={filter===key} onPress={()=>setFilter(key)} />;
+          })}</View>
+          {filter==='action'&&board.seat==='director'?pending===undefined?
+            <Text style={s.muted}>구매 승인 요청을 확인하고 있습니다.</Text>:pending===null?
             <Text style={s.warning}>구매 요청을 불러오지 못했습니다. 새로고침해 주세요.</Text>:
             pending.map(p=><Pressable accessibilityRole="button" key={p.id} style={s.card} onPress={()=>{setNotice('');setUndo(null);setPurchase(p)}}>
               <Text style={s.link}>{seats[p.seat]} · 구매 승인 요청 · {p.due}</Text>
@@ -215,7 +221,7 @@ function Desk({ client }: { client: PlatformSupabaseClient }) {
               <Text style={s.link}>상세 · 댓글 · 결과 사진  ›</Text>
             </Pressable>
           </View>)}
-          {!tasks.length&&!(filter==='action'&&pending?.length)?<Text style={s.body}>{filter==='action'?'지금 처리할 업무가 없습니다.':'해당 업무가 없습니다.'}</Text>:null}
+          {!error&&countFor(filter)===0?<Text style={s.body}>{filter==='action'?'지금 처리할 업무가 없습니다.':'해당 업무가 없습니다.'}</Text>:null}
         </View>}
       </View>:null}
     </ScrollView>

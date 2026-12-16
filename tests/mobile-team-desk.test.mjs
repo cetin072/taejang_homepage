@@ -42,6 +42,26 @@ test('mobile team inbox uses server scope and distinguishes denied access from f
   await assert.rejects(desk.loadDesk({ rpc: async () => { throw new Error('offline'); } }));
 });
 
+test('team home separates access denial, actual zero counts and failed summary reads', async () => {
+  const empty = { action: 0, late: 0, today: 0, fresh: 0, decisions: 0, purchases: 0 };
+  assert.deepEqual(await desk.loadInbox(client(empty)), empty);
+  assert.equal(await desk.loadInbox(client(null)), null);
+  assert.equal(await desk.loadInbox(client(null, { code: '42501' })), null);
+  await assert.rejects(desk.loadInbox(client(null, { code: '503' })));
+  await assert.rejects(desk.loadInbox(client({ ...empty, purchases: -1 })), /INVALID_INBOX/);
+  await assert.rejects(desk.loadInbox(client({})), /INVALID_INBOX/);
+});
+
+test('director action count stays unknown until purchase approvals load, including on failed reads', async () => {
+  assert.equal(desk.listCount('director', 'action', 0, undefined), null);
+  assert.equal(desk.listCount('director', 'action', 0, null), null);
+  assert.equal(desk.listCount('director', 'action', 0, []), 0);
+  assert.equal(desk.listCount('director', 'action', 2, [{ id: 'a' }]), 3);
+  assert.equal(desk.listCount('director', 'open', 3, null), 3);
+  assert.equal(desk.listCount('shipping', 'action', 2, null), 2);
+  await assert.rejects(desk.approvals(client({})), /INVALID_APPROVALS/);
+});
+
 test('mobile counts follow actionable work per seat and KST completion day, not the device day', () => {
   const past = '2026-12-14';
   const tasks = ['new', 'doing', 'issue', 'decision', 'review', 'idea', 'closed', 'declined']
