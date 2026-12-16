@@ -7,6 +7,10 @@ group = 'expo.modules.taejangfieldphoto'
 version = '1.0.0'
 android {
   namespace 'expo.modules.taejangfieldphoto'
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
 }
 dependencies {
   implementation 'androidx.core:core-ktx:1.17.0'

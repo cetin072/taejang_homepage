@@ -73,6 +73,8 @@ test('cancel, decode failure and foreign capture paths never send a replacement'
 
 test('Android capture delegates to the camera with a scoped output URI and no added permission', () => {
   const base='modules/taejang-field-photo/android/src/main/';
+  const gradle=read('modules/taejang-field-photo/android/build.gradle');
+  assert.match(gradle,/defaultConfig\s*\{[^}]*versionName\s+'[^']+'/);
   const manifest=read(base+'AndroidManifest.xml');
   assert.doesNotMatch(manifest,/uses-permission/);
   assert.match(manifest,/android:exported="false"/);
