@@ -1,9 +1,9 @@
+import { screenStyles, ScreenButton } from '@/src/features/common/screen';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Button,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -87,12 +87,14 @@ function Choice<T extends string>({
         {options.map(option => (
           <Pressable
             key={option.value}
+            accessibilityLabel={option.label}
+            accessibilityState={{ selected: value === option.value }}
             accessibilityRole="button"
             style={[styles.choice, value === option.value ? styles.choiceActive : null]}
             onPress={() => onChange(option.value)}
           >
             <Text style={value === option.value ? styles.choiceTextActive : styles.choiceText}>
-              {option.label}
+              {value === option.value ? '✓ ' : ''}{option.label}
             </Text>
           </Pressable>
         ))}
@@ -207,11 +209,14 @@ export default function PromotionScreen() {
     <View style={[styles.page, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <StatusBar style="dark" />
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        <Button title="← 직원 홈으로" onPress={() => router.back()} />
+        <Pressable accessibilityRole="button" accessibilityLabel="홈으로 돌아가기"
+          onPress={() => router.replace('/')} style={styles.back}>
+          <Text style={styles.backText}>← 홈</Text>
+        </Pressable>
 
         <View style={styles.intro}>
           <Text style={styles.eyebrow}>홍보직원 업무</Text>
-          <Text style={styles.title}>작성·상신·보완</Text>
+          <Text accessibilityRole="header" style={styles.title}>작성·상신·보완</Text>
           <Text style={styles.help}>
             글을 작성해 운영팀장에게 상신하세요. 최종 승인단계는 서버 규칙과 관리자 검토가 결정합니다.
           </Text>
@@ -221,7 +226,7 @@ export default function PromotionScreen() {
 
         {editable.length ? (
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>이어 작성할 글</Text>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>이어 작성할 글</Text>
             {editable.map(item => (
               <Pressable
                 key={item.content_id}
@@ -242,7 +247,7 @@ export default function PromotionScreen() {
 
         {submitted.length ? (
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>상신 현황</Text>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>상신 현황</Text>
             {submitted.map(item => (
               <View key={item.content_id} style={styles.statusRow}>
                 <Text style={styles.itemTitle}>{item.title}</Text>
@@ -263,9 +268,9 @@ export default function PromotionScreen() {
 
         {workspace ? (
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>{draft.contentId ? '콘텐츠 수정·보완' : '새 홍보글 작성'}</Text>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>{draft.contentId ? '콘텐츠 수정·보완' : '새 홍보글 작성'}</Text>
             {draft.contentId ? (
-              <Button
+              <ScreenButton secondary busy={busy}
                 title="새 글로 초기화"
                 onPress={() => {
                   setDraft(EMPTY_DRAFT);
@@ -373,14 +378,14 @@ export default function PromotionScreen() {
             ) : null}
 
             <View style={styles.actionRow}>
-              <Button title={busy ? '저장 중…' : '임시저장'} disabled={busy} onPress={() => void save(false)} />
-              <Button title={busy ? '처리 중…' : '저장 후 운영팀장 상신'} disabled={busy} onPress={() => void save(true)} />
+              <ScreenButton secondary title={busy ? '저장 중…' : '임시저장'} busy={busy} onPress={() => void save(false)} />
+              <ScreenButton title={busy ? '처리 중…' : '저장 후 운영팀장 상신'} busy={busy} onPress={() => void save(true)} />
             </View>
           </View>
         ) : null}
 
         {message ? (
-          <Text style={messageError ? styles.error : styles.message}>{message}</Text>
+          <Text accessibilityLiveRegion="polite" style={messageError ? styles.error : styles.message}>{message}</Text>
         ) : null}
       </ScrollView>
     </View>
@@ -388,25 +393,15 @@ export default function PromotionScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#f4f7f4' },
-  scroll: { gap: 16, padding: 20 },
+  ...screenStyles,
   intro: { gap: 6 },
-  eyebrow: { color: '#654b8d', fontSize: 13, fontWeight: '800' },
-  title: { color: '#382650', fontSize: 28, fontWeight: '800' },
-  help: { color: '#60746a', fontSize: 14, lineHeight: 21 },
-  card: {
-    gap: 13,
-    padding: 18,
-    borderRadius: 16,
-    backgroundColor: '#ffffff',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#d4e0d7',
-  },
+  eyebrow: { color: '#315e47', fontSize: 15, fontWeight: '800' },
+  help: { color: '#475e51', fontSize: 15, lineHeight: 21 },
   sectionTitle: { color: '#173f31', fontSize: 20, fontWeight: '800' },
-  item: { gap: 5, padding: 13, borderRadius: 12, backgroundColor: '#f6f2fb' },
-  itemStatus: { color: '#654b8d', fontSize: 12, fontWeight: '800' },
-  itemTitle: { color: '#382650', fontSize: 16, fontWeight: '800' },
-  revision: { color: '#9a5c09', fontSize: 13, fontWeight: '700' },
+  item: { minHeight: 48, gap: 5, padding: 13, borderRadius: 12, backgroundColor: '#edf4ef' },
+  itemStatus: { color: '#315e47', fontSize: 12, fontWeight: '800' },
+  itemTitle: { color: '#173f31', fontSize: 16, fontWeight: '800' },
+  revision: { color: '#9a5c09', fontSize: 15, fontWeight: '700' },
   statusRow: { gap: 4, paddingVertical: 7, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#e3e8e4' },
   feedbackCard: {
     gap: 7,
@@ -416,12 +411,13 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: '#e1c58d',
   },
-  feedbackTitle: { color: '#80510e', fontSize: 14, fontWeight: '900' },
+  feedbackTitle: { color: '#80510e', fontSize: 15, fontWeight: '900' },
   feedbackText: { color: '#68481d', fontSize: 15, lineHeight: 22 },
   field: { gap: 7 },
-  label: { color: '#344b40', fontSize: 14, fontWeight: '800' },
+  label: { color: '#344b40', fontSize: 15, fontWeight: '800' },
   choiceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   choice: {
+    minHeight: 48, maxWidth: '100%', justifyContent: 'center',
     paddingHorizontal: 10,
     paddingVertical: 9,
     borderRadius: 10,
@@ -429,9 +425,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#cbd7cf',
   },
-  choiceActive: { backgroundColor: '#e8ddf5', borderColor: '#8165a7' },
-  choiceText: { color: '#4e6157', fontSize: 13, fontWeight: '700' },
-  choiceTextActive: { color: '#493064', fontSize: 13, fontWeight: '800' },
+  choiceActive: { backgroundColor: '#173f31', borderColor: '#173f31' },
+  choiceText: { color: '#4e6157', fontSize: 15, fontWeight: '700' },
+  choiceTextActive: { color: '#ffffff', fontSize: 15, fontWeight: '800' },
   input: {
     minHeight: 48,
     paddingHorizontal: 13,
@@ -450,7 +446,7 @@ const styles = StyleSheet.create({
     borderRadius: 9,
     backgroundColor: '#eef4ef',
     color: '#4b6255',
-    fontSize: 13,
+    fontSize: 15,
     lineHeight: 19,
   },
   actionRow: { gap: 10 },
@@ -459,13 +455,13 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: '#e6f0e9',
     color: '#214b35',
-    fontSize: 14,
+    fontSize: 15,
   },
   error: {
     padding: 12,
     borderRadius: 10,
     backgroundColor: '#fdeaea',
     color: '#8b2f2f',
-    fontSize: 14,
+    fontSize: 15,
   },
 });

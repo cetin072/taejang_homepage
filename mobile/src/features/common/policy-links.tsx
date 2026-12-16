@@ -27,7 +27,7 @@ export function PolicyLinks({ includeAccountDeletion = false }: { includeAccount
 
 const styles = StyleSheet.create({
   links: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  linkButton: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 7 },
-  linkText: { color: '#35624d', fontSize: 13, fontWeight: '800' },
-  deleteText: { color: '#7c3932', fontSize: 13, fontWeight: '800' },
+  linkButton: { maxWidth: '100%', minHeight: 48, justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 7 },
+  linkText: { color: '#35624d', fontSize: 15, fontWeight: '800' },
+  deleteText: { color: '#7c3932', fontSize: 15, fontWeight: '800' },
 });
