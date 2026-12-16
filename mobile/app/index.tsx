@@ -650,9 +650,19 @@ export default function HomeScreen() {
               />
             ) : null}
             {client && !accessError && access.id === session.user.id && !access.role_simulation?.active &&
-             (!isQaApp || (qaInspection === 'server' && qaPersona === 'operations_lead')) &&
-             access.actual_roles?.some(role => role.code && teamRoles.has(role.code)) ? (
-              <TeamHome key={session.user.id} client={client} />
+             (!isQaApp || (qaInspection === 'server' && qaPersona === 'operations_lead')) ? (
+              <>
+                {access.actual_roles?.some(role => role.code && teamRoles.has(role.code)) ? (
+                  <TeamHome key={session.user.id} client={client} />
+                ) : null}
+                {access.capabilities?.includes('attendance.admin_view') ? (
+                  <Pressable accessibilityRole="button" accessibilityLabel="직원 근태 현황"
+                    style={({ pressed }) => [styles.overviewLink, pressed && styles.actionPressed]}
+                    onPress={() => router.push('/attendance-overview')}>
+                    <Text style={styles.overviewText}>직원 근태 현황 ›</Text>
+                  </Pressable>
+                ) : null}
+              </>
             ) : null}
             {noticeFeature?.state !== 'hidden' ? <NoticeHomeAction /> : null}
             {showWorkPlatform ? (
@@ -800,6 +810,9 @@ const styles = StyleSheet.create({
   settingsButton: { minHeight: 42, minWidth: 52, alignItems: 'center', justifyContent: 'center' },
   settingsText: { color: '#66766d', fontSize: 13, fontWeight: '800' },
   actions: { gap: 14 },
+  overviewLink: { minHeight: 48, justifyContent: 'center', alignItems: 'center', borderRadius: 16,
+    borderWidth: 1, borderColor: '#9db2a2', backgroundColor: '#fff' },
+  overviewText: { fontSize: 17, fontWeight: '800', color: '#234e3a' },
   primaryAction: {
     alignItems: 'center',
     justifyContent: 'center',
