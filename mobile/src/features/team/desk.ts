@@ -120,3 +120,19 @@ export function decide(client:Client, item:Purchase, approve:boolean, note:strin
     id:item.id,revision:item.revision,note:note.trim(),
   },'purchase_desk_v1');
 }
+
+export type TeamAlert =
+  | { type: 'tasks' | 'purchases'; id: string; revision: number }
+  | { type: 'approved' | 'declined'; item: string; note: string };
+
+export async function loadTeamAlert(client: Client, event: string): Promise<TeamAlert | null> {
+  const { data, error } = await client.rpc('my_team_alert', { p_event: event });
+  if (error?.code === '42501' || error?.code === '22P02') return null;
+  if (error) throw error;
+  if (data == null) return null;
+  if ((data.type === 'tasks' || data.type === 'purchases') && typeof data.id === 'string'
+    && Number.isSafeInteger(data.revision)) return data;
+  if ((data.type === 'approved' || data.type === 'declined') && typeof data.item === 'string'
+    && typeof data.note === 'string') return data;
+  throw new Error('INVALID_TEAM_ALERT');
+}

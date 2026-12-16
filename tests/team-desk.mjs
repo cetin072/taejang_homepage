@@ -48,6 +48,7 @@ const original={id:randomUUID(),person,held:'2025-01-01T14:00',kind:'정기',pla
 await db.exec(readFileSync('supabase/migrations/20261215155000_team_grievance_summary.sql','utf8'));
 await db.exec(readFileSync('supabase/migrations/20261216030000_team_instruction_edit.sql','utf8'));
 const edit=async data=>(await db.query('select public.edit_team_instruction_v1($1) as val',[JSON.stringify(data)])).rows[0].val;
+await (await import('./helpers/team-push.mjs')).checkTeamPush({db,login,call,buyCall,edit,task,director,field,office,shipping});
 async function grievanceSummary(){
  return (await db.query('select public.team_grievance_summary_v1() as val')).rows[0].val;
 }

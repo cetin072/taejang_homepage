@@ -11,9 +11,14 @@ import { usePlatform } from '@/src/providers/platform-provider';
 function deepLinkPathFromResponse(response: Notifications.NotificationResponse | null) {
   const data = response?.notification.request.content.data as {
     target?: unknown;
+    eventId?: unknown;
     noticeId?: unknown;
     scheduleId?: unknown;
   } | undefined;
+  if (data?.target === 'team' && !isQaApp && typeof data.eventId === 'string'
+    && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.eventId)) {
+    return { pathname: '/team' as const, params: { alert: data.eventId } };
+  }
   if (data?.target === 'attendance') return '/' as const;
   if (data?.target === 'notice' && typeof data.noticeId === 'string' && data.noticeId) return noticeDeepLinkPath(data.noticeId);
   if (data?.target === 'schedule' && typeof data.scheduleId === 'string' && data.scheduleId) return scheduleDeepLinkPath(data.scheduleId);
