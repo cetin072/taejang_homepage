@@ -86,3 +86,13 @@
   border: 1px solid #c7d7cd;
   background: white;
 }
+.mcd-actual-dates { grid-column: 1 / -1; display:flex; flex-wrap:wrap; align-items:end; gap:10px 16px; min-width:0; }
+.mcd-actual-row { display:flex; align-items:end; gap:8px; min-width:0; }
+.mcd-actual-dates :is(label,input,button) { margin:0; }
+.mcd-actual-row input { box-sizing:border-box; min-height:44px; }
+.mcd-actual-row button { flex:none; width:auto; }
+@media(max-width:600px) {
+  .mcd-email-dialog .mcd-output-sections ~ .mcd-actions { position:static; }
+  .mcd-actual-row { width:100%; }
+  .mcd-actual-row .mcd-field { flex:1; }
+}
