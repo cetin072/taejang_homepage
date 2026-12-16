@@ -9,7 +9,6 @@
     { key:'people-attendance', label:'인사·근태관리', legacyKeys:['employee-account','payroll'] },
     { key:'work-schedule', label:'업무·일정관리', legacyKeys:['work-reports','operations'] },
     { key:'promotion-homepage', label:'홍보·홈페이지', legacyKeys:['promotion','homepage'] },
-    { key:'support', label:'지원사업 관리' },
     { key:'official_channels', label:'공식 채널' }
   ]);
 
@@ -18,11 +17,11 @@
     { key:'strategy.reports', label:'내 전략보고', section:'전략·경영관리', capabilities:[], visibleRoles:['operations_manager'] },
 
     { key:'erp_sales.manage', label:'매출·정산', section:'매출·정산관리', capabilities:['erp_sales.read'], visibleRoles:['operations_manager'] },
-    { key:'erp_sales.quotation', label:'공용 견적서', section:'매출·정산관리', capabilities:['erp_sales.read'], visibleRoles:['operations_manager'] },
+    { key:'erp_sales.quotation', authorityKey:'erp_sales.manage', label:'공용 견적서', section:'매출·정산관리', capabilities:['erp_sales.read'], visibleRoles:['operations_manager'] },
 
     { key:'logistics.manage', label:'물류 견적·거래', section:'매출·정산관리', capabilities:[], visibleRoles:['department_lead','promotion_lead','operations_manager','ceo'] },
 
-    { key:'erp_sales.contracts', label:'용역 계약·월 매출', section:'용역 관리', capabilities:['erp_sales.read'], visibleRoles:['operations_manager'] },
+    { key:'erp_sales.contracts', authorityKey:'erp_sales.manage', label:'용역 계약·월 매출', section:'용역 관리', capabilities:['erp_sales.read'], visibleRoles:['operations_manager'] },
     { key:'monthly_client_documents.manage', label:'월간 용역 서류', section:'용역 관리', capabilities:['monthly_client_documents.manage'], visibleRoles:['operations_manager'] },
 
     { key:'employee.manage', label:'직원 관리', section:'인사·근태관리', capabilities:['employee.view_all','employee.view_scoped'] },
@@ -50,10 +49,6 @@
     { key:'homepage.content', label:'내용 수정 요청', section:'홍보·홈페이지', capabilities:['homepage.draft','homepage.review','homepage.approve_apply'] },
     { key:'homepage.direct', label:'직접 편집', section:'홍보·홈페이지', capabilities:['homepage.direct_edit'] },
 
-    { key:'support.radar', label:'지원사업 찾기', section:'지원사업 관리', capabilities:['support_radar.management_view'] },
-    { key:'support.mywork', label:'내 지원사업', section:'지원사업 관리', capabilities:['support_radar.assigned_work'] },
-    { key:'support.profile', label:'기업 프로필', section:'지원사업 관리', capabilities:['support_radar.management_view','support_radar.management_edit'] },
-
     { key:'platform.settings', label:'설정', section:null, capabilities:['platform.navigation.manage'], locked:true },
 
     { key:'public.homepage', label:'홈페이지', section:'공식 채널', public:true, locked:true },
@@ -73,7 +68,6 @@
     '공개 홍보글 관리':'promotion.existing',
     '홈페이지 내용 관리':'homepage.content',
     '홈페이지 직접 수정':'homepage.direct',
-    '지원사업 레이더':'support.radar',
     '팀 직원 관리':'employee.manage',
     '신규 직원 등록 요청':'employee.new',
     '계정 승인':'account.approval',
@@ -155,6 +149,19 @@
     return !item?.visibleRoles || item.visibleRoles.includes(role);
   }
 
+  // Organization membership is required even when a personal grant is present.
+  function availableToAccount(item, app) {
+    return Boolean(item && (item.key !== 'employee.organization' || app?.getContext?.()?.can_view_org_chart === true));
+  }
+
+  // Role and capability checks are shared by direct links and dashboard shortcuts.
+  // Personal grants/denials are applied separately by the menu authority contract.
+  function roleAllows(item, role, app) {
+    if (!availableToAccount(item, app) || !visibleForRole(item, role)) return false;
+    return !item.capabilities?.length || Boolean(app?.hasCapabilityContract?.()
+      && item.capabilities.some(code => app.can?.(code) === true));
+  }
+
   window.TaejangPlatformNavigationRegistry = {
     ITEMS,
     SECTIONS,
@@ -171,6 +178,8 @@
     keyForNode,
     itemForNode,
     visibleForRole,
+    availableToAccount,
+    roleAllows,
     orderIndex,
     cleanLabel
   };

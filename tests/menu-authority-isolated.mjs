@@ -176,10 +176,31 @@ select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000004'
 select test_assert(get_my_navigation_visibility('promotion_staff')->'sidebar_visibility'='{"logistics.manage":false}'::jsonb,'reset restores job title inheritance');
 reset role;
 `;
+  const menuCleanup = readFileSync('supabase/migrations/20261215131500_retire_support_radar_menus.sql','utf8');
+  const cleanupAssertions = `
+create table public.profile_ui_preferences(sidebar_section_order jsonb,collapsed_sections jsonb,sidebar_menu_order jsonb,dashboard_order jsonb);
+insert into public.profile_ui_preferences values ('["services","support","strategy"]','["support"]',
+  '["notice.manage","support.profile","payroll.manage","support.mywork"]','["support.radar","employee.manage"]');
+insert into public.role_navigation_visibility values ('promotion_staff','support.radar',false);
+update public.sidebar_visibility_overrides set visibility=visibility || '{"support.profile":true}'::jsonb where position_id is not null;
+${menuCleanup}
+${menuCleanup}
+select test_assert(not exists(select 1 from menu_authority_catalog where menu_key like 'support.%'),'retired catalog entries removed');
+select test_assert(not exists(select 1 from role_navigation_visibility where menu_key like 'support.%'),'role rows removed');
+select test_assert((select sidebar_section_order='["services","strategy"]' and collapsed_sections='[]'
+  and sidebar_menu_order='["notice.manage","payroll.manage"]' and dashboard_order='["employee.manage"]' from profile_ui_preferences),
+  'only retired keys removed, order preserved');
+select test_assert((select revision=2 and visibility='{"logistics.manage":false}' from sidebar_visibility_overrides where position_id is not null),
+  'unrelated overrides survive and repeated cleanup does not increment revision');
+set role authenticated;
+select test_assert(get_my_navigation_visibility('promotion_staff')->'hidden_menu_keys' @>
+  '["logistics.manage","support.radar","support.mywork","support.profile"]'::jsonb,'old clients retain hidden menus');
+reset role;
+`;
   const result = execFileSync('docker',['exec','-i',name,'psql','-h','127.0.0.1','-U','postgres','-v','ON_ERROR_STOP=1'],
     { input: bootstrap + readFileSync('supabase/migrations/20261028033019_personal_menu_authority_contract.sql','utf8') + assertions + employeeAdapterSql()
         + readFileSync('supabase/migrations/20261130002741_menu_authority_account_positions.sql','utf8') + positionAssertions
-        + sidebarBootstrap + readFileSync('supabase/migrations/20261202030000_sidebar_visibility_by_position_and_account.sql','utf8') + sidebarAssertions,
+        + sidebarBootstrap + readFileSync('supabase/migrations/20261202030000_sidebar_visibility_by_position_and_account.sql','utf8') + sidebarAssertions + cleanupAssertions,
       encoding:'utf8',stdio:['pipe','pipe','pipe'] });
   console.log('PASS: isolated PostgreSQL menu authority, employee adapter and sidebar display assertions (synthetic schema/session fixtures)');
 } catch (error) {

@@ -23,7 +23,7 @@ test('Goal 331 keeps one canonical notice-management menu with an in-panel creat
   const { registry: menuRegistry, plain } = loadNavigationContract();
   assert.equal(menuRegistry.sectionForItem(menuRegistry.byKey('notice.manage')).key, 'work-schedule');
   assert.deepEqual(plain(menuRegistry.byKey('notice.manage').capabilities), ['notice.manage']);
-  assert.match(shell, /label: '공지 관리'[\s\S]*openPanel\('notice-admin-panel', 'manage'\)[\s\S]*notice\.manage/);
+  assert.match(shell, /key: 'notice\.manage',[\s\S]*label: '공지 관리'[\s\S]*openPanel\('notice-admin-panel', 'manage'\)/);
   assert.equal(menuRegistry.byKey('notice.manage').label, '공지 관리');
   assert.match(shell, /'공지 등록':'notice\.manage'/);
   assert.match(priority, /'공지 등록':'notice\.manage'/);
@@ -66,7 +66,7 @@ test('Goal 331 lets operations manager add, remove and persist dashboard cards',
   assert.match(priority, /function availableCardItems\(\)/);
   assert.match(priority, /function addCardByKey\(key, targetGrid = null\)/);
   assert.match(priority, /syncCustomizedOperationsCards/);
-  assert.match(priority, /capabilities\.some\(capability => app\(\)\.can/);
+  assert.match(priority, /registry\.roleAllows\(item, route\(\), app\(\)\)/);
   assert.match(css, /\.dashboard-card-picker/);
 });
 
@@ -85,8 +85,8 @@ test('Goal 331 notice preview preserves formatting and uploaded photos flow to t
 
 test('Goal 331 dashboard cards open the same authorized navigation targets instead of bypassing server auth', () => {
   assert.match(priority, /navigationNodeForKey/);
-  assert.match(priority, /node\.dataset\?\.capabilityDenied !== '1'/);
-  assert.match(priority, /node\.dataset\?\.roleHidden !== '1'/);
+  assert.match(priority, /!node\?\.dataset\.capabilityDenied/);
+  assert.match(priority, /node\?\.dataset\.roleHidden !== '1'/);
   assert.match(priority, /node\.click\(\)/);
   assert.doesNotMatch(priority, /service_role|SUPABASE_SERVICE/);
 });
@@ -99,7 +99,7 @@ for (const editing of [true, false]) test(editing
   const vm = require('node:vm');
   let calls = 0;
   const grid = { dataset: { layoutEditing: editing ? '1' : '0' }, isConnected: true, children: [], querySelector: () => null };
-  const target = { dataset: {}, querySelector: selector => selector === '.dashboard-grid' ? grid : { textContent: '대시보드' } };
+  const target = { dataset: {}, querySelector: selector => selector === '.dashboard-grid' ? grid : selector === '.dashboard-pending-links' ? null : { textContent: '대시보드' } };
   const window = {
     TaejangApp: { getRoute: () => 'operations_manager', rpc: async () => { calls++; return []; } },
     TaejangPlatformUiSettings: { isDashboardEditing: () => editing, isDashboardCustomized: () => true, getDashboardOrder: () => [] },
@@ -107,7 +107,7 @@ for (const editing of [true, false]) test(editing
   };
   vm.runInNewContext(priority, {
     window,
-    document: { readyState: 'loading', getElementById: () => target, addEventListener() {},
+    document: { readyState: 'loading', getElementById: () => target, querySelectorAll: () => [], addEventListener() {},
       createElement: () => { throw new Error('automatic card recreated during editing'); } },
     setTimeout() {}, MutationObserver: class { observe() {} }
   });

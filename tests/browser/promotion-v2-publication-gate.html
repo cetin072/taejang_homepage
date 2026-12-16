@@ -39,6 +39,7 @@
     window.TaejangIssue146 = { openPromotionArchive: () => { state.archiveManagerOpened = true; } };
     window.TaejangApp = {
       getRoute: () => state.role,
+      getActualRoles: () => [state.role],
       hasCapabilityContract: () => true,
       can: capability => capability === 'promotion.queue_publication'
         ? state.role === 'promotion_lead'
@@ -107,7 +108,14 @@
         assert(document.getElementById('dashboard-main').textContent.includes('발행 대상 1건'), 'publication overview did not load its own data');
 
         let queueButton = buttonByText('공개/예약 설정');
-        assert(queueButton, 'V2 공개/예약 버튼 누락');
+        assert(queueButton && !queueButton.hidden, 'V2 공개/예약 버튼 누락');
+        window.TaejangMenuAuthority = { allowed: key => key !== 'promotion.publication' };
+        document.dispatchEvent(new CustomEvent('taejang-menu-authority-changed'));
+        queueButton.click();
+        assert(queueButton.hidden && state.queueCalls.length === 0, '회수 후 이전 버튼으로 공개할 수 없음');
+        delete window.TaejangMenuAuthority;
+        document.dispatchEvent(new CustomEvent('taejang-menu-authority-changed'));
+        assert(!queueButton.hidden, '재허용 후 공개/예약 복구');
         assert([...document.querySelectorAll('#dashboard-main a')]
           .some(link => link.textContent.trim() === '공개 결과 경로 확인'), '공개 결과 경로 링크 누락');
 

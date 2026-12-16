@@ -37,6 +37,13 @@ test('archive browser media returns fresh approved records without any blocking 
     policy.bind(image, items[0].thumbnailCandidates);
     onError(); assert.equal(image.src, photo('backup'));
     onError(); assert.equal(image.src, policy.DEFAULT_IMAGE);
+    const preview = { ...image, ownerDocument: { location: { origin: 'https://preview.example' } } };
+    preview.naturalWidth = 1200;
+    policy.bind(preview, [policy.DEFAULT_IMAGE]);
+    onError(); assert.equal(preview.src, policy.DEFAULT_IMAGE);
+    preview.naturalWidth = 0;
+    onError(); assert.equal(preview.src, '/images/og-taejang.png');
+    onError(); assert.equal(preview.src, '/images/og-taejang.png');
     published = false;
     assert.deepEqual((await (await request()).json()).items, [], 'a subsequent hidden record must not reappear from cached publication state');
     assert.equal(calls.length, 2, 'one current approval query per visit, no photo probes');

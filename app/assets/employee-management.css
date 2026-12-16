@@ -6,6 +6,8 @@
 .employee-management :is(h2,h3,p,dd,span) { overflow-wrap:anywhere; }
 .employee-management .button,.employee-management summary { min-height:44px; }
 .employee-management :is(button,input,select,summary):focus-visible { outline:3px solid #316c55; outline-offset:3px; }
+.employee-departure-alert { margin-bottom:16px; }
+.employee-departure-alert .button { max-width:100%; white-space:normal; overflow-wrap:anywhere; }
 .employee-filters { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:12px; margin-bottom:14px; }
 .employee-filters label { display:grid; gap:5px; margin:0; color:var(--app-muted); font-size:.88rem; }
 .employee-filters input,.employee-filters select { width:100%; min-width:0; min-height:44px; padding:9px; border:1px solid var(--app-border); border-radius:8px; background:#fff; font:inherit; }
@@ -251,12 +253,16 @@
 .employee-role-summary [hidden] { display:none; }
 .employee-role-warning { color:var(--app-text); font-weight:600; }
 .employee-role-summary .app-check-field { margin-block:8px; }
+/* Keep the shared checkbox grid when the generic authoring form uses flex. */
+#desktop-app-shell .employee-form-grid > label.app-check-field:not([hidden]) { display:grid; }
 
 .employee-organization { --org-line:var(--app-border,#ccd6e4); display:grid; gap:16px; }
 .org-actions,.org-filters,.org-identity,.org-unit-head,.org-row-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
 .org-filters { border-block:1px solid var(--org-line); padding:12px 0; gap:14px; }
 .org-field { display:grid; gap:4px; font-weight:600; }
 .org-filters .org-field { display:flex; align-items:center; gap:8px; }
+.org-filters .org-field span { white-space:nowrap; }
+.org-filters .org-field select { min-width:0; }
 .org-total,.org-count,.org-empty,.org-role,.org-identity small { color:var(--app-muted,#51607a); }
 .org-top,.org-teams { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
 .org-top:empty,.org-teams:empty { display:none; }
@@ -275,6 +281,12 @@
 .org-role { font-size:.9rem; }
 .org-tag { background:#e9eff8; color:#29496d; border-radius:3px; padding:1px 6px; }
 .org-empty { font-size:.9rem; margin:8px 0; }
+.org-review { padding:12px 16px; border:1px solid var(--org-line); border-radius:8px; background:var(--app-card,#fff); }
+.org-review summary { cursor:pointer; font-weight:700; color:var(--app-text); }
+.org-review-info { overflow-wrap:anywhere; font-size:.93rem; }
+@media(max-width:760px){.org-review-info{flex-basis:100%}}
+.org-review-info .org-tag { margin-left:8px; }
+.org-review-info p { margin:4px 0 0; color:var(--app-muted,#51607a); }
 .org-unit > button { margin-top:10px; }
 .org-dialog { width:min(420px,calc(100% - 24px)); max-height:90dvh; overflow:auto; padding:22px; border:1px solid var(--org-line); border-radius:8px; color:var(--app-text); }
 .org-dialog::backdrop { background:#17233370; }

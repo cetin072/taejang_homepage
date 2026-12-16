@@ -8,40 +8,67 @@
 <link rel="icon" type="image/png" href="images/favicon.png">
 <link rel="apple-touch-icon" href="images/favicon.png">
 <link rel="stylesheet" href="assets/css/styles.css">
-<meta name="description" content="태장이 소개하는 상품과 문화 활동, 업무용 앱을 한곳에서 찾아보세요. 뉴질랜드 천일염 납품, 테라리움과 민화, 태장 출근앱과 업무수첩 가운데 필요한 안내로 바로 이동할 수 있습니다.">
+<meta name="description" content="창원 테라리움·민화 원데이 및 정규 클래스, DIY 키트, 작품 구매와 기업 출강을 상담하세요. 뉴질랜드 천일염 납품, 테라리움과 민화, 태장 출근앱과 업무수첩 가운데 필요한 안내로 바로 이동할 수 있습니다.">
 <link rel="canonical" href="https://taejang.co.kr/resources.html">
 <link rel="stylesheet" href="assets/css/resources.css">
 <title>서비스·상품 | 농업회사법인 태장 주식회사</title>
   <link rel="stylesheet" href="/assets/css/public-interactions.css">
+<link rel="stylesheet" href="assets/css/site-polish.css">
+<link rel="stylesheet" href="assets/css/mobile-layout-fixes.css">
+<link rel="stylesheet" href="assets/css/photo-mode.css">
+<link rel="stylesheet" href="assets/css/engagement-polish.css">
 </head>
 <body>
 <a class="skip-link" href="#main-content">본문 바로가기</a>
 <header class="site-header">
   <div class="container header-inner">
     <a class="brand" href="index.html" aria-label="태장 홈페이지"><img src="images/logo.webp" alt="농업회사법인 태장 주식회사"><span class="brand-mark">泰張</span></a>
-    <nav class="desktop-nav" aria-label="주요 메뉴"><a href="about.html">태장 소개</a><a href="business.html">하는 일</a><a href="workplace.html">우리의 일터</a><a href="archive.html">소식</a><a href="/partnership">협력·문의</a><a href="/library">자료실</a><a class="resources-nav" href="resources.html" aria-current="page">서비스·상품</a><a class="staff-nav" href="staff/">임직원 로그인</a></nav>
+    <nav class="desktop-nav" aria-label="주요 메뉴"><a href="about.html">태장 소개</a><a href="business.html">하는 일</a><a href="workplace.html">우리의 일터</a><a href="archive.html">소식</a><a href="/partnership">협력·문의</a><a href="/library">자료실</a><a class="resources-nav" href="resources.html" aria-current="page">서비스·상품</a></nav>
     <button class="menu-btn" type="button" data-menu-button aria-expanded="false" aria-controls="mobile-nav" aria-label="메뉴 열기">☰</button>
   </div>
-  <nav class="mobile-nav" id="mobile-nav" data-mobile-nav aria-label="모바일 메뉴"><a href="about.html">태장 소개</a><a href="business.html">하는 일</a><a href="workplace.html">우리의 일터</a><a href="archive.html">소식</a><a href="/partnership">협력·문의</a><a href="/library">자료실</a><a class="resources-nav" href="resources.html" aria-current="page">서비스·상품</a><a class="staff-nav" href="staff/">임직원 로그인</a></nav>
+  <nav class="mobile-nav" id="mobile-nav" data-mobile-nav aria-label="모바일 메뉴"><a href="about.html">태장 소개</a><a href="business.html">하는 일</a><a href="workplace.html">우리의 일터</a><a href="archive.html">소식</a><a href="/partnership">협력·문의</a><a href="/library">자료실</a><a class="resources-nav" href="resources.html" aria-current="page">서비스·상품</a></nav>
 </header>
 
 <main id="main-content" class="resources-page">
   <div class="container">
     <header class="resources-intro">
-      <h1 id="resources-title">서비스·상품</h1>
-      <p>천일염 납품, 테라리움과 민화, 업무용 앱 안내를 모았습니다.</p>
+      <h1 id="resources-title" data-erp-slot="resources.hero.title">서비스·상품</h1>
+      <p class="lead" data-erp-slot="resources.hero.intro" hidden></p>
       <nav class="resources-jumps" aria-label="서비스·상품 바로가기">
-        <a href="#resources-list-title">상품·문화 활동</a>
+        <a href="new-zealand-salt.html">뉴질랜드 천일염</a>
+        <a href="#resources-list-title">상품 소개</a>
+        <a href="#class-leaflet">수업 안내 PDF</a>
         <a href="#resources-apps-title">업무용 앱</a>
       </nav>
     </header>
+
+    <section class="catalog" aria-label="태장 카탈로그">
+      <div id="catalog-browser" hidden>
+        <nav class="tabs" aria-label="카탈로그 분야"></nav>
+        <div id="intro" aria-live="polite"></div>
+        <div id="filters"></div>
+        <div class="grid"></div>
+        <div id="more"></div>
+      </div>
+      <div class="leaflet" id="class-leaflet">
+        <div><h2>테라리움·민화 수업 안내</h2><p>원데이와 정규 클래스 네 가지를 한눈에 비교해 보세요.</p></div>
+        <div class="actions">
+          <a class="solid" href="/assets/downloads/taejang-classes.pdf" download="태장_클래스_안내.pdf">모바일용 PDF ↓</a>
+          <a class="ghost" href="/assets/downloads/taejang-print.pdf" download="태장_클래스_A4양면_인쇄용.pdf">인쇄소용 PDF ↓</a>
+        </div>
+      </div>
+      <dialog aria-labelledby="catalog-title">
+        <button class="close" type="button" aria-label="닫기">×</button>
+        <div id="detail"></div>
+      </dialog>
+    </section>
 
     <section class="resources-section" aria-labelledby="resources-list-title">
       <h2 class="resources-heading" id="resources-list-title">상품·문화 활동</h2>
       <div class="resources-grid">
         <a class="resource-card resource-card--link" href="new-zealand-salt.html" aria-labelledby="resource-salt-title resource-salt-action" aria-describedby="resource-salt-status resource-salt-description">
           <div class="resource-media">
-            <img src="images/salt/grassmere-stockpile.webp" width="1600" height="593" alt="뉴질랜드 레이크 그래스미어 염전에서 수확해 쌓아 둔 소금" decoding="async">
+            <img src="images/salt/maunganui-salt-stockpile.webp" width="960" height="640" alt="뉴질랜드 마운트마웅가누이 야적장에 쌓인 흰 소금과 노란 작업 차량" decoding="async">
           </div>
           <h3 id="resource-salt-title">뉴질랜드 천일염</h3>
           <p class="resource-status" id="resource-salt-status">판매 중</p>
@@ -54,7 +81,7 @@
           </figure>
           <h3 id="resource-terrarium-title">태장 테라리움</h3>
           <p class="resource-status" id="resource-terrarium-status">활동 소개</p>
-          <p id="resource-terrarium-description">유리 용기 속 정원 작품과 제작 교육을 소개합니다. 주문제작과 DIY 키트는 준비 중입니다.</p>
+          <p id="resource-terrarium-description">유리 용기 속 정원과 제작 과정을 소개합니다. 수업과 주문 제작은 태장에 문의해 주세요.</p>
           <span class="resource-action" id="resource-terrarium-action">작품·활동 보기</span>
         </a>
         <a class="resource-card resource-card--link" href="minhwa-gallery.html" aria-labelledby="resource-minhwa-title resource-minhwa-action" aria-describedby="resource-minhwa-status resource-minhwa-description">
@@ -92,9 +119,13 @@
 <footer class="footer">
   <div class="container">
     <nav class="footer-return" aria-label="관련 페이지"><a href="#resources-title">서비스·상품</a><a href="library.html" id="company-documents">자료실</a><a href="partnership.html">협력·문의</a></nav>
-    <div class="footer-bottom"><div>농업회사법인 태장 주식회사 · 대표이사 이영희<br>© <span data-current-year></span> 태장</div><div><a href="privacy.html">개인정보처리방침</a> · <a href="terms.html">이용약관</a></div></div>
+    <div class="footer-bottom">
+      <div>농업회사법인 태장 주식회사 · 대표이사 이영희<br>© <span data-current-year></span> 태장</div>
+      <div><a href="privacy.html">개인정보처리방침</a> · <a href="terms.html">이용약관</a> · <a href="staff/" data-footer-staff-login aria-label="임직원">임직원</a></div>
+    </div>
   </div>
 </footer>
 <script src="assets/js/site.js"></script>
+<script src="assets/js/resources-catalog.js"></script>
 </body>
 </html>

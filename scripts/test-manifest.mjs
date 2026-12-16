@@ -2,6 +2,9 @@ export const testGroups = Object.freeze({
   platformStatic: Object.freeze([
     'tests/employee-leave-errors.test.mjs',
     'tests/personal-worklog.test.mjs',
+    'tests/team-instruction.test.mjs',
+    'tests/team-query.test.mjs',
+    'tests/team-flow.test.mjs',
     'tests/strategy-reports.test.mjs',
     'tests/strategy-report-sql.test.mjs',
     'tests/google-identity-link.test.mjs',
@@ -223,6 +226,7 @@ export const testGroups = Object.freeze({
     'tests/payroll-preview.test.js',
     'tests/payroll-live-staging-mvp.test.js',
     'tests/payroll-month-end.test.js',
+    'tests/payroll-attendance-consistency.test.mjs',
     'tests/payroll-current-month-bootstrap.test.js',
     'tests/payroll-september-holidays.test.js',
     'tests/payroll-audit-counterexamples.test.js',

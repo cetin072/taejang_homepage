@@ -295,6 +295,69 @@ try{
   const approvedCell = page.locator('.attendance-cell').filter({ has: page.getByText('GPS 위치 확인 시간 초과', { exact: true }) });
   assert.match(await approvedCell.innerText(), /관리자 승인/);
   assert.doesNotMatch(await approvedCell.innerText(), /승인 필요/);
+  // Hold writes open so opposing decisions, repeated clicks and navigation race deterministically.
+  await page.evaluate(()=>{
+    window.beforeGuardRpc=TaejangApp.rpc;
+    window.fixtureChanges=[];
+    window.guardAlerts=[];
+    window.alert=message=>guardAlerts.push(message);
+    window.confirm=()=>true;
+    window.prompt=()=>'휴일근무 검수용 사유';
+    TaejangApp.rpc=(name,args)=>{
+      if(['review_attendance_exception','confirm_attendance_day','set_attendance_holiday_work_assignment'].includes(name)){
+        fixtureChanges.push({name,args});
+        return new Promise(resolve=>{window.finishWrite=resolve;});
+      }
+      if(name==='get_attendance_workday_status')return Promise.resolve({is_workday:false});
+      return beforeGuardRpc(name,args);
+    };
+    const [yes,no]=document.querySelectorAll('.attendance-review-actions button');
+    yes.click();no.click();
+  });
+  const pendingRow=page.locator('.attendance-row').filter({has:reason});
+  assert.equal(await pendingRow.locator('button:enabled,select:enabled').count(),0);
+  assert.ok(await page.locator('.attendance-day-status button:enabled').count()>0,'other employees remain editable');
+  assert.equal(await pendingRow.locator('[aria-busy=true]').innerText(),'승인 중…');
+  assert.deepEqual(await page.evaluate(()=>fixtureChanges.map(c=>c.args.p_approve)),[true]);
+  await exceptionCell.scrollIntoViewIfNeeded();
+  await page.screenshot({path:path.join(output,device+'-pending-exception.png')});
+  await page.evaluate(()=>finishWrite({ok:false}));
+  assert.equal(await exceptionCell.locator('button:enabled').count(),2);
+  assert.equal(await pendingRow.locator('.attendance-day-status button').isEnabled(),true);
+  assert.equal(await page.evaluate(()=>guardAlerts.length),1);
+  await page.evaluate(async()=>{
+    document.querySelector('.attendance-review-actions button:last-child').click();
+    TaejangApp.can=()=>true;
+    await TaejangAttendanceAdmin.openAttendance('2026-09-01');
+    finishWrite({ok:true});
+  });
+  assert.equal(await date.inputValue(),'2026-09-01','late review must not replace the selected date');
+  await page.evaluate(()=>{
+    const confirm=document.querySelector('.attendance-confirmation-actions button');
+    confirm.click();confirm.click();
+    document.getElementById('dashboard-main').textContent='다른 메뉴';
+    finishWrite({ok:true,revision_no:1});
+  });
+  assert.equal(await page.locator('#dashboard-main').innerText(),'다른 메뉴');
+  assert.equal(await page.evaluate(()=>guardAlerts.length),1,'no late success popup');
+  await page.evaluate(async()=>{
+    await TaejangAttendanceAdmin.openAttendance('2026-09-01');
+    const holiday=document.querySelector('.attendance-holiday-work-row button');
+    holiday.click();holiday.click();
+    finishWrite({ok:false});
+  });
+  assert.deepEqual(await page.evaluate(()=>fixtureChanges.map(c=>c.name)),[
+    'review_attendance_exception','review_attendance_exception','confirm_attendance_day','set_attendance_holiday_work_assignment'
+  ]);
+  assert.equal(await page.locator('.attendance-holiday-work-row button').first().isEnabled(),true);
+  await page.evaluate(async()=>{
+    TaejangApp.rpc=beforeGuardRpc;
+    const loading=TaejangAttendanceAdmin.openAttendance('2026-09-02');
+    document.getElementById('dashboard-main').textContent='다른 메뉴';
+    await loading;
+  });
+  assert.equal(await page.locator('#dashboard-main').innerText(),'다른 메뉴','a late list may not reclaim the dashboard');
+  console.log('ATTENDANCE_ACTION_GUARD_PASS:'+device);
   await page.evaluate(()=>{
     TaejangApp.can=capability=>capability==='attendance.admin_view';
     window.calls=[];

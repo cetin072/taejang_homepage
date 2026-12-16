@@ -22,11 +22,17 @@
   }
   function bind(image, urls = []) {
     const queue = [...new Set([...urls, DEFAULT_IMAGE].filter(Boolean))];
+    // Previews carry the same fallback asset even when the public host is offline.
+    const origin = image.ownerDocument?.location?.origin;
+    const fallback = new URL(DEFAULT_IMAGE);
+    if (/^https?:/.test(origin) && origin !== fallback.origin) queue.push(fallback.pathname);
     let index = Math.max(0, queue.indexOf(image.getAttribute('src')));
     function next() {
       if (index + 1 >= queue.length) return;
+      // A late error from an earlier request must not replace a loaded fallback.
+      if (queue[index] === DEFAULT_IMAGE && image.naturalWidth > 0) return;
       image.src = queue[++index];
-      if (image.src === DEFAULT_IMAGE) image.alt = '농업회사법인 태장 주식회사';
+      if (queue[index] === DEFAULT_IMAGE || queue[index] === fallback.pathname) image.alt = '농업회사법인 태장 주식회사';
     }
     image.addEventListener('error', next);
     if (image.complete && image.naturalWidth === 0) next();

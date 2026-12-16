@@ -8,6 +8,7 @@ const deliveryLabels = {
 };
 const timeZone = 'Asia/Seoul';
 const nowDate = () => new Intl.DateTimeFormat('sv-SE', {timeZone}).format(new Date());
+const afternoonCheck = day => Date.parse(day + 'T13:05:00+09:00');
 const clock = value => new Intl.DateTimeFormat('ko-KR', {
   timeZone, hour: 'numeric', minute: '2-digit'
 }).format(new Date(value));
@@ -118,6 +119,7 @@ export async function mountDailyBriefing(target) {
   page.append(header,tabs,panel);
   target.replaceChildren(page);
   let day = nowDate();
+  let stopAttendance;
   let tab = 'today';
   let busy = false;
   const nav = [
@@ -141,6 +143,7 @@ export async function mountDailyBriefing(target) {
   }
   async function show(render) {
     if (busy) return;
+    stopAttendance?.();
     dirty = false;
     for (const control of tabs.children) {
       if (control.dataset.tab === tab) control.setAttribute('aria-current','page');
@@ -177,7 +180,83 @@ export async function mountDailyBriefing(target) {
   async function renderToday(content) {
     drawToday(content,await app.rpc('get_daily_briefing', {p_day:day}));
   }
+  // This private check never modifies the briefing, its history or the shared text.
+  function attendancePanel(content, date) {
+    stopAttendance?.();
+    const actor = app.getAccessContext?.()?.id;
+    const allowed = () => {
+      const context = app.getAccessContext?.();
+      return app === window.TaejangApp && actor && actor === context?.id &&
+        context.account_status === 'active' && !context.role_simulation?.active &&
+        ['operations_manager','promotion_lead'].includes(app.getRoute?.()) &&
+        app.can?.('attendance.admin_view') === true &&
+        window.TaejangMenuAuthority?.allowed('attendance.view',true) !== false;
+    };
+    if (date !== nowDate() || !allowed()) return;
+    const box = node('div',null,'briefing-attendance');
+    const status = createStatus();
+    const due = afternoonCheck(date);
+    const midnight = Date.parse(date+'T00:00:00+09:00') + 86400000;
+    const check = button('오후반 출근 확인',refresh);
+    const open = button('출근부 열기',() => {
+      if (available()) window.TaejangDashboard?.openMenu('attendance.view');
+    });
+    open.hidden = true;
+    box.append(check,status,open,node('small','관리자 확인용 · 공유문 제외','briefing-hint'));
+    content.append(box);
+    let timer;
+    const events = new AbortController();
+    const observer = new MutationObserver(() => { if (!box.isConnected) stop(); });
+    observer.observe(target,{childList:true});
+    function stop() {
+      clearTimeout(timer);
+      events.abort();
+      observer.disconnect();
+      box.remove();
+    }
+    stopAttendance = stop;
+    function available() {
+      if (!box.isConnected || page !== active || date !== nowDate() || !allowed()) {
+        stop();
+        return false;
+      }
+      return Date.now() >= due;
+    }
+    function updateTime() {
+      clearTimeout(timer);
+      box.hidden = !available();
+      if (box.isConnected) timer = setTimeout(updateTime, Math.max(1,(box.hidden ? due : midnight) - Date.now()));
+    }
+    for (const event of ['visibilitychange','taejang-capabilities-changed','taejang-menu-authority-changed'])
+      document.addEventListener(event,updateTime,{signal:events.signal});
+    updateTime();
+    async function refresh() {
+      if (!available() || busy || check.disabled) return;
+      check.disabled = true;
+      open.hidden = true;
+      status.textContent = '확인 중…';
+      try {
+        const result = await app.rpc('get_management_attention_cards');
+        if (!available()) return;
+        if (!result.attendance_allowed) return stop();
+        const at = Date.parse(result.server_now);
+        if (result.work_date !== date || !(at >= due && at < midnight)) throw Error('STALE');
+        const count = result.missing_clock_ins.filter(row => {
+          const start = Date.parse(row.starts_at);
+          return start >= Date.parse(date+'T13:00:00+09:00') && start <= at;
+        }).length;
+        status.textContent = clock(at) + ' 기준 · 출근 기록 확인 필요 ' + count + '명';
+        open.hidden = !count || !window.TaejangDashboard?.openMenu;
+      } catch (error) {
+        if (!available() || error?.code === '42501') return stop();
+        status.textContent = '출근 정보를 불러오지 못했습니다. 다시 확인해 주세요.';
+      } finally {
+        check.disabled = false;
+      }
+    }
+  }
   function drawToday(content, data, feedback) {
+    if (!content.isConnected || active !== page) return;
     const brief = data.briefing;
     const status = createStatus();
     if (feedback) status.append(banner(feedback));
@@ -194,6 +273,7 @@ export async function mountDailyBriefing(target) {
       toolbar.append(node('span','회사 휴무일','briefing-hint'));
     }
     content.replaceChildren(toolbar,status);
+    attendancePanel(content,day);
     if (!brief) return;
     const meta = node('p',brief.confirmed_at
       ? [brief.confirmer,dateTime(brief.confirmed_at)].filter(Boolean).join(' · ')
@@ -256,6 +336,27 @@ export async function mountDailyBriefing(target) {
           update();
         });
         card.append(head,field);
+        if (key==='work' && day===nowDate() && ['operations_manager','promotion_lead'].includes(app.getRoute?.())) {
+          const actor = app.getAccessContext?.()?.id;
+          const notice = createStatus();
+          const add = button('팀 업무 공유문 가져오기', () => run(notice,async () => {
+            if (field.disabled || day!==nowDate()) return;
+            const lines = await app.rpc('team_desk_v1',{op:'briefing',data:{date:day}});
+            if (app!==window.TaejangApp || actor!==app.getAccessContext?.()?.id || !card.isConnected ||
+                field.disabled || day!==nowDate() || app.getAccessContext?.()?.role_simulation?.active) return;
+            const existing = new Set(messageLines(field.value));
+            const additions = lines.filter(line=>!existing.has(messageLines(line)[0]));
+            if (!additions.length) return notice.append(banner('추가할 공유 문구가 없습니다.'));
+            const next = [field.value,...additions].filter(Boolean).join('\n');
+            if (next.length>field.maxLength) return notice.append(banner('내용이 길어 추가하지 않았습니다.',true));
+            field.value = next;
+            field.dispatchEvent(new Event('input'));
+            notice.append(banner('전무가 지정한 문구를 추가했습니다. 공유 전 미리보기를 확인하세요.'));
+          }));
+          add.disabled=field.disabled;
+          visible.addEventListener('change',()=>{add.disabled=field.disabled});
+          card.append(add,notice);
+        }
         if (key !== 'staff') card.append(reset);
         update();
         form.append(card);

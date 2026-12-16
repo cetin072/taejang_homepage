@@ -163,6 +163,24 @@ test('dashboard hierarchy shows brand in sidebar, role in topbar and dashboard o
   assert.equal(qa.document.getElementById('desktop-role-label').textContent, '');
 });
 
+test('menu access follows the registry for each role with no capability or a single grant', () => {
+  const { registry } = loadNavigationContract();
+  const roles = ['general_worker', 'super_admin', 'ceo', 'operations_manager', 'department_lead', 'field_lead', 'promotion_lead', 'promotion_staff'];
+  const grants = new Set([null, ...registry.items().flatMap(item => item.capabilities || [])]);
+  for (const grant of grants) {
+    const app = { getContext: () => ({ can_view_org_chart: true }), hasCapabilityContract: () => true, can: code => code === grant };
+    for (const item of registry.items().filter(item => !item.public && item.key !== 'platform.settings')) {
+      for (const role of roles) {
+        const expected = (!item.visibleRoles || item.visibleRoles.includes(role))
+          && (!item.capabilities?.length || item.capabilities.includes(grant));
+        assert.equal(registry.roleAllows(item, role, app), expected, [item.key, role, grant].join(' / '));
+      }
+    }
+  }
+  assert.equal(registry.roleAllows(registry.byKey('employee.organization'), 'operations_manager', {}), false);
+  assert.equal(registry.roleAllows(registry.byKey('payroll.manage'), 'operations_manager', { can: () => true }), false);
+});
+
 test('promotion sidebar visibility follows role work while retaining capabilities and one canonical destination per item', async () => {
   const promotion = await makeDashboard('promotion_staff');
   const lead = await makeDashboard('promotion_lead');
@@ -171,6 +189,10 @@ test('promotion sidebar visibility follows role work while retaining capabilitie
 
   const visible = qa => new Set(menuLabels(qa.nav));
   for (const qa of [promotion, lead, operations, ceo]) {
+    for (const node of qa.nav.children) {
+      const item = qa.window.TaejangPlatformNavigationRegistry.byKey(node.dataset.menuKey);
+      assert.equal(node.dataset.capabilityAny || '', (item?.capabilities || []).join('|'), node.dataset.menuKey);
+    }
     const keys = qa.nav.children.map(item => item.dataset.menuKey).filter(Boolean);
     assert.equal(keys.length, new Set(keys).size, 'a role has no duplicated canonical menu key');
   }
@@ -256,11 +278,11 @@ test('operations mobile menu actions close the sidebar and dispatch one destinat
   assert.equal(operations.getApprovalOpens(), 1);
 });
 
-test('central navigation derives one order and the eight work categories from the canonical registry', () => {
+test('central navigation derives one order and the seven work categories from the canonical registry', () => {
   const { registry, navigation, plain, order, sections } = loadNavigationContract();
   assert.deepEqual(sections.map(section => section.label), [
     '전략·경영관리', '고객·영업관리', '매출·정산관리', '용역 관리',
-    '인사·근태관리', '업무·일정관리', '홍보·홈페이지', '지원사업 관리', '공식 채널'
+    '인사·근태관리', '업무·일정관리', '홍보·홈페이지', '공식 채널'
   ]);
   assert.deepEqual(sections.map(section => section.key), plain(registry.sections()).map(section => section.key));
   for (const [role, roleOrder] of Object.entries(navigation.ROLE_ORDER)) {
@@ -281,7 +303,7 @@ test('central navigation derives one order and the eight work categories from th
   assert.deepEqual(inSection('crm'), [], 'planned CRM must not create unusable menu entries');
 });
 
-test('menu regrouping preserves every existing canonical destination and restricted role contract', () => {
+test('menu regrouping preserves every active canonical destination and restricted role contract', () => {
   const { registry, plain } = loadNavigationContract();
   const expectedKeys = [
     'dashboard', 'daily_work.manage', 'strategy.reports', 'erp_sales.manage', 'erp_sales.quotation',
@@ -289,7 +311,7 @@ test('menu regrouping preserves every existing canonical destination and restric
     'employee.new', 'account.approval', 'attendance.view', 'attendance.correct', 'leave.manage',
     'payroll.manage', 'payslip.issue', 'notice.manage', 'daily_briefing.manage', 'promotion.write',
     'promotion.review', 'promotion.revision', 'promotion.sent', 'promotion.publication', 'promotion.existing',
-    'homepage.content', 'homepage.direct', 'support.radar', 'support.mywork', 'support.profile',
+    'homepage.content', 'homepage.direct',
     'platform.settings', 'public.homepage', 'public.blog', 'public.youtube'
   ];
   assert.deepEqual(plain(registry.items()).map(item => item.key).sort(), expectedKeys.sort());
@@ -309,18 +331,18 @@ test('legacy personal category preferences migrate once without losing ordering 
     'work-reports', 'operations', 'services', 'support', 'unknown', 'homepage'
   ]);
   assert.deepEqual(plain(order), [
-    'promotion-homepage', 'people-attendance', 'sales-settlement', 'strategy', 'work-schedule', 'services', 'support'
+    'promotion-homepage', 'people-attendance', 'sales-settlement', 'strategy', 'work-schedule', 'services'
   ]);
   assert.deepEqual(plain(registry.normalizeSectionOrder(order)), plain(order), 'save/reload is idempotent');
   const partial = registry.normalizeCollapsedSections(['sales', 'payroll', 'promotion', 'work-reports', 'support']);
-  assert.deepEqual(plain(partial).sort(), ['strategy', 'support'], 'an expanded old child keeps its merged category expanded');
+  assert.deepEqual(plain(partial).sort(), ['strategy'], 'an expanded old child keeps its merged category expanded');
   const complete = registry.normalizeCollapsedSections([
     'sales', 'logistics', 'employee-account', 'payroll', 'promotion', 'homepage',
     'work-reports', 'operations', 'services', 'support', 'official_channels'
   ]);
   assert.deepEqual(plain(complete).sort(), [
     'sales-settlement', 'people-attendance', 'promotion-homepage', 'work-schedule',
-    'strategy', 'services', 'support', 'official_channels'
+    'strategy', 'services', 'official_channels'
   ].sort());
   assert.deepEqual(plain(registry.normalizeCollapsedSections(complete)), plain(complete), 'new collapsed keys survive later loads');
   assert.deepEqual(plain(registry.normalizeCollapsedSections(['sales-settlement', 'payroll', 'bogus'])), ['sales-settlement']);
@@ -386,7 +408,9 @@ test('operations dashboard is approval-focused and hides routine lookup cards', 
   assert.match(dashboardPriority, /currentRoute === 'operations_manager' && !requests\.length/);
   assert.match(dashboardPriority, /get_employee_management_context/);
   assert.match(dashboardPriority, /get_homepage_change_requests/);
-  assert.match(dashboardPriority, /TaejangIssue146\?\.openHomepageSlots/);
+  assert.match(source, /TaejangIssue146\?\.openHomepageSlots/);
+  assert.match(dashboardPriority, /TaejangDashboard\.openMenu\('homepage\.content'\)/);
+  assert.match(dashboardPriority, /TaejangDashboard\.openMenu\('employee\.manage'\)/);
   assert.doesNotMatch(dashboardPriority, /TaejangHomepageContent\?\.open/);
 });
 
@@ -406,8 +430,9 @@ test('optional authoring and direct homepage editing are capability-driven but d
   assert.match(operationsHomepage, /hasCapabilityContract/);
   assert.match(operationsHomepage, /homepage\.direct_edit/);
   assert.doesNotMatch(operationsHomepage, /new MutationObserver/);
-  assert.match(source, /key: 'promotion\.write'[\s\S]*promotion\.edit_any_unpublished/);
-  assert.match(source, /key: 'homepage\.direct'[\s\S]*homepage\.direct_edit/);
+  const {registry,plain}=loadNavigationContract();
+  assert.deepEqual(plain(registry.byKey('promotion.write').capabilities), ['promotion.write','promotion.edit_any_unpublished']);
+  assert.deepEqual(plain(registry.byKey('homepage.direct').capabilities), ['homepage.direct_edit']);
 });
 
 test('attendance navigation is capability-driven with legacy role fallback only', () => {

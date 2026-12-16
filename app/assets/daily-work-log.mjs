@@ -76,22 +76,83 @@ export function mountDailyWork(container){
  const valid=()=>root.isConnected&&active===state&&actor()?.token===session.token;
  const status=element('p','','dwl-status');status.setAttribute('role','status');
  function report(text,error=false){if(valid()){status.textContent=text;status.classList.toggle('error',error);}}
- root.append(element('h2','일일 업무일지'),element('p',session.readAll?'전체 일지를 검색할 수 있습니다. 다른 사람의 일지는 열람과 다운로드만 가능합니다.':'본인이 작성한 일지만 조회할 수 있습니다.','dwl-help'),status);
+ const tabs=element('div','','dwl-tabs');
+ tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','일일 업무일지');
+ root.append(element('h2','일일 업무일지'),tabs);
  const form=element('form','','dwl-panel');
  const filters=element('form','','dwl-panel');const list=element('div','','dwl-results');
  const filterBar=element('div','','dwl-fields');
- filters.append(element('h3','저장한 일지 찾기'),filterBar,list);
+ const searchStatus=element('p','','dwl-status');
+ searchStatus.setAttribute('role','status');
+ filters.append(element('p',session.readAll?'전체 일지를 검색할 수 있습니다. 다른 사람의 일지는 열람과 다운로드만 가능합니다.':'본인이 작성한 일지만 조회할 수 있습니다.','dwl-help'),filterBar,searchStatus,list);
+ const panels=[form,filters];
+ const buttons=panels.map((panel,index)=>{
+  const tab=btn(tabs,index?'이전 일지':'일지 작성',()=>switchPanel(index));
+  tab.id='dwl-tab-'+index;panel.id='dwl-panel-'+index;
+  tab.setAttribute('role','tab');tab.setAttribute('aria-controls',panel.id);
+  panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',tab.id);
+  return tab;
+ });
+ tabs.addEventListener('keydown',event=>{
+  const i=buttons.indexOf(event.target);
+  if(i<0||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+  event.preventDefault();
+  const next=event.key==='Home'?0:event.key==='End'?1:1-i;
+  buttons[next].focus();switchPanel(next);
+ });
+ function switchPanel(index){
+  if(!valid()||saving||buttons[index].getAttribute('aria-selected')==='true')return;
+  panels.forEach((panel,i)=>{
+   panel.hidden=i!==index;buttons[i].tabIndex=i===index?0:-1;
+   buttons[i].setAttribute('aria-selected',String(i===index));
+  });
+  if(index===1)void search(page);
+  else {searchSeq++;list.replaceChildren();list.removeAttribute('aria-busy');}
+ }
  const from=labeled(filterBar,'시작일','input','date'),to=labeled(filterBar,'종료일','input','date'),query=labeled(filterBar,'작성자 또는 내용');
  query.maxLength=120;
  const searchButton=element('button','검색','button');searchButton.type='submit';filterBar.append(searchButton);
  const formBar=element('div','','dwl-fields');
- form.append(element('h3','일지 작성'),formBar);
+ form.append(status,formBar);
  const date=labeled(formBar,'작성일','input','date');date.value=today();date.required=true;date.min='2000-01-01';date.max='2100-12-31';
  const shifts=element('fieldset','','dwl-shifts');shifts.append(element('legend','근무 시간대'));formBar.append(shifts);
  const morning=labeled(shifts,'오전','input','checkbox'),afternoon=labeled(shifts,'오후','input','checkbox');
  const fields=Object.fromEntries(specs.map(([k,label])=>{const n=labeled(form,label,'textarea');n.rows=k==='work_done'?5:3;n.maxLength=8000;return [k,n];}));
  const schedulePanel=element('fieldset','','dwl-import');schedulePanel.hidden=true;
- const schedulesButton=btn(form,'업무수첩 일정 가져오기',()=>void loadSchedules());
+ const imports=element('div','','dwl-actions dwl-imports');form.append(imports);
+ const schedulesButton=btn(imports,'업무수첩 일정 가져오기',()=>void loadSchedules());
+ let importSeq=0,importing=false;
+ function resetImport(){importSeq++;importing=false}
+ const taskImport=btn(imports,'팀 업무로 초안 채우기',async()=>{
+  const day=date.value,seq=++importSeq;
+  if(!day||!date.validity.valid)return report('작성일을 확인해 주세요.',true);
+  importing=true;update();
+  try{
+   const rows=await window.TaejangApp.rpc('team_desk_v1',{op:'draft',data:{date:day}});
+   if(!valid()||seq!==importSeq||day!==date.value||saving||current?.can_edit===false)return;
+   const words={closed:'완료',review:'결과 제출',decision:'결정 요청',issue:'문제 보고'};
+   const draft={work_done:new Set(),other_notes:new Set()};
+   for(const {title,stage,note} of rows){
+    if(!Object.hasOwn(words,stage))continue;
+    const result=stage==='closed'||stage==='review';
+    const line='• ['+words[stage]+'] '+title+(result&&note?' — '+note.trim().replace(/\s+/g,' '):'');
+    draft[result?'work_done':'other_notes'].add(line);
+   }
+   const changes=[];
+   for(const [key,lines] of Object.entries(draft)){
+    const field=fields[key],existing=new Set(field.value.split('\n').map(line=>line.trim()));
+    const additions=[...lines].filter(line=>!existing.has(line));
+    if(!additions.length)continue;
+    const next=[field.value,...additions].filter(Boolean).join('\n');
+    if(next.length>field.maxLength)return report('일지 글자 수를 초과해 추가하지 않았습니다.',true);
+    changes.push([field,next]);
+   }
+   if(!changes.length)return report('추가할 팀 업무가 없습니다.');
+   for(const [field,next] of changes)field.value=next;
+   state.dirty=true;report('내 처리 기록을 추가했습니다. 내용과 근무 시간대를 확인하고 저장해 주세요.');
+  }catch{if(seq===importSeq)report('팀 업무를 가져올 수 없습니다. 입력한 내용은 유지됩니다.',true)}
+  finally{if(valid()&&seq===importSeq){importing=false;update()}}
+ });
  form.append(schedulePanel);
  let scheduleSeq=0,candidates=[],selected=new Set(),confirmed=[],loadingSchedules=false;
  const timeFormat=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'numeric',minute:'2-digit'});
@@ -177,25 +238,31 @@ export function mountDailyWork(container){
  printSize.addEventListener('change',()=>{
   try{localStorage.setItem(printSizeKey,printSize.value);}catch{/* The choice still applies in this view. */}
  });
+ saveAndPrint.classList.add('dwl-wide');
  form.append(controls);root.append(form,filters);
  function canLeave(){return (!state.dirty&&!state.scheduleEdits)||window.confirm('저장하지 않은 수정 내용을 버릴까요?');}
  function update(){
   const edit=!current||current.can_edit===true;
+  buttons[0].textContent=current?(edit?'일지 수정':'일지 보기'):'일지 작성';
+  buttons[1].disabled=saving;
+  imports.hidden=!edit;clear.classList.toggle('dwl-wide',!edit);
+  save.hidden=saveAndPrint.hidden=!edit;
   for(const n of [date,morning,afternoon,...Object.values(fields)])n.disabled=saving||!edit||(n===date&&revision>0);
+  taskImport.hidden=!edit;taskImport.disabled=importing||saving||!edit;
   schedulesButton.disabled=saving||loadingSchedules||!edit;schedulePanel.disabled=saving;
-  save.disabled=saving||loadingSchedules||!edit;saveAndPrint.disabled=save.disabled;clear.disabled=saving;word.disabled=!current||state.dirty||state.scheduleEdits||saving;pdf.disabled=word.disabled;
+  save.disabled=importing||saving||loadingSchedules||!edit;saveAndPrint.disabled=save.disabled;clear.disabled=saving;word.disabled=!current||state.dirty||state.scheduleEdits||saving;pdf.disabled=word.disabled;
  }
  function show(row){
-  resetSchedules();current=row;revision=row?.revision??0;date.value=row?.work_date??today();
+  resetImport();resetSchedules();current=row;revision=row?.revision??0;date.value=row?.work_date??today();
   morning.checked=!!row?.morning;afternoon.checked=!!row?.afternoon;
   for(const [k,n] of Object.entries(fields))n.value=row?.[k]??'';
   state.dirty=false;update();
   report(row?'기록 No. '+row.id+' · '+row.author_name+(row.can_edit?'':' · 읽기 전용'):'');
  }
- date.addEventListener('input',resetSchedules);
+ date.addEventListener('input',()=>{resetImport();resetSchedules()});
  form.addEventListener('input',e=>{if(e.target!==printSize&&!schedulePanel.contains(e.target)){state.dirty=true;update();}});
  form.addEventListener('submit',async e=>{
-  e.preventDefault();if(!valid()||saving||loadingSchedules||current?.can_edit===false)return;
+  e.preventDefault();if(!valid()||importing||saving||loadingSchedules||current?.can_edit===false)return;
   if(!morning.checked&&!afternoon.checked){report('오전 또는 오후를 하나 이상 선택하세요.',true);morning.focus();return;}
   if(selected.size&&!confirmed.length){report('선택한 일정을 미리보기에서 확인해 주세요.',true);return;}
   if(!fields.work_done.value.trim()&&!confirmed.length){report('오늘의 업무 내용을 입력하세요.',true);fields.work_done.focus();return;}
@@ -209,24 +276,28 @@ export function mountDailyWork(container){
     :await window.TaejangApp.rpc('save_daily_work_report',payload);
    if(!valid())return;show(saved);report('일지를 저장했습니다. 기록 No. '+saved.id);
    if(afterSavePrint)printCurrent();
-   void search(0,false);
+   page=0;list.replaceChildren();
   }catch(error){
    if(!valid())return;
    const message=String(error?.message??error);
    if(message.includes('DAILY_WORK_SCHEDULE_CHANGED')){
     resetSchedules();report('선택한 일정이 변경됐습니다. 일정을 다시 불러와 확인해 주세요.',true);
    }else if(message.includes('DAILY_WORK_CONFLICT')){
-    report('같은 날짜에 저장된 일지가 있거나 내용이 바뀌었습니다. 입력 내용을 복사한 뒤 검색에서 저장된 일지를 확인하세요.',true);
+    report('같은 날짜에 저장된 일지가 있거나 내용이 바뀌었습니다. ‘이전 일지’에서 날짜를 눌러 저장된 내용을 확인하세요.',true);
    }else if(message.includes('DAILY_WORK_INVALID')){
     report('날짜와 근무 시간대, 내용 길이를 확인해 주세요. 각 내용란은 8,000자까지 저장할 수 있습니다.',true);
    }else report('일지를 저장하지 못했습니다. 입력은 그대로 두었습니다.',true);
   }
   finally{if(valid()){saving=false;update();}}
  });
- async function search(next,announce=true){
+ async function search(next){
   if(!valid())return;
-  if(from.value&&to.value&&from.value>to.value){report('종료일은 시작일 이후로 선택하세요.',true);return;}
-  const seq=++searchSeq;list.setAttribute('aria-busy','true');
+  const seq=++searchSeq;
+  list.replaceChildren();list.removeAttribute('aria-busy');
+  if(from.value&&to.value&&from.value>to.value){
+   searchStatus.textContent='종료일은 시작일 이후로 선택하세요.';to.focus();return;
+  }
+  searchStatus.textContent='일지를 불러오는 중입니다.';list.setAttribute('aria-busy','true');
   try {
    const rows=await window.TaejangApp.rpc('search_daily_work_reports',{p_from:from.value||null,p_to:to.value||null,p_query:query.value.trim(),p_page:next});
    if(!valid()||seq!==searchSeq)return;
@@ -234,19 +305,22 @@ export function mountDailyWork(container){
    if(!rows.length)list.append(element('p','조회된 일지가 없습니다.','dwl-help'));
    for(const row of rows.slice(0,50)){
     const line=element('div','','dwl-result'),match=element('div');
-    match.append(element('strong',row.work_date+' · '+row.author_name),element('p',row.work_done.slice(0,110),'dwl-help'));
-    const open=btn(line,row.can_edit?'열기 / 수정':'보기',()=>{if(!saving&&valid()&&canLeave()){show(row);date.scrollIntoView({block:'nearest'});}});
+    const preview=element('details'),summary=element('summary',row.work_date+' · '+row.author_name);
+    preview.append(summary);
+    for(const [key,label] of specs)if(row[key])preview.append(element('strong',label),element('p',row[key],'dwl-text'));
+    match.append(preview,element('p',row.work_done.slice(0,110),'dwl-help'));
+    const open=btn(line,row.can_edit?'열기 / 수정':'보기',()=>{if(!saving&&valid()&&canLeave()){show(row);switchPanel(0);buttons[0].focus();buttons[0].scrollIntoView({block:'center'});}});
     open.setAttribute('aria-label',(row.can_edit?'열기 / 수정 ':'보기 ')+row.work_date+' '+row.author_name);line.prepend(match);list.append(line);
    }
    const pages=element('div','','dwl-actions');list.append(pages);
    if(page)btn(pages,'이전',()=>void search(page-1));
    if(rows.length>50&&page<1000)btn(pages,'다음',()=>void search(page+1));
-   if(announce)report('조회했습니다.');
-  }catch{if(valid()&&seq===searchSeq){list.replaceChildren();list.append(element('p','일지 목록을 가져오지 못했습니다. 다시 검색해 주세요.','dwl-help'));}}
+   searchStatus.textContent=rows.length?'날짜를 눌러 내용을 펼쳐 보세요. 작성 중인 일지는 유지됩니다.':'';
+  }catch{if(valid()&&seq===searchSeq){searchStatus.textContent='';list.replaceChildren();list.append(element('p','일지 목록을 가져오지 못했습니다. 다시 검색해 주세요.','dwl-help'));}}
   finally{if(valid()&&seq===searchSeq)list.removeAttribute('aria-busy');}
  }
  filters.addEventListener('submit',e=>{e.preventDefault();void search(0);});
- update();void search(0,false);
+ update();switchPanel(0);
 }
 function revoke(){
  if(active?.root.isConnected){

@@ -44,7 +44,274 @@ try {
     const count = async(n)=>assert.equal(await page.locator('.employee-list-row').count(),n);
     const setFail = value=>page.evaluate(value=>{window.fail=value;},value);
     const file = ()=>page.locator('.employee-photo-actions input[type=file]').first().setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:image});
+    // Missing roster options must not silently substitute an active department or position.
+    await load();
+    await page.addScriptTag({url:(preview || 'http://127.0.0.1:'+server.address().port)+'/app/assets/issue-146-end-to-end.js'});
+    await page.evaluate(async()=>{
+      window.accountProbe={reads:0,writes:[],mode:'deny'};
+      window.prompt=()=>'가상 변경 사유';
+      window.confirm=()=>true;
+      const original=TaejangApp.rpc;
+      TaejangApp.rpc=async(name,args)=>{
+        if(name==='get_archived_employee_management')return [{id:'past',full_name:'가상 보관 직원'}];
+        if(name==='get_operations_account_management'){
+          accountProbe.reads++;
+          if(accountProbe.readError) throw Error('합성 목록 조회 실패');
+          const data={profiles:[
+            {id:'p',display_name:'가상 직원',account_status:'active',department_id:'old',position_id:'retired',roles:['worker'],linked_employee_uuid:'linked'},
+            {id:'pending',display_name:'가상 승인 대기',account_status:'pending',position_id:'pos1',roles:[]}
+          ],employees:[{id:'linked',linked_profile_id:'p'},{id:'new'}],
+          departments:[{id:'team',name:'운영팀'}],positions:[{id:'pos1',name:'사원'},{id:'pos2',name:'팀장'}],
+          roles:[{code:'worker',name:'직원'},{code:'lead',name:'팀장'}],can_manage_roles:true};
+          if(accountProbe.saved)Object.assign(data.profiles[0],{department_id:'team',position_id:'pos2'});
+          if(accountProbe.conflict){
+            data.profiles[0].roles=[];
+            data.profiles[1].linked_employee_uuid='other';
+            data.profiles.reverse();
+          }
+          return data;
+        }
+        if(!['assign_profile_organization','set_profile_roles','restore_employee','link_employee_account','unlink_employee_account'].includes(name))return original(name,args);
+        accountProbe.writes.push({name,args});
+        if(accountProbe.mode==='wait')return new Promise(resolve=>{accountProbe.finish=resolve;});
+        if(accountProbe.mode==='missing')return null;
+        return {ok:false,code:'FORBIDDEN'};
+      };
+      await TaejangIssue146.openOperationsSafety();
+    });
+    const accountButton=name=>page.getByRole('button',{name,exact:true}).first();
+    const accountSelect=name=>page.getByRole('combobox',{name,exact:true}).first();
+    const orgSave=accountButton('소속·직책 저장'),roleSave=accountButton('운영 역할 저장');
+    const dept=accountSelect('부서'),position=accountSelect('직책');
+    assert.equal(await dept.locator('option:checked').innerText(),'기존 부서 확인 필요');
+    assert.equal(await position.locator('option:checked').innerText(),'기존 직책 확인 필요');
+    await orgSave.click();
+    await position.selectOption('pos2');
+    await orgSave.click();
+    assert.equal(await page.evaluate(()=>accountProbe.writes.length),0);
+    await dept.selectOption('team');
+    await orgSave.click();
+    assert.equal(await page.evaluate(()=>alerts.at(-1).includes('거절')),true);
+    assert.deepEqual(await page.evaluate(()=>accountProbe.writes[0].args),
+      {p_target_profile_id:'p',p_department_id:'team',p_position_id:'pos2',p_reason_summary:'가상 변경 사유'});
+    await page.evaluate(()=>{accountProbe.mode='missing';});
+    const lead=page.getByRole('checkbox',{name:'팀장'}).first();
+    await lead.check(); await roleSave.click();
+    assert.equal(await page.evaluate(()=>alerts.at(-1).includes('저장 결과')),true);
+    assert.deepEqual(await page.evaluate(()=>accountProbe.writes[1].args.p_role_codes),['worker','lead']);
+    await accountButton('직원 복원').click();
+    await accountButton('계정 연결 해제').click();
+    await page.locator('select').filter({hasText:'연결할 계정 선택'}).selectOption('pending');
+    await accountButton('이 계정과 연결').click();
+    assert.deepEqual(await page.evaluate(()=>accountProbe.writes.slice(2).map(w=>w.name)),
+      ['restore_employee','unlink_employee_account','link_employee_account']);
+    assert.equal(await page.evaluate(()=>accountProbe.reads),1);
+    assert.equal(await dept.inputValue(),'team'); assert.equal(await position.inputValue(),'pos2');
+    assert.equal(await lead.isChecked(),true);
+    assert.equal(await page.locator('[aria-label="계정 상태"]').last().isDisabled(),true);
+    await page.evaluate(()=>{accountProbe.mode='wait';});
+    await orgSave.evaluate(btn=>{btn.click();btn.click();});
+    assert.equal(await roleSave.isDisabled(),true);
+    assert.equal(await page.evaluate(()=>accountProbe.writes.length),6);
+    await page.evaluate(()=>{accountProbe.saved=true;accountProbe.finish({ok:true});});
+    await page.waitForFunction(()=>accountProbe.reads===2);
+    const linkSelect=page.locator('select').filter({hasText:'연결할 계정 선택'});
+    assert.equal(await lead.isChecked(),true);
+    assert.equal(await linkSelect.inputValue(),'pending');
+    assert.match(await roleSave.textContent(),/미저장/);
+    assert.doesNotMatch(await orgSave.textContent(),/미저장/);
+    assert.equal(await orgSave.evaluate(btn=>btn===document.activeElement),true);
+    await lead.uncheck();
+    assert.doesNotMatch(await roleSave.textContent(),/미저장/);
+    await lead.check();
+    await fits();
+    await roleSave.locator('xpath=ancestor::article[1]').screenshot({path:path.join(output,device+'-pending-selection.png')});
+
+    // Retrying a failed read must not repeat the write. Other edits stay on their own account.
+    await accountSelect('계정 상태').selectOption('suspended');
+    await page.getByRole('combobox',{name:'부서',exact:true}).last().selectOption('team');
+    await accountButton('직원 복원').click();
+    await page.evaluate(()=>{accountProbe.readError=true;accountProbe.finish({ok:true});});
+    await page.getByText('저장은 완료됐지만 목록을 다시 불러오지 못했습니다.').waitFor();
+    await page.evaluate(()=>{accountProbe.readError=false;});
+    await accountButton('목록 다시 불러오기').click();
+    await roleSave.waitFor();
+    assert.equal(await page.evaluate(()=>accountProbe.writes.length),7);
+    assert.equal(await lead.isChecked(),true);
+    assert.equal(await accountSelect('계정 상태').inputValue(),'suspended');
+    assert.equal(await linkSelect.inputValue(),'pending');
+    const departments=page.getByRole('combobox',{name:'부서',exact:true});
+    assert.equal(await departments.last().inputValue(),'team');
+
+    // A changed role baseline or a newly linked account must not be overwritten.
+    await accountButton('직원 복원').click();
+    await page.evaluate(()=>{accountProbe.conflict=true;accountProbe.finish({ok:true});});
+    await page.waitForFunction(()=>alerts.at(-1)?.includes('미저장 항목 3건'));
+    assert.equal(await linkSelect.inputValue(),'');
+    assert.equal(await dept.inputValue(),'');
+    assert.equal(await page.locator('.issue146-checkboxes input:checked').count(),0);
+    assert.equal(await page.locator('select[aria-label="계정 상태"]').last().inputValue(),'suspended');
+    assert.equal(await page.evaluate(()=>accountProbe.writes.length),8);
+    await roleSave.click();
+    await page.evaluate(async()=>{await TaejangEmployeeManagement.openEmployeeManagement();accountProbe.finish({ok:true});});
+    await page.locator('.employee-list-row').first().waitFor();
+    assert.equal(await page.evaluate(()=>accountProbe.reads),5,'late save cannot reopen the account screen');
+    console.log('ACCOUNT_SAVE_RECOVERY_PASS:'+device);
+    // An HTTP success is not necessarily a saved edit. Late requests must not
+    // replace a different profile, even if it is another edit of the same ID.
+    for (const mode of ['team','direct','late-write','late-read']) {
+      await load();
+      await page.evaluate(async mode=>{
+        const direct=mode==='direct';
+        window.fixtureRoute=direct?'promotion_lead':'department_lead';
+        fixtureContext.access_level=direct?'promotion_lead_global':'team_lead';
+        fixtureContext.can_manage_sensitive_identity=false;
+        fixtureContext.employees[0].can_edit_basic=true;
+        fixtureContext.employees[0].updated_at='2026-10-15T00:00:00Z';
+        window.confirm=()=>true;
+        await TaejangEmployeeManagement.openEmployeeManagement();
+        const original=TaejangApp.rpc;
+        window.editProbe={reads:0,writes:[]};
+        const hold=()=>new Promise(resolve=>{editProbe.release=resolve;});
+        TaejangApp.rpc=async(name,args)=>{
+          if(name==='get_employee_management_context'){
+            editProbe.reads++;
+            if(mode==='late-read')await hold();
+          }
+          if(name==='update_employee_field_audit_basic'||name==='submit_employee_change_request'){
+            editProbe.writes.push(name);
+            if(mode==='late-write')await hold();
+            if(mode.startsWith('late'))return {ok:true};
+            return {ok:false,code:direct?'FORBIDDEN':'REJECTED'};
+          }
+          return original(name,args);
+        };
+      },mode);
+      const editor=page.locator('[data-employee-edit-form]');
+      const name=editor.getByLabel('이름',{exact:true});
+      async function startEdit(index,value) {
+        await open(index);
+        await page.getByRole('button',{name:'수정',exact:true}).click();
+        await name.fill(value);
+      }
+      await startEdit(0,'수정 중인 직원');
+      await editor.evaluate(form=>{form.requestSubmit();form.requestSubmit();});
+      if(mode.startsWith('late')){
+        await page.waitForFunction(()=>editProbe.release);
+        await page.getByRole('button',{name:'← 직원 목록',exact:true}).click();
+        await startEdit(mode==='late-read'?0:1,'새 창 입력 보존');
+        await page.evaluate(async()=>{
+          editProbe.release();
+          await new Promise(resolve=>requestAnimationFrame(resolve));
+        });
+        assert.equal(await name.inputValue(),'새 창 입력 보존');
+      }else{
+        const feedback=editor.getByRole('alert').filter({hasText:/입력한 내용/});
+        await feedback.waitFor();
+        assert.match(await feedback.innerText(),mode==='direct'?/운영총괄/:/다시 시도/);
+        assert.ok(await editor.locator('button[type=submit]').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
+        assert.equal(await name.inputValue(),'수정 중인 직원');
+        assert.equal(await editor.locator('button[type=submit]').isEnabled(),true);
+        await fits();
+        await page.screenshot({path:path.join(output,device+'-'+mode+'-rejected.png')});
+      }
+      assert.deepEqual(await page.evaluate(()=>[editProbe.reads,editProbe.writes]),
+        [mode==='late-read'?1:0,[mode==='direct'?'update_employee_field_audit_basic':'submit_employee_change_request']]);
+    }
+    console.log('EMPLOYEE_EDIT_RECOVERY_PASS:'+device);
+    await load();
+    await page.evaluate(async()=>{
+      fixtureContext.change_requests=[{id:'edit',status:'pending',request_type:'employee_update',requested_changes:{full_name:'가상 직원'}}];
+      fixtureContext.self_service_contact_requests=[{id:'contact',kind:'employee_contact',status:'pending',request_type:'contact_update',proposed_phone:'010-0000-0000'}];
+      const original=TaejangApp.rpc;
+      window.prompt=()=>'합성 검수 사유';
+      window.decisions=[];
+      TaejangApp.rpc=(name,args)=>{
+        if(!name.startsWith('review_employee'))return original(name,args);
+        decisions.push([name,args.p_request_id,args.p_action]);
+        return new Promise(resolve=>{window.finishDecision=resolve;});
+      };
+      await TaejangEmployeeManagement.openEmployeeManagement();
+      document.querySelector('.employee-request-grid').closest('details').open=true;
+    });
+    const requests=page.locator('.employee-request-grid article');
+    const decide=card=>card.evaluate(node=>{
+      const [approve,change,reject]=node.querySelectorAll('button');
+      approve.click();change.click();reject.click();
+    });
+    assert.deepEqual(await requests.locator('h3').allTextContents(),['직원정보 수정','연락처 변경']);
+    await decide(requests.first());
+    assert.equal(await requests.first().locator('button:enabled').count(),0);
+    assert.equal(await requests.last().locator('button:enabled').count(),3);
+    await page.evaluate(()=>finishDecision({ok:false}));
+    assert.equal(await requests.first().locator('button:enabled').count(),3);
+    await decide(requests.last());
+    await requests.last().scrollIntoViewIfNeeded();
+    await page.screenshot({path:path.join(output,device+'-pending-request.png')});
+    await page.evaluate(()=>{window.fail='refresh';fixtureContext.self_service_contact_requests=[];finishDecision({ok:true});});
+    await requests.last().getByText('승인 완료 · 목록 조회 실패',{exact:true}).waitFor();
+    await requests.last().getByRole('button',{name:'목록 다시 조회'}).click();
+    await page.locator('.employee-list-row').first().waitFor();
+    assert.equal(await requests.count(),1);
+    assert.deepEqual(await page.evaluate(()=>decisions),[
+      ['review_employee_change_request','edit','approve'],['review_employee_contact_change_request','contact','approve']
+    ]);
+    console.log('EMPLOYEE_REVIEW_GUARD_PASS:'+device);
+    // Opening multiple employee records must not refetch the entire directory.
+    await load();
+    const directoryReads=()=>page.evaluate(()=>calls.filter(c=>c.name==='get_employee_management_context').length);
+    const initialReads=await directoryReads();
+    for (const i of [0,1,0]) {
+      await open(i);
+      await page.locator('[data-ops-employee-tools]').waitFor({state:'attached'});
+      await page.locator('.employee-section-record > summary').click();
+      await page.getByText('기존 변경 이력·직원 관리 도구',{exact:true}).click();
+      if (i===1) {
+        const actions=page.locator('[data-employee-record-actions]');
+        assert.deepEqual(await actions.locator('button').allTextContents(),['변경 이력','직원 삭제']);
+        await actions.evaluate(el=>el.scrollIntoView({block:'center'}));
+        const remove=actions.locator('[data-ops-delete-employee]');
+        await remove.hover();
+        assert.equal(await remove.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(156, 47, 47)','hover keeps the warning color');
+        await fits();
+        await page.screenshot({path:path.join(output,device+'-history-tools.png')});
+      }
+      await page.getByRole('button',{name:'변경 이력',exact:true}).click();
+      assert.equal(await page.evaluate(()=>calls.filter(c=>c.name==='get_target_audit_trail').at(-1).args.p_target_id),'fixture-'+i);
+      await page.getByRole('button',{name:'← 직원 목록',exact:true}).click();
+    }
+    assert.equal(await directoryReads(),initialReads,'history tools reuse the displayed record');
+    await open(0);
+    await page.locator('.employee-section-record > summary').click();
+    await page.getByText('기존 변경 이력·직원 관리 도구',{exact:true}).click();
+    await page.evaluate(()=>{
+      fixtureContext.employees[0].protected=true;
+      window.confirm=()=>{window.confirmedProtected=true;return false;};
+    });
+    await page.getByRole('button',{name:'직원 삭제',exact:true}).click();
+    assert.equal(await directoryReads(),initialReads+1,'delete rechecks the latest protection status');
+    assert.equal(await page.evaluate(()=>!!window.confirmedProtected || calls.some(c=>c.name==='archive_employee')),false);
+    await page.getByRole('button',{name:'← 직원 목록',exact:true}).click();
+    console.log('EMPLOYEE_DIRECTORY_REUSE_PASS:'+device);
     await load(); await count(49); await fits();
+    const reviewDeparture=page.getByRole('button',{name:/가상직원 49 계정 확인/});
+    await reviewDeparture.waitFor();
+    await page.screenshot({path:path.join(output, device+'-departure-warning.png')});
+    await reviewDeparture.click();
+    await page.locator('[data-employee-profile="fixture-48"] .employee-section-account[open]').waitFor();
+    await page.getByText('퇴사 기록에 활성 계정이 연결돼 있습니다.',{exact:false}).waitFor();
+    await fits();
+    await page.keyboard.press('Escape');
+    await count(49);
+    assert.equal(await reviewDeparture.evaluate(node=>node===document.activeElement),true);
+    assert.equal(await page.evaluate(()=>calls.some(c=>c.name==='change_account_status')),false);
+    await page.evaluate(async()=>{
+      fixtureContext.employees[48].linked_profile.account_status='departed';
+      await TaejangEmployeeManagement.openEmployeeManagement();
+    });
+    await count(49);
+    assert.equal(await page.locator('.employee-departure-alert').count(),0,'resolved departures clear the alert');
+    await load();
     const employeeContextCalls = await page.evaluate(() => calls.filter(call => call.name === 'get_employee_management_context').length);
     await page.getByRole('button', {name:'조직도 보기',exact:true}).click();
     const chart = page.locator('.employee-management .dashboard-section');
@@ -66,6 +333,83 @@ try {
     await page.getByRole('button',{name:'← 직원 목록',exact:true}).click(); await count(49);
     assert.equal(await page.evaluate(() => calls.filter(call => call.name === 'get_employee_management_context').length),employeeContextCalls);
 
+    // The chart uses person IDs and independent placements. Never pair homonyms
+    // by name, infer departures from a site filter or rewrite another assignment.
+    await load();
+    await page.evaluate(()=>{
+      const original=TaejangApp.rpc;
+      const people=[
+        {id:'advisor',name:'외부 고문'},
+        {id:'new',name:'가상 직원',position_name:'인턴',worksite_id:'farm'},
+        {id:'existing',name:'가상 직원',position_name:'팀장',worksite_id:'office'},
+        {id:'dual',name:'겸직 직원',position_name:'부장',worksite_id:'office'},
+        {id:'other',name:'다른 근무지',position_name:'사원',worksite_id:'farm'}
+      ];
+      const placements=[
+        {id:'p1',person_id:'existing',unit_id:'ops',site_id:'farm',title:'사원',sort_order:10,remote_work:true,revision:7},
+        {id:'p2',person_id:'dual',unit_id:'ops',site_id:'office',title:'운영팀장',concurrent_work_assistant:true},
+        {id:'p3',person_id:'dual',unit_id:'pr',site_id:'office',title:'홍보팀장'},
+        {id:'p4',person_id:'other',unit_id:'ops',site_id:'farm',title:'사원'}
+      ];
+      window.chartWrites=[];
+      window.editChart=true;
+      TaejangApp.rpc=async(name,args)=>{
+        if(name==='get_employee_org_chart')return {
+          can_edit:editChart,people:editChart?people:[],
+          sites:[{id:'office',name:'창원 본사'},{id:'farm',name:'진전면 농장'}],
+          units:[{id:'ops',kind:'team',name:'운영팀'},{id:'pr',kind:'team',name:'홍보팀'}],
+          placements:placements.map(p=>({...p,full_name:people.find(e=>e.id===p.person_id).name}))
+        };
+        if(name!=='save_employee_org_chart')return original(name,args);
+        chartWrites.push(args);
+        const values=args.p_values;
+        if(args.p_action==='add')placements.push({...values,id:'p5'});
+        else Object.assign(placements.find(p=>p.id===values.id),values);
+      };
+    });
+    const enterChart=()=>page.getByRole('button',{name:'조직도 보기',exact:true}).click();
+    await enterChart();
+    await chart.getByRole('button',{name:'전체 근무지 배치 확인 2명'}).click();
+    const review=chart.locator('.org-review');
+    await review.getByText('전체 근무지 배치 확인 2명',{exact:true}).waitFor();
+    assert.doesNotMatch(await review.innerText(),/겸직 직원|다른 근무지/);
+    await chart.locator('.org-filters select').selectOption('office');
+    assert.equal(await review.locator('.org-person').count(),2);
+    await fits();
+    await chart.locator('.org-filters').evaluate(n=>n.scrollIntoView({block:'start'}));
+    await page.screenshot({path:path.join(output,'placements-'+device+'.png')});
+    await review.getByRole('button',{name:'배치하기'}).click();
+    assert.equal(await assign.getByLabel('구성원').inputValue(),'new');
+    assert.equal(await assign.getByLabel('직책').inputValue(),'인턴');
+    assert.equal(await assign.getByLabel(/^근무지/).inputValue(),'farm');
+    await assign.getByRole('button',{name:'저장'}).click();
+    assert.equal(await page.evaluate(()=>chartWrites.length),0,'department required');
+    await assign.getByLabel('부서').selectOption('pr');
+    await assign.getByRole('button',{name:'저장'}).click();
+    await review.getByText('전체 근무지 배치 확인 1명',{exact:true}).waitFor();
+    await review.getByRole('button',{name:'변경 검토'}).click();
+    assert.equal(await assign.getByLabel('구성원').inputValue(),'existing');
+    assert.equal(await assign.getByLabel('직책').inputValue(),'팀장');
+    assert.equal(await assign.getByLabel(/^근무지/).inputValue(),'office');
+    await assign.getByRole('button',{name:'취소'}).click();
+    assert.equal(await page.evaluate(()=>chartWrites.length),1,'cancel does not change placement');
+    await review.getByRole('button',{name:'변경 검토'}).click();
+    await assign.getByRole('button',{name:'저장'}).click();
+    await review.waitFor({state:'detached'});
+    assert.deepEqual(await page.evaluate(()=>chartWrites.map(({p_action,p_values:v})=>
+      [p_action,v.person_id,v.unit_id,v.title,v.site_id,v.lead,v.remote_work,v.revision??null])),[
+      ['add','new','pr','인턴','farm',false,false,null],['edit','existing','ops','팀장','office',true,true,7]
+    ]);
+    assert.equal(await chart.getByText('겸직',{exact:true}).count(),2);
+    await chart.getByText('근로지원인',{exact:true}).waitFor();
+    await chart.getByRole('button',{name:'← 직원 목록',exact:true}).click();
+    await page.evaluate(()=>{window.editChart=false;});
+    await enterChart();
+    await chart.getByRole('heading',{name:'운영팀'}).waitFor();
+    assert.equal(await chart.locator('.org-review, .org-row-actions').count(),0);
+    assert.equal(await chart.getByRole('button',{name:'조직도 편집'}).count(),0);
+    console.log('EMPLOYEE_PLACEMENT_REVIEW_PASS:'+device);
+    await load();
     await page.locator('[data-employee-id="fixture-2"]').evaluate(node=>window.originalEmployeeTrigger=node);
     await open(2);
     const record=page.locator('dialog.erp-employee-review[open]');await record.waitFor();
@@ -113,7 +457,8 @@ try {
     await page.getByLabel('재직 상태',{exact:true}).selectOption('');
     await page.getByLabel('앱 계정',{exact:true}).selectOption('linked'); await count(25);
     await page.getByLabel('앱 계정',{exact:true}).selectOption('unlinked'); await count(25);
-    await page.getByLabel('앱 계정',{exact:true}).selectOption('review'); await count(3);
+    await page.getByLabel('앱 계정',{exact:true}).selectOption('review'); await count(4);
+    await page.locator('[data-employee-id="fixture-48"]').getByText('퇴사 · 계정 활성',{exact:true}).waitFor();
     await page.getByLabel('앱 계정',{exact:true}).selectOption('');
     await page.getByLabel('업무용 사진',{exact:true}).selectOption('yes'); await count(1);
     await page.locator('.employee-list-row').focus(); await page.keyboard.press('Enter');
@@ -280,7 +625,7 @@ try {
     await page.getByLabel('이름',{exact:true}).fill('수정한 가상 직원');
     const employmentStatus=basic.getByLabel('재직상태',{exact:true});
     const departureDate=basic.getByLabel('퇴사일',{exact:true});
-    const saveBasic=basic.getByRole('button',{name:'직원정보 저장',exact:true});
+    const saveBasic=basic.getByRole('button',{name:'퇴사 처리 저장',exact:true});
     assert.equal(await departureDate.evaluate(input=>input.required),false);
     await employmentStatus.selectOption('departed');
     await basic.getByText('재직상태를 퇴사로 변경하면 퇴사일을 입력해 주세요.',{exact:true}).waitFor();
@@ -369,6 +714,7 @@ try {
     });
     for (const delegatedRole of ['general_worker','promotion_staff','promotion_lead']) {
       await page.evaluate(async role=>{fixtureRoute=role;personalAllowed=true;await TaejangMenuAuthority.refresh();await TaejangEmployeeManagement.openEmployeeManagement();},delegatedRole);
+      assert.equal(await reviewDeparture.count(),delegatedRole==='promotion_lead'?1:0,'only the delegated operations lead receives the alert');
       await open();
       assert.equal(await page.locator('.employee-disability-section').count(),0,'delegated employee management does not reveal disability section');
       await page.locator('.employee-section-account > summary').click();
@@ -386,6 +732,62 @@ try {
       await page.evaluate(()=>TaejangEmployeeManagement.openEmployeeManagement());
       assert.equal(await page.evaluate(()=>calls.filter(c=>c.name==='get_employee_management_context').length),countBefore,'direct open after revoke cannot fetch');
     }
+    // Existing account authority. No write on opening, cancelling, or finding a stale link.
+    await page.addScriptTag({url:'http://127.0.0.1:'+server.address().port+'/app/assets/issue-146-end-to-end.js'});
+    await page.evaluate(async()=>{
+      window.personalAllowed=true;
+      await TaejangMenuAuthority.refresh();
+      const original=TaejangApp.rpc;
+      window.departure={writes:[],mode:'denied',reason:null};
+      window.prompt=()=>departure.reason;
+      TaejangApp.rpc=async(name,args)=>{
+        const e=fixtureContext.employees[48];
+        if(name==='get_operations_account_management')return {
+          profiles:[{...e.linked_profile,linked_employee_uuid:departure.mode==='stale'?null:e.id}],
+          employees:[{...e,linked_profile_id:e.linked_profile.id}]
+        };
+        if(name!=='change_account_status')return original(name,args);
+        departure.writes.push(args);
+        if(departure.mode==='denied')return {ok:false,code:'FORBIDDEN'};
+        if(departure.mode==='missing')return null;
+        await new Promise(resolve=>{departure.complete=resolve;});
+        e.linked_profile.account_status=args.p_new_status;
+        return {ok:true};
+      };
+      await TaejangEmployeeManagement.openEmployeeManagement();
+    });
+    await reviewDeparture.click();
+    await page.getByRole('button',{name:'퇴사자 계정 관리',exact:true}).click();
+    const block=page.getByRole('button',{name:'퇴사 상태로 변경',exact:true});
+    await block.waitFor(); await fits();
+    await page.screenshot({path:path.join(output,device+'-departure-account.png')});
+    await block.click();
+    assert.equal(await page.evaluate(()=>departure.writes.length),0);
+    await page.evaluate(()=>{departure.reason='합성 계정 확인';departure.mode='stale';});
+    await block.click();
+    await page.waitForFunction(()=>alerts.at(-1)?.includes('달라졌습니다'));
+    assert.equal(await page.evaluate(()=>departure.writes.length),0);
+    for(const [mode,copy] of [['denied','거절'],['missing','저장 결과']]){
+      await page.evaluate(mode=>{departure.mode=mode;},mode);
+      await block.click();
+      await page.waitForFunction(s=>alerts.at(-1)?.includes(s),copy);
+      await page.getByText('계정 상태 · 활성',{exact:true}).waitFor();
+    }
+    await page.evaluate(()=>{departure.mode='success';});
+    await block.evaluate(node=>{node.click();node.click();});
+    await page.waitForFunction(()=>departure.complete);
+    assert.equal(await block.isDisabled(),true);
+    assert.deepEqual(await page.evaluate(()=>departure.writes),Array(3).fill({
+      p_target_profile_id:'profile-48',p_new_status:'departed',p_reason_summary:'합성 계정 확인'
+    }));
+    await page.evaluate(()=>departure.complete());
+    await page.getByText('계정 상태 · 퇴사',{exact:true}).waitFor();
+    assert.equal(await block.count(),0);
+    await page.getByRole('button',{name:'← 직원 목록',exact:true}).click();
+    await page.locator('.employee-list-row').first().waitFor();
+    assert.equal(await reviewDeparture.count(),0);
+    await page.evaluate(()=>{fixtureContext.employees[48].linked_profile.account_status='active';});
+    console.log('DELEGATED_DEPARTURE_ACCOUNT_PASS:'+device);
     // Restore the legacy, undecided contract for the pre-existing team-lead cases.
     await page.evaluate(async()=>{
       const original=TaejangApp.rpc;
@@ -393,13 +795,18 @@ try {
       await TaejangMenuAuthority.refresh();
     });
 
+    await page.evaluate(()=>TaejangEmployeeManagement.openEmployeeManagement());
+    assert.equal(await reviewDeparture.count(),0,'operations lead without the explicit grant has no departure alert');
+
     // Team lead contract: no sensitive fields/email/private-photo disclosure, protected employee boundary, approval requests.
     await page.evaluate(()=>{
       window.fixtureRoute='department_lead';fixtureContext.access_level='team_lead';fixtureContext.can_manage_sensitive_identity=false;
       fixtureContext.employees.forEach(employee=>{if(employee.linked_profile)employee.linked_profile.work_email=null;});
       fixtureContext.employees[3].protected=true;
     });
-    await page.evaluate(()=>TaejangEmployeeManagement.openEmployeeManagement()); await open(3);
+    await page.evaluate(()=>TaejangEmployeeManagement.openEmployeeManagement());
+    assert.equal(await reviewDeparture.count(),0,'no operations alert for team leaders');
+    await open(3);
     assert.equal(await page.getByText('일괄 작업',{exact:true}).count(),0);
     assert.equal(await page.getByRole('button',{name:'수정',exact:true}).count(),0);
     assert.equal(await page.getByRole('button',{name:'증명사진 변경',exact:true}).count(),0);

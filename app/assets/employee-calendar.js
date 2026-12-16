@@ -8,9 +8,9 @@
  const button=(label,fn)=>{const n=el('button',label,'button button-quiet');n.type='button';n.addEventListener('click',fn);return n;};
  const source=row=>row.source==='personal'?'내 일정':'회사 일정';
  const overlaps=(row,date)=>Date.parse(row.starts_at)<Date.parse(date+'T00:00:00+09:00')+86400000&&Math.max(Date.parse(row.ends_at)||0,Date.parse(row.starts_at)+1)>Date.parse(date+'T00:00:00+09:00');
- const errorText=e=>{
+ const errorText=(e,fallback='처리하지 못했습니다. 입력을 보존했으니 다시 시도해 주세요.')=>{
   const text=String(e?.message||e);const errors={CALENDAR_CONFLICT:'다른 화면에서 바뀐 일정입니다. 입력을 보존했습니다. 다시 조회해 비교해 주세요.',CALENDAR_FORBIDDEN:'일정을 사용할 권한을 다시 확인해 주세요.',CALENDAR_INVALID_INPUT:'제목·날짜와 종료 시각을 확인해 주세요.',CALENDAR_REQUEST_REUSE:'이미 저장된 요청과 내용이 다릅니다. 입력을 보존했으니 다시 조회해 확인해 주세요.',CALENDAR_WORKLOG_RECORD:'업무수첩에 연결된 업무에서 수정해 주세요.'};
-  return Object.entries(errors).find(([code])=>text.includes(code))?.[1]||(/PGRST202|does not exist/.test(text)?'캘린더 준비 중입니다. 기존 업무는 계속 사용할 수 있습니다.':'처리하지 못했습니다. 입력을 보존했으니 다시 시도해 주세요.');
+  return Object.entries(errors).find(([code])=>text.includes(code))?.[1]||(/PGRST202|does not exist/.test(text)?'캘린더 준비 중입니다. 기존 업무는 계속 사용할 수 있습니다.':fallback);
  };
  let generation=0,currentRoot,currentActor,cleanup,dirty=false,busy=false;
  const pending=()=>Boolean(currentRoot?.isConnected)&&(dirty||busy);
@@ -21,7 +21,7 @@
   if(!actor||preview())return;currentActor=actor;
   const epoch=generation;cleanup=new AbortController();const signal=cleanup.signal;
   const alive=()=>epoch===generation&&root.isConnected&&actor===app.getSession?.()?.user?.id&&!preview();
-  let month=day(new Date()).slice(0,7),request=0,data;
+  let month=day(new Date()).slice(0,7),request=0,data,expanded=false;
   root.hidden=false;root.className='personal-worklog employee-calendar';root.setAttribute('aria-label','내 캘린더');
   const heading=el('header');heading.append(el('h3','내 캘린더'),el('p','내 일정 · 회사 일정','help'));
   const status=el('p','','message');status.setAttribute('role','status');const controls=el('div','','worklog-controls');
@@ -104,13 +104,25 @@
    if(!today.length)todaySection.append(el('p',data.limited?'일부 일정만 표시 중입니다.':'오늘 일정이 없습니다.','help'));
    else {const ul=el('ul');for(const row of today){const li=el('li');li.append(button((row.status==='cancelled'?'[취소] ':'')+row.title,()=>openDay(data.today,today)),el('small',source(row)+' · '+(row.all_day?'종일':time(row.starts_at))));ul.append(li);}todaySection.append(ul);}sidebar.append(todaySection);
    if(data.tasks?.length){const tasks=el('details','','worklog-tasks'),summary=el('summary');summary.append(el('span','업무수첩 미완료·재확인 업무'),el('strong',data.tasks.length+'건','worklog-count'));tasks.append(summary);const ul=el('ul');for(const task of data.tasks)ul.append(el('li',task.title));tasks.append(ul);sidebar.append(tasks);}
+   const toggle=button('',()=>{expanded=!expanded;syncMonth()});
+   toggle.classList.add('td-month-toggle');
+   function syncMonth(){
+    const visible=expanded||month!==data.today.slice(0,7);
+    toggle.hidden=month!==data.today.slice(0,7);
+    toggle.textContent=visible?'월간 달력 접기':'월간 달력 보기';
+    toggle.setAttribute('aria-expanded',String(visible));
+    root.classList.toggle('td-agenda',!visible);
+   }
+   syncMonth();controls.prepend(toggle);
    const layout=el('div','','worklog-layout');layout.append(section,sidebar);content.replaceChildren(layout);
   }
   async function load(saved=''){
    if(!alive())return;if(dirty||detail.open)return;
-   const expected=++request;status.textContent=saved||'일정을 불러오는 중';root.setAttribute('aria-busy','true');
+   const expected=++request;status.classList.remove('error');status.textContent=saved||'일정을 불러오는 중';root.setAttribute('aria-busy','true');
    try{const result=await rpc('get_my_calendar_month',{p_month:month+'-01'});if(expected!==request||!alive())return;data=result;render();status.textContent=(saved?saved+' ':'')+(data.limited?'일부 일정만 표시 중입니다.':'내 일정은 본인만 볼 수 있습니다.');}
-   catch(e){if(alive()&&expected===request){status.textContent=(saved?saved+' ':'')+errorText(e);controls.replaceChildren(button('다시 조회',()=>void load()));}}
+   catch(e){if(alive()&&expected===request){status.classList.add('error');
+    status.textContent=(saved?saved+' ':'')+errorText(e,'일정을 불러오지 못했습니다. 다시 조회해 주세요.');
+    controls.replaceChildren(button('다시 조회',()=>void load()));}}
    finally{if(alive()&&expected===request)root.removeAttribute('aria-busy');}
   }
   document.getElementById('logout-button')?.addEventListener('click',clear,{once:true,signal});

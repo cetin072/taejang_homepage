@@ -48,8 +48,8 @@ test('role review UI follows Contract v1: CEO rejection, structured escalation, 
   assert.match(workspace, /확인 이유/);
   assert.match(workspace, /운영총괄 보완 의견/);
   assert.match(workspace, /workspace\.role === 'operations_manager'/);
-  assert.match(workspace, /button\('반려', \(\) => reviewAction\(detail, 'rejected'\)/);
-  assert.match(workspace, /button\('검토 보류', \(\) => reviewAction\(detail, 'on_hold'\)/);
+  assert.match(workspace, /button\('반려', \(\) => reviewAction\(actions, detail, 'rejected'\)/);
+  assert.match(workspace, /button\('검토 보류', \(\) => reviewAction\(actions, detail, 'on_hold'\)/);
 });
 
 test('promotion routes prioritize review, hide unfinished manager manual, and separate new business planning', () => {
@@ -75,7 +75,9 @@ test('V2 owns a separate approved-publication screen and queue after the legacy 
   assert.match(workspace, /queue_promotion_revision/);
   assert.match(workspace, /공개\/예약 설정/);
   assert.match(workspace, /공개 결과 경로 확인/);
-  assert.match(workspace, /role === 'promotion_lead' && can\('promotion\.queue_publication'/);
+  assert.match(workspace, /function canLeadPublish[\s\S]*?route\(\) === 'promotion_lead'[\s\S]*?getActualRoles[\s\S]*?can\('promotion\.queue_publication', false\)/);
+  assert.match(workspace, /queue.hidden = !canLeadPublish\('promotion.publication'\)/);
+  assert.match(workspace, /if \(!canLeadPublish\('promotion.publication'\)\) return;/);
   assert.doesNotMatch(workspace.slice(workspace.indexOf('async function renderReview'), workspace.indexOf('async function openPromotion')), /publicationQueue|queue_promotion_revision/);
   assert.match(publicationNavigation, /function openPublication\(\)[\s\S]*openPromotion\('publication'\)/);
   assert.doesNotMatch(publicationNavigation, /queue_promotion_revision/);

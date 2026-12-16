@@ -1,3 +1,4 @@
+import './team-desk.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
 import {createRequire} from 'node:module';
@@ -131,7 +132,13 @@ try {
    if(!['/app/assets/daily-work-log.mjs','/app/assets/daily-work-log.css','/app/assets/erp-pdf.mjs','/app/assets/vendor/jszip-3.10.1.min.js'].includes(u.pathname))return route.abort();
    return route.fulfill({contentType:u.pathname.endsWith('.css')?'text/css':'text/javascript',body:readFileSync('.'+u.pathname,'utf8')});
   });
+  const writing=p.getByRole('tab',{name:'일지 작성'}),history=p.getByRole('tab',{name:'이전 일지'});
+  const work=p.getByLabel('① 오늘의 업무 내용');
+  let searches=0;
+  p.on('request',r=>{if(r.url().endsWith('/rpc')&&r.postDataJSON().name==='search_daily_work_reports')searches++;});
   await p.goto('https://fixture.test/');
+  await expect(writing).toHaveAttribute('aria-selected','true');
+  await expect(p.getByLabel('작성자 또는 내용')).toBeHidden();
   const printSize=p.getByLabel('인쇄 글자 크기',{exact:true});
   await expect(printSize).toHaveValue('13');
   await p.getByLabel('작성일',{exact:true}).fill(date);
@@ -139,6 +146,19 @@ try {
   await p.getByRole('checkbox',{name:'오후',exact:true}).check();
   await p.getByLabel('① 오늘의 업무 내용').fill('검수용 업무 & <포장>\n둘째 줄');
   await p.getByLabel('② 근로자 특이사항').fill('검수 검색어 '+width);
+  assert.equal(searches,0,'writing does not fetch older records');
+  await writing.press('ArrowRight');
+  await expect(history).toBeFocused();
+  await expect(work).toBeHidden();
+  await expect(p.getByRole('tabpanel')).toHaveCount(1);
+  await p.locator('.dwl-result summary').first().click();
+  await expect(p.locator('.dwl-result details[open]')).toHaveCount(1);
+  p.once('dialog',d=>d.dismiss());
+  await p.getByRole('button',{name:/열기 \/ 수정/}).first().click();
+  await expect(history).toHaveAttribute('aria-selected','true');
+  await history.press('Home');
+  await expect(work).toHaveValue('검수용 업무 & <포장>\n둘째 줄');
+  await expect(p.getByLabel('작성일',{exact:true})).toHaveValue(date);
   const expectedWork='검수용 업무 & <포장>\n둘째 줄'+(width===1440?'\n- 다음 날 일정':'');
   if(width===1440){
    await p.getByRole('button',{name:'업무수첩 일정 가져오기'}).click();
@@ -146,6 +166,8 @@ try {
    await p.getByRole('button',{name:'일지 저장',exact:true}).click();
    await expect(p.getByRole('status')).toContainText('미리보기');
    assert.equal(lookup(lead,'',date,date).length,0);
+   await history.click();await writing.click();
+   await expect(p.getByRole('checkbox',{name:/다음 날 일정/})).toBeChecked();
    await p.getByRole('button',{name:'선택 일정 미리보기'}).click();
    await expect(p.getByRole('group',{name:'업무 내용에 추가할 일정'})).toContainText('다음 날 일정');
    await expect(p.getByLabel('① 오늘의 업무 내용')).toHaveValue('검수용 업무 & <포장>\n둘째 줄');
@@ -153,13 +175,19 @@ try {
   await p.getByRole('button',{name:'일지 저장',exact:true}).click();
   await expect(p.getByRole('status')).toContainText('일지를 저장했습니다.');
   await p.reload();
+  await history.click();
   await p.getByLabel('작성자 또는 내용').fill('검수 검색어 '+width);
   await p.getByLabel('시작일').fill(date);
   await p.getByLabel('종료일').fill(date);
   await p.getByRole('button',{name:'검색',exact:true}).click();
   await expect(p.locator('.dwl-result')).toHaveCount(1);
   await p.getByRole('button',{name:'열기 / 수정 '+date+' Synthetic Lead',exact:true}).click();
+  await expect(p.getByRole('tab',{name:'일지 수정'})).toHaveAttribute('aria-selected','true');
+  await expect(p.getByLabel('작성자 또는 내용')).toBeHidden();
   await expect(p.getByLabel('① 오늘의 업무 내용')).toHaveValue(expectedWork);
+  await history.click();
+  await expect(p.getByLabel('작성자 또는 내용')).toHaveValue('검수 검색어 '+width);
+  await p.getByRole('tab',{name:'일지 수정'}).click();
   const pending=p.waitForEvent('download');
   await p.getByRole('button',{name:'Word 다운로드',exact:true}).click();
   const download=await pending;

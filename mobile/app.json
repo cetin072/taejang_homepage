@@ -16,6 +16,10 @@
     "android": {
       "package": "com.cetin072.taejang.staff",
       "softwareKeyboardLayoutMode": "resize",
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ],
       "versionCode": 15,
       "adaptiveIcon": {
         "foregroundImage": "./assets/taejang-adaptive-foreground.png",
@@ -37,6 +41,14 @@
       ],
       "expo-secure-store",
       "expo-notifications",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": false,
+          "microphonePermission": false,
+          "photosPermission": false
+        }
+      ],
       [
         "expo-location",
         {

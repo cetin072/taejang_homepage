@@ -30,7 +30,8 @@ test('landing is static, reachable, and retains shared public navigation', () =>
   assert.match(page, /href="assets\/css\/employee-app\.css"/);
   assert.match(page, /src="assets\/js\/site\.js"/);
   const mobile = page.match(/<nav class="mobile-nav"[^>]*>[\s\S]*?<\/nav>/)?.[0] || '';
-  assert.ok(mobile.indexOf('href="resources.html"') < mobile.indexOf('href="staff/"'), 'resource library precedes sign-in in mobile menu');
+  assert.match(mobile, /href="resources\.html"/, 'mobile menu has the resource library');
+  assert.doesNotMatch(mobile, /href="staff\/"/, 'mobile menu omits staff sign-in');
   assert.match(page, /class="skip-link" href="#main-content"/);
   assert.match(page, /<main id="main-content">/);
   assert.equal((page.match(/<h1\b/g) || []).length, 1);

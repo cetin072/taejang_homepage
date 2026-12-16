@@ -31,6 +31,7 @@ try{
    window.testRole='promotion_staff';window.testItems=[];window.testFailSave=false;window.testFailSubmit=false;window.testCalls=[];window.testAlerts=[];
    window.alert=m=>testAlerts.push(m);const original=TaejangApp.rpc;
    TaejangApp.getRoute=()=>testRole;
+   TaejangApp.getActualRoles=()=>[testRole];
    TaejangApp.can=c=>c==='promotion.edit_any_unpublished'?testRole==='operations_manager':['promotion.write','promotion.edit_own','promotion.review_lead','promotion.queue_publication'].includes(c);
    TaejangApp.rpc=async(name,args)=>{testCalls.push({name,args:structuredClone(args)});
     if(name==='get_my_promotion_workspace')return {role:testRole,my_items:testItems,review_items:window.testReviewItem?[window.testReviewItem]:[],publication_items:[]};
@@ -44,6 +45,7 @@ try{
     }
     if(name==='save_promotion_draft'||name==='save_operations_promotion_draft'){if(testFailSave)throw Error('SYNTHETIC_SAVE_FAILED');return original('save_promotion_draft',args);}
     if(name==='submit_promotion_revision'){if(testFailSubmit)throw Error('SYNTHETIC_SUBMIT_FAILED');}
+    if(name==='publish_promotion_lead_owned_draft')return {ok:true,lifecycle:args.p_scheduled_for?'scheduled':'published'};
     if(name==='publish_official_blog_link'){
      if(window.testFailBlogPublication)throw Error('PROMOTION_BLOG_DUPLICATE');
      return {ok:true,lifecycle:'published'};
@@ -125,8 +127,10 @@ try{
    assert.equal(layout.mode,'writing-first','project operations layout for '+role);
    const sharedOrder=[layout.title,layout.body,layout.photo,layout.preview,layout.options,layout.link,layout.actions];
    assert.ok(sharedOrder.every((index,i)=>index>=0&&(i===0||index>sharedOrder[i-1])),'same title/body/photo/preview/options/link/actions order for '+role);
-   assert.equal(layout.schedule>=0,role==='operations_manager','operations-only reservation input');
-   if(role==='operations_manager')assert.ok(layout.options<layout.schedule&&layout.schedule<layout.link,'schedule grouped with optional settings before links');
+   if(role==='promotion_lead'){
+    assert.equal(await page.locator('.phase-c-reserve .phase-c-schedule-field').count(),1);
+    assert.equal(await page.locator('.phase-c-reserve').getByRole('button',{name:'예약 공개'}).count(),1);
+   }else assert.ok(layout.options<layout.schedule&&layout.schedule<layout.link,'operations schedule stays grouped with optional settings');
    const beforeWrites=await page.evaluate(()=>testCalls.filter(call=>call.name.startsWith('save_')).length);
    await title.fill(role+' 홍보 글쓰기');await body.fill(role+' 작성 미리보기 확인\n둘째 줄');
    assert.match(await live.innerText(),new RegExp(role+' 작성 미리보기 확인'));
@@ -138,9 +142,71 @@ try{
    assert.ok(await page.getByRole('button',{name:role==='promotion_lead'?'저장 후 운영총괄 승인 요청':'운영팀장 검토 요청',exact:true}).isVisible());
    if(role==='promotion_lead'){
     assert.ok(await page.getByRole('region',{name:'유튜브 영상 게시'}).isVisible(),'lead can find YouTube posting above the article composer');
-    assert.equal(await page.locator('.phase-c-schedule-field').count(),0,'lead cannot schedule operations-owned publication');
     assert.equal(await page.locator('.phase-c-composer-options').getByText('작성 명의',{exact:true}).count(),0,'lead cannot choose operations byline');
-    assert.equal(await page.getByRole('button',{name:'바로 공개',exact:true}).count(),0,'lead does not get operations publishing control');
+    const publish = page.getByRole('button',{name:'바로 공개',exact:true});
+    const schedule = page.getByRole('button',{name:'예약 공개',exact:true});
+    assert.equal(await publish.isVisible(),false,'press releases still require review');
+    await page.locator('.phase-c-composer-options select').first().selectOption('homepage_article');
+    const amounts = page.locator('.phase-c-composer-options select').nth(1);
+    await amounts.selectOption('yes');
+    assert.equal(await schedule.isVisible(),false,'material amounts still require review');
+    await amounts.selectOption('no');
+    assert.ok(await publish.isVisible());
+    assert.ok(await schedule.isDisabled(),'date required before scheduling');
+    await page.locator('.phase-c-schedule-field input').fill('2020-01-01');
+    assert.ok(await schedule.isDisabled(),'past date is not schedulable');
+    const future = new Date(Date.now()+86400000*30).toISOString().slice(0,10);
+    await page.locator('.phase-c-schedule-field input').fill(future);
+    const refreshAccess = enabled => page.evaluate(enabled=>{
+     window.initialCan ??= TaejangApp.can;
+     TaejangApp.can=key=>key==='promotion.queue_publication'?enabled:initialCan(key);
+     document.dispatchEvent(new CustomEvent('taejang-capabilities-ready'));
+    },enabled);
+    await page.evaluate(()=>{window.oldPublish=[...document.querySelectorAll('.phase-c-board-form button')].find(b=>b.textContent==='바로 공개');});
+    await refreshAccess(false);
+    assert.equal(await page.getByRole('region',{name:'유튜브 영상 게시'}).isVisible(),false);
+    assert.equal(await publish.isVisible(),false,'revoked publication must disappear on an open composer');
+    assert.equal(await schedule.isVisible(),false);
+    assert.equal(await page.locator('.phase-c-schedule-field').isVisible(),false);
+    const writes=await page.evaluate(()=>testCalls.length);
+    await page.evaluate(()=>oldPublish.click());
+    assert.equal(await page.evaluate(()=>testCalls.length),writes,'stale button cannot send or save the draft');
+    assert.ok(await page.getByRole('button',{name:'저장 후 운영총괄 승인 요청'}).isVisible());
+    await refreshAccess(true);
+    assert.ok(await publish.isVisible(),'restoring permission updates the same composer');
+    assert.equal(await title.inputValue(),role+' 홍보 글쓰기');
+    assert.equal(await page.locator('.phase-c-schedule-field input').inputValue(),future);
+    await page.evaluate(()=>{
+     TaejangApp.getActualRoles=()=>['operations_manager'];
+     document.dispatchEvent(new CustomEvent('taejang-capabilities-ready'));
+    });
+    assert.equal(await schedule.isVisible(),false,'role preview cannot keep an active publish button');
+    await page.evaluate(()=>{
+     TaejangApp.getActualRoles=()=>[testRole];
+     document.dispatchEvent(new CustomEvent('taejang-capabilities-ready'));
+    });
+    assert.match(await page.locator('.phase-c-schedule-field small').innerText(),/0시 공개/);
+    await page.locator('.phase-c-publish').evaluate(n=>n.scrollIntoView({block:'center'}));
+    await page.screenshot({path:path.join(output,'publish-actions-'+width+'.png')});
+    await schedule.press('Enter');
+    const call = await page.evaluate(()=>testCalls.findLast(entry=>entry.name==='publish_promotion_lead_owned_draft'));
+    assert.equal(new Date(call.args.p_scheduled_for).toISOString(),new Date(future+'T00:00:00+09:00').toISOString());
+    assert.equal(call.args.p_draft.p_title,role+' 홍보 글쓰기');
+    await page.evaluate(async()=>{TaejangApp.getActualRoles=()=>['operations_manager'];await TaejangPromotionWorkspaceV2Api.openPromotion('write');});
+    assert.equal(await publish.isVisible(),false,'simulated promotion lead cannot publish an own draft');
+    await page.evaluate(async()=>{TaejangApp.getActualRoles=()=>[testRole];await TaejangPromotionWorkspaceV2Api.openPromotion('write');});
+    await title.fill('바로 공개 검사'); await body.fill('홈페이지에 직접 작성한 소식');
+    const beforeOverview = await page.evaluate(()=>{
+     window.TaejangMenuAuthority={allowed:key=>key!=='promotion.publication'};
+     return testCalls.filter(c=>c.name==='get_promotion_publication_overview').length;
+    });
+    await publish.press('Enter');
+    await page.getByText('홈페이지에 공개했습니다.',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>{
+     delete window.TaejangMenuAuthority;
+     return testCalls.filter(c=>c.name==='get_promotion_publication_overview').length;
+    }),beforeOverview,'a hidden overview must not open after publishing');
+    assert.equal(await page.evaluate(()=>testCalls.findLast(entry=>entry.name==='publish_promotion_lead_owned_draft').args.p_scheduled_for),null);
    }else{
     assert.equal(await page.getByRole('region',{name:'유튜브 영상 게시'}).count(),0,'operations role has no direct YouTube panel');
     const byline=page.locator('.phase-c-composer-options select').nth(2);
@@ -214,6 +280,7 @@ try{
   await link.fill('https://m.blog.naver.com/PostView.naver?logNo=224420000001&blogId=taejang-official');
   await page.getByText(/사진 가져오기 실패|대표사진이 없거나/).waitFor();
   assert.ok(await directBlog.isVisible(),'official link exposes immediate publication despite missing cover');
+  assert.equal(await page.getByRole('button',{name:'바로 공개',exact:true}).isVisible(),false,'only one instant action for a link-only post');
   await page.evaluate(()=>{TaejangApp.getActualRoles=()=>['operations_manager'];});
   await link.dispatchEvent('change');
   assert.equal(await directBlog.isVisible(),false,'switching the displayed role does not grant publication');
@@ -318,6 +385,164 @@ try{
   assert.equal(sentArgs.p_expected_revision_id,'32222222-2222-4222-8222-222222222222');
   assert.match(sentArgs.p_summary,/반송 글의 읽을 수 있는 본문/);
   assert.doesNotMatch(sentArgs.p_summary,/TAEJANG_ARTICLE_V1/);
+  // Identical titles must not let a second, reordered snapshot retarget actions.
+  await page.evaluate(async()=>{
+    const rows=['first','second'].map(content_id=>({
+      content_id,revision_id:'revision-'+content_id,stage:'lead',required_stage:'operations',
+      title:'환경정비 활동',content_type:'homepage_article'
+    }));
+    window.reviewReads={list:0,details:[],handoffs:[],submitters:[],archives:[]};
+    const original=TaejangApp.rpc;
+    window.confirm=()=>true;
+    window.prompt=()=>'합성 자료 정리';
+    TaejangApp.rpc=async(name,args)=>{
+      const id=args?.p_content_id;
+      if(name==='get_my_promotion_workspace'){
+        return {role:'promotion_lead',review_items:++reviewReads.list===1?rows:[...rows].reverse().filter(row=>!reviewReads.archives.includes(row.content_id))};
+      }
+      if(name==='get_promotion_review_detail'){
+        reviewReads.details.push(id);
+        return rows.find(row=>row.content_id===id);
+      }
+      if(name==='get_promotion_review_handoff'){
+        reviewReads.handoffs.push(id);
+        return id==='first'?{comment:'활동 장소를 확인해 주세요.'}:null;
+      }
+      if(name==='get_promotion_review_submitter'){
+        reviewReads.submitters.push(id);
+        return {owner_name:id==='first'?'작성 직원 A':'작성 직원 B'};
+      }
+      if(name==='archive_unpublished_promotion_content'){
+        reviewReads.archives.push(id);
+        return {ok:true};
+      }
+      return original(name,args);
+    };
+    document.getElementById('result').hidden=true;
+    await TaejangPromotionWorkspaceV2Api.openPromotion('review');
+    for(let index=0;index<3;index++)TaejangIssue181PromotionLiveUx.sync();
+  });
+  const reviewCards=page.locator('.phase-c-v2-grid .phase-c-v2-card');
+  await reviewCards.first().getByText(/작성 직원 A/).waitFor();
+  await reviewCards.last().getByText(/작성 직원 B/).waitFor();
+  assert.equal(await reviewCards.locator('[data-issue181-review-delete]').count(),2);
+  assert.match(await reviewCards.first().innerText(),/활동 장소를 확인/);
+  if(width<=400){
+    const separated=await reviewCards.locator('[data-issue181-review-delete]').evaluateAll(nodes=>nodes.every(node=>{
+      const remove=node.getBoundingClientRect(),previous=node.previousElementSibling.getBoundingClientRect();
+      return remove.top-previous.bottom>=18 && remove.width<previous.width && remove.right<=innerWidth;
+    }));
+    assert.ok(separated,'mobile delete stays separate from approval and feedback');
+  }
+  await page.screenshot({path:path.join(output,'review-'+width+'.png'),fullPage:true});
+  const ids=['first','second'];
+  assert.deepEqual(await page.evaluate(()=>reviewReads),{list:1,details:ids,handoffs:ids,submitters:ids,archives:[]});
+  await reviewCards.first().locator('[data-issue181-review-delete]').evaluate(el=>{el.click();el.click();});
+  await reviewCards.first().getByText(/작성 직원 B/).waitFor();
+  assert.equal(await reviewCards.count(),1);
+  assert.deepEqual(await page.evaluate(()=>reviewReads.archives),['first']);
+  assert.equal(await page.evaluate(()=>reviewReads.list),2,'exactly one fresh list after successful archive');
+  console.log('REVIEW_READ_REUSE_PASS:'+width);
+  // A slow decision locks this card. A late success must not reopen it.
+  await page.evaluate(()=>{
+    const original=TaejangApp.rpc;
+    window.decisions=[];
+    window.alertsBeforeDecision=testAlerts.length;
+    TaejangApp.rpc=(name,args)=>{
+      if(name!=='review_promotion_revision')return original(name,args);
+      decisions.push([args.p_content_id,args.p_action]);
+      return new Promise(resolve=>{window.finishDecision=resolve;});
+    };
+  });
+  const approve=reviewCards.getByRole('button',{name:'승인·운영총괄 검토',exact:true});
+  await approve.evaluate(button=>{button.click();button.click();});
+  assert.equal(await reviewCards.locator('button:enabled').count(),0);
+  await page.evaluate(()=>finishDecision({ok:false}));
+  assert.equal(await approve.isEnabled(),true);
+  assert.equal(await page.evaluate(()=>testAlerts.length-alertsBeforeDecision),1);
+  assert.equal(await page.evaluate(()=>reviewReads.list),2);
+  await approve.click();
+  await page.evaluate(()=>{
+    document.getElementById('dashboard-main').textContent='다른 메뉴';
+    finishDecision({ok:true});
+  });
+  assert.equal(await page.locator('#dashboard-main').innerText(),'다른 메뉴');
+  assert.deepEqual(await page.evaluate(()=>decisions),[['second','approve'],['second','approve']]);
+  assert.equal(await page.evaluate(()=>reviewReads.list),2);
+  console.log('REVIEW_DECISION_GUARD_PASS:'+width);
+  // Control completion order without timing assertions or a live backend.
+  await page.evaluate(()=>{
+    const rows=Array.from({length:5},(_,i)=>({
+      content_id:String(i),revision_id:'revision-'+i,stage:'lead',required_stage:'operations',
+      title:'홍보 활동 '+(i+1),content_type:'homepage_article'
+    }));
+    const pending=new Map();
+    const queue=window.reviewQueue={peak:0,calls:[]};
+    queue.release=(kind,i)=>{
+      const key=kind+i;
+      pending.get(key)();
+      pending.delete(key);
+    };
+    TaejangApp.rpc=async(name,args)=>{
+      if(name==='get_my_promotion_workspace')return {role:'promotion_lead',review_items:rows};
+      const kind=name.replace('get_promotion_review_',''),id=args.p_content_id;
+      queue.calls.push(kind+id);
+      await new Promise(resolve=>{
+        pending.set(kind+id,resolve);
+        queue.peak=Math.max(queue.peak,pending.size);
+      });
+      if(kind==='detail')return rows[id];
+      if(kind==='handoff')return id==='0'?{comment:'첫 글 보완 의견'}:null;
+      if(id==='2')throw Error('optional name unavailable');
+      return {owner_name:'작성 직원 '+(Number(id)+1)};
+    };
+    queue.open=()=>TaejangPromotionWorkspaceV2Api.openPromotion('review');
+    queue.finishCard=i=>{queue.release('handoff',i);queue.release('detail',i);};
+    queue.render=queue.open();
+  });
+  const waitRead=key=>page.waitForFunction(k=>reviewQueue.calls.includes(k),key,{timeout:3000});
+  await waitRead('handoff1');
+  await page.evaluate(()=>reviewQueue.finishCard(1));
+  assert.equal(await reviewCards.count(),0,'second response cannot take the first position');
+  await page.evaluate(()=>reviewQueue.finishCard(0));
+  await waitRead('submitter1');
+  await waitRead('handoff3');
+  assert.equal(await reviewCards.count(),2,'first two cards are usable before the rest arrive');
+  await page.evaluate(()=>{reviewQueue.finishCard(3);reviewQueue.finishCard(2);});
+  await waitRead('handoff4');
+  await page.evaluate(()=>{reviewQueue.finishCard(4);return reviewQueue.render;});
+  assert.deepEqual(await reviewCards.locator('h3').allTextContents(),[1,2,3,4,5].map(i=>'홍보 활동 '+i));
+  assert.match(await reviewCards.first().innerText(),/첫 글 보완 의견/);
+  assert.equal(await page.evaluate(()=>reviewQueue.calls.filter(k=>k.startsWith('submitter')).length),2);
+  const actionPositions=()=>reviewCards.locator('.quick-links').evaluateAll(rows=>rows.map(row=>row.getBoundingClientRect().top));
+  const pendingPositions=await actionPositions();
+  assert.equal(await reviewCards.getByText('상신 직원 확인 중…',{exact:true}).count(),5);
+  for(const i of [1,0,3,2,4]){
+    await waitRead('submitter'+i);
+    await page.evaluate(index=>reviewQueue.release('submitter',index),i);
+  }
+  await reviewCards.last().getByText(/작성 직원 5/).waitFor();
+  assert.deepEqual(await reviewCards.locator('[data-issue207-submitter]').allTextContents(),
+    ['상신 직원: 작성 직원 1','상신 직원: 작성 직원 2','상신 직원 이름 조회 실패',
+      '상신 직원: 작성 직원 4','상신 직원: 작성 직원 5']);
+  assert.deepEqual(await actionPositions(),pendingPositions,'loading one-line names must not move the action buttons');
+  assert.equal(await page.evaluate(()=>reviewQueue.peak),6,'four card reads plus at most two names');
+  assert.equal(await page.evaluate(()=>reviewQueue.calls.length),15);
+  // Navigate away with cards and names pending. Later batches must never start.
+  await page.evaluate(()=>{reviewQueue.calls=[];reviewQueue.render=reviewQueue.open();});
+  await waitRead('handoff1');
+  await page.evaluate(()=>{reviewQueue.finishCard(0);reviewQueue.finishCard(1);});
+  await waitRead('submitter1');
+  await waitRead('handoff3');
+  await page.evaluate(async()=>{
+    document.getElementById('dashboard-main').textContent='다른 메뉴';
+    reviewQueue.finishCard(2);reviewQueue.finishCard(3);
+    reviewQueue.release('submitter',0);reviewQueue.release('submitter',1);
+    await reviewQueue.render;
+  });
+  assert.equal(await page.locator('#dashboard-main').innerText(),'다른 메뉴');
+  assert.equal(await page.evaluate(()=>reviewQueue.calls.length),10);
+  console.log('REVIEW_BATCH_ORDER_PASS:'+width);
   assert.deepEqual(errors,[]);
   console.log(`PROMOTION_COMPOSER_PASS:${width}:${preview?'PREVIEW':'LOCAL'}`);await context.close();
  }

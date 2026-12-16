@@ -42,7 +42,8 @@ function renderHome(access, phase = 'ready', qa = false, persona = 'operations_l
     if (name === 'expo-router') return { useRouter: () => ({ push: () => {} }) };
     if (name === 'react-native-safe-area-context') return { useSafeAreaInsets: () => ({ top: 24, bottom: 24 }) };
     if (name === 'expo-status-bar') return { StatusBar: 'StatusBar' };
-    if (name.endsWith('platform-provider')) return { usePlatform: () => ({ phase, session: { user: { id: 'fixture' } } }) };
+    if (name.endsWith('platform-provider')) return { usePlatform: () => ({ phase, client: {}, session: { user: { id: 'fixture' } } }) };
+    if (name.endsWith('team-home')) return { TeamHome: 'TeamHome' };
     if (name.endsWith('employee-feature-registry')) return registry;
     if (name.endsWith('qa-preview-state')) return qaState;
     if (name.endsWith('qa-preview-controls')) return { QaPreviewControls: 'QaPreviewControls' };
@@ -148,4 +149,63 @@ test('notification onboarding only mounts on the active production employee home
   assert.equal(hasPrompt(renderHome(active, 'ready', true)), false);
   assert.equal(hasPrompt(renderHome({ ...active, account_status: 'pending' })), false);
   assert.equal(hasPrompt(renderHome(null, 'loading')), false);
+});
+
+test('only the active actor in a real management role can request team counts', () => {
+  const hasTeam = (access, qa = false) => renderHome(access, 'ready', qa).some(n => n?.type === 'TeamHome');
+  const actor = { id: 'fixture', account_status: 'active', actual_roles: [{ code: 'department_lead' }] };
+  assert.equal(hasTeam(actor), true);
+  assert.equal(hasTeam(actor, true), false);
+  assert.equal(hasTeam({ ...actor, role_simulation: { active: true } }), false);
+  assert.equal(hasTeam({ ...actor, id: 'other' }), false);
+  assert.equal(hasTeam({ ...actor, account_status: 'pending' }), false);
+  assert.equal(hasTeam({ ...actor, actual_roles: [{ code: 'general_worker' }], capabilities: ['employee.view_all'] }), false);
+});
+
+test('team entry shows only fresh counts and discards late replies after background or blur', async () => {
+  let summary, focus, stateChanged, removed = false;
+  const routes = [], requests = [];
+  const { TeamHome } = load('mobile/src/features/team/team-home.tsx', name => {
+    if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
+    if (name === 'react') return { useCallback: fn => fn, useState: () => [summary, next => { summary = next; }] };
+    if (name === 'react-native') return { ...native, AppState: {
+      currentState: 'active', addEventListener: (_, fn) => { stateChanged = fn; return { remove() { removed = true; } }; },
+    } };
+    if (name === 'expo-router') return { useRouter: () => ({ push: route => routes.push(route) }), useFocusEffect: fn => { focus = fn; } };
+    if (name === './desk') return {
+      loadInbox: () => new Promise(resolve => requests.push(resolve)),
+    };
+    throw new Error('unexpected team home dependency: ' + name);
+  });
+  const render = () => TeamHome({ client: {} });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  assert.equal(render(), null);
+  const cleanup = focus();
+  stateChanged('background');
+  stateChanged('active');
+  stateChanged('active');
+  assert.equal(requests.length, 2);
+  requests[1]({ action: 3, late: 1, purchases: 1, fresh: 2, today: 1, title: 'private-task' });
+  await settle();
+  requests[0]({ action: 99, late: 2 });
+  await settle();
+  const button = render();
+  assert.match(button.props.accessibilityLabel, /처리할 일 3건.*기한 초과 1건/);
+  assert.match(button.props.accessibilityLabel,/구매 승인 1건.*인수 대기 2건.*오늘 마감 1건/);
+  assert.doesNotMatch(JSON.stringify(button), /private-task/);
+  button.props.onPress();
+  assert.deepEqual(routes, ['/team']);
+  stateChanged('background');
+  assert.equal(render(), null);
+  stateChanged('active');
+  requests[2](null);
+  await settle();
+  assert.equal(render(), null);
+  stateChanged('background');
+  stateChanged('active');
+  cleanup();
+  requests[3]({ action: 7, late: 4 });
+  await settle();
+  assert.equal(removed, true);
+  assert.equal(render(), null);
 });

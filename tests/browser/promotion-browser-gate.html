@@ -77,7 +77,6 @@
       openHomepageSlots() { homepageManagementOpened = true; },
       openPromotionArchive() { promotionArchiveManagerOpened = true; }
     };
-    window.TaejangSupportRadarAccess = { canManagementView: () => false };
     window.TaejangPromotionWorkspaceV2Api = {
       openPromotion(mode) { openedPromotionMode = mode; },
       openHomepageManagement() { homepageManagementOpened = true; }
@@ -158,6 +157,7 @@
     });
   </script>
   <script src="../../app/assets/official-channel-config.js"></script>
+  <script src="../../app/assets/platform-navigation-registry.js"></script>
   <script src="../../app/assets/dashboard-shell.js"></script>
   <script src="../../app/assets/issue-181-promotion-live-ux.js"></script>
   <script src="../../app/assets/phase-c-publication-admin.js"></script>
@@ -225,9 +225,9 @@
         await wait(80);
         const leadLabels = labels();
         assert(leadLabels.includes('홍보 글 작성'), '운영팀장 새 홍보글 메뉴 누락');
-        assert(leadLabels.includes('홍보 검토'), '운영팀장 승인·검토 메뉴 누락');
-        assert(leadLabels.includes('공개 홍보글 관리'), '운영팀장 기존 글 관리 메뉴 자동 복구 실패');
-        assert(leadLabels.includes('홈페이지 내용 관리'), '운영팀장 홈페이지 내용 관리 메뉴 자동 복구 실패');
+        assert(leadLabels.includes('승인 검토'), '운영팀장 승인·검토 메뉴 누락');
+        assert(leadLabels.includes('공개 글 관리'), '운영팀장 기존 글 관리 메뉴 자동 복구 실패');
+        assert(leadLabels.includes('내용 수정 요청'), '운영팀장 홈페이지 내용 관리 메뉴 자동 복구 실패');
         assert(leadLabels.includes('공지 관리'), '운영팀장 공지 관리 메뉴 누락');
         assert(!leadLabels.includes('공지·안내'), '운영팀장 메뉴에 안내 용어가 남아 있음');
 
@@ -237,7 +237,7 @@
         assert(leadSentMain.textContent.includes('운영팀장 본인 상신 글'), '운영팀장 본인 상신 글이 보낸 글에 표시되지 않음');
         assert(!leadSentMain.textContent.includes('팀원 검토 배정 글'), '팀원 검토 배정 글이 운영팀장 보낸 글에 섞임');
 
-        buttonByText(document.getElementById('app-nav'),'홈페이지 내용 관리').click();
+        buttonByText(document.getElementById('app-nav'),'내용 수정 요청').click();
         assert(homepageManagementOpened, '홈페이지 내용 관리 복구 메뉴가 기존 관리 기능을 열지 않음');
 
         await window.TaejangPublicationAdmin.openPublicationAdmin();
@@ -309,8 +309,9 @@
         document.getElementById('desktop-page-title').textContent = '홍보 검토';
         const main = document.getElementById('dashboard-main');
         main.innerHTML = '<header class="dashboard-intro"><h2>홍보 검토</h2><p>검토</p></header><section class="phase-c-v2-grid"><article class="phase-c-v2-card"><h3>상신 후 반송</h3><div class="quick-links"><button type="button">직접 수정</button></div></article></section>';
-        window.TaejangIssue181PromotionLiveUx.sync();
-        await wait(120);
+        const reviewItem = (await TaejangApp.rpc('get_my_promotion_workspace')).review_items[0];
+        const handoff = await TaejangApp.rpc('get_promotion_review_handoff', { p_content_id: reviewItem.content_id });
+        window.TaejangIssue181PromotionLiveUx.attachReviewDelete(main.querySelector('.quick-links'), reviewItem, handoff);
         const returnedDelete = main.querySelector('[data-issue181-review-delete]');
         assert(returnedDelete, '운영총괄 보완요청 반송 글에 삭제 버튼 누락');
         assert(returnedDelete.textContent.trim() === '삭제', '반송 글 삭제 버튼 문구 불일치');

@@ -6,6 +6,11 @@
   display: flex; align-items: center; gap: .75rem; flex-wrap: wrap;
 }
 .daily-briefing .briefing-toolbar { margin-top: 1rem; }
+.daily-briefing .briefing-attendance {
+  display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+  margin-top: .8rem; padding: .7rem; background: #eef5fb; border-radius: 10px;
+}
+.daily-briefing .briefing-attendance .briefing-hint { margin-inline-start: auto; }
 .daily-briefing .briefing-toolbar label > span { white-space: nowrap; }
 .daily-briefing .briefing-toolbar label, .daily-briefing .briefing-section-head label,
 .daily-briefing .briefing-weekdays label { display: inline-flex; align-items: center; gap: .5rem; }

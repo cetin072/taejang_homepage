@@ -15,7 +15,7 @@ const attendanceFixture = [
   {employee_id:'TJ-SYNTHETIC', name:'가상 직원', staff:true, gross:1300000, deduction:null, basis:'',
     days:[{date:'2026-11-26',label:'근무 기록',minutes:240},{date:'2026-11-27',label:'예정 근무',minutes:240}]},
   {employee_id:'TJ-SYNTHETIC-2', name:'가상 근무자', staff:true, gross:null, deduction:null, basis:'',
-    days:[{date:'2026-11-26',label:'확인 필요'}]},
+    days:[{date:'2026-10-31',label:'확인 필요'},{date:'2026-11-26',label:'확인 필요'}]},
   {employee_id:'TJ-PLAY', name:'[PLAY-REVIEW] Google Play Reviewer', staff:true, gross:null, deduction:null, days:[]},
 ];
 const uploadedLedger = Buffer.from(attendanceWorkbook.buildTableWorkbookXlsx([{
@@ -487,13 +487,28 @@ try {
   await all.check();
   await payroll.getByText('지급 대상 2/2명 선택 · 입력 확인 1명').waitFor();
   assert.equal(await payroll.getByRole('checkbox',{name:/Google Play Reviewer/}).count(),0);
+  const reviewHint = payroll.getByText(/선택한 직원 중 1명의 근태 확인/);
+  await reviewHint.waitFor();
+  const pending = payroll.getByText('당월 확인 필요 1일 · 전월 확인 필요 1일',{exact:true});
+  await pending.click();
+  const draft = payroll.locator('.pme-draft');
+  assert.ok(await draft.getByText('전월 10-31 확인 필요',{exact:true}).isVisible());
+  assert.ok(await draft.getByText('11-26 확인 필요',{exact:true}).isVisible());
+  for (const width of [320,390,1440]) {
+    await page.setViewportSize({width,height:900});
+    if (width<=390) assert.ok(await draft.evaluate(el=>el.scrollWidth<=el.clientWidth+1), 'employee and dates fit without scrolling sideways');
+  }
+  await page.setViewportSize({width:390,height:900});
+  await pending.click();
   await all.uncheck();
+  assert.equal(await reviewHint.isVisible(),false);
   await payroll.getByText('지급 대상 0/2명 선택 · 입력 확인 0명').waitFor();
   await all.check();
   assert.equal(await editor('가상 직원 세무 사번').inputValue(),'17');
   assert.equal(await editor('가상 직원 지급합계').inputValue(),'1300000');
   assert.equal(await editor('가상 직원 공제합계').inputValue(),'34000');
   assert.match(await editor('가상 직원 산출 근거').inputValue(),/10 세무대장 공제합계 참고/);
+  assert.ok(await editor('가상 직원 산출 근거').evaluate(el => el.tagName === 'TEXTAREA' && el.scrollWidth <= el.clientWidth + 1));
   await editor('가상 직원 공제합계').fill('36000');
   const upload = payroll.getByLabel('이전 세무사 급여대장 엑셀');
   await upload.setInputFiles({name:'invalid.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from('invalid')});

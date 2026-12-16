@@ -10,7 +10,7 @@ const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 
 test('monthly document route belongs to the operations manager and existing sidebar owner', () => {
   const shell = read('app/assets/dashboard-shell.js');
-  assert.match(shell, /key: 'monthly_client_documents\.manage',[\s\S]*?label: '용역 서류',[\s\S]*?capabilities: \['monthly_client_documents\.manage'\]/);
+  assert.match(shell, /key: 'monthly_client_documents\.manage',[\s\S]*?label: '용역 서류',[\s\S]*?TaejangMonthlyClientDocumentsLoader/);
   const { registry: menuRegistry, plain } = loadNavigationContract();
   const monthly = menuRegistry.byKey('monthly_client_documents.manage');
   assert.equal(menuRegistry.sectionForItem(monthly).key, 'services');
@@ -66,12 +66,25 @@ test('monthly document loader caches module loading but opens the feature on eve
     showFeatureFailure: () => { failureCount += 1; },
   };
   vm.runInNewContext(loaderSource, context);
-  await context.window.TaejangMonthlyClientDocumentsLoader();
+  const firstOpen = context.window.TaejangMonthlyClientDocumentsLoader();
+  assert.equal(loadCounts.size, modules.length, 'all downloads start before the first one resolves');
+  assert.equal(openCount, 0, 'wait for every module before opening the documents');
+  await firstOpen;
   await context.window.TaejangMonthlyClientDocumentsLoader();
 
   assert.equal(openCount, 2);
   assert.equal(failureCount, 0);
   assert.deepEqual([...loadCounts.values()], [1, 1, 1, 1, 1]);
+
+  const failed = {
+    ...context,
+    window: { ...context.window },
+    loadScriptOnce: async (_source, key) => ({ key, ok: key !== 'monthly-client-document-core' }),
+  };
+  vm.runInNewContext(loaderSource, failed);
+  await failed.window.TaejangMonthlyClientDocumentsLoader();
+  assert.equal(openCount, 2, 'do not open partially loaded documents');
+  assert.equal(failureCount, 1);
 
   let unauthorizedLoads = 0;
   let unauthorizedOpens = 0;

@@ -51,3 +51,44 @@ test('browser capability bridge is loaded before feature app-ready handlers and 
   assert.match(bridge, /taejang-capabilities-ready/);
   assert.match(bridge, /keeping legacy route guards/);
 });
+
+function accessFixture() {
+  const window = { TaejangCapabilityUiGates: {} };
+  const document = { addEventListener() {}, dispatchEvent() {} };
+  require('node:vm').runInNewContext(bridge, {
+    window, document, console, CustomEvent: class {}
+  });
+  const login = (name, rpc) => window.TaejangApp = {
+    getContext: () => ({id:name}), getRoute: () => 'promotion_staff', rpc
+  };
+  return { login, refresh: window.TaejangCapabilityAccess.refresh };
+}
+
+test('one background refresh does not temporarily drop the current capability contract', async () => {
+  const {login, refresh} = accessFixture();
+  const app = login('current', async () => ({access_contract_version:2, capabilities:['notice.manage']}));
+  await refresh();
+  let release, calls=0;
+  app.rpc=()=>new Promise(resolve=>{calls++;release=resolve;});
+  const first=refresh(), second=refresh();
+  assert.equal(calls,1);
+  assert.equal(app.can('notice.manage'),true);
+  release({access_contract_version:2, capabilities:[]});
+  await Promise.all([first,second]);
+  assert.equal(app.can('notice.manage'),false);
+});
+
+test('new login never shares an in-flight capability request with the previous login', async () => {
+  const {login,refresh}=accessFixture();
+  let release, calls=0;
+  login('previous',()=>new Promise(resolve=>{release=resolve;}));
+  const previous=refresh();
+  const current=login('current',async()=>{calls++;return {id:'current',access_contract_version:2,capabilities:[]};});
+  const next=refresh();
+  assert.equal(calls,1);
+  await next;
+  release({id:'previous',access_contract_version:2,capabilities:['notice.manage']});
+  await previous;
+  assert.equal(current.getAccessContext().id,'current');
+  assert.equal(current.can('notice.manage'),false);
+});

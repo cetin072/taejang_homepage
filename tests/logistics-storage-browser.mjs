@@ -59,7 +59,7 @@ await TaejangLogistics.open();
 </script></html>`;
 const assets = new Set([
  '/staff/assets/staff.css','/app/assets/dashboard-shell.css','/app/assets/logistics.js',
- '/app/assets/erp-pdf.mjs','/app/assets/logistics-core.js','/app/assets/logistics.css'
+ '/app/assets/logistics-site.mjs','/app/assets/erp-pdf.mjs','/app/assets/logistics-core.js','/app/assets/logistics.css'
 ]);
 
 try{

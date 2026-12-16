@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { buildPublicRss } from '../scripts/build-public-rss.mjs';
 import { buildPublicSitemap } from '../scripts/generate-public-articles.mjs';
 
 const page = (name, robots = 'index, follow') => `<!doctype html><html><head><meta name="robots" content="${robots}"><meta name="description" content="태장의 공개 안내"><title>태장 안내 ${name}</title><link rel="canonical" href="https://taejang.co.kr/${name === 'index.html' ? '' : name.slice(0,-5)}"></head></html>`;
@@ -77,4 +78,26 @@ test('Changwon minhwa beginner signup has the confirmed schedule and reuses the 
   assert.match(html, /href="#mh-beginner"/);
   assert.match(catalog, /id="resource-minhwa-status">초급반 상시 모집/);
   assert.doesNotMatch(html, /일반인 민화 초급반과 굿즈는 준비 중|일반인 모집 일정, 수업 장소와 참가비는 확정 후/);
+});
+
+test('RSS retries temporary DNS and connect failures, but rejects persistent outages and HTTP errors', async () => {
+  const { root, out } = await fixture();
+  try {
+    await writeFile(path.join(out, 'sitemap.xml'), '<urlset></urlset>');
+    let attempts = 0;
+    const build = respond => buildPublicRss({ outputRoot: out, request: async url => {
+      if (!url.endsWith('/sitemap-promotions.xml')) return Response.json({ items: [] });
+      return respond(++attempts);
+    } });
+    const offline = n => { throw new TypeError('offline', { cause: { code: n === 1 ? 'EAI_AGAIN' : 'UND_ERR_CONNECT_TIMEOUT' } }); };
+    await assert.rejects(build(offline), /offline/);
+    assert.equal(attempts, 3);
+    await assert.rejects(readFile(path.join(out, 'rss.xml')), { code: 'ENOENT' });
+    attempts = 0;
+    await assert.rejects(build(() => new Response('', { status: 404 })), /HTTP 404/);
+    assert.equal(attempts, 1);
+    attempts = 0;
+    await build(n => n === 1 ? offline(n) : new Response('<urlset></urlset>'));
+    assert.equal(attempts, 2);
+  } finally { await rm(root, { recursive: true, force: true }); }
 });

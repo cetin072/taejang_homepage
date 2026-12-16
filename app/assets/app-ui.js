@@ -129,7 +129,6 @@
   window.TaejangFeatureHealth = featureHealth;
 
   loadStyleOnce('assets/dashboard-accent-theme.css', 'dashboard-accent-theme');
-  loadStyleOnce('assets/support-radar.css', 'support-radar');
   loadStyleOnce('../assets/css/promotion-document.css', 'promotion-document');
   // Start independent feature requests together, but do not release app-ready until
   // every module has registered or failed. `async = false` keeps dynamically
@@ -138,7 +137,6 @@
     ['assets/capability-access.js', 'capability-access'],
     ['assets/menu-authority.js', 'menu-authority'],
     ['assets/platform-ui-settings.js', 'platform-ui-settings'],
-    ['assets/support-radar-access.js', 'support-radar-access'],
     ['assets/app-workspace-surface.js', 'app-workspace-surface'],
     ['assets/mobile-sidebar-dismiss.js', 'mobile-sidebar-dismiss'],
     ['assets/pwa-install.js', 'pwa-install'],
@@ -167,17 +165,6 @@
     ['assets/operations-delete-controls.js', 'operations-delete-controls'],
     ['assets/issue-146-end-to-end.js', 'issue-146-end-to-end'],
     ['assets/promotion-approved-delete-ux.js', 'promotion-approved-delete-ux'],
-    ['assets/support-radar.js', 'support-radar'],
-    ['assets/support-radar-notices.js', 'support-radar-notices'],
-    ['assets/support-radar-dedupe.js', 'support-radar-dedupe'],
-    ['assets/support-radar-assignment.js', 'support-radar-assignment'],
-    ['assets/support-radar-alerts.js', 'support-radar-alerts'],
-    ['assets/support-radar-report.js', 'support-radar-report'],
-    ['assets/support-radar-my-work.js', 'support-radar-my-work'],
-    ['assets/support-radar-review.js', 'support-radar-review'],
-    ['assets/support-radar-profile-polish.js', 'support-radar-profile-polish'],
-    ['assets/support-radar-ops-progress-refresh.js', 'support-radar-ops-progress-refresh'],
-    ['assets/support-radar-result-record.js', 'support-radar-result-record'],
     ['assets/menu-status.js', 'menu-status'],
     ['assets/phase-c-account-topbar.js', 'phase-c-account-topbar'],
     ['assets/role-navigation-priority.js', 'role-navigation-priority'],

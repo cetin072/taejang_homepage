@@ -81,6 +81,7 @@ test('month contract rejects invalid or injected dates and preserves December ro
 });
 test('read is owner-scoped, system authored and exposes only the report contract', async () => {
   const f = fixture(), res = await f.run(), data = await res.json();
+  assert.equal(f.calls.length, 5, 'one combined workspace and owner lookup for a month with reports');
   assert.equal(res.status, 200, f.fixtureErrors.join('\n')); assert.equal(data.today, '2026-12-01'); assert.equal(data.reports[0].slot, 'evening');
   assert.equal(data.personalAccess, true);
   assert.equal(data.replies[0].reportId, reportId); assert.match(data.reports[0].content, /<script>/);

@@ -15,7 +15,6 @@ const appUi = fs.readFileSync(path.join(root, 'app/assets/app-ui.js'), 'utf8');
 const navigation = fs.readFileSync(path.join(root, 'app/assets/role-navigation-priority.js'), 'utf8');
 const navigationStability = fs.readFileSync(path.join(root, 'app/assets/navigation-visual-stability.js'), 'utf8');
 const workspace = fs.readFileSync(path.join(root, 'app/assets/phase-c-workspace-v2.js'), 'utf8');
-const supportCss = fs.readFileSync(path.join(root, 'app/assets/support-radar.css'), 'utf8');
 const capabilityFoundation = fs.readFileSync(path.join(root, 'supabase/migrations/20260909150000_issue_148_capability_foundation.sql'), 'utf8');
 const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20260914070000_issue207_promotion_information_workflow.sql'), 'utf8');
 const correction = fs.readFileSync(path.join(root, 'supabase/migrations/20260914071500_issue207_delete_request_and_submitter_correction.sql'), 'utf8');
@@ -50,7 +49,7 @@ test('promotion writing uses canonical shared sidebar labels owned by dashboard 
   assert.match(dashboardShell, /key: 'promotion\.revision'[\s\S]*보완 요청받은 글/);
   assert.match(dashboardShell, /key: 'promotion\.sent'[\s\S]*보낸 글/);
   assert.match(dashboardShell, /promotion\.write/);
-  assert.match(dashboardShell, /promotion\.edit_own/);
+  assert.ok(loadNavigationContract().registry.byKey('promotion.revision').capabilities.includes('promotion.edit_own'));
   assert.match(workspace, /filter\(item => item\.lifecycle === 'draft'\)/);
   assert.match(workspace, /임시저장한 글/);
   assert.doesNotMatch(ux, /section\.remove\(\)/);
@@ -71,8 +70,9 @@ test('promotion writing uses canonical shared sidebar labels owned by dashboard 
 });
 
 test('promotion and homepage management sidebar slots are capability-driven by the canonical shell', () => {
-  assert.match(dashboardShell, /key: 'promotion\.existing'[\s\S]*promotion\.manage_recent_public[\s\S]*promotion\.archive/);
-  assert.match(dashboardShell, /key: 'homepage\.content'[\s\S]*homepage\.draft[\s\S]*homepage\.review[\s\S]*homepage\.approve_apply/);
+  const {registry,plain}=loadNavigationContract();
+  assert.deepEqual(plain(registry.byKey('promotion.existing').capabilities), ['promotion.manage_recent_public','promotion.archive','promotion.restore']);
+  assert.deepEqual(plain(registry.byKey('homepage.content').capabilities), ['homepage.draft','homepage.review','homepage.approve_apply']);
   assert.match(dashboardShell, /function openExistingPromotion\(\)/);
   assert.match(dashboardShell, /function openHomepageManagement\(\)/);
   assert.match(ux, /openInformationHub/);
@@ -91,7 +91,6 @@ test('issue 216 navigation stability uses one canonical composer without feature
   assert.match(navigation, /const MASTER_ORDER = Object\.freeze/);
   assert.match(navigation, /const MASTER_SECTIONS = Object\.freeze/);
   assert.match(navigation, /LABEL_RENAMES/);
-  assert.match(navigation, /function removeLegacySupportGroups/);
   assert.doesNotMatch(navigation, /supportGroupPriority/);
   const { order } = loadNavigationContract();
   const attendance = ['출근부', '근태 기록 보정', '연차 관리', '급여 관리'];

@@ -85,10 +85,10 @@
 
   /* Local modules keep their renderers and interaction states. Share their
      surfaces and active controls without affecting exported/printed templates. */
-  #desktop-app-shell :is(.employee-management,.payroll-month-end,.erp-sales,.lg,.monthly-client-documents,.support-radar-shell) {
+  #desktop-app-shell :is(.employee-management,.payroll-month-end,.erp-sales,.lg,.monthly-client-documents) {
     color:var(--app-text);
   }
-  #desktop-app-shell :is(.erp-body,.erp-tabs,.employee-form,.employee-list-panel,.attendance-admin-panel,.pme-heading,.pme-body,.pme-steps,.pme-table-box,.lg-panel,.mcd-panel,.support-radar-stat,.support-radar-section,.support-radar-row) {
+  #desktop-app-shell :is(.erp-body,.erp-tabs,.employee-form,.employee-list-panel,.attendance-admin-panel,.pme-heading,.pme-body,.pme-steps,.pme-table-box,.lg-panel,.mcd-panel) {
     border-color:var(--app-border);border-radius:var(--app-radius);
   }
   #desktop-app-shell :is(.pme-steps,.erp-sale-workflow) { background:var(--erp-surface-soft);border-radius:var(--app-radius); }
@@ -104,4 +104,71 @@
   #desktop-app-shell .erp-sales .erp-sale-review::backdrop { background:rgb(28 40 58 / 18%); }
   #desktop-app-shell :is(.erp-table-wrap,.pme-table-box,.attendance-table-wrap,.lg-table-wrap) :is(th,td) { font-variant-numeric:tabular-nums; }
   #desktop-app-shell :is(.erp-table-wrap,.pme-table-box,.attendance-table-wrap) th { background:var(--erp-surface-soft);color:var(--app-muted); }
+}
+
+@media screen {
+  /* Keep the page title in the top bar. The dashboard's own heading identifies the surface for layout editing. */
+  #desktop-app-shell .dashboard-home-heading {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px 12px;
+    margin-bottom:16px; padding:14px 18px;
+  }
+  #desktop-app-shell .dashboard-home-heading > h2 { display:none; }
+  #desktop-app-shell .dashboard-home-heading > p { grid-column:1; line-height:1.45; }
+  #desktop-app-shell .dashboard-home-heading > p:not(.eyebrow) {
+    color:var(--app-text); font-weight:750; font-size:1.2rem; word-break:keep-all;
+  }
+  #desktop-app-shell .dashboard-home-heading > .dashboard-layout-actions {
+    grid-column:2; grid-row:1/3; margin:0; align-self:center;
+  }
+  #desktop-app-shell .dashboard-home-heading > :is(.dashboard-card-picker,.dashboard-layout-actions:has(button + button)) {
+    grid-column:1/-1; grid-row:auto; justify-self:stretch; max-width:none;
+  }
+  @media (min-width:901px) {
+    #desktop-app-shell .dashboard-grid > .dashboard-card:only-child { grid-column:span 6; }
+    #desktop-app-shell .dashboard-grid > .dashboard-card:first-child:nth-last-child(2),
+    #desktop-app-shell .dashboard-grid > .dashboard-card:first-child:nth-last-child(2) + .dashboard-card { grid-column:span 6; }
+  }
+  #desktop-app-shell .dashboard-grid:not([data-layout-editing="1"]) > .dashboard-card[data-dashboard-card-key] {
+    display:flex; flex-direction:column; align-items:flex-start; min-width:0; gap:8px; padding:18px;
+  }
+  #desktop-app-shell .dashboard-grid > .dashboard-card > .button { min-height:44px; margin-top:auto; }
+  #desktop-app-shell .dashboard-grid > [data-pending="1"] { border-top:3px solid #b76116; }
+  #desktop-app-shell .dashboard-grid > [data-pending="1"] .status-label { color:#84400d; background:#fff1da; }
+  #desktop-app-shell .dashboard-grid > [data-pending="1"] .dashboard-value { color:#904509; font-weight:800; font-size:1.45rem; }
+  #desktop-app-shell .management-attention-cards .dashboard-card {
+    border-inline-start:4px solid #b76116; min-height:0; gap:8px; padding:16px;
+  }
+  #desktop-app-shell .management-attention-cards ul { margin:0; color:var(--app-text); }
+  #desktop-app-shell .employee-toolbar { justify-content:flex-end; gap:8px; }
+  #desktop-app-shell .employee-toolbar > h2 { margin:0 auto 0 0; }
+  #desktop-app-shell :is(.employee-list-head,.employee-list-group-title,.lg-table-wrap th) {
+    background:var(--erp-surface-soft); color:var(--app-text); font-weight:700;
+  }
+  #desktop-app-shell :is(.employee-list-row,.erp-table-wrap tbody tr,.lg-table-wrap tbody tr,.pme-table-box tbody tr,.attendance-table-wrap tbody tr):is(:hover,:focus-within) {
+    background-color:var(--erp-accent-soft);
+  }
+  #desktop-app-shell :is(.employee-toolbar,.erp-actions,.lg-tabs,.pme-steps) :is(.button,.lg-btn,.payroll-button) { min-height:44px; }
+}
+@media screen and (max-width:900px) {
+  #desktop-app-shell .dashboard-grid > .dashboard-card { grid-column:1/-1; }
+  #desktop-app-shell .dashboard-home-heading { padding:12px; }
+  #desktop-app-shell .dashboard-home-heading .dashboard-layout-actions:has(> button:only-child) button {
+    width:auto; min-height:44px; font-size:.875rem; padding:6px 10px;
+  }
+  #desktop-app-shell .dashboard-grid > .dashboard-card > .button { width:100%; }
+}
+@media screen {
+  .dashboard-pending-links { display:flex; grid-column:1/-1; flex-wrap:wrap; gap:8px; margin-top:6px; }
+  #desktop-app-shell .dashboard-pending-links button.button {
+    min-height:44px; padding:8px 12px; color:#79400b; background:#fff6e8; border:1px solid #e4bd83; font-size:.94rem;
+  }
+  #desktop-app-shell .dashboard-pending-links .button:hover { background:#ffe7bf; }
+  .dashboard-home-heading:has(.dashboard-layout-actions button + button) .dashboard-pending-links { display:none; }
+}
+@media screen and (max-width:620px) {
+  #desktop-app-shell .dashboard-home-heading > .dashboard-layout-actions:has(button + button) {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:6px;
+  }
+  #desktop-app-shell .dashboard-home-heading > .eyebrow { word-break:keep-all; }
+  #desktop-app-shell .dashboard-pending-links .button { flex:1 1 auto; width:auto; }
 }

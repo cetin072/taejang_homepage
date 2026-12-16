@@ -3,7 +3,6 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="preload" as="image" imagesrcset="assets/images/home/gonggam-taejang-team-960.webp 960w, assets/images/home/gonggam-taejang-team.webp 2048w" imagesizes="(max-width: 760px) 92vw, 50vw" fetchpriority="high">
 <script src="assets/js/public-navigation.js"></script>
 <meta name="robots" content="index, follow">
 <link rel="icon" type="image/png" href="images/favicon.png">
@@ -11,6 +10,7 @@
 <link rel="preconnect" href="https://i.ytimg.com" crossorigin>
 <link rel="dns-prefetch" href="https://i.ytimg.com">
 <link rel="preload" href="/assets/fonts/taejang-serif-headline.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" as="image" href="assets/images/home/gonggam-taejang-team.webp" imagesrcset="assets/images/home/gonggam-taejang-team-960.webp 960w, assets/images/home/gonggam-taejang-team.webp 2048w" imagesizes="(max-width: 760px) 92vw, 50vw" fetchpriority="high">
 <link rel="stylesheet" href="assets/css/styles.css">
 <!-- home style bundle -->
 <link rel="stylesheet" href="assets/css/site-polish.css">
@@ -21,7 +21,6 @@
 <link rel="stylesheet" href="assets/css/home-partners-contact.css">
 <link rel="stylesheet" href="assets/css/featured-stories.css">
 <link rel="stylesheet" href="/assets/css/public-interactions.css">
-<link rel="stylesheet" href="assets/css/listing-polish.css">
 <!-- end home style bundle -->
 <meta name="description" content="농업회사법인 태장 주식회사 — 장애인과 함께 실제 일을 만들고, 농업·문화·기업 협력으로 오래 이어지는 일자리와 사업을 만들어가는 자회사형 장애인 표준사업장입니다.">
 <title>농업회사법인 태장 | 창원 자회사형 장애인 표준사업장</title>
@@ -64,11 +63,11 @@
   <section class="hero hero--neutral" aria-labelledby="hero-title">
     <div class="container hero-layout">
       <div class="hero-content">
-        <h1 id="hero-title">태장, 장애인과 함께<br>만드는 일터</h1>
-        <p>태장은 자회사형 장애인 표준사업장입니다. 지역 환경정화부터 기업 물품 포장·검수, 민화·테라리움 제작까지 장애인 근로자가 오래 일할 자리를 만듭니다.</p>
+        <h1 id="hero-title" data-erp-slot="home.hero.title">태장, 장애인과 함께<br>만드는 일터</h1>
+        <p data-erp-slot="home.hero.intro">태장은 자회사형 장애인 표준사업장입니다. 지역 환경정화부터 기업 물품 포장·검수, 민화·테라리움 제작까지 장애인 근로자가 오래 일할 자리를 만듭니다.</p>
         <div class="btns hero-actions">
-          <a class="btn hero-primary" href="about.html">태장 소개</a>
-          <a class="btn hero-secondary" href="/partnership#inquiry">협력·문의</a>
+          <a class="btn hero-primary" href="about.html" data-erp-link="home.hero.primary_link">태장 소개</a>
+          <a class="btn hero-secondary" href="/partnership#inquiry" data-erp-link="home.hero.secondary_link">협력·문의</a>
         </div>
       </div>
       <div class="hero-video-slider hero-video-slider--featured" data-hero-video-slider tabindex="0" aria-label="태장 기사와 공식 영상 슬라이더">
@@ -123,24 +122,25 @@
 
   <section class="section" id="about" aria-labelledby="about-title">
     <div class="container about-layout about-layout--compact">
-      <div class="about-intro"><h2 class="title" id="about-title">강점에 맞는 일자리</h2><p>근로자의 강점에 맞춰 업무를 나누고 기업·지역사회와 일자리를 만듭니다.</p><ul class="about-principle-strip" aria-label="태장이 일하는 기준"><li>사람에게 맞는 직무</li><li>오래 이어지는 일</li><li>기업·지역사회와 협력</li></ul><a class="text-link text-link--large page-link" href="about.html">태장 자세히 보기 <span class="page-link-arrow" aria-hidden="true">→</span></a></div>
+      <div class="about-intro"><h2 class="title" id="about-title" data-erp-slot="home.about.title">강점에 맞는 일자리</h2><p data-erp-slot="home.about.intro">근로자의 강점에 맞춰 업무를 나누고 기업·지역사회와 일자리를 만듭니다.</p><ul class="about-principle-strip" aria-label="태장이 일하는 기준"><li>사람에게 맞는 직무</li><li>오래 이어지는 일</li><li>기업·지역사회와 협력</li></ul><a class="text-link text-link--large page-link" href="about.html" data-erp-link="home.about.link">태장 자세히 보기 <span class="page-link-arrow" aria-hidden="true">→</span></a></div>
       <div class="about-side"><img class="home-about-illustration" src="assets/images/home/about-illustration.webp" alt="각자의 일을 하며 함께하는 모습을 표현한 일러스트" loading="lazy" decoding="async"><div class="about-facts" aria-label="태장 주요 연혁"><div><strong>2026.08</strong><span>신규 사업장 개소</span></div><div><strong>2026.07</strong><span>자회사형 장애인 표준사업장 인증</span></div><div><strong>2025.06</strong><span>법인 설립</span></div></div></div>
     </div>
   </section>
 
   <section class="section beige" id="business" aria-labelledby="business-title">
     <div class="container">
-      <div class="section-head section-head--simple"><div><h2 class="title" id="business-title">태장이 하는 일</h2></div><a class="text-link page-link" href="business.html">하는 일 전체보기 <span class="page-link-arrow" aria-hidden="true">→</span></a></div>
+      <div class="section-head section-head--simple"><div><h2 class="title" id="business-title" data-erp-slot="home.business.title">태장이 하는 일</h2></div><a class="text-link page-link" href="business.html" data-erp-link="home.business.link">하는 일 전체보기 <span class="page-link-arrow" aria-hidden="true">→</span></a></div>
+      <p class="lead" data-erp-slot="home.business.intro" hidden></p>
       <div class="business-cards">
         <article class="business-card">
           <a class="business-card-link" href="minhwa-gallery.html">
-          <div class="photo-slot photo-slot--4-3 photo-slot--has-image business-card-media" data-photo-slot="02"><img src="images/homepage/photo-02.webp" alt="잉어 민화 도안을 채색하는 직원과 물감 팔레트" loading="lazy" decoding="async"><span class="photo-slot-number">PHOTO 02</span><strong>민화 작업</strong><span>민화 작업 또는 완성 작품, 손과 작업물이 함께 보이는 사진</span><small>권장 비율 4:3</small></div>
+          <div class="photo-slot photo-slot--4-3 photo-slot--has-image business-card-media" data-photo-slot="02"><img src="images/homepage/photo-02.webp" alt="잉어 민화 도안을 채색하는 직원과 물감 팔레트" loading="lazy" decoding="async" data-erp-slot="home.photo.02"><span class="photo-slot-number">PHOTO 02</span><strong>민화 작업</strong><span>민화 작업 또는 완성 작품, 손과 작업물이 함께 보이는 사진</span><small>권장 비율 4:3</small></div>
           <div class="business-card-body"><h3>태장 민화</h3><p>태장 근로자들은 미담 서정희 작가와 함께 민화를 그립니다. 완성한 그림을 카드와 달력에 담고, 작품 전시를 준비합니다.</p><span class="text-link page-link" aria-hidden="true">태장 민화 알아보기 <span class="page-link-arrow" aria-hidden="true">→</span></span></div>
           </a>
         </article>
         <article class="business-card">
           <a class="business-card-link" href="community-esg.html">
-          <div class="photo-slot photo-slot--4-3 photo-slot--has-image business-card-media" data-photo-slot="03"><img src="assets/images/business/environment-cleanup-group.webp" srcset="assets/images/business/environment-cleanup-group-720.webp 720w, assets/images/business/environment-cleanup-group.webp 1172w" sizes="(max-width: 760px) 94vw, (max-width: 1000px) 48vw, 400px" alt="환경정화 활동에 참여한 태장 직원과 협력 참여자들의 단체 사진" loading="lazy" decoding="async"><span class="photo-slot-number">PHOTO 03</span><strong>지역 환경정화 활동</strong><span>기업 또는 기관과 함께한 지역 환경정화 현장</span><small>권장 비율 4:3</small></div>
+          <div class="photo-slot photo-slot--4-3 photo-slot--has-image business-card-media" data-photo-slot="03"><img src="assets/images/business/environment-cleanup-group.webp" srcset="assets/images/business/environment-cleanup-group-720.webp 720w, assets/images/business/environment-cleanup-group.webp 1172w" sizes="(max-width: 760px) 94vw, (max-width: 1000px) 48vw, 400px" alt="환경정화 활동에 참여한 태장 직원과 협력 참여자들의 단체 사진" loading="lazy" decoding="async" data-erp-slot="home.photo.03"><span class="photo-slot-number">PHOTO 03</span><strong>지역 환경정화 활동</strong><span>기업 또는 기관과 함께한 지역 환경정화 현장</span><small>권장 비율 4:3</small></div>
           <div class="business-card-body"><h3>지역사회공헌·ESG 협력</h3><p>2026년 7월, 태장 근로자들은 창원 팔용근린공원에서 첫 환경정화 활동에 나섰습니다. 이웃이 함께 쓰는 공원과 산책로를 정비하는 일은 기업·기관이 태장에 맡기는 정기 용역입니다.</p><span class="text-link page-link" aria-hidden="true">활동과 협력 이야기 <span class="page-link-arrow" aria-hidden="true">→</span></span></div>
           </a>
         </article>
@@ -162,14 +162,14 @@
 
   <section class="section workplace-bridge" aria-labelledby="workplace-title">
     <div class="container workplace-layout">
-      <div><h2 class="title" id="workplace-title">우리의 일터</h2><p class="lead">업무를 작은 단계로 나누고, 순서와 안전수칙을 쉽게 안내하며, 담당자가 함께 확인합니다.</p><a class="btn line workplace-link page-link" href="workplace.html">태장의 일터 더보기 <span class="page-link-arrow" aria-hidden="true">→</span></a></div>
-      <div><div class="workplace-gallery"><div class="photo-slot photo-slot--3-2 photo-slot--gallery-large photo-slot--has-image" data-photo-slot="04"><img src="assets/images/workplace/packing-preparation.webp" alt="두 직원이 상자에 물품을 담으며 포장 준비를 함께하는 모습" loading="lazy" decoding="async"><span class="photo-slot-number">PHOTO 04</span><strong>태장의 일터 큰 사진</strong><span>여러 직원이 함께 작업하는 전체 현장</span><small>권장 비율 3:2</small></div><div class="photo-slot photo-slot--4-3 photo-slot--has-image" data-photo-slot="05"><img src="assets/images/workplace/packing-sealing.webp" alt="직원이 포장 테이프로 상자를 마감하는 모습" loading="lazy" decoding="async"><span class="photo-slot-number">PHOTO 05</span><strong>태장의 일터 보조 사진</strong><span>손, 도구, 재료 또는 작업 과정</span><small>권장 비율 4:3</small></div><div class="photo-slot photo-slot--4-3 photo-slot--warm photo-slot--has-image" data-photo-slot="06"><img src="assets/images/workplace/packing-completion-check.webp" alt="담당자와 직원이 포장 완료 상자를 함께 확인하는 모습" loading="lazy" decoding="async"><span class="photo-slot-number">PHOTO 06</span><strong>태장의 일터 보조 사진</strong><span>작업 안내, 교육 또는 함께 확인하는 모습</span><small>권장 비율 4:3</small></div></div></div>
+      <div><h2 class="title" id="workplace-title" data-erp-slot="home.workplace.title">우리의 일터</h2><p class="lead" data-erp-slot="home.workplace.intro">업무를 작은 단계로 나누고, 순서와 안전수칙을 쉽게 안내하며, 담당자가 함께 확인합니다.</p><a class="btn line workplace-link page-link" href="workplace.html" data-erp-link="home.workplace.link">태장의 일터 더보기 <span class="page-link-arrow" aria-hidden="true">→</span></a></div>
+      <div><div class="workplace-gallery"><div class="photo-slot photo-slot--3-2 photo-slot--gallery-large photo-slot--has-image" data-photo-slot="04"><img src="assets/images/workplace/packing-preparation.webp" alt="두 직원이 상자에 물품을 담으며 포장 준비를 함께하는 모습" loading="lazy" decoding="async" data-erp-slot="home.photo.04"><span class="photo-slot-number">PHOTO 04</span><strong>태장의 일터 큰 사진</strong><span>여러 직원이 함께 작업하는 전체 현장</span><small>권장 비율 3:2</small></div><div class="photo-slot photo-slot--4-3 photo-slot--has-image" data-photo-slot="05"><img src="assets/images/workplace/packing-sealing.webp" alt="직원이 포장 테이프로 상자를 마감하는 모습" loading="lazy" decoding="async" data-erp-slot="home.photo.05"><span class="photo-slot-number">PHOTO 05</span><strong>태장의 일터 보조 사진</strong><span>손, 도구, 재료 또는 작업 과정</span><small>권장 비율 4:3</small></div><div class="photo-slot photo-slot--4-3 photo-slot--warm photo-slot--has-image" data-photo-slot="06"><img src="assets/images/workplace/packing-completion-check.webp" alt="담당자와 직원이 포장 완료 상자를 함께 확인하는 모습" loading="lazy" decoding="async" data-erp-slot="home.photo.06"><span class="photo-slot-number">PHOTO 06</span><strong>태장의 일터 보조 사진</strong><span>작업 안내, 교육 또는 함께 확인하는 모습</span><small>권장 비율 4:3</small></div></div></div>
     </div>
   </section>
 
   <section class="section recent-activities" data-recent-activities aria-labelledby="recent-activities-title">
     <div class="container">
-      <div class="section-head"><div><h2 class="title" id="recent-activities-title">소식</h2></div><a class="text-link page-link" href="archive.html">소식 전체 보기 <span class="page-link-arrow" aria-hidden="true">→</span></a></div>
+      <div class="section-head"><div><h2 class="title" id="recent-activities-title" data-erp-slot="home.recent_activities.title">소식</h2></div><a class="text-link page-link" href="archive.html">소식 전체 보기 <span class="page-link-arrow" aria-hidden="true">→</span></a></div>
       <div class="recent-activities-grid" data-home-preview="hub" data-home-preview-count="3" data-static-fallback="recent-activities">
         <article class="card recent-activity-card" data-static-fallback-card>
           <a class="card-link" href="activities/environment-cleanup-fifth.html" aria-label="짝을 지어 함께 가꾼 팔용근린공원 자세히 보기">
@@ -194,12 +194,12 @@
   </section>
 
   <section class="section partnership-overview" aria-labelledby="partnership-title">
-    <div class="container"><div class="section-head section-head--simple"><div><h2 class="title" id="partnership-title">태장과 협력할 수 있는 분야</h2><p class="lead">태장의 고용과 사업이 오래 이어질 수 있도록 다양한 협력 방식을 함께 검토합니다.</p></div></div><ul class="home-collaboration-grid">
+    <div class="container"><div class="section-head section-head--simple"><div><h2 class="title" id="partnership-title" data-erp-slot="home.partnership.title">태장과 협력할 수 있는 분야</h2><p class="lead" data-erp-slot="home.partnership.intro">태장의 고용과 사업이 오래 이어질 수 있도록 다양한 협력 방식을 함께 검토합니다.</p></div></div><ul class="home-collaboration-grid">
         <li><a href="partnership.html#partnership-structure"><img src="assets/images/partnership/partnership-parent-company-ai.webp" alt="기업이 공동출자기업로 참여하는 고용 협력 안내" loading="lazy" decoding="async"><span>공동출자기업·고용 연계 <span class="page-link-arrow" aria-hidden="true">→</span></span></a></li>
         <li><a href="workplace.html"><img src="assets/images/partnership/partnership-project-ai.webp" alt="기업 업무와 건별 프로젝트 협력 안내" loading="lazy" decoding="async"><span>기업 업무·건별 프로젝트 <span class="page-link-arrow" aria-hidden="true">→</span></span></a></li>
         <li><a href="community-esg.html"><img src="assets/images/partnership/partnership-esg-ai.webp" alt="지역 환경정화와 ESG 활동 협력 안내" loading="lazy" decoding="async"><span>지역사회공헌·ESG 협력 <span class="page-link-arrow" aria-hidden="true">→</span></span></a></li>
         <li><a href="minhwa-gallery.html"><img src="assets/images/partnership/partnership-community-ai.webp" alt="민화를 비롯한 지역 문화 활동 협력 안내" loading="lazy" decoding="async"><span>지역·문화 활동 <span class="page-link-arrow" aria-hidden="true">→</span></span></a></li>
-      </ul><div class="partnership-overview-cta btns"><a class="btn line page-link" href="/partnership#inquiry">협력 방식 자세히 보기 <span class="page-link-arrow" aria-hidden="true">→</span></a></div></div>
+      </ul><div class="partnership-overview-cta btns"><a class="btn line page-link" href="/partnership#inquiry" data-erp-link="home.partnership.link">협력 방식 자세히 보기 <span class="page-link-arrow" aria-hidden="true">→</span></a></div></div>
   </section>
 
   <section class="section home-partners" aria-labelledby="home-partners-title">
@@ -220,7 +220,7 @@
 
   <section class="section beige home-contact" id="contact" aria-labelledby="contact-title">
     <div class="container contact-direct">
-      <h2 class="title" id="contact-title">태장에 문의하기</h2>
+      <h2 class="title" id="contact-title" data-erp-slot="home.contact.title">태장에 문의하기</h2><p class="lead" data-erp-slot="home.contact.intro" hidden></p>
 
       <div class="contact-layout">
         <div class="home-contact-cta">
@@ -240,7 +240,13 @@
 </main>
 
 <footer class="footer">
-  <div class="container"><div class="footer-top"><div><img src="images/logo-white.webp" alt="농업회사법인 태장 주식회사"><p>장애인과 함께 오래 일할 기회를 만드는 자회사형 장애인 표준사업장입니다.</p></div><div class="footer-shortcuts"><h3>바로가기</h3><a href="about.html">태장 소개</a><a href="business.html">하는 일</a><a href="workplace.html">우리의 일터</a><a href="archive.html">소식</a><a href="partnership.html">협력·문의</a><a href="library.html">자료실</a><a href="resources.html">서비스·상품</a><a href="location.html">오시는 길</a></div><div><h3>연락처</h3><a href="mailto:taejang2025@naver.com">taejang2025@naver.com</a><p>경남 창원시 의창구 평산로 33<br>신화 더 플렉스시티 422·423호</p></div></div>
+  <div class="container">
+    <div class="footer-top">
+      <div><img src="images/logo-white.webp" alt="농업회사법인 태장 주식회사"><p>장애인과 함께 오래 일할 기회를 만드는 자회사형 장애인 표준사업장입니다.</p></div>
+      <div class="footer-shortcuts"><h3>바로가기</h3><a href="about.html">태장 소개</a><a href="business.html">하는 일</a><a href="workplace.html">우리의 일터</a><a href="archive.html">소식</a><a href="partnership.html">협력·문의</a><a href="library.html">자료실</a><a href="resources.html">서비스·상품</a><a href="location.html">오시는 길</a></div>
+      <div><h3>연락처</h3><a href="mailto:taejang2025@naver.com">taejang2025@naver.com</a><p>경남 창원시 의창구 평산로 33<br>신화 더 플렉스시티 422·423호</p></div>
+      <div data-footer-official-channels><h3>공식 채널</h3><a href="https://youtube.com/@taejangofficial" target="_blank" rel="noopener noreferrer">태장 공식 유튜브</a><a href="https://blog.naver.com/taejang-official" target="_blank" rel="noopener noreferrer">태장 공식 블로그</a></div>
+    </div>
     <div class="footer-bottom" id="page-bottom" tabindex="-1">
       <div>농업회사법인 태장 주식회사 · 대표이사 이영희<br>사업자등록번호 157-86-03535<br>© <span data-current-year></span> 태장</div>
       <div><a href="privacy.html">개인정보처리방침</a> · <a href="terms.html">이용약관</a> · <a href="staff/" data-footer-staff-login aria-label="임직원">임직원</a></div>
