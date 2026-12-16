@@ -12,7 +12,7 @@ import type { PlatformSupabaseClient } from '@/src/platform/supabase';
 import {
   actionsFor, addPost, approvals, decide, type Purchase, checklist, closed, createTask, isLate, labels, listPosts, loadDesk, loadTeamAlert,
   listCount, loadPhoto, rowsFor, seats, sendMove, undoReview,
-  type Board, type Filter, type Post, type Seat, type Stage, type Task,
+  type Board, type Filter, type Post, type ReportPhoto, type Seat, type Stage, type Task,
 } from '@/src/features/team/desk';
 import { selectPhoto } from '@/src/features/team/photo';
 
@@ -205,10 +205,13 @@ function Desk({ client, event }: { client: PlatformSupabaseClient; event: string
           <Summary t={task} board={board}/>
           {stale?<Text style={s.warning}>업무 상태가 바뀌었습니다. 작성 중인 내용을 확인한 뒤 목록에서 다시 열어 주세요.</Text>:null}
           {action?<MoveForm task={task} action={action} dirty={setDirty} blocked={stale}
-             onSubmit={(note,checks)=>void commit(()=>sendMove(client,task,action.stage,note,checks),action.label+' 처리했습니다.')} />
+             onSubmit={(note,checks,photo)=>void commit(()=>sendMove(client,task,action.stage,note,checks,photo),
+               photo?'현장 사진과 보고 내용을 함께 저장했습니다.':action.label+' 처리했습니다.')} />
           :<>
             <View style={s.row}>{actionsFor(board,task).map((op,i)=>
               <Action key={op.stage} label={op.label} primary={i===0} disabled={dirty||stale||busy} onPress={()=>choose(task,op)}/>)}</View>
+            <Thread key={task.id} client={client} task={task} visible={visible} dirty={setDirty} blocked={stale||busy}
+              post={(id,note,jpeg)=>commit(()=>addPost(client,task,id,note,jpeg),jpeg?'사진과 댓글을 등록했습니다.':'댓글을 등록했습니다.',undefined,true)}/>
             <View style={s.card}>
               <Text style={s.title}>진행 이력</Text>
               {[...task.events].reverse().map((e,i)=><View key={i} style={s.event}>
@@ -216,8 +219,6 @@ function Desk({ client, event }: { client: PlatformSupabaseClient; event: string
                 {e.note?<Text style={s.body}>{e.note}</Text>:null}
               </View>)}
             </View>
-            <Thread key={task.id} client={client} task={task} visible={visible} dirty={setDirty} blocked={stale||busy}
-              post={(id,note,jpeg)=>commit(()=>addPost(client,task,id,note,jpeg),'댓글을 등록했습니다.',undefined,true)}/>
           </>}
         </View>:<View style={s.stack}>
           {result ? <View style={[s.feedback, result.type==='declined' && s.declined]}>
@@ -250,7 +251,7 @@ function Desk({ client, event }: { client: PlatformSupabaseClient; event: string
               setTaskId(t.id);revision.current=t.revision;setUndo(null);setNotice('');scroll.current?.scrollTo({y:0,animated:false});
             }} style={s.stack}>
               <Summary board={board} t={t} compact/>
-              <Text style={s.link}>상세 · 댓글 · 결과 사진  ›</Text>
+              <Text style={s.link}>상세 · 댓글 · 현장 사진  ›</Text>
             </Pressable>
           </View>)}
           {!error&&countFor(filter)===0?<Text style={s.body}>{filter==='action'?'지금 처리할 업무가 없습니다.':'해당 업무가 없습니다.'}</Text>:null}
@@ -324,8 +325,54 @@ function CreateForm({board,save,dirty}:{board:Board;save:(data:Parameters<typeof
       onPress={()=>seat&&save({id,seat,title,goal,due,requires_review:review})}/>
   </View>;
 }
-function MoveForm({task,action,dirty,blocked,onSubmit}:{task:Task;action:Op;dirty:Dirty;blocked:boolean;onSubmit:(text:string,checks:number[])=>void}){
+function PhotoField({ jpeg, blocked, selecting, setSelecting, change }: {
+  jpeg?: string; blocked: boolean; selecting: boolean;
+  setSelecting: (busy: boolean) => void; change: (next?: string) => void;
+}) {
+  const [error, setError] = useState('');
+  const picking = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  async function choose(camera: boolean) {
+    if (picking.current || blocked) return;
+    picking.current = true;
+    setSelecting(true);
+    setError('');
+    try {
+      const photo = await selectPhoto(camera);
+      if (mounted.current && photo) change(photo);
+    } catch {
+      if (mounted.current) setError(camera
+        ? '촬영한 사진을 준비하지 못했습니다. 다시 촬영하거나 앨범에서 선택해 주세요.'
+        : '사진을 준비하지 못했습니다. 다른 사진을 선택해 주세요.');
+    } finally {
+      picking.current = false;
+      if (mounted.current) setSelecting(false);
+    }
+  }
+  return <View style={s.stack}>
+    <Text style={s.bold}>현장 사진 1장 (선택)</Text>
+    <Text style={s.muted}>전무와 현재 담당 팀이 봅니다. 인계하면 새 담당 팀에 전달됩니다. 얼굴, 개인정보, 면담 기록은 담지 마세요.</Text>
+    {jpeg ? <Image source={{uri:'data:image/jpeg;base64,'+jpeg}} style={s.photo}
+      resizeMode="contain" accessibilityLabel="첨부할 사진" /> : null}
+    <View style={s.row}>
+      {Platform.OS==='android' ? <Action label={jpeg?'다시 촬영':'사진 촬영'} disabled={blocked||selecting}
+        onPress={()=>void choose(true)}/> : null}
+      <Action label={jpeg?'앨범에서 교체':'앨범에서 선택'} disabled={blocked||selecting} onPress={()=>void choose(false)}/>
+      {jpeg ? <Action label="사진 빼기" disabled={blocked||selecting} onPress={()=>{setError('');change()}}/> : null}
+    </View>
+    {selecting ? <Text accessibilityLiveRegion="polite" style={s.muted}>사진 준비 중…</Text> : null}
+    {error ? <Text accessibilityRole="alert" style={s.warning}>{error}{jpeg?' 기존 사진을 유지했습니다.':''}</Text> : null}
+  </View>;
+}
+
+function MoveForm({task,action,dirty,blocked,onSubmit}:{task:Task;action:Op;dirty:Dirty;blocked:boolean;onSubmit:(text:string,checks:number[],photo?:ReportPhoto)=>void}){
   const [notes,setNotes]=useState('');
+  const [photo,setPhoto]=useState<ReportPhoto>();
+  const [selecting,setSelecting]=useState(false);
   const [checks,setChecks]=useState<number[]>(()=>[...task.events].reverse().find(e=>e.checks)?.checks||[]);
   const items=task.stage==='doing'&&['review','closed'].includes(action.stage)?checklist(task):[];
   return <View style={s.stack}>
@@ -333,7 +380,13 @@ function MoveForm({task,action,dirty,blocked,onSubmit}:{task:Task;action:Op;dirt
     {items.map((label,i)=><Check key={i} label={label} on={checks.includes(i)} toggle={()=>{
       dirty(true);setChecks(checks.includes(i)?checks.filter(x=>x!==i):checks.concat(i));
     }}/>)}
-    <Action label={action.label} primary disabled={blocked||!notes.trim()||items.some((_,i)=>!checks.includes(i))} onPress={()=>onSubmit(notes,checks)}/>
+    {task.stage==='doing' ? <View style={s.card}>
+      <PhotoField jpeg={photo?.jpeg} blocked={blocked} selecting={selecting} setSelecting={setSelecting}
+        change={jpeg=>{setPhoto(jpeg?{jpeg,post:Crypto.randomUUID()}:undefined);dirty(true)}}/>
+    </View> : null}
+    <Action label={photo?'사진과 함께 '+action.label:action.label} primary
+      disabled={blocked||selecting||!notes.trim()||items.some((_,i)=>!checks.includes(i))}
+      onPress={()=>onSubmit(notes,checks,photo)}/>
   </View>;
 }
 
@@ -342,6 +395,8 @@ function Thread({client,task,visible,dirty,blocked,post}:{
   post:(id:string,note:string,jpeg?:string)=>Promise<boolean>;
 }){
   const [posts,setPosts]=useState<Post[]>([]);
+  const [writing,setWriting]=useState(false);
+  const noteRef=useRef('');
   const [note,setNote]=useState('');
   const [jpeg,setJpeg]=useState<string>();
   const [expanded,setExpanded]=useState<{id:string;bytes:string}>();
@@ -368,42 +423,35 @@ function Thread({client,task,visible,dirty,blocked,post}:{
       if(request.current===ticket)setExpanded({id,bytes});
     }catch{if(request.current===ticket)setError('이 사진을 열 수 없습니다. 권한과 연결을 확인해 주세요.')}
   }
-  async function choosePhoto(){
-    if(selecting)return;
-    setError('');setSelecting(true);
-    try{
-      const photo=await selectPhoto();
-      if(photo){setJpeg(photo);dirty(true)}
-    }catch{setError('사진을 처리할 수 없습니다. 다른 사진을 선택해 주세요.')}
-    finally{setSelecting(false)}
-  }
   async function submit(){
     if(!entry.current)entry.current=Crypto.randomUUID();
     const success=await post(entry.current,note,jpeg);
     if(success){
-      entry.current='';setNote('');setJpeg(undefined);setError('');setReload(v=>v+1);
+      entry.current='';noteRef.current='';setNote('');setJpeg(undefined);setWriting(false);setError('');setReload(v=>v+1);
     }
   }
   return <View style={s.card}>
-    <Text style={s.title}>댓글·결과 사진</Text>
-    {posts.map(p=><View style={s.event} key={p.id}>
+    <Text style={s.title}>댓글·현장 사진</Text>
+    {!closed(task)&&!writing?<Action label={jpeg||note?'댓글 이어 쓰기':'댓글 작성'} disabled={blocked&&!(jpeg||note)} onPress={()=>setWriting(true)}/>:null}
+    {writing&&!closed(task)?<>
+      <Entry label="댓글" value={note} max={600} change={v=>{noteRef.current=v;setNote(v);dirty(!!v||!!jpeg)}}/>
+      <PhotoField jpeg={jpeg} blocked={blocked} selecting={selecting} setSelecting={setSelecting}
+        change={value=>{setJpeg(value);dirty(!!value||!!noteRef.current)}}/>
+      <View style={s.row}>
+        <Action label={jpeg?'사진과 댓글 등록':'댓글 등록'} disabled={blocked||selecting||!note.trim()} primary onPress={()=>void submit()}/>
+        <Action label="작성 접기" disabled={selecting} onPress={()=>setWriting(false)}/>
+      </View>
+      <Text style={s.muted}>댓글은 업무 상태를 바꾸지 않습니다. 결과 보고는 위의 업무 처리 버튼을 이용하세요.</Text>
+    </>:null}
+    {!writing&&(jpeg||note)?<Text style={s.muted}>작성 중인 댓글이 있습니다.</Text>:null}
+    {[...posts].reverse().map(p=><View style={s.event} key={p.id}>
       <Text style={s.muted}>{seats[p.seat]} · {stamp(p.at)}</Text>
       <Text style={s.body}>{p.note}</Text>
       {p.photo?<Action label={expanded?.id===p.id?'사진 접기':'사진 보기'} onPress={()=>void togglePhoto(p.id)}/>:null}
       {expanded?.id===p.id?<Image accessibilityLabel="결과 사진" source={{uri:'data:image/jpeg;base64,'+expanded.bytes}} style={s.photo} resizeMode="contain"/>:null}
     </View>)}
     {error?<><Text style={s.warning}>{error}</Text><Action label="댓글 새로고침" onPress={()=>{setError('');setReload(v=>v+1)}}/></>:null}
-    {closed(task)?<Text style={s.muted}>종결된 업무는 읽기만 가능합니다.</Text>:<>
-      <Text style={s.muted}>전무와 현재 담당 팀이 봅니다. 인계 시 새 팀에 전달됩니다. 개인 정보와 면담 기록은 올리지 마세요.</Text>
-      <Entry label="댓글" value={note} max={600} change={v=>{setNote(v);dirty(!!v||!!jpeg)}}/>
-      {jpeg?<Image source={{uri:'data:image/jpeg;base64,'+jpeg}} style={s.photo} resizeMode="contain" accessibilityLabel="첨부할 사진"/>:null}
-      <View style={s.row}>
-        <Action label={jpeg?'사진 빼기':selecting?'사진 준비 중…':'사진 선택'} disabled={blocked||selecting}
-          onPress={()=>{if(jpeg){setJpeg(undefined);dirty(!!note)}else void choosePhoto()}}/>
-        <Action label="댓글 등록" disabled={blocked||selecting||!note.trim()} primary onPress={()=>void submit()}/>
-      </View>
-      {jpeg||note?<Text style={s.muted}>댓글을 먼저 등록한 뒤 위에서 업무를 처리하세요.</Text>:null}
-    </>}
+    {closed(task)?<Text style={s.muted}>종결된 업무는 읽기만 가능합니다.</Text>:null}
   </View>;
 }
 const s=StyleSheet.create({

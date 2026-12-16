@@ -12,6 +12,12 @@ export type PatchNoteEntry = {
 // mobile/src/features/settings/patch-notes.ts. No runtime dependency on that app.
 export const MOBILE_PATCH_NOTES: readonly PatchNoteEntry[] = [
   {
+    id: '2026-12-16-field-photo', date: '2026-12-16',
+    title: '현장 사진을 보고와 함께 제출',
+    summary: '팀 업무에서 결과 제출, 업무 완료, 문제 보고, 결정 요청을 할 때 사진 한 장을 함께 보낼 수 있습니다.',
+    items: ['안드로이드 기본 카메라로 촬영하거나 앨범에서 선택한 뒤 사진을 확인하고 바꿀 수 있습니다.', '제출한 사진은 업무 상세에서 전무와 현재 담당 팀이 확인합니다.'],
+  },
+  {
     id: '2026-12-16-attendance-overview', date: '2026-12-16',
     title: '오늘 직원 근태 현황',
     summary: '출근부 조회 권한이 있으면 홈에서 직원별 출퇴근과 연차를 확인할 수 있습니다.',

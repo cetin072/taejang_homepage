@@ -73,15 +73,21 @@ export function checklist(t: Task): string[] {
   const steps = t.goal.split('\n')[0].split(' → ');
   return steps.length === 4 ? steps : ['대상과 기한 확인', '사전 준비 확인', '업무 처리 확인', '최종 결과 확인'];
 }
-export async function sendMove(client: Client, t: Task, stage: Stage, value: string, checks?: number[]) {
+export type ReportPhoto = { post: string; jpeg: string };
+export async function sendMove(client: Client, t: Task, stage: Stage, value: string, checks?: number[], photo?: ReportPhoto) {
   const note = value.trim();
   if ((!note && !(t.stage === 'review' && stage === 'closed')) || note.length > 1200) throw new Error('INVALID');
   const data = { id: t.id, revision: t.revision, stage, note };
-  if (t.stage === 'doing' && (stage === 'closed' || stage === 'review') && checklist(t).length) {
-    if (!checks || ![0,1,2,3].every(i => checks.includes(i))) throw new Error('CHECKS_REQUIRED');
-    return request(client, 'complete', { ...data, checks }, 'office_check_v1');
+  const complete = t.stage === 'doing' && (stage === 'closed' || stage === 'review') && checklist(t).length > 0;
+  if (complete && (!checks || ![0,1,2,3].every(i => checks.includes(i)))) throw new Error('CHECKS_REQUIRED');
+  const payload = complete ? { ...data, checks } : data;
+  const op = complete ? 'complete' : 'move';
+  if (photo) {
+    if (t.stage !== 'doing' || !['issue','decision','review','closed'].includes(stage) || !photo.jpeg || !photo.post)
+      throw new Error('INVALID_PHOTO');
+    return request(client, op, { ...payload, post: photo.post, jpeg: photo.jpeg }, 'report_team_photo_v1');
   }
-  return request(client, 'move', data);
+  return request(client, op, payload, complete ? 'office_check_v1' : 'team_desk_v1');
 }
 export const undoReview = (client: Client, t: Task) =>
   request(client, 'move', { id: t.id, revision: t.revision + 1, stage: 'review', note: '' });
