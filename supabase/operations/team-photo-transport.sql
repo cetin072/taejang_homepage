@@ -17,8 +17,8 @@ revoke all on function public.private_photo_authorize(text) from public,anon,aut
 grant execute on function public.private_photo_authorize(text) to service_role;
 
 create or replace function team_desk.photo_io(mode text,k uuid,bytes bytea) returns bytea
- language plpgsql set search_path='' set http.curlopt_timeout_ms='12000'
- set http.curlopt_connecttimeout_ms='2500' as $$
+ language plpgsql set search_path=''
+ as $$
 declare result photo_transport.http_response; secret text;
 begin
  select decrypted_secret into strict secret from vault.decrypted_secrets where name='team_photo_key';
