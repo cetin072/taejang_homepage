@@ -92,8 +92,6 @@
 .parent-sim summary { cursor:pointer; padding: 12px 0; font-weight: 650; }
 .parent-sim details + details { border-top: 1px solid #dde6e0; }
 .parent-sim .ps-grid, .parent-sim .ps-options { display:grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,195px),1fr)); gap:12px; margin:10px 0 16px; }
-.parent-sim .ps-quick { display:flex; flex-wrap:wrap; gap:8px; }
-.parent-sim .ps-quick input { flex:1 1 216px; min-width:0; padding:10px; border:1px solid #adbeb5; border-radius:8px; }
 .ps-options button { min-width:0; display:grid; text-align:left; gap:5px; padding:16px; background:white; border:1px solid #cedbd3; color:#213d32; border-radius:12px; cursor:pointer; font:inherit; font-size:.9rem; }
 .ps-options button[aria-pressed=true] { background:#17573f; color:white; }
 .ps-options button:disabled { opacity:.6; cursor:default; }
@@ -110,4 +108,36 @@
   .parent-sim .ps-options { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
   .ps-options button { padding:10px 6px; font-size:.78rem; }
   .ps-options strong { font-size:.9rem; }
+}
+
+.parent-sim :is(.ps-bar,.ps-rate,.ps-existing,.ps-need) {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.parent-sim .ps-bar h3 {margin:0}
+.parent-sim .ps-rate {padding:10px 0;color:#18583e}
+.parent-sim .ps-rate label {max-width:150px}
+.parent-sim .ps-existing {padding:10px 0;border-top:1px solid #e1eae5}
+.parent-sim .ps-existing label {width: min(100%,215px)}
+.parent-sim .ps-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,405px),1fr));gap:12px;margin:10px 0}
+.parent-sim .ps-company {min-width:0;background:#f8faf9;border:1px solid #d3e0da;border-radius:12px;padding:14px}
+.parent-sim .ps-company label {flex:1;min-width:0}
+.parent-sim .ps-company .ps-bar {align-items:end}
+.parent-sim .ps-company summary {font-size:.86rem;color:#456051}
+.parent-sim .ps-inputs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+.parent-sim .ps-need {padding:12px;background:#e2f2e9;color:#174b38;font-size:.87rem;border-radius:8px;margin-top:6px}
+.parent-sim .ps-need strong {font-size:1rem}
+.parent-sim .ps-error {color:#912804}
+.parent-sim .ps-error:empty {display:none}
+.parent-sim .mcd-field input {box-sizing:border-box;font-size:16px;min-height:42px}
+.parent-sim input[data-money] {text-align:right;font-variant-numeric:tabular-nums}
+.parent-sim :is(.ps-undo,.ps-more,.ps-company button) {background:#fff;color:#21543e;border:1px solid #c9d8d1;border-radius:8px;cursor:pointer;padding:9px 12px;min-height:42px}
+.parent-sim .ps-company button {color:#86442c}
+.parent-sim .ps-more {margin-left:auto}
+.parent-sim .ps-scroll th:first-child {max-width:190px;white-space:normal;overflow-wrap:anywhere}
+.parent-sim .ps-manual .mcd-field, .parent-sim .ps-note {overflow-wrap:anywhere}
+@media(max-width:600px){
+  .parent-sim .ps-bar .ps-add {width:100%}
+  .parent-sim .ps-existing label {width:100%}
+  .parent-sim .ps-company {padding:10px}
+  .parent-sim .ps-need {gap:6px}
+  .parent-sim .ps-need strong {width:100%}
+  .parent-sim .ps-scroll th:first-child {min-width:84px;max-width:100px}
 }

@@ -46,7 +46,7 @@ export function compare(x,targets,unit=worker(x)) {
   // then compare feasible whole hiring counts under this allocation rule.
   for(let n=0;n<=200;n++){
     const candidate=model(n,cap);
-    if(candidate&&!candidate.gaps.slice(0,4).some(Boolean)){
+    if(candidate&&!candidate.gaps.slice(0,x.existingCount??4).some(Boolean)){
       if(!partial||partial.profit<candidate.profit)partial=candidate;
       if(!candidate.gaps.some(Boolean))limited=candidate;
     }
@@ -56,13 +56,41 @@ export function compare(x,targets,unit=worker(x)) {
   return [limited,partial,full,model(x.hires,10000,targets.map((_,i)=>bp(x['share'+i])))];
 }
 
+export function obligation(staff,added,direct,duty){
+  const required=n=>n<50?0:Math.floor(n*duty/100+1e-9);
+  const before=required(staff),after=required(staff+added);
+  return {before,after,need:Math.max(0,after-direct)};
+}
+
+function suffix(i){
+  let letters='';
+  for(let n=i+1;n>0;n=Math.floor((n-1)/26))letters=String.fromCharCode(65+(n-1)%26)+letters;
+  return '신규 '+letters+'사';
+}
+function formatAmount(input){
+  const raw=input.value;
+  if(!/^[0-9,]*$/.test(raw))return;
+  const before=raw.slice(0,input.selectionStart).replaceAll(',','').length;
+  const digits=raw.replaceAll(',','');
+  if(!digits||digits.length>15)return;
+  const formatted=Number(digits).toLocaleString('ko-KR');
+  let pos=0,left=before;
+  while(pos<formatted.length&&left>0)if(formatted[pos++]!==',')left--;
+  input.value=formatted;
+  input.setSelectionRange(pos,pos);
+}
 export function mountSimulator(root,common,companies){
   const {projectCompany,esc}=window.MonthlyClientDocumentCore;
   const base=companies.map(c=>projectCompany(common,c));
   const active=base.map((b,i)=>companies[i].enabled?b.appliedHeadcount:0);
-  const names=[...companies.map(c=>esc(c.name)),...'ABCD'.split('').map(k=>'신규 '+k+'사')];
-  const fields=(rows)=>rows.map(([id,label,value,max=100000000,step=1,min=0])=>
-    `<label class="mcd-field"><span>${label}</span><input type="number" name="${id}" min="${min}" max="${max}" step="${step}" value="${value}" required></label>`).join('');
+  const existing=companies.map(c=>esc(c.name));
+  const amountIds=new Set(['baseline','price','overhead','income','wage','welfare','material','reserve','limit','currentCost','currentGrant']);
+  const fields=rows=>rows.map(([id,label,value,max=100000000,step=1,min=0])=>{
+    const amount=amountIds.has(id);
+    const attrs=amount?'type="text" inputmode="numeric" data-money data-max="'+max+'" data-min="'+min+'" maxlength="19"':
+      'type="number" min="'+min+'" max="'+max+'" step="'+step+'"';
+    return `<label class="mcd-field"><span>${label}</span><input ${attrs} name="${id}" value="${amount?value.toLocaleString('ko-KR'):value}" autocomplete="off" ${value===''?'':'required'}></label>`;
+  }).join('');
   const group=(title,rows)=>`<details><summary>${title}</summary><div class="ps-grid">${fields(rows)}</div></details>`;
   const rate=(id,label,value)=>[id,label+' (%)',value,100,.001];
   const head=(id,label,value)=>[id,label,value,10000];
@@ -72,22 +100,34 @@ export function mountSimulator(root,common,companies){
     <p>${common.year}년 ${common.month}월 정기 용역 입력 기준 · 부가세 제외 · 2027년 예산 가정</p>
     <p>이 화면에서만 계산합니다. 월 자료 변경, 메뉴 이탈 또는 새로고침 시 입력값이 초기화됩니다.</p></header>
     <section class="mcd-panel">
-      <h3>참여기업 설정</h3>
-      <p>${names.slice(0,4).join(' · ')} 순으로 목표 4개와 신규 A~D사 상시인원 4개를 입력하세요. 뒤에 태장 합산 예상 인원 4개를 덧붙일 수 있습니다.</p>
-      <div class="ps-quick"><input type="text" aria-label="8개사 빠른 입력" placeholder="기존 목표 4개 / 신규 상시인원 4개" autocomplete="off">
-      <button type="button" class="button">일괄 적용</button></div><p role="alert"></p>
-      ${group('기존 4개사 목표 인원',active.map((v,i)=>head('target'+i,names[i],v)))}
-      <details><summary>신규 4개사 상시인원과 직접 고용</summary>
-      <p>상시인원은 태장 합산 전 기준입니다. 합산 인원은 회사별 예상치를 직접 조정하세요. 참여하지 않는 회사는 상시인원을 0으로 둡니다.</p>
-      ${[0,1,2,3].map(i=>`<b>${names[4+i]}</b><div class="ps-grid">${fields([
-        ['staff'+i,'상시인원',0,1000000],head('direct'+i,'직접 고용 산입',3),head('added'+i,'태장 합산 인원',0)
-      ])}</div>`).join('')}</details>
-      ${group('계약·지분·세금 기준',[
-        head('credit','현재 산입인원',base[0].totalCredit),['baseline','비교할 월매출 (원)',sum(active)*base[0].unitPrice,100000000000],
-        ['price','1인당 용역비 (원)',base[0].unitPrice],['keep','개인 등 유보 지분 (%)',11,100,.01],
-        ['ceiling','기업별 지분 상한 (%)',20,100,.01],rate('duty','의무고용률',3.3),
-        ['overhead','추가 공통비 (월)',900000],['income','기존 연 과세표준 (원)',0,20000000000]
-      ])}
+      <h3>01　현재 태장 현황</h3>
+      <p>월 자료에서 가져온 값입니다. 변경해도 원본은 유지됩니다.</p>
+      <div class="ps-grid">${fields([
+        head('actual','장애인 근로자 실인원 (명)',common.severe+common.mildF+common.mildM),
+        head('credit','현재 산입인원 (명)',base[0].totalCredit),
+        ['baseline','현재 월 용역 매출 (원)',sum(active)*base[0].unitPrice,100000000000],
+        ['price','계획 1인당 용역비 (원)',base[0].unitPrice]
+      ])}</div>
+      <p>실인원과 고용 인정 인원은 다릅니다. 총 산입은 공단 확인값을 사용하세요.</p>
+      <details><summary>현재 월 손익도 함께 비교하기</summary>
+        <p>용역에 해당하는 금액만 입력하세요. 두 금액을 모두 입력하면 채용 전후의 월 세전이익을 함께 표시합니다.</p>
+        <div class="ps-grid">${fields([['currentGrant','현재 월 고용장려금 (원)','',100000000000],['currentCost','현재 월 총비용 (원)','',100000000000]])}</div>
+      </details>
+      <details><summary>기존 모회사 · 현재 계약과 목표 수정</summary>
+        ${existing.map((name,i)=>`<div class="ps-existing"><div><b>${name}</b><p>현재 ${active[i]}명 · 지분 ${companies[i].share}%</p></div>${fields([head('target'+i,name+' 목표 (명)',active[i])])}</div>`).join('')}
+      </details>
+    </section>
+    <section class="mcd-panel">
+      <div class="ps-bar"><h3>02　신규 모회사</h3><button type="button" class="button ps-add">＋ 신규 회사 추가</button></div>
+      <p>회사명은 선택입니다. 직접 고용은 산입 기준으로 입력하세요. 소수점은 회사별로 버립니다.</p>
+      <div class="ps-rate">${fields([rate('duty','민간 의무고용률',3.3)])}<strong class="ps-total"></strong></div>
+      <div class="ps-list"></div>
+      <div class="ps-bar"><button type="button" class="ps-undo" hidden>마지막 삭제 취소</button><button type="button" class="ps-more" hidden>＋ 회사 더 추가</button></div>
+    </section>
+    <section class="mcd-panel">
+      <h3>03　채용과 지분 조건</h3>
+      <div class="ps-grid">${fields([['keep','개인 등 유보 지분 (%)',11,100,.01],['ceiling','기업별 지분 상한 (%)',20,100,.01],
+        ['overhead','월 추가 공통비 (원)',900000],['income','기존 연 과세표준 (원)',0,20000000000]])}</div>
       ${group('근무·보험·고용장려금',[
         ['hours','하루 근무시간',3,8,.5,.5],['days','주 근무일',5,5,1,1],['wage','시급 (원)',10700,100000,1,1],
         ['multiplier','추가 1인당 산입',2,2,1,1],head('excluded','추가 장려금 미지급 인원',1),
@@ -96,11 +136,11 @@ export function mountSimulator(root,common,companies){
         ['welfare','월 복리후생비',60000],['material','월 재료·교육·관리비',50000],['reserve','월 기타 예비비',47500]
       ])}
     </section>
-    <div class="ps-unit"></div>
-    <h3>채용안 비교</h3><p>비교할 안을 누르면 회사별 필요 지분과 손익을 확인할 수 있습니다.</p>
+    <p class="ps-error" role="alert"></p><div class="ps-unit"></div>
+    <h3>04　채용안 비교</h3><p>비교할 안을 누르면 회사별 필요 지분과 손익을 확인할 수 있습니다.</p>
     <div class="ps-options"></div>
     <details class="mcd-panel ps-manual"><summary>직접 설정 · 추가 채용과 회사별 지분</summary>
-      <div class="ps-grid">${fields([['hires','추가 채용 (명)',0,200],...names.map((name,i)=>['share'+i,name+' (%)',0,100,.01])])}</div>
+      <div class="ps-grid">${fields([['hires','추가 채용 (명)',0,200],...existing.map((name,i)=>['share'+i,name+' (%)',0,100,.01])])}</div>
     </details>
     <div class="ps-result" aria-live="polite"></div>
     <details class="mcd-panel"><summary>계산 가정과 확인할 사항</summary>
@@ -110,35 +150,109 @@ export function mountSimulator(root,common,companies){
     <p>세후는 12개월 유지와 일반법인 과표 2억 원까지 11%, 초과분 22%를 가정한 증분입니다. 세액감면은 제외합니다. 산입·장려금·지분은 계약 전 공단과 검토하세요.</p></details>`;
   root.replaceChildren(box);
   const find=s=>box.querySelector(s);
-  const inputs=[...box.querySelectorAll('[type=number]')];
-  const byName=Object.fromEntries(inputs.map(i=>[i.name,i]));
+
   const output=find('.ps-result'),options=find('.ps-options'),unit=find('.ps-unit');
   const titles=['상한 내 전원 충족','상한 내 수익 비교','상한 해제 전원 충족','직접 설정'];
   const lines=rows=>rows.map(([k,v])=>`<div class="ps-line"><span>${k}</span><strong>${won(v)}</strong></div>`).join('');
   let selected=2;
+  const list=find('.ps-list'), manual=find('.ps-manual .ps-grid');
+  const rows=[];
+  let nextId=0,removed;
+  function addCompany(){
+    const id=nextId++,fallback=suffix(id);
+    const card=document.createElement('article');
+    card.className='ps-company';
+    card.innerHTML=`<div class="ps-bar"><label class="mcd-field"><span>회사명</span><input type="text" maxlength="60" autocomplete="off" placeholder="${fallback}" aria-label="${fallback} 회사명"></label>
+      <button type="button" aria-label="${fallback} 삭제">삭제</button></div>
+      <div class="ps-inputs">${fields([['staff'+id,'상시근로자 (명)','',1000000],['direct'+id,'직접 고용 산입 (명)',0,2000000]])}</div>
+      <details><summary>참여 후 합산 인원 조정</summary><p>모회사 상시근로자 수에 더해질 태장 근로자 예상치입니다. 지분 변경 시 직접 확인하세요.</p>
+        ${fields([head('added'+id,'추가 상시인원 (명)',0)])}</details>
+      <div class="ps-need" aria-live="polite"></div>`;
+    const label=document.createElement('div');
+    label.innerHTML=fields([['share'+(existing.length+id),fallback+' (%)',0,100,.01]]);
+    const row={id,card,label,fallback,name:card.querySelector('input'),result:card.querySelector('.ps-need')};
+    card.querySelector('button').onclick=()=>{
+      const index=rows.indexOf(row);
+      removed={index,row};
+      rows.splice(index,1);
+      card.remove();
+      label.remove();
+      find('.ps-undo').hidden=false;
+      render();
+    };
+    rows.push(row);
+    list.append(card);
+    manual.append(label);
+    render();
+    card.querySelector('[name=staff'+id+']').focus();
+  }
+  find('.ps-add').onclick=find('.ps-more').onclick=addCompany;
+  find('.ps-undo').onclick=()=>{
+    const {index,row}=removed;
+    list.insertBefore(row.card,rows[index]?.card||null);
+    manual.insertBefore(row.label,rows[index]?.label||null);
+    rows.splice(index,0,row);
+    removed=null;
+    find('.ps-undo').hidden=true;
+    render();
+  };
   function render(){
-    const x=Object.fromEntries(inputs.map(i=>[i.name,i.valueAsNumber]));
-    const invalid=inputs.find(i=>!i.validity.valid);
-    if(invalid){
+    const inputs=[...box.querySelectorAll('input[name]')];
+    const byName=Object.fromEntries(inputs.map(i=>[i.name,i]));
+    const x={existingCount:existing.length};
+    let error='';
+    for(const input of inputs){
+      const money=input.hasAttribute('data-money');
+      const raw=input.value.replaceAll(',','');
+      const value=Number(raw);
+      if(!input.validity.valid||(money&&raw!==''&&(!/^\d+$/.test(raw)||value>+input.dataset.max||value<+input.dataset.min))){
+        error ||= input.parentElement.textContent+' 입력값을 확인하세요.';
+      }
+      x[input.name]=value;
+    }
+    const names=[...existing],targets=existing.map((_,i)=>x['target'+i]);
+    const shareInputs=existing.map((_,i)=>byName['share'+i]);
+    rows.forEach(({id,card,label,fallback,name,result},i)=>{
+      const title=name.value.trim()||fallback;
+      names.push(esc(title));
+      label.querySelector('span').textContent=title+' (%)';
+      card.querySelector('button').setAttribute('aria-label',title+' 삭제');
+      const share=label.querySelector('input');
+      shareInputs.push(share);
+      x['share'+(existing.length+i)]=Number(share.value);
+      const staff=x['staff'+id],direct=x['direct'+id],added=x['added'+id];
+      const {before,after,need}=obligation(staff,added,direct,x.duty);
+      const invalid=staff<1||direct>staff*2||[...card.querySelectorAll('input')].some(k=>!k.validity.valid);
+      targets.push(invalid?0:need);
+      if(invalid){
+        result.textContent=staff<1?'상시근로자 수를 입력하세요.':'상시인원과 직접 고용 산입을 확인하세요.';
+        if(staff||direct||added)error ||= title+' 입력값을 확인하세요.';
+      }else{
+        result.innerHTML=`<span>의무 ${before}명${added?' → '+after+'명':''}</span><span>직접 ${direct}명</span><strong>태장 필요 ${need}명</strong>`;
+        if(staff<50)result.textContent+=' · 50인 미만, 참여 요건 확인 필요';
+      }
+    });
+    find('.ps-more').hidden=rows.length<2;
+    find('.ps-total').textContent=error?'입력 확인 필요':rows.length?'신규 필요 '+sum(targets.slice(existing.length))+'명 · 기존 목표 '+sum(targets.slice(0,existing.length))+'명':'신규 회사를 추가해 주세요.';
+    if(x.credit>x.actual*2)error ||= '산입인원이 실인원의 두 배를 초과합니다. 현재 태장 현황을 확인하세요.';
+    find('.ps-error').textContent=error;
+    if(error){
       unit.replaceChildren();
       options.replaceChildren();
-      output.textContent=invalid.parentElement.textContent+' 입력 범위와 단위를 확인하세요.';
+      output.textContent=error;
       return;
     }
     const w=worker(x);
-    const targets=[0,1,2,3].map(i=>x['target'+i]);
-    for(let i=0;i<4;i++){
-      const staff=x['staff'+i];
-      targets.push(staff?Math.max(0,Math.floor((staff+x['added'+i])*x.duty/100+1e-9)-x['direct'+i]):0);
-    }
     const models=compare(x,targets,w);
     const timeWarning=x.multiplier===2&&x.hours*x.days*365/84<60;
+    const expanded=unit.querySelector('details')?.open;
     unit.innerHTML=`<section class="mcd-panel"><h3>근로자 1인당 월 비용</h3>
       ${lines([['회사 총부담',w.cost],['장려금 지급 시 실부담',w.cost-w.grant]])}
       <details><summary>급여와 보험료 상세</summary>${lines([
         ['급여 · 유급 '+w.paid+'시간',w.wage],...['국민연금','건강보험','장기요양','고용보험','산재보험'].map((v,i)=>[v,w.premiums[i]]),
         ['퇴직급여 충당',w.retirement],['복리후생·관리·예비비',x.welfare+x.material+x.reserve],['장려금 1인 예상',w.grant]
       ])}</details><p>중증 2배 산입은 월 소정근로 60시간 이상 등 요건을 매월 확인하세요.</p></section>`;
+    if(expanded)unit.querySelector('details').open=true;
     if(timeWarning){
       options.replaceChildren();
       output.textContent='월평균 소정근로가 60시간 미만입니다. 근무시간을 확인하거나 1인당 산입을 1로 설정하세요.';
@@ -152,7 +266,7 @@ export function mountSimulator(root,common,companies){
     if(!m){output.textContent='지분 합계와 산입인원을 확인하세요. 유보 지분을 합쳐 100%를 넘을 수 없습니다.';return;}
     const gaps=m.gaps.map((v,i)=>v?names[i]+' '+v+'명':'').filter(Boolean);
     const above=m.shares.map((v,i)=>v>bp(x.ceiling)?names[i]:'').filter(Boolean);
-    output.innerHTML=`<section class="mcd-panel"><h3>${titles[selected]} · 총 산입 ${m.total}명</h3>
+    output.innerHTML=`<section class="mcd-panel"><h3>${titles[selected]} · 채용 후 실인원 ${x.actual+m.n}명 · 산입 ${m.total}명</h3>
       <p>목표 ${sum(targets)}명 중 ${m.billed}명 충족 · 기업 지분 ${pct(m.used)} · 미배정 ${pct(m.free)}</p>
       ${above.length?`<p class="ps-note">지분 상한 초과 · ${above.join(', ')}</p>`:''}
       ${gaps.length?`<p class="ps-note">${gaps.join(', ')} 부족 · 직접 고용이나 추가 출자 후 합산 의무인원을 다시 확인하세요.</p>`:''}
@@ -160,6 +274,7 @@ export function mountSimulator(root,common,companies){
       <tbody>${names.map((name,i)=>`<tr><th>${name}</th><td>${targets[i]}</td><td>${pct(m.shares[i])}</td><td>${m.applied[i]}</td><td>${m.gaps[i]}</td><td>${won(m.applied[i]*x.price)}</td></tr>`).join('')}</tbody></table></div>
       ${selected===3?'':'<button class="button" type="button">이 안을 직접 조정</button>'}</section>
       <section class="mcd-panel"><h3>기준 월 대비 예상 손익</h3>${lines([
+        ...(byName.currentCost.value&&byName.currentGrant.value?[['현재 월 세전이익',x.baseline+x.currentGrant-x.currentCost],['계획 월 세전이익',x.baseline+x.currentGrant-x.currentCost+m.profit]]:[]),
         ['계획 월매출',m.sales],['월매출 증감',m.increase],['추가 고용장려금 · '+m.eligible+'명',m.grant],
         ['추가 인건비·운영비',-m.expense],['장려금 제외 월 세전 증감',m.profit-m.grant],['월 세전 증감',m.profit],
         ['연 세전 증감',m.profit*12],['연 법인세·지방세 영향',m.after-m.profit*12],['연 세후 증감',m.after]
@@ -167,26 +282,13 @@ export function mountSimulator(root,common,companies){
     const adjust=output.querySelector('button');
     if(adjust)adjust.onclick=()=>{
       byName.hires.value=m.n;
-      m.shares.forEach((s,i)=>byName['share'+i].value=s/100);
+      m.shares.forEach((s,i)=>shareInputs[i].value=s/100);
       selected=3;
       find('.ps-manual').open=true;
       render();
       byName.hires.focus();
     };
   }
-  find('.ps-quick button').onclick=()=>{
-    const raw=find('.ps-quick input').value.trim().split(/[\s,/]+/);
-    const message=find('[role=alert]');
-    if(![8,12].includes(raw.length)||raw.some((s,i)=>!/^\d+$/.test(s)||Number(s)>(i>=4&&i<8?1000000:10000))){
-      message.textContent='0 이상의 정수 8개 또는 12개를 순서대로 입력하세요.';
-      return;
-    }
-    raw.forEach((v,i)=>{byName[i<4?'target'+i:i<8?'staff'+(i-4):'added'+(i-8)].value=Number(v);});
-    message.textContent='목표와 상시인원을 적용했습니다. 신규사의 직접 고용과 태장 합산 인원도 확인하세요.';
-    find('details:nth-of-type(2)').open=raw.length===8;
-    selected=2;
-    render();
-  };
   options.onclick=e=>{
     const button=e.target.closest('button');
     if(!button)return;
@@ -195,7 +297,7 @@ export function mountSimulator(root,common,companies){
     options.children[selected].focus({preventScroll:true});
   };
   box.oninput=e=>{
-    if(e.target.type!=='number')return;
+    if(e.target.hasAttribute('data-money'))formatAmount(e.target);
     if(e.target.closest('.ps-manual'))selected=3;
     render();
   };

@@ -27,12 +27,34 @@ try {
  const simulationCalls=await page.evaluate(()=>calls.length);
  await tab('모회사 시뮬레이터').click();
  const sim=page.locator('.parent-sim');
- await sim.getByLabel('8개사 빠른 입력').fill('7 6 3 8 / 640 331 260 140 / 0 4 0 0');
- await sim.getByRole('button',{name:'일괄 적용'}).click();
- await sim.getByText('계약·지분·세금 기준').click();
+ const add=sim.locator('.ps-add');
+ await sim.getByText('기존 모회사 · 현재 계약과 목표 수정').click();
+ for(const [i,t] of [7,6,3,8].entries())await sim.locator('[name=target'+i+']').fill(String(t));
+ await sim.getByText('기존 모회사 · 현재 계약과 목표 수정').click();
+ for(const [i,n] of [640,331,260,140].entries()){
+   await add.click();
+   await sim.locator('[name=staff'+i+']').fill(String(n));
+   await sim.locator('[name=direct'+i+']').fill('3');
+ }
+ const cards=sim.locator('.ps-company');
+ await cards.nth(1).getByText('참여 후 합산 인원 조정').click();
+ await sim.locator('[name=added1]').fill('4');
+ assert.match(await cards.nth(1).innerText(),/태장 필요 8명/);
+ await add.click();
+ await sim.getByPlaceholder('신규 E사').fill('검수 <법인>');
+ await sim.locator('[name=staff4]').fill('160');
+ assert.match(await sim.locator('.ps-result').innerText(),/검수 <법인>/);
+ await cards.nth(4).getByRole('button').click();
+ await sim.locator('.ps-undo').click();
+ assert.equal(await sim.locator('[name=staff4]').inputValue(),'160');
+ await cards.nth(4).getByRole('button').click();
  await sim.locator('[name=baseline]').fill('22662500');
+ assert.equal(await sim.locator('[name=baseline]').inputValue(),'22,662,500');
  await sim.locator('[name=credit]').fill('41');
- await sim.getByText('계약·지분·세금 기준').click();
+ await sim.getByText('현재 월 손익도 함께 비교하기').click();
+ await sim.locator('[name=currentCost]').fill('20,000,000');
+ await sim.locator('[name=currentGrant]').fill('0');
+ assert.match(await sim.locator('.ps-result').innerText(),/2,662,500원/);
  assert.match(await sim.locator('.ps-unit').innerText(),/1,178,087원/);
  const plans=sim.locator('.ps-options button');
  for(const [index,expected] of ['9,921,645','14,981,564','19,314,343'].entries()){

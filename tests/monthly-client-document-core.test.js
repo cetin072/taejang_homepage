@@ -229,3 +229,10 @@ test('planning estimates use paid hours, whole per-company credits and increment
   assert.equal(compare(x,[0,0,0,0,80,0,0,0])[2].n,25);
   assert.equal(compare({...x,ceiling:0},targets)[0],null);
 });
+
+test('candidate demand uses the combined staff threshold and does not subtract below zero',async()=>{
+  const {obligation}=await import('../app/assets/monthly-client-simulator.mjs');
+  assert.deepEqual(obligation(330,4,3,3.3),{before:10,after:11,need:8});
+  assert.equal(obligation(49,0,0,3.3).need,0);
+  assert.equal(obligation(145,0,5,3.3).need,0);
+});
