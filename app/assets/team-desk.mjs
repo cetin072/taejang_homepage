@@ -38,7 +38,7 @@ async function resultJpeg(file){
  const image=await createImageBitmap(file);
  try{
   const canvas=el('canvas'),ctx=canvas.getContext('2d');
-  for(const side of [1440,1024]){
+  for(const side of [1440,1024,768,512]){
    const ratio=Math.min(1,side/Math.max(image.width,image.height));
    canvas.width=Math.max(1,Math.round(image.width*ratio));
    canvas.height=Math.max(1,Math.round(image.height*ratio));
@@ -46,7 +46,7 @@ async function resultJpeg(file){
    ctx.drawImage(image,0,0,canvas.width,canvas.height);
    for(const quality of [.84,.66]){
     const url=canvas.toDataURL('image/jpeg',quality);
-    if(url.startsWith('data:image/jpeg;base64,')&&atob(url.split(',')[1]).length<=650000)return url;
+    if(url.startsWith('data:image/jpeg;base64,')&&atob(url.split(',')[1]).length<=200000)return url;
    }
   }
   throw Error('INVALID_PHOTO');
@@ -121,7 +121,8 @@ export async function mountDesk(anchor){
   try{await fn()}
   catch(e){
    if(!valid()||e?.code==='42501'){dispose();return}
-   const error=e?.message==='INVALID_PHOTO'?'사진을 확인해 주세요. 다른 사진을 선택하거나 사진 없이 등록할 수 있습니다.':
+   const error=e?.message==='PHOTO_CAPACITY'?'사진 보관 한도에 도달했습니다. 사진을 빼고 글만 등록할 수 있습니다.':
+    e?.message==='INVALID_PHOTO'?'사진을 확인해 주세요. 다른 사진을 선택하거나 사진 없이 등록할 수 있습니다.':
     e?.message==='OVER_LIMIT'?'승인 한도를 넘었습니다. 변경 금액을 재상신해 주세요.':
     e?.message==='INVALID_RECEIPT'?'웹 주소나 카드번호 없이 증빙의 보관 위치만 적어 주세요.':
     e?.message==='INVALID'?'날짜와 입력 내용을 확인하세요. 카드번호 등 긴 숫자는 입력할 수 없습니다.':
@@ -224,6 +225,18 @@ export async function mountDesk(anchor){
   if(director||board.seat==='office')row.append(button('인사·행정',officeDesk));
   const tip=el('span','구매 현황 확인 중…');
   row.append(tip);bar.querySelector('.td-metrics').before(row);
+  if(director){
+   const usage=el('span','사진 용량 확인 중…','td-note');
+   usage.setAttribute('role','status');row.append(usage);
+   app.rpc('task_updates_v1',{op:'photo_usage',data:{}}).then(value=>{
+    if(!valid()||!usage.isConnected)return;
+    if(!Number.isFinite(value?.bytes))throw Error('UNAVAILABLE');
+    const size=(value.bytes/1000000).toFixed(1);
+    usage.textContent='사진 '+size+' / 500MB'+(value.blocked?' · 신규 사진 중단':value.warning?' · 용량 주의, 450MB부터 사진 제한':'');
+    if(value.retry)usage.textContent+=' · 사진 저장소 재시도 중';
+    if(value.warning||value.retry)usage.className='td-attention';
+   }).catch(()=>{usage.textContent='사진 용량 확인 불가'});
+  }
   const snapshot=board;
   snapshot.buyCounts??=purchases('summary');
   snapshot.buyCounts.then(counts=>{
@@ -514,12 +527,27 @@ export async function mountDesk(anchor){
    previousTask??={nodes:[...body.childNodes],dirty,scroll:dialog.scrollTop,trigger};
    show('댓글·결과 사진');closeButton.textContent='업무로 돌아가기';
    body.append(el('h3',t.title),el('p','전무와 현재 담당 팀이 볼 수 있습니다. 담당 변경 시 새 팀에 인계됩니다.','td-note'));
+   body.append(el('p','일반 사진은 60일 후 삭제됩니다. 중요 증빙은 전무가 보존 지정할 수 있습니다.','td-note'));
    if(!finished(t))compose();
    body.append(el('h3','댓글 '+posts.length+'건'));
    for(const post of posts){
     const row=el('article','','td-comment');
     row.append(el('strong',seats[post.seat]+' · '+new Date(post.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})),el('p',post.note));
+    if(post.expired)row.append(el('span','사진 보관 기간 만료','td-note'));
     if(post.photo){
+     if(board.seat==='director'){
+      const hold=button('',()=>run(async()=>{
+       const retain=!post.retained;
+       if(!retain&&!window.confirm('보존을 해제하면 촬영본은 등록 후 60일이 지났을 때 삭제됩니다. 해제할까요?'))return;
+       await updates('retain_photo',{post:post.id,retain});
+       post.retained=retain;paint();
+      }));
+      const paint=()=>{
+       hold.textContent=post.retained?'중요 증빙 보존 중 · 해제':'중요 증빙으로 보존';
+       hold.setAttribute('aria-pressed',String(!!post.retained));
+      };
+      paint();row.append(hold);
+     }else if(post.retained)row.append(el('span','중요 증빙 보존 중','td-note'));
      const picture=el('img','','td-result-photo');picture.alt='업무 결과 사진';
      const toggle=button('사진 보기',()=>run(async()=>{
       if(picture.isConnected){

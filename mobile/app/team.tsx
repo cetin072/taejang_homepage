@@ -168,7 +168,8 @@ function Desk({ client, event }: { client: PlatformSupabaseClient; event: string
         reset();setBoard(null);setError('처리 권한이 변경되었습니다. 다시 확인해 주세요.');
       } else if(err.message==='STALE') {
         setError('다른 곳에서 변경된 업무입니다. 최신 상태를 확인해 주세요.');await refresh(true);
-      } else setError(err.message==='INVALID_PHOTO'?'다른 사진을 선택해 주세요.':
+      } else setError(err.message==='PHOTO_CAPACITY'?'사진 보관 한도에 도달했습니다. 사진을 빼고 제출해 주세요.':
+        err.message==='INVALID_PHOTO'?'다른 사진을 선택해 주세요.':
         '저장 여부를 확인하지 못했습니다. 같은 내용을 다시 등록하기 전에 새로고침해 주세요.');
       scroll.current?.scrollTo({y:0});
       return false;
@@ -356,7 +357,7 @@ function PhotoField({ jpeg, blocked, selecting, setSelecting, change }: {
   }
   return <View style={s.stack}>
     <Text style={s.bold}>현장 사진 1장 (선택)</Text>
-    <Text style={s.muted}>전무와 현재 담당 팀이 봅니다. 인계하면 새 담당 팀에 전달됩니다. 얼굴, 개인정보, 면담 기록은 담지 마세요.</Text>
+    <Text style={s.muted}>일반 사진은 60일 후 삭제됩니다. 전무와 현재 담당 팀이 봅니다. 인계하면 새 담당 팀에 전달됩니다. 얼굴, 개인정보, 면담 기록은 담지 마세요.</Text>
     {jpeg ? <Image source={{uri:'data:image/jpeg;base64,'+jpeg}} style={s.photo}
       resizeMode="contain" accessibilityLabel="첨부할 사진" /> : null}
     <View style={s.row}>
@@ -448,6 +449,7 @@ function Thread({client,task,visible,dirty,blocked,post}:{
     {[...posts].reverse().map(p=><View style={s.event} key={p.id}>
       <Text style={s.muted}>{seats[p.seat]} · {stamp(p.at)}</Text>
       <Text style={s.body}>{p.note}</Text>
+      {p.expired?<Text style={s.muted}>사진 보관 기간 만료</Text>:p.retained?<Text style={s.link}>중요 증빙 보존 중</Text>:null}
       {p.photo?<Action label={expanded?.id===p.id?'사진 접기':'사진 보기'} hint={seats[p.seat]+' · '+stamp(p.at)+' · '+p.note} onPress={()=>void togglePhoto(p.id)}/>:null}
       {expanded?.id===p.id?<Image accessibilityLabel="결과 사진" source={{uri:'data:image/jpeg;base64,'+expanded.bytes}} style={s.photo} resizeMode="contain"/>:null}
     </View>)}
