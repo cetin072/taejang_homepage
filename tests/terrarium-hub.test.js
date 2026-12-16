@@ -144,20 +144,20 @@ test('hero and gallery offer the existing terrarium inquiry dialog', () => {
   assert.match(landing, /<form[^>]+name="taejang-terrarium-inquiry"/);
 });
 
-test('four future products offer inquiries without claiming they are available', () => {
+test('four products offer inquiries without claiming they are available', () => {
   const next = landing.match(/<section class="th-next"[\s\S]*?<\/section>/)?.[0] || '';
   assert.equal((next.match(/class="th-next-card"/g) || []).length, 4);
   for (const title of ['프리미엄 맞춤 주문제작', '테라리움 DIY 키트', '정규 클래스', '기업·기관 출강']) {
     assert.ok(next.includes(title), title);
   }
-  assert.equal((next.match(/<span class="th-pending">준비 중<\/span>/g) || []).length, 4);
+  assert.doesNotMatch(landing, /준비\s*중|th-pending|준비 후 안내/);
   assert.doesNotMatch(next, /<button\b|<form\b|onclick=|tabindex=/);
   assert.deepEqual([...next.matchAll(/href="#th-contact" data-home-inquiry-open data-inquiry-topic="([^"]+)"/g)].map(x=>x[1]), ['맞춤 주문제작','DIY 키트','원데이·정규 클래스','기관·단체 출강']);
   assert.equal((next.match(/<a\b/g) || []).length, 4);
-  assert.match(next, /주문과 수강 예약은 아직 받지 않/);
+  assert.match(next, /맞춤 제작과 단체 출강도 문의할 수 있습니다/);
   assert.doesNotMatch(landing, /href="terrarium-custom\.html"|href="terrarium-diy\.html"/);
   assert.doesNotMatch(landing, /name="taejang-inquiry"/);
-  assert.match(next, /가격, 일정, 정원, 제작 기간은 확정 후 안내합니다/);
+  assert.match(next, /비용과 진행 가능 여부를 안내합니다/);
 });
 
 test('same-page links and native FAQ work without new JavaScript or duplicate IDs', () => {
@@ -188,5 +188,5 @@ test('home business and services keep the already approved hub navigation', () =
 test('public contact and privacy boundary is unchanged', () => {
   assert.doesNotMatch(landing, /tel:|(?<!\d)0(?:1[016789]|2|[3-6]\d|70)[\s.-]?\d{3,4}[\s.-]?\d{4}(?!\d)/);
   assert.doesNotMatch(landing, /주문하기|지금 결제|예약 확정|제작 보장/);
-  assert.match(landing, /상품 주문·수강 예약은 준비 후 안내합니다/);
+  assert.match(landing, /주문과 수강 일정은 상담 후 확정됩니다/);
 });

@@ -51,7 +51,8 @@ const sections = [...html.matchAll(/<section\b[^>]* id="(mh-[^"]+)"/g)].map(([, 
 assert.deepEqual(sections, ['mh-gallery', 'mh-artist', 'mh-story', 'mh-goods', 'mh-programs', 'mh-contact']);
 assert.match(html, /<ul class="mh-goods-types"[^>]*>\s*<li>아트프린트<\/li>\s*<li>엽서<\/li>\s*<li>마그넷<\/li>\s*<li>보석함<\/li>/);
 assert.match(html, /상품 개발 중/);
-assert.match(html, /전시 준비 중/);
+assert.match(html, /온라인 갤러리/);
+assert.doesNotMatch(html, /전시 준비\s*중/);
 assert.doesNotMatch(html, /자료 확보 후|공개 동의에 따라|확보 후 교체|치료 효과|ADHD|수상 경력|태장\(泰長\) 작가/);
 const services = read('resources.html');
 const card = services.match(/<a class="resource-card resource-card--link" href="minhwa-gallery.html"[\s\S]*?<\/a>/)?.[0];
@@ -64,4 +65,4 @@ assert.ok(homeCard, 'The entire home card links to the gallery');
 assert.match(homeCard, /태장 민화 알아보기/);
 assert.match(html, /href="why-minhwa.html"/);
 assert.match(read('scripts/build-netlify-publish.mjs'), /'minhwa-gallery\.html'/);
-console.log('PASS minhwa landing: local references, anchors, compressed images, identity, safe concept labels and pending status');
+console.log('PASS minhwa landing: local references, anchors, compressed images, identity, safe concept labels and gallery copy');

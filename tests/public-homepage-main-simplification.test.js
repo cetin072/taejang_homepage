@@ -243,7 +243,7 @@ assert.match(about, /인증 제2026-049호 · 2026년 7월 9일/);
 assert.equal((about.match(/class="glance-grid"[\s\S]*?<\/div>\s*<\/div>/g) || []).length, 1);
 assert.doesNotMatch(about, /사업 확장/);
 assert.match(about, /공동출자기업 4개사[\s\S]*범한메카텍·삼현·청우비제이·현대비앤지스틸/);
-assert.match(about, /주요 사업[\s\S]*테라리움 제작 교육[\s\S]*테라리움 상품과 민화 전시는 준비 중/);
+assert.match(about, /주요 사업[\s\S]*테라리움 제작 교육[\s\S]*테라리움 키트와 민화 수업은 <a href="resources\.html">서비스·상품/);
 assert.match(about, /대표이사 <strong>이영희<\/strong>/);
 assert.match(about, /class="value-grid value-grid--visual"[\s\S]*사람을 먼저 봅니다[\s\S]*한 일터에서 오래 일합니다[\s\S]*함께 방법을 찾습니다/);
 assert.match(about, /images\/homepage\/lee-younghee-portrait-2026\.webp/);
