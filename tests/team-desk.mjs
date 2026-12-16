@@ -38,6 +38,7 @@ await db.exec(`update team_desk.seats set account=(case seat when 'director' the
 async function login(id){await db.exec(`reset role;set test.actor='${id}';set role authenticated`)}
 await db.exec(readFileSync('supabase/migrations/20261215130000_team_purchase_desk.sql','utf8'));
 await db.exec(readFileSync('supabase/migrations/20261215134500_team_task_updates.sql','utf8'));
+await db.exec(readFileSync('supabase/migrations/20261216114000_team_photo_report.sql','utf8'));
 const updatesCall=async(op,data={})=>(await db.query('select public.task_updates_v1($1,$2) as val',[op,JSON.stringify(data)])).rows[0].val;
 const buyCall=async(op,data={})=>(await db.query('select public.purchase_desk_v1($1,$2) as val',[op,JSON.stringify(data)])).rows[0].val;
 const officeCall=async(op,data={})=>(await db.query('select public.office_check_v1($1,$2) as val',[op,JSON.stringify(data)])).rows[0].val;
@@ -403,6 +404,7 @@ async function testTaskUpdates(){
  const taskId=randomUUID(),otherId=randomUUID(),entry=randomUUID();
  // Synthetic 3 x 3 JPEG, no personal metadata.
  const jpeg='/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAADAAMDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAABQb/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCjgA04/9k=';
+ await testPhotoReports(jpeg);
  const data={id:taskId,post:entry,revision:1,note:'  synthetic update  ',jpeg};
  const photo=()=>invoke('photo',{id:taskId,post:entry});
  const list=()=>invoke('list',{id:taskId});
@@ -459,6 +461,44 @@ async function testTaskUpdates(){
  await db.exec(`reset role;update employees set employment_status='active' where person_id='${shipping}'`);
  const audit=await db.query('select action,count(*)::int as n from team_desk.access_log where item=$1 group by action order by action',[entry]);
  assert.deepEqual(audit.rows,[{action:'task_photo',n:3},{action:'task_post',n:1}]);
+}
+
+async function testPhotoReports(jpeg){
+ const submit=async(data,op='move')=>(await db.query('select public.report_team_photo_v1($1,$2) as val',[op,JSON.stringify(data)])).rows[0].val;
+ await db.exec('reset role;set role anon');
+ await assert.rejects(submit({}),{code:'42501'});
+ for(const stage of ['review','issue','decision','closed']){
+  const id=randomUUID(), post=randomUUID(), checklist=stage==='closed';
+  await login(director);
+  await call('create',{id,seat:'office',title:checklist?'[환경정화] 현장 사진 확인':'현장 작업',
+   goal:'작업 확인',due:(await call('board')).today,requires_review:!checklist});
+  await login(office);
+  await call('move',{id,revision:1,stage:'doing',note:'인수'});
+  const data={id,revision:2,stage,note:'가'.repeat(1200),jpeg,post};
+  const list=()=>updatesCall('list',{id});
+  await login(shipping);
+  await assert.rejects(submit(data),{code:'42501'});
+  await login(office);
+  await assert.rejects(submit({...data,revision:1}),/STALE/);
+  await assert.rejects(submit({...data,jpeg:'invalid'}),/INVALID_PHOTO/);
+  await assert.rejects(submit({...data,stage:checklist?'review':'closed'}),/INVALID_MOVE/);
+  if(checklist){
+   await assert.rejects(submit(data),/CHECKS_REQUIRED/);
+   await assert.rejects(submit({...data,checks:[0,1]},'complete'),/CHECKS_REQUIRED/);
+  }
+  assert.deepEqual(await list(),[],'failed movement must roll back the photo');
+  const send=()=>checklist?submit({...data,checks:[0,1,2,3]},'complete'):submit(data);
+  assert.equal(await send(),true);
+  await assert.rejects(send(),/STALE/);
+  await login(director);
+  const record=(await call('board')).tasks.find(t=>t.id===id);
+  assert.equal(record.stage,stage);
+  assert.equal(record.last_event.note,data.note);
+  assert.doesNotMatch(JSON.stringify(record),/SkZJRg/);
+  assert.deepEqual((await list()).map(p=>[p.id,p.photo]),[[post,true]]);
+  assert.equal(await updatesCall('photo',{id,post}),jpeg);
+ }
+ await db.exec('reset role');
 }
 
 async function testOffice(){

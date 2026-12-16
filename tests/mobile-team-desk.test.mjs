@@ -187,3 +187,26 @@ test('team alert resolution is read-only, checks the response and handles reassi
    assert.deepEqual(await desk.loadTeamAlert(client(result),'event'),result);
  }
 });
+
+test('attached field reports use one RPC for each transition and preserve required checks', async () => {
+  const photo = { post: '00000000-0000-4000-8000-000000000011', jpeg: '/9j/2Q==' };
+  for (const stage of ['closed','review','issue','decision']) {
+    const db = client(true);
+    const job = task('doing', { requires_review: stage === 'review' });
+    await desk.sendMove(db, job, stage, ' 현장 확인 ', [], photo);
+    assert.deepEqual(db.calls, [['report_team_photo_v1', { op: 'move',
+      data: { id:job.id, revision:job.revision, stage, note:'현장 확인', ...photo } }]]);
+  }
+  const job = task('doing', { title: '[환경정화] 현장' });
+  const db = client(true);
+  await assert.rejects(desk.sendMove(db, job, 'review', '정리 완료', [0,1], photo), /CHECKS_REQUIRED/);
+  await assert.rejects(desk.sendMove(db, job, 'issue', '  ', [], photo), /INVALID/);
+  assert.equal(db.calls.length, 0);
+  const checks = [0,1,2,3];
+  await desk.sendMove(db, job, 'review', '정리 완료', checks, photo);
+  assert.deepEqual(db.calls, [['report_team_photo_v1', { op:'complete',
+    data:{ id:job.id, revision:job.revision, stage:'review', note:'정리 완료', checks, ...photo } }]]);
+  const failed = client(null, {code:'42501'});
+  await assert.rejects(desk.sendMove(failed, job, 'review', '정리 완료', checks, photo), {code:'42501'});
+  assert.deepEqual(failed.calls, db.calls, 'no silent fallback to a text-only submission');
+});
