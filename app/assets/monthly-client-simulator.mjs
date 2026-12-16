@@ -83,7 +83,7 @@ export function mountSimulator(root,common,companies){
         ['staff'+i,'상시인원',0,1000000],head('direct'+i,'직접 고용 산입',3),head('added'+i,'태장 합산 인원',0)
       ])}</div>`).join('')}</details>
       ${group('계약·지분·세금 기준',[
-        head('credit','현재 산입인원',base[0].totalCredit),['baseline','기준 월매출 (원)',sum(active)*base[0].unitPrice,100000000000],
+        head('credit','현재 산입인원',base[0].totalCredit),['baseline','비교할 월매출 (원)',sum(active)*base[0].unitPrice,100000000000],
         ['price','1인당 용역비 (원)',base[0].unitPrice],['keep','개인 등 유보 지분 (%)',11,100,.01],
         ['ceiling','기업별 지분 상한 (%)',20,100,.01],rate('duty','의무고용률',3.3),
         ['overhead','추가 공통비 (월)',900000],['income','기존 연 과세표준 (원)',0,20000000000]
@@ -136,7 +136,7 @@ export function mountSimulator(root,common,companies){
     unit.innerHTML=`<section class="mcd-panel"><h3>근로자 1인당 월 비용</h3>
       ${lines([['회사 총부담',w.cost],['장려금 지급 시 실부담',w.cost-w.grant]])}
       <details><summary>급여와 보험료 상세</summary>${lines([
-        ['급여 · 주휴 포함 '+w.paid+'시간',w.wage],...['국민연금','건강보험','장기요양','고용보험','산재보험'].map((v,i)=>[v,w.premiums[i]]),
+        ['급여 · 유급 '+w.paid+'시간',w.wage],...['국민연금','건강보험','장기요양','고용보험','산재보험'].map((v,i)=>[v,w.premiums[i]]),
         ['퇴직급여 충당',w.retirement],['복리후생·관리·예비비',x.welfare+x.material+x.reserve],['장려금 1인 예상',w.grant]
       ])}</details><p>중증 2배 산입은 월 소정근로 60시간 이상 등 요건을 매월 확인하세요.</p></section>`;
     if(timeWarning){
