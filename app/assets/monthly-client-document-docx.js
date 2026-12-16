@@ -38,11 +38,50 @@
 
   function stagePages(stage, plan) {
     if (!['three_step','notice_skipped','single_bundle'].includes(plan)) throw new Error('INVALID_STAGE_PLAN');
+    if (stage === 'advance' && plan==='three_step') return ['C','Q'];
     if (stage === 'quote') return ['Q'];
     if (stage === 'report') return ['Rlast'];
     if (stage === 'notice' && plan === 'three_step') return ['C'];
     if (stage === 'result' || stage === 'closed') return plan === 'single_bundle' ? ['C','Q','Rlast'] : ['Q','Rlast'];
     throw new Error('현재 단계에서 발행할 문서가 없습니다.');
+  }
+
+  // The same paragraphs drive Word, in-browser print and the PDF renderer.
+  function activityLetter(s, rows, {bundle, basis, section}) {
+    const navy='193B64', ink='182535';
+    function p(value, size=11.5, opts={}) {
+      const {bold=false,color=ink,align='left',after=110,line=size*1.65,rule=false,indent=0}=opts;
+      const hanging=/^[1-6]\. /.test(value)?265:0;
+      const border=rule?'<w:pBdr><w:bottom w:val="single" w:sz="10" w:space="4" w:color="193B64"/></w:pBdr>':'';
+      const props=border+'<w:spacing w:before="0" w:after="'+after+'" w:line="'+Math.round(line*20)+'" w:lineRule="exact"/><w:ind w:left="'+(indent+hanging)+'" w:hanging="'+hanging+'"/><w:jc w:val="'+align+'"/>';
+      const font='<w:rFonts w:ascii="Noto Sans CJK KR" w:hAnsi="Noto Sans CJK KR" w:eastAsia="Noto Sans CJK KR"/>';
+      return '<w:p><w:pPr>'+props+'</w:pPr><w:r><w:rPr>'+font+(bold?'<w:b/>':'')+'<w:color w:val="'+color+'"/><w:sz w:val="'+size*2+'"/></w:rPr><w:t xml:space="preserve">'+textXml(value,true)+'</w:t></w:r></w:p>';
+    }
+    const center={align:'center',bold:true};
+    const note={indent:290,color:'455668',after:125};
+    const heading='장애인 고용산입 현황 및 용역비 안내';
+    const ref='문서번호   태장 제'+s.SEQ+'호';
+    const parts=[
+      p('농업회사법인 태장 주식회사',11,{...center,after:20}),
+      p(s.YM+' '+heading,17,{...center,color:navy,after:40}),
+      p('자회사형 장애인 표준사업장  |  인증 제2026-049호     055-222-3777     taejang2025@naver.com     taejang.co.kr',9,{align:'center',rule:true,after:195}),
+      p(ref+ '          시행일자   '+s.DATE,10.5,{after:25}),
+      p('수       신   '+s.NAME+' 귀중',11,{bold:true,after:25}),
+      p('참       조   총무·회계 담당자',10.5,{rule:true,after:175})
+    ];
+    parts.push(p('고용산입  '+s.N+'명           공급가액  '+s.SUPPLY+'원  (부가가치세 별도)',13,{...center,color:navy,after:160}),
+      p('1. 귀사의 무궁한 발전을 기원합니다.'),p(s.C2),p(s.C3),p(s.C3N,9.5,note),p(s.C4));
+    rows.forEach((row,i)=>{
+      parts.push(p('가나다라'[i]+'. '+core.dateLabel(row.date).kor+'   '+row.place+'  ·  '+row.title,10.5,{bold:true,indent:290,after:15}),
+        p(row.detail,10.5,{indent:545,after:105}));
+    });
+    parts.push(p('5. '+s.YM+'분 용역비는 '+basis+'에 따라 공급가액 '+s.SUPPLY+'원(부가가치세 별도)입니다. 세부 정산은 매월 정례회의 협의에 따르며, 세금계산서는 별도 발행 예정입니다.'),
+      p(s.C5N,9.5,note),
+      p('6. 본 용역은 언론·SNS 홍보와 연계 가능하며 귀사의 ESG 활동 자료로 활용하실 수 있습니다. '+(bundle?'수행 내역은 붙임과 같이 제출합니다.':'수행 사진과 세부 내역은 용역 수행 결과보고서로 제출하겠습니다.  끝.')));
+    if(bundle)parts.push(p('붙임   용역 견적서 및 용역 수행 결과보고서 각 1부.  끝.',10));
+    parts.push(p('농업회사법인 태장 주식회사    대표이사   이 영 희',13,{...center,line:34,after:0}));
+    const xml=parts.join('');
+    return section?xml.replace(/<\/w:pPr>(?![\s\S]*<\/w:pPr>)/,section+'</w:pPr>'):xml;
   }
 
   function stageBody(template, common, company, stage, plan, settings) {
@@ -97,15 +136,48 @@
     }
     const photos = {safety:common.safety.mode==='outdoor'?'현장 안전교육':'실내 안전교육',site:common.place.replace(/\s*일원$/,''),group:'단체사진'};
     s.R_PHOTO='· 현장 사진자료 별도 첨부: 압축파일 1건 ('+common.photoSets.map(key=>photos[key]).join(' / ')+')';
+    const rows=common.activities;
+    if(rows){
+      if(!Array.isArray(rows)||!rows.length||rows.length>4||rows.length!==dates.length)throw new Error('활동마다 수행일을 하나씩 확인해 주세요.');
+      const actual=pages.includes('Rlast') || (stage==='quote' && common.actualPerfDates?.length);
+      if(dates.some((date,i)=>i && date<=dates[i-1]))throw new Error('활동 순서대로 날짜를 확인해 주세요.');
+      const details=actual && common.completedActivities || rows;
+      if(details.length!==rows.length)throw new Error('활동별 결과를 확인하세요.');
+      for(const [i,row] of details.entries()){
+        if(!actual && row.date!==dates[i])throw new Error('계획일과 활동일이 다릅니다.');
+        for(const [key,max] of [['title',45],['place',60],['detail',160]]){
+          if(!row[key]?.trim()||row[key].length>max)throw new Error('활동 '+(i+1)+'의 장소·활동명·세부 내용을 확인하세요.');
+        }
+      }
+      if(pages.includes('Rlast') && !common.reportDate)throw new Error('문서 날짜에서 결과보고일을 입력해 주세요.');
+      if(pages.includes('Rlast') && dates.some(date=>date>common.reportDate))throw new Error('결과보고서 작성일은 마지막 수행일 이후 또는 당일이어야 합니다.');
+      if(calculation.reduced)s.C3=s.C3.replace('귀사와 별도 합의한 산입한도에 따라 귀사의 고용산입 인원은 '+s.N+'명입니다.', '별도 합의에 따라 '+s.N+'명을 적용합니다.');
+      s.C2='2. '+((company.note||common.note).replace(/^2\.\s*/,'')||s.YM+'분 용역은 '+basis+'에 따라 아래와 같이 '+(bundle?'수행하였습니다.':'진행합니다.'));
+      s.C4='4. '+s.YM+' 용역 '+(bundle?'수행 내역':'일정')+'은 다음과 같습니다(총 '+rows.length+'회).';
+      s.Q3=(actual?'· 수행 내역: ':'· 수행 예정: ')+details.map((r,i)=>core.dateLabel(dates[i]).dotw+' '+r.place+' '+r.title).join(' / ');
+      if(common.photoSets.includes('site'))s.R_PHOTO=s.R_PHOTO.replace(photos.site,'현장 사진');
+      s.PLACE=[...new Set(details.map(r=>r.place))].join(' / ');
+      s.R_SAFE='· '+(common.safetySummary||'').trim();
+      content.listR=details.map((r,i)=>'· '+core.dateLabel(dates[i]).dotw+' '+r.place+' · '+r.title+' — '+r.detail);
+      content.activities=details.map((r,i)=>({...r,date:dates[i]}));
+    }
     return pages.map(page=>{
       s.DATE=core.dateLabel(issueDates[page]).dot;
+      if(rows && page==='C'){
+        return activityLetter(s,content.activities,{bundle,basis,section:pages.length>1?template.noticeSection:''});
+      }
       let xml=template[page].replace(/<w:p\b(?:(?!<\/w:p>)[\s\S])*?<\/w:p>/g, paragraph=>{
+        if(rows && page==='Rlast'){
+          if(/이동 구간 전원|인솔 관리자|작업지시서 및 안전교육/.test(paragraph))return '';
+          if(!common.safetySummary?.trim() && /안전관리 조치|{{R_SAFE}}/.test(paragraph))return '';
+          if(!common.photoSets.length && /증빙자료/.test(paragraph))return '';
+        }
         if (!bundle && /{{ATTACH[12]}}/.test(paragraph)) return '';
         if (!common.photoSets.length && paragraph.includes('{{R_PHOTO}}')) return '';
         if (common.promotion.status==='none' && paragraph.includes('{{PROMOTION}}')) return '';
         return paragraph;
       });
-      if (pages.length===1) {
+      if (pages.length===1 || (stage==='advance' && page==='Q')) {
         // The final section is written on the document body for a standalone page.
         xml=xml.replace(/<w:sectPr\b[^>]*>[\s\S]*?<\/w:sectPr>/g,'');
         const extraCount=common.extras.filter(extra=>extra.name.trim()).length;
@@ -120,6 +192,7 @@
   async function createDocx({ JSZip = root.JSZip, template, packageBytes, common, companies, stage, plan, settings, type = 'blob' } = {}) {
     if (!JSZip || !template || !packageBytes || !Array.isArray(companies) || !companies.length) throw new Error('MISSING_DOCX_DEPENDENCY');
     const staged = template.version === 'monthly-stages-1';
+    if(common.activities && !staged)throw new Error('활동별 서류는 단계별 출력에서 열어 주세요.');
     if (staged && (companies.length !== 1 || !companies[0].enabled)) throw new Error('단계별 파일은 선택한 회사 한 곳만 지원합니다.');
     if (!staged && !['C', 'Q', 'R', 'Rlast', 'sectR'].every(key => typeof template[key] === 'string')) throw new Error('INVALID_DOCX_TEMPLATE');
     const legacy = !template.version || template.version === 'claude-template-1';

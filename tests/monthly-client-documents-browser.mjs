@@ -12,7 +12,7 @@ let record={year,month,status:'confirmed',revision:4,calculationVersion:'claude-
 if(enhanced)record.payload.common.documentOutput={month:year+'-'+String(month).padStart(2,'0'),shared:{},companies:{
   samhyeon:{actual:'2026-10-18'},'cheongwoo-bj':{actual:'2026-10-17',confirmedActual:'2026-10-17'}
 }};
-window.TaejangApp={hasCapabilityContract:()=>true,can:()=>true,rpc:async(name,args)=>{calls.push({name,args}); if(name==='monthly_client_documents_get')return {defaults,months:[record],performanceVersion:enhanced?2:undefined};if(name==='monthly_client_documents_get_month')return args.p_year===year&&args.p_month===month?record:null;if(name==='monthly_client_documents_unconfirm'){if(failUnlock)throw Error('REVISION_CONFLICT'); if(args.p_expected_revision!==4)throw Error('wrong revision');record={...record,status:'draft',revision:5};return record;}if(name==='monthly_client_documents_copy_previous')throw Error('MONTH_ALREADY_EXISTS');if(name==='monthly_client_documents_list')return [record];if(name==='monthly_client_documents_save'){if(args.p_expected_revision!==record.revision)throw Error('REVISION_CONFLICT');record={...record,revision:record.revision+1,status:'draft',templateVersion:'client-template-2',payload:structuredClone(args.p_payload)};return record;}return defaults;}};
+window.TaejangApp={hasCapabilityContract:()=>true,can:()=>true,rpc:async(name,args)=>{calls.push({name,args}); if(name==='monthly_client_documents_get')return {defaults,months:[record],performanceVersion:enhanced?2:undefined};if(name==='monthly_client_documents_get_month')return args.p_year===year&&args.p_month===month?record:null;if(name==='monthly_client_documents_unconfirm'){if(failUnlock)throw Error('REVISION_CONFLICT'); if(args.p_expected_revision!==4)throw Error('wrong revision');record={...record,status:'draft',revision:5};return record;}if(name==='monthly_client_documents_copy_previous')throw Error('MONTH_ALREADY_EXISTS');if(name==='monthly_client_documents_confirm'){record={...record,status:'confirmed',revision:record.revision+1};return record;}if(name==='monthly_client_documents_list')return [record];if(name==='monthly_client_documents_save'){if(args.p_expected_revision!==record.revision)throw Error('REVISION_CONFLICT');record={...record,revision:record.revision+1,status:'draft',templateVersion:'client-template-2',payload:structuredClone(args.p_payload)};return record;}return defaults;}};
 </script><script src="/app/assets/vendor/jszip-3.10.1.min.js"></script><script src="/app/assets/monthly-client-document-core.js"></script><script src="/app/assets/monthly-client-document-docx.js"></script><script src="/app/assets/monthly-client-documents.js"></script><script>MonthlyClientDocuments.open()</script></html>`;
 try {
  for(const width of [1440,390]){
@@ -321,6 +321,60 @@ try {
    assert.equal((bytes.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length,1);
  } finally {await printAfterApply.close();}
  await btn('닫기').click();
+ // Mixed activities must keep the date/site pairing from entry through printing.
+ await page.goto('http://localhost/?v2=1');
+ await btn('확정 해제').click();
+ await btn('날짜별 활동 등록').click();
+ await dialog.getByLabel('공문 시행일').fill('2026-10-12');
+ await dialog.getByLabel('세부 내용 1').fill('보행로 정비');
+ await btn('+ 활동 추가').click();
+ await dialog.getByLabel('예정일 2').fill('2026-10-22');
+ await dialog.getByLabel('장소 2').fill('검수 급식소');
+ await dialog.getByLabel('활동명 2').fill('급식 봉사');
+ await dialog.getByLabel('세부 내용 2').fill('배식 보조');
+ await btn('적용').click();
+ await btn('저장').click();
+ await page.getByText('월별 서류를 저장했습니다.').waitFor();
+ await tab('beomhan').click();
+ await btn('공문').click();
+ const activityPage=dialog.frameLocator('iframe').locator('.sheet').first();
+ await activityPage.waitFor({timeout:5000});
+ const letter=await activityPage.textContent();
+ assert.match(letter,/2026\. 10\. 12\..*14일.*합성 장소.*보행로 정비.*22일.*검수 급식소.*배식 보조/s);
+ assert.match(letter,/5,439,000/);
+ await dialog.getByLabel('발행 문서').selectOption('advance');
+ await btn('미리보기').click();
+ await dialog.locator('iframe:visible').waitFor();
+ assert.equal(await dialog.frameLocator('iframe').locator('.sheet').count(),2);
+ const proof=await browser.newPage();
+ try {
+   await proof.setContent(await dialog.locator('iframe').evaluate(f=>f.contentDocument.documentElement.outerHTML));
+   const pdf=await proof.pdf({preferCSSPageSize:true});
+   assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length,2);
+ }finally{await proof.close();}
+ await dialog.getByLabel('발행 문서').selectOption('report');
+ await btn('미리보기').click();
+ await dialog.getByText(/불러온 날짜가 실제 수행일/).waitFor();
+ await dialog.getByText('문서 날짜',{exact:true}).click();
+ await dialog.getByLabel('결과보고일').fill('2026-10-24');
+ await dialog.getByLabel('실제 수행일 (여러 날은 쉼표로 구분)').fill('2026-10-14, 2026-10-23');
+ await dialog.getByLabel('실제 수행 내용 2').fill('식탁 정리');
+ await dialog.getByLabel('수행일과 활동별 실제 내용을 확인했습니다').check();
+ await btn('미리보기').click();
+ await dialog.locator('iframe:visible').waitFor();
+ assert.match(await activityPage.textContent(),/23.*검수 급식소.*식탁 정리/s);
+ assert.doesNotMatch(await activityPage.textContent(),/배식 보조|안전조끼|서명 징구/);
+ await btn('닫기').click();
+ await btn('확정').click();
+ const zipEvent=page.waitForEvent('download',{timeout:5000});
+ await btn('선택 회사 공문·메일 ZIP').click();
+ const zipBytes=await fs.readFile(await (await zipEvent).path());
+ const files=await page.evaluate(async bytes=>{
+   const zip=await JSZip.loadAsync(Uint8Array.from(bytes));
+   return [Object.keys(zip.files).length,await zip.file(/beomhan_메일.txt/)[0].async('string')];
+ },Array.from(zipBytes));
+ assert.equal(files[0],8);
+ assert.match(files[1],/급식 봉사.*예정|예정.*급식 봉사/s);
  console.log('PERSONAL_MENU_MONTHLY_DOCUMENT_BROWSER_PASS width='+width);
  await page.close();
  }
