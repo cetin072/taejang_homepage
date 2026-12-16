@@ -13,6 +13,7 @@ function load(path, modules = {}) {
   }).outputText;
   vm.runInNewContext(code, { exports, require: name => {
     if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
+    if (name === '@/src/features/common/screen') return screen;
     if (name in modules) return modules[name];
     throw new Error(`Unexpected runtime dependency: ${name}`);
   }, fetch: () => { throw new Error('Patch notes must work offline'); } });
@@ -29,6 +30,7 @@ const native = {
   View: 'View', Text: 'Text', Pressable: 'Pressable', ScrollView: 'ScrollView',
   StyleSheet: { create: value => value },
 };
+const screen = load('mobile/src/features/common/screen.tsx', { 'react-native': native });
 const notesModule = load('mobile/src/features/settings/patch-notes.ts');
 const notes = notesModule.MOBILE_PATCH_NOTES;
 
@@ -108,4 +110,21 @@ test('unknown native build number never appears as null or a fake build in the h
   const values = nodes(screen.default());
   assert.ok(values.includes('0.1.6'));
   assert.ok(!values.some(value => typeof value === 'string' && value.includes('빌드')));
+});
+
+test('shared navigation and actions allow wrapping and announce busy state', () => {
+  const { screenStyles, ScreenButton } = screen;
+  assert.ok(screenStyles.back.minHeight >= 48 && screenStyles.back.minWidth >= 48);
+  assert.equal(screenStyles.back.height, undefined);
+  for (const busy of [false, true]) {
+    const title = busy ? '저장 중…' : '저장';
+    const { props } = ScreenButton({ title, busy, onPress() {} });
+    assert.equal(props.accessibilityRole, 'button');
+    assert.equal(props.accessibilityLabel, title);
+    assert.equal(props.disabled, busy);
+    assert.equal(props.accessibilityState.disabled, busy);
+    assert.equal(props.accessibilityState.busy, busy);
+    assert.ok(props.style({ pressed: false })[0].minHeight >= 48);
+    assert.equal(props.children.props.numberOfLines, undefined);
+  }
 });

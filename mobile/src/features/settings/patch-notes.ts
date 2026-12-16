@@ -12,6 +12,12 @@ export type PatchNoteEntry = {
 // mobile/src/features/settings/patch-notes.ts. No runtime dependency on that app.
 export const MOBILE_PATCH_NOTES: readonly PatchNoteEntry[] = [
   {
+    id: '2026-12-16-accessibility', date: '2026-12-16',
+    title: '큰 글씨와 화면 읽기 지원 개선',
+    summary: '설정, 공지, 일정 등에서 제목과 버튼 모양을 맞추고 누를 수 있는 영역을 넓혔습니다.',
+    items: ['화면이 좁거나 글씨가 크면 로그인과 연차 신청 항목이 줄을 바꿔 표시됩니다.', '화면 읽기 기능으로 연차 수정·취소 대상 날짜와 선택 상태를 구분할 수 있습니다.'],
+  },
+  {
     id: '2026-12-16-field-photo', date: '2026-12-16',
     title: '현장 사진을 보고와 함께 제출',
     summary: '팀 업무에서 결과 제출, 업무 완료, 문제 보고, 결정 요청을 할 때 사진 한 장을 함께 보낼 수 있습니다.',

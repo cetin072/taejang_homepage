@@ -1,3 +1,4 @@
+import { screenStyles } from '@/src/features/common/screen';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as Crypto from 'expo-crypto';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -22,12 +23,12 @@ const stamp = (iso: string) => new Date(Date.parse(iso)+32400000).toISOString().
 const mode = (task: Task) => task.requires_review ? '전무 확인 후 종결' : '담당자 완료로 종결';
 type Op = { stage: Stage; label: string };
 
-function Action({ label, onPress, primary = false, disabled = false }: {
-  label: string; onPress: () => void; primary?: boolean; disabled?: boolean;
+function Action({ label, onPress, primary = false, disabled = false, selected, hint }: {
+  label: string; onPress: () => void; primary?: boolean; disabled?: boolean; selected?: boolean; hint?: string;
 }) {
-  return <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled}
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled, selected }} accessibilityHint={hint} disabled={disabled}
     onPress={onPress} style={({ pressed })=>[s.button, primary && s.active, (pressed || disabled) && s.dim]}>
-    <Text style={[s.buttonText, primary && s.white]}>{label}</Text>
+    <Text style={[s.buttonText, primary && s.white]}>{selected ? '✓ ' : ''}{label}</Text>
   </Pressable>;
 }
 
@@ -187,7 +188,7 @@ function Desk({ client, event }: { client: PlatformSupabaseClient; event: string
   return <KeyboardAvoidingView style={[s.page,{paddingTop:insets.top}]} behavior={Platform.OS==='ios'?'padding':undefined}>
     <View style={s.bar}>
       <Action label={creating||taskId||purchase?'뒤로':'직원 홈'} onPress={back} disabled={busy}/>
-      <Text style={s.title}>{purchase?'구매 결정':creating?'업무 지시':action?.label|| (task?'업무 상세':'팀 업무')}</Text>
+      <Text accessibilityRole="header" style={s.title}>{purchase?'구매 결정':creating?'업무 지시':action?.label|| (task?'업무 상세':'팀 업무')}</Text>
       <Action label="새로고침" onPress={()=>void refresh(true)} disabled={busy}/>
     </View>
     <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content,{paddingBottom:insets.bottom+32}]}>
@@ -213,7 +214,7 @@ function Desk({ client, event }: { client: PlatformSupabaseClient; event: string
             <Thread key={task.id} client={client} task={task} visible={visible} dirty={setDirty} blocked={stale||busy}
               post={(id,note,jpeg)=>commit(()=>addPost(client,task,id,note,jpeg),jpeg?'사진과 댓글을 등록했습니다.':'댓글을 등록했습니다.',undefined,true)}/>
             <View style={s.card}>
-              <Text style={s.title}>진행 이력</Text>
+              <Text accessibilityRole="header" style={s.title}>진행 이력</Text>
               {[...task.events].reverse().map((e,i)=><View key={i} style={s.event}>
                 <Text style={s.muted}>{stamp(e.at)} · {e.undo?'확인 취소':e.from_seat&&e.seat?seats[e.from_seat]+' → '+seats[e.seat]:labels[e.stage]}</Text>
                 {e.note?<Text style={s.body}>{e.note}</Text>:null}
@@ -235,7 +236,7 @@ function Desk({ client, event }: { client: PlatformSupabaseClient; event: string
           </View>
           <View style={s.row}>{(Object.keys(tabs) as Filter[]).map(key=>{
             const count=countFor(key);
-            return <Action key={key} label={count===null ? tabs[key] : tabs[key]+' '+count} primary={filter===key} onPress={()=>setFilter(key)} />;
+            return <Action key={key} label={count===null ? tabs[key] : tabs[key]+' '+count} primary={filter===key} selected={filter===key} onPress={()=>setFilter(key)} />;
           })}</View>
           {filter==='action'&&board.seat==='director'?pending===undefined?
             <Text style={s.muted}>구매 승인 요청을 확인하고 있습니다.</Text>:pending===null?
@@ -283,7 +284,7 @@ function Entry({label,value,change,max=1200}:{label:string;value:string;change:(
   </View>;
 }
 function Check({label,on,toggle}:{label:string;on:boolean;toggle:()=>void}){
-  return <Pressable accessibilityRole="checkbox" accessibilityState={{checked:on}} onPress={toggle} style={s.check}>
+  return <Pressable accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{checked:on}} onPress={toggle} style={s.check}>
     <Text style={[s.tick,on&&s.active]}>{on?'✓':' '}</Text><Text style={[s.body,s.fill]}>{label}</Text>
   </Pressable>;
 }
@@ -312,7 +313,7 @@ function CreateForm({board,save,dirty}:{board:Board;save:(data:Parameters<typeof
   return <View style={s.stack}>
     <Text style={s.bold}>담당자</Text>
     <View style={s.row}>{(Object.keys(seats) as Seat[]).map(k=>
-      <Action key={k} label={seats[k]+(board.unstaffed.includes(k)?' · 미연결':'')} primary={k===seat}
+      <Action key={k} label={seats[k]+(board.unstaffed.includes(k)?' · 미연결':'')} primary={k===seat} selected={k===seat}
         disabled={board.unstaffed.includes(k)} onPress={()=>{dirty(true);setSeat(k)}}/>)}</View>
     <Entry label="업무명" value={title} max={160} change={v=>{setTitle(v);dirty(true)}}/>
     <Entry label="완료 기준과 제출할 결과" value={goal} change={v=>{setGoal(v);dirty(true)}}/>
@@ -431,7 +432,7 @@ function Thread({client,task,visible,dirty,blocked,post}:{
     }
   }
   return <View style={s.card}>
-    <Text style={s.title}>댓글·현장 사진</Text>
+    <Text accessibilityRole="header" style={s.title}>댓글·현장 사진</Text>
     {!closed(task)&&!writing?<Action label={jpeg||note?'댓글 이어 쓰기':'댓글 작성'} disabled={blocked&&!(jpeg||note)} onPress={()=>setWriting(true)}/>:null}
     {writing&&!closed(task)?<>
       <Entry label="댓글" value={note} max={600} change={v=>{noteRef.current=v;setNote(v);dirty(!!v||!!jpeg)}}/>
@@ -447,7 +448,7 @@ function Thread({client,task,visible,dirty,blocked,post}:{
     {[...posts].reverse().map(p=><View style={s.event} key={p.id}>
       <Text style={s.muted}>{seats[p.seat]} · {stamp(p.at)}</Text>
       <Text style={s.body}>{p.note}</Text>
-      {p.photo?<Action label={expanded?.id===p.id?'사진 접기':'사진 보기'} onPress={()=>void togglePhoto(p.id)}/>:null}
+      {p.photo?<Action label={expanded?.id===p.id?'사진 접기':'사진 보기'} hint={seats[p.seat]+' · '+stamp(p.at)+' · '+p.note} onPress={()=>void togglePhoto(p.id)}/>:null}
       {expanded?.id===p.id?<Image accessibilityLabel="결과 사진" source={{uri:'data:image/jpeg;base64,'+expanded.bytes}} style={s.photo} resizeMode="contain"/>:null}
     </View>)}
     {error?<><Text style={s.warning}>{error}</Text><Action label="댓글 새로고침" onPress={()=>{setError('');setReload(v=>v+1)}}/></>:null}
@@ -455,9 +456,9 @@ function Thread({client,task,visible,dirty,blocked,post}:{
   </View>;
 }
 const s=StyleSheet.create({
-  page:{flex:1,backgroundColor:'#f6f4ed'},center:{flex:1,justifyContent:'center',padding:24,gap:16},
+  page:screenStyles.page,center:{flex:1,justifyContent:'center',padding:24,gap:16},
   content:{padding:16,gap:14},stack:{gap:12},row:{flexDirection:'row',gap:8,alignItems:'center',flexWrap:'wrap'},
-  bar:{padding:12,flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:6},
+  bar:{padding:12,backgroundColor:'#fff',flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:6},
   fill:{flex:1},hidden:{display:'none'},dim:{opacity:0.5},white:{color:'#fff'},
   title:{fontSize:21,fontWeight:'800',lineHeight:30,color:'#173f31',flexShrink:1},
   link:{fontSize:16,fontWeight:'700',lineHeight:23,color:'#146349'},
@@ -467,13 +468,13 @@ const s=StyleSheet.create({
   warning:{fontSize:16,lineHeight:24,fontWeight:'700',color:'#9a3714'},
   declined:{backgroundColor:'#fff1e5'},
   feedback:{borderRadius:14,padding:14,backgroundColor:'#deefe4',gap:10},
-  card:{borderRadius:20,padding:18,gap:12,borderColor:'#d6dfd9',borderWidth:1,backgroundColor:'white'},
+  card:screenStyles.card,
   event:{borderTopWidth:1,borderColor:'#dce6de',paddingTop:12,gap:5},
-  button:{borderRadius:14,minHeight:48,paddingHorizontal:13,paddingVertical:10,justifyContent:'center',alignItems:'center',
+  button:{maxWidth:'100%',minWidth:48,borderRadius:14,minHeight:48,paddingHorizontal:13,paddingVertical:10,justifyContent:'center',alignItems:'center',
     backgroundColor:'white',borderWidth:1,borderColor:'#b5c9bd'},
-  buttonText:{fontSize:16,fontWeight:'700',color:'#204c38'},active:{backgroundColor:'#174c37',borderColor:'#174c37'},
+  buttonText:{textAlign:'center',fontSize:16,fontWeight:'700',color:'#204c38'},active:{backgroundColor:'#174c37',borderColor:'#174c37'},
   input:{color:'#182e25',fontSize:17,backgroundColor:'white',borderWidth:1,borderColor:'#9eb2a7',padding:12,borderRadius:12,minHeight:50},
   long:{minHeight:100},photo:{width:'100%',height:230,backgroundColor:'#f3f5f3',borderRadius:10},
   check:{flexDirection:'row',gap:12,alignItems:'center',minHeight:48},
-  tick:{fontSize:17,width:26,height:26,textAlign:'center',borderRadius:7,borderWidth:1,borderColor:'#69917b',color:'white'},
+  tick:{fontSize:17,minWidth:28,minHeight:28,paddingHorizontal:3,textAlignVertical:'center',textAlign:'center',borderRadius:7,borderWidth:1,borderColor:'#69917b',color:'white'},
 });

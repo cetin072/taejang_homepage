@@ -112,7 +112,7 @@ const styles = StyleSheet.create({
   content: { gap: 9, padding: 13, paddingTop: 3, borderTopWidth: 1, borderTopColor: '#e7dcb4' },
   label: { color: '#5d4a13', fontSize: 13, fontWeight: '900' },
   choices: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
-  choice: { minHeight: 42, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 11, backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#c9bea0' },
+  choice: { minHeight: 48, maxWidth: '100%', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 11, backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#c9bea0' },
   selectedChoice: { backgroundColor: '#173f31', borderColor: '#173f31' },
   choiceText: { color: '#4e554b', fontSize: 13, fontWeight: '800' },
   selectedText: { color: '#ffffff' },

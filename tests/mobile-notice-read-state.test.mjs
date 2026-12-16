@@ -14,6 +14,7 @@ function load(path, modules = {}) {
   }).outputText;
   vm.runInNewContext(code, { exports, require: name => {
     if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx, Fragment: 'Fragment' };
+    if (name === '@/src/features/common/screen') return screen;
     if (name in modules) return modules[name];
     throw new Error(`Unexpected dependency: ${name}`);
   } });
@@ -80,6 +81,7 @@ let fontScale = 1;
 native.useWindowDimensions = () => ({ fontScale });
 native.StyleSheet = { create: value => value };
 
+const screen = load('mobile/src/features/common/screen.tsx', { 'react-native': native });
 test('general reads persist across process restart, isolate users, and reappear for a new version', async () => {
   const storage = memory(), r = readModule(storage);
   assert.equal(r.isNoticeUnread(notice(), {}), true); // is_new=false still unread
@@ -299,7 +301,11 @@ test('actual required detail stays unread until explicit current-version acknowl
   const f = await detailHarness(true); f.render(); await settle();
   let ui = f.render(); await f.h.flush();
   assert.equal((await f.r.noticeReadStore.load('alice')).a, undefined); assert.equal(f.ackCalls(), 0);
-  ui.find(x => x.type === 'Button' && x.props.title === '내용 확인했습니다').props.onPress();
+  const confirm = ui.find(x => x.type === screen.ScreenButton && x.props.title === '내용 확인했습니다');
+  const control = screen.ScreenButton(confirm.props);
+  assert.equal(control.props.accessibilityRole, 'button');
+  assert.equal(control.props.disabled, false);
+  control.props.onPress();
   await settle(); ui = f.render(); await f.h.flush();
   assert.equal(f.ackCalls(), 1); assert.ok(ui.includes('✓ 내용을 확인했습니다.'));
 });

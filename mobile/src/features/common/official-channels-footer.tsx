@@ -27,7 +27,7 @@ export function OfficialChannelsFooter() {
           <Pressable
             key={channel.url}
             accessibilityRole="link"
-            accessibilityLabel={`태장 공식 ${channel.label} 열기`}
+            accessibilityLabel={`${channel.label} 열기`}
             onPress={() => void Linking.openURL(channel.url)}
             style={({ pressed }) => [styles.item, pressed ? styles.pressed : null]}
           >
@@ -44,8 +44,8 @@ export function OfficialChannelsFooter() {
 
 const styles = StyleSheet.create({
   wrap: { alignItems: 'center', paddingTop: 12, paddingBottom: 2 },
-  links: { flexDirection: 'row', justifyContent: 'center', gap: 16 },
-  item: { width: 88, alignItems: 'center', gap: 8 },
+  links: { width: '100%', maxWidth: 390, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
+  item: { flexGrow: 1, flexBasis: 80, maxWidth: '100%', alignItems: 'center', gap: 8 },
   pressed: { opacity: 0.7 },
   iconFrame: {
     width: 54,
@@ -59,5 +59,5 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   icon: { width: 48, height: 48 },
-  label: { color: '#5e6e65', fontSize: 12, fontWeight: '800', textAlign: 'center' },
+  label: { color: '#465c50', fontSize: 14, fontWeight: '800', textAlign: 'center' },
 });

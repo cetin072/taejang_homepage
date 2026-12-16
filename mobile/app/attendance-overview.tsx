@@ -1,3 +1,4 @@
+import { screenStyles } from '@/src/features/common/screen';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -21,7 +22,7 @@ export default function AttendanceOverview() {
     </View>
     {phase === 'ready' && session && client
       ? <Today key={session.user.id} client={client} />
-      : <Text style={s.message}>로그인 후 확인해 주세요.</Text>}
+      : <Text accessibilityRole="alert" style={s.message}>로그인 후 확인해 주세요.</Text>}
   </View>;
 }
 
@@ -75,8 +76,8 @@ function Today({ client }: { client: PlatformSupabaseClient }) {
     };
   }, [client]));
 
-  if (data === 'denied') return <Text style={s.message}>이 계정은 출근부를 조회할 수 없습니다.</Text>;
-  const reload = <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy }}
+  if (data === 'denied') return <Text accessibilityRole="alert" style={s.message}>이 계정은 출근부를 조회할 수 없습니다.</Text>;
+  const reload = <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy, busy }}
     disabled={busy} style={s.button} onPress={() => retry.current()}>
     <Text style={s.action}>{busy ? '조회 중…' : data === 'failed' ? '다시 시도' : '새로고침'}</Text>
   </Pressable>;
@@ -99,10 +100,10 @@ function Today({ client }: { client: PlatformSupabaseClient }) {
         const count = key === 'all' ? data.rows.length : data.rows.filter(row => row.state === key).length;
         if (!count && filter !== key && ['off', 'absent', 'waiting', 'review'].includes(key)) return null;
         const selected = filter === key;
-        return <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected }}
+        return <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={filters[key]+' '+count+'명'}
           onPress={() => setFilter(key)} style={[s.chip, selected && s.selected]}>
           <Text style={[s.action, key === 'missing' && count > 0 && s.alert, selected && s.white]}>
-            {filters[key]} {count}명
+            {selected ? '✓ ' : ''}{filters[key]} {count}명
           </Text>
         </Pressable>;
       })}
@@ -110,6 +111,7 @@ function Today({ client }: { client: PlatformSupabaseClient }) {
     <Text style={s.hint}>출근 예정 시각에서 5분이 지나도 기록이 없으면 미출근으로 표시합니다.</Text>
     <TextInput value={query} onChangeText={setQuery} accessibilityLabel="직원 이름 검색"
       placeholder="직원 이름 검색" placeholderTextColor="#56665e" autoCorrect={false} style={s.search} />
+    <Text accessibilityLiveRegion="polite" style={s.body}>{filters[filter]} · {rows.length}명{query.trim() ? ' 검색됨' : ''}</Text>
     {!rows.length && <Text style={s.body}>{data.rows.length ? '조건에 맞는 직원이 없습니다.' : '오늘 근태 대상자가 없습니다.'}</Text>}
     {Object.entries(groups).map(([key, label]) => {
       const members = rows.filter(row => row.group === key);
@@ -131,9 +133,9 @@ function Today({ client }: { client: PlatformSupabaseClient }) {
 }
 
 const s = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#f3f6f3' },
+  page: screenStyles.page,
   header: { backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', paddingHorizontal: 14, gap: 8 },
-  title: { fontSize: 21, fontWeight: '900', color: '#173f31' },
+  title: { maxWidth: '100%', fontSize: 21, fontWeight: '900', color: '#173f31' },
   message: { padding: 24, fontSize: 17, color: '#263a33' },
   content: { gap: 14, paddingHorizontal: 16, paddingBottom: 32, paddingTop: 8 },
   line: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between', gap: 6 },
@@ -141,8 +143,8 @@ const s = StyleSheet.create({
   chip: { minHeight: 48, justifyContent: 'center', maxWidth: '100%', paddingHorizontal: 12, paddingVertical: 8,
     borderRadius: 16, borderWidth: 1, borderColor: '#c5d5cc', backgroundColor: '#fff' },
   selected: { backgroundColor: '#173f31', borderColor: '#173f31' },
-  button: { minHeight: 48, minWidth: 48, padding: 8, justifyContent: 'center' },
-  action: { color: '#165539', fontWeight: '800', fontSize: 16 },
+  button: { maxWidth: '100%', minHeight: 48, minWidth: 48, padding: 8, justifyContent: 'center' },
+  action: { maxWidth: '100%', color: '#165539', fontWeight: '800', fontSize: 16 },
   alert: { color: '#a13918' },
   white: { color: '#fff' },
   hint: { color: '#485b51', fontSize: 15, lineHeight: 22 },
@@ -151,6 +153,6 @@ const s = StyleSheet.create({
   section: { borderRadius: 18, backgroundColor: '#fff', overflow: 'hidden' },
   heading: { backgroundColor: '#dfeee5', color: '#173f31', padding: 14, fontWeight: '800', fontSize: 17 },
   member: { padding: 14, gap: 6, borderTopWidth: StyleSheet.hairlineWidth, borderColor: '#dfe7e2' },
-  name: { color: '#142d22', fontWeight: '800', fontSize: 18 },
+  name: { maxWidth: '100%', color: '#142d22', fontWeight: '800', fontSize: 18 },
   body: { color: '#354b40', fontSize: 16 },
 });

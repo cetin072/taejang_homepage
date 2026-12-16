@@ -1,3 +1,4 @@
+import { screenStyles } from '@/src/features/common/screen';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
@@ -41,7 +42,7 @@ export default function ScheduleDetailScreen() {
         {!loading && error ? <Pressable accessibilityRole="button" onPress={() => void load()} style={styles.retry}><Text style={styles.retryText}>{error}</Text><Text style={styles.retryText}>다시 확인</Text></Pressable> : null}
         {!loading && !error && item ? <>
           <Text style={item.status === 'cancelled' ? styles.cancelled : styles.meta}>{item.status === 'cancelled' ? '취소된 일정' : scheduleTypeLabel(item)}{item.is_changed ? ' · 변경됨' : ''}</Text>
-          <Text style={styles.title}>{item.title}</Text>
+          <Text accessibilityRole="header" style={styles.title}>{item.title}</Text>
           <Text style={styles.time}>{scheduleDateLabel(item)}</Text>
           <View style={styles.card}>
             <Text style={styles.easy}>{item.easy_text}</Text>
@@ -58,8 +59,8 @@ export default function ScheduleDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#f6f4ed' }, scroll: { gap: 14, padding: 22, paddingBottom: 40 }, back: { alignSelf: 'flex-start', minHeight: 42, justifyContent: 'center' }, backText: { color: '#35624d', fontSize: 16, fontWeight: '800' },
-  loading: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 16 }, help: { color: '#60746a', fontSize: 15, lineHeight: 22 }, retry: { gap: 8, padding: 16, borderRadius: 16, backgroundColor: '#fff0ed' }, retryText: { color: '#8b2f2f', fontSize: 15, fontWeight: '800', lineHeight: 22, textAlign: 'center' },
-  meta: { color: '#35624d', fontSize: 14, fontWeight: '900' }, cancelled: { color: '#8b2f2f', fontSize: 14, fontWeight: '900' }, title: { color: '#173f31', fontSize: 31, fontWeight: '900', lineHeight: 40 }, time: { color: '#43584d', fontSize: 17, fontWeight: '800', lineHeight: 25 },
-  card: { gap: 12, padding: 19, borderRadius: 18, borderWidth: 1, borderColor: '#d7ded8', backgroundColor: '#ffffff' }, easy: { color: '#173f31', fontSize: 18, fontWeight: '800', lineHeight: 28 }, detail: { color: '#43584d', fontSize: 15, fontWeight: '700', lineHeight: 23 },
+  ...screenStyles,
+  loading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, paddingVertical: 16 }, help: { color: '#475e51', fontSize: 15, lineHeight: 22 }, retry: { minHeight: 48, gap: 8, padding: 16, borderRadius: 16, backgroundColor: '#fff0ed' }, retryText: { color: '#8b2f2f', fontSize: 15, fontWeight: '800', lineHeight: 22, textAlign: 'center' },
+  meta: { color: '#35624d', fontSize: 15, fontWeight: '900' }, cancelled: { color: '#8b2f2f', fontSize: 15, fontWeight: '900' }, time: { color: '#43584d', fontSize: 17, fontWeight: '800', lineHeight: 25 },
+  easy: { color: '#173f31', fontSize: 18, fontWeight: '800', lineHeight: 28 }, detail: { color: '#43584d', fontSize: 15, fontWeight: '700', lineHeight: 23 },
 });
