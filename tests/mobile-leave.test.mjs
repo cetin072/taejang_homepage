@@ -149,6 +149,7 @@ function leaveAttendanceCard(day, latest = day, record = () => { throw Error('un
   };
   if(name.endsWith('attendance-location')) return {AttendanceLocationError:class extends Error{},getBestAttendancePosition:async()=>{calls.gps++;throw Error('unexpected GPS');}};
   if(name.endsWith('qa-preview-state')) return {buildQaPreviewDay:()=>{throw Error('unexpected preview');}};
+  if(name.endsWith('attendance-diagnostics')) return {syncAttendanceDiagnostics:()=>{}};
   if(name.endsWith('attendance-feedback')) return {useAttendanceFeedback:()=>feedback};
   throw Error(name);
  }});

@@ -147,6 +147,24 @@ const backfilledWorker = await createLinkedEmployee({
   email: 'attendance-backfill-checkout@example.test', name: '관리자 보정 후 퇴근 검증',
   role: 'general_worker', attendanceRequired: true,
 });
+// Failure hints are separate from the time ledger, even after an acknowledgement is lost.
+const failure = { action: 'clock_in', reason: 'TIMEOUT', attempted_at: new Date().toISOString() };
+const report = (owner, item = failure) => rpc('report_attendance_app_failures', backfilledWorker.token, {
+  p_owner: owner, p_reports: [item],
+});
+const diagnostics = token => rpc('get_attendance_app_failures', token, { p_work_date: workDate });
+equal((await report(admin.id)).ok, false, 'stale queue cannot report under another session');
+equal((await report(backfilledWorker.id, { ...failure, reason: 'raw text' })).ok, false, 'unlisted reasons rejected');
+equal((await report(backfilledWorker.id)).data, true, 'attendance subject can report own failure');
+equal((await report(backfilledWorker.id)).data, true, 'repeat report acknowledged');
+equal((await diagnostics(backfilledWorker.token)).ok, false, 'employee cannot read admin diagnostics');
+const reported = await diagnostics(admin.token);
+check(reported.ok && Array.isArray(reported.data), 'administrator can review device reports');
+const mine = reported.data.filter(row => row.employee_uuid === backfilledWorker.employeeUuid);
+equal(mine.length, 1, 'duplicate device reports collapse');
+equal(mine[0].reason, 'TIMEOUT', 'administrator sees the failure category');
+assert.deepEqual(Object.keys(mine[0]).sort(), ['action','attempted_at','employee_uuid','reason']);
+
 const clockOut = (latitude = officeLat) => rpc('record_attendance_event', backfilledWorker.token, {
   p_event_type: 'clock_out', p_latitude: latitude, p_longitude: officeLong, p_accuracy_m: 10,
 });

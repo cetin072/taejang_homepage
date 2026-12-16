@@ -15,7 +15,7 @@ function load(path, modules) {
     if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
     if (name in modules) return modules[name];
     throw new Error(`Unexpected dependency: ${name}`);
-  }, setTimeout, clearTimeout });
+  }, setTimeout, clearTimeout, AbortController });
   return exports;
 }
 function hooks() {
@@ -78,7 +78,7 @@ async function attendance({
   lostResponse = false, confirmationDate = '2026-10-09', confirmationStatus = 'recorded',
   reduced = false, autoAnimation = true, hapticFailure = false, recordGate = null, serverFailure = false, refreshFailure = false, initialClockIn = null,
 } = {}) {
-  const h = hooks(), calls = [], settingsOpened = [];
+  const h = hooks(), calls = [], settingsOpened = [], reports = [];
   let latestRequired = required, locationRequests = 0, permissionRequests = 0;
   let recordedIn = initialClockIn, recordedOut = null, reads = 0;
   const animations = [], pendingAnimations = [], haptics = [], appListeners = [];
@@ -147,6 +147,11 @@ async function attendance({
   const card = load('mobile/src/features/attendance/attendance-card.tsx', {
     react: h.react,
     './attendance-feedback': feedback,
+    './attendance-diagnostics': {
+      syncAttendanceDiagnostics: (_client, owner, action, reason) => {
+        if (action) reports.push({ owner, action, reason });
+      },
+    },
     'react-native': {
       ...feedbackNative,
       Linking: {
@@ -179,7 +184,7 @@ async function attendance({
       },
     },
     '@/src/features/qa/qa-preview-state': previewState,
-    '@/src/providers/platform-provider': { usePlatform: () => ({ client, session: {} }) },
+    '@/src/providers/platform-provider': { usePlatform: () => ({ client, session: { user: { id: 'worker' } } }) },
   });
   const render = () => { h.begin(); return nodes(card.AttendanceCard({ mode, previewScenario })); };
   render();
@@ -190,7 +195,7 @@ async function attendance({
     reduceMotion(value) { motionListener(value); },
     async background() { active = 'background'; appListeners.forEach(fn => fn('background')); await settle(); },
     confirmations: () => confirmations,
-    calls, render, settingsOpened, locationRequests: () => locationRequests, changeRequired(value) { latestRequired = value; },
+    reports, calls, render, settingsOpened, locationRequests: () => locationRequests, changeRequired(value) { latestRequired = value; },
     permissionRequests: () => permissionRequests,
     changeLocationBlocker(value) { locationBlocker = value; },
     async changeQuickLocation(value) {
@@ -756,4 +761,56 @@ test('supporting attendance chips only show present events, wrap large text and 
   const pendingChip = exception.render().find(n => n.type === 'View' && n.props?.accessible === true);
   assert.match(pendingChip.props.accessibilityLabel, /출근.*관리자 확인 중/);
   assert.ok(exception.render().includes('관리자 확인 중'));
+});
+
+test('only real user actions report diagnostics, without raw location or replay', async () => {
+  for (const [options, reason] of [
+    [{ locationFailure: true }, 'TIMEOUT'],
+    [{ locationFailure: true, locationCode: 'POSITION_UNAVAILABLE', locationSettings: 'device' }, 'LOCATION_DISABLED'],
+    [{ result: { ok: false, code: 'OUTSIDE_GEOFENCE' } }, 'OUTSIDE_GEOFENCE'],
+    [{ failedReads: [2] }, 'READ_FAILED'],
+    [{ lostResponse: true }, 'UNCONFIRMED'],
+  ]) {
+    const a = await attendance({ mode: 'record', required: true, ...options });
+    assert.deepEqual(a.reports, []);
+    await a.press();
+    assert.deepEqual(a.reports, [{ owner: 'worker', action: 'clock_in', reason }]);
+    assert.ok(mutations(a).length <= 1);
+  }
+  const retry = await attendance({ mode: 'record', required: true, failedReads: [1,2] });
+  assert.deepEqual(retry.reports, []);
+  await retry.press();
+  assert.deepEqual(retry.reports, [{owner:'worker',action:'lookup',reason:'READ_FAILED'}]);
+  assert.equal(mutations(retry).length,0);
+  for (const opts of [{mode:'qa',locationFailure:true},{mode:'preview',previewScenario:'workday'},
+    {mode:'record',required:true,persistRecord:true,lostResponse:true}]) {
+    const a=await attendance(opts);
+    await a.press();
+    assert.deepEqual(a.reports,[]);
+  }
+});
+
+test('diagnostics keep eight redacted failures per account, retry separately, clear after acknowledgement', async () => {
+  const saved = new Map(), calls = [];
+  const storage = { getItem:k=>saved.get(k), setItem:(k,v)=>saved.set(k,v), removeItem:k=>saved.delete(k) };
+  const {syncAttendanceDiagnostics:sync} = load('mobile/src/features/attendance/attendance-diagnostics.ts', {
+    '@/src/platform/secure-storage': {secureSessionStorage:storage},
+  });
+  let online = false;
+  const client = { rpc(name, params) {
+    calls.push({name,params});
+    return {abortSignal:async()=>{ if (!online) throw Error('offline'); return {data:true}; }};
+  }};
+  await Promise.all(Array.from({length:10},(_,i)=>sync(client,'A','clock_in', i===9?'raw server text':'TIMEOUT')));
+  assert.equal(calls.at(-1).params.p_reports.length,8);
+  assert.equal(calls.at(-1).params.p_reports.at(-1).reason,'OTHER');
+  assert.doesNotMatch([...saved.values()].join(''),/raw server text/);
+  online=true;
+  await sync(client,'B');
+  assert.equal(calls.length,10);
+  await sync(client,'A');
+  assert.equal(calls.length,11);
+  assert.ok(calls.every(c=>c.name==='report_attendance_app_failures' && c.params.p_owner==='A'));
+  assert.deepEqual(Object.keys(calls.at(-1).params.p_reports[0]).sort(),['action','attempted_at','reason']);
+  assert.equal(saved.size,0);
 });

@@ -59,6 +59,11 @@ window.TaejangApp={getRoute:()=> 'operations_manager',hasCapabilityContract:()=>
   }
   return {work_date:p.p_work_date,rows:window.fieldReviewSeeded&&p.p_work_date==='${today}'?[...rows,corrected]:rows};
  }
+ if(name==='get_attendance_app_failures'){
+  if(window.failDiagnostics)throw Error('fixture diagnostic failure');
+  return [{employee_uuid:'fixture-normal',action:'clock_in',reason:'UNCONFIRMED',attempted_at:'2026-11-26T00:01:00Z'},
+   {employee_uuid:'fixture-missing',action:'clock_out',reason:'TIMEOUT',attempted_at:'2026-11-26T09:00:00Z'}];
+ }
  if(name==='get_attendance_external_evidence')return {rows:[]};
  if(name==='get_attendance_confirmation_status')return {is_confirmed:false,blockers:[]};
  if(name==='get_attendance_workday_status')return {is_workday:true};
@@ -365,6 +370,23 @@ try{
   });
   assert.equal(await registration.count(),0,'view-only accounts do not see the field-work management button');
   assert.equal(await page.evaluate(()=>calls.some(call=>call.name==='get_attendance_field_work')),false);
+  const diagnostics=page.locator('details').filter({has:page.getByText('직원앱 오류 내역',{exact:true})});
+  assert.equal(await page.evaluate(()=>calls.some(c=>c.name==='get_attendance_app_failures')),false);
+  await diagnostics.locator('summary').click();
+  await diagnostics.getByText('오류 내역 2건').waitFor();
+  assert.match(await diagnostics.innerText(),/09:01.*가상 정상 직원/);
+  assert.match(await diagnostics.innerText(),/저장 결과 확인 실패/);
+  assert.match(await diagnostics.innerText(),/위치 확인 시간 초과/);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.evaluate(()=>window.failDiagnostics=true);
+  await diagnostics.getByRole('button').click();
+  await diagnostics.getByText(/내역을 불러오지 못했습니다/).waitFor();
+  assert.equal(await diagnostics.locator('li').count(),0);
+  await page.evaluate(()=>window.failDiagnostics=false);
+  await diagnostics.getByRole('button').click();
+  await diagnostics.getByText('오류 내역 2건').waitFor();
+  await diagnostics.locator('summary').click();
+  console.log('APP_DIAGNOSTICS_PASS:'+device);
   await exceptionSummary.click();
   await reason.waitFor();
   assert.equal(await exceptionCell.getByRole('button', { name: '승인', exact: true }).count(), 0);

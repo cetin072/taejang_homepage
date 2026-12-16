@@ -21,6 +21,7 @@ import {
 import { usePlatform } from '@/src/providers/platform-provider';
 import { buildQaPreviewDay, type QaDayScenario } from '@/src/features/qa/qa-preview-state';
 
+import { syncAttendanceDiagnostics } from './attendance-diagnostics';
 import { useAttendanceFeedback } from './attendance-feedback';
 
 type ExceptionFailureCode = 'POSITION_UNAVAILABLE' | 'TIMEOUT' | 'LOCATION_UNCERTAIN';
@@ -98,6 +99,12 @@ export function AttendanceCard({
   const feedback = useAttendanceFeedback();
   const previewMode = mode === 'preview';
 
+  const diagnostics = useCallback((action?: AttendanceEventType | 'lookup', reason?: string) => {
+    if (mode === 'record' && client && session?.user?.id) {
+      void syncAttendanceDiagnostics(client, session.user.id, action, reason);
+    }
+  }, [mode, client, session]);
+
   const markReadFailed = useCallback(() => {
     // A stale day must not offer a write, a location fix or a previous exception request.
     setToday(null);
@@ -147,6 +154,7 @@ export function AttendanceCard({
       if (requestId !== readSequence.current) return null;
       const blocker = checkLocation ? await getAttendanceLocationBlocker() : null;
       if (requestId !== readSequence.current) return null;
+      diagnostics();
       setClockInLocationBlocker(blocker);
       if (hasConfirmationMessage.current) {
         hasConfirmationMessage.current = false;
@@ -186,7 +194,7 @@ export function AttendanceCard({
     } finally {
       if (requestId === readSequence.current) setLoading(false);
     }
-  }, [client, session, mode, previewScenario, markReadFailed]);
+  }, [client, session, mode, previewScenario, markReadFailed, diagnostics]);
 
   useEffect(() => {
     // A new QA scenario never inherits the previous scenario's simulated clock.
@@ -304,6 +312,7 @@ export function AttendanceCard({
     try {
       const latest = await loadMyAttendanceToday(client).catch(() => null);
       if (!latest) {
+        diagnostics(eventType, 'READ_FAILED');
         attempts.current[eventType] = Math.max(0, attempts.current[eventType] - 1);
         if (mode === 'record') markReadFailed();
         else show('검수 서버와 연결하지 못했습니다. 네트워크를 확인한 뒤 다시 시도해주세요.', true);
@@ -388,6 +397,7 @@ export function AttendanceCard({
           || (result.work_date && result.work_date !== latest.work_date)
           || (latest.employee_uuid && latest.employee_uuid !== confirmed.employee_uuid)
           || !completed(confirmed[eventType])) {
+          diagnostics(eventType, 'UNCONFIRMED');
           if (confirmed && !confirmed[eventType]) markReadFailed();
           const hint = confirmed?.[eventType] ? '현재 기록 상태를 확인해 주세요.' : '‘다시 확인’을 눌러 주세요.';
           show(`${label} 기록을 확인하지 못했습니다. ${hint}`, true, true);
@@ -398,6 +408,7 @@ export function AttendanceCard({
         return;
       }
 
+      diagnostics(eventType, result.code);
       if (result.code === 'FIELD_WORK_OUTSIDE_WINDOW') {
         show('현장 기록 가능 시간이 아닙니다. 담당자에게 확인해주세요.', true);
       } else if (result.code === 'INVALID_LOCATION') {
@@ -446,6 +457,7 @@ export function AttendanceCard({
       }
     } catch (error) {
       if (error instanceof AttendanceLocationError) {
+        diagnostics(eventType, error.settings === 'device' ? 'LOCATION_DISABLED' : error.code);
         if (mode === 'record' && eventType === 'clock_in' && (error.settings || error.code === 'PERMISSION_DENIED')) {
           blockClockIn(error);
         } else if (error.code === 'PERMISSION_DENIED') {
@@ -464,6 +476,7 @@ export function AttendanceCard({
         show('안전 검수 조건을 확인하지 못해 중단했습니다. 실제 근태 저장은 실행하지 않았습니다.', true);
       } else {
         attempts.current[eventType] = Math.max(0, attempts.current[eventType] - 1);
+        diagnostics(eventType, 'OTHER');
         show(
           mode === 'qa'
             ? '검수 서버와 연결하지 못했습니다. 네트워크를 확인한 뒤 다시 시도해주세요.'
@@ -532,6 +545,7 @@ export function AttendanceCard({
       setExceptionTarget(null);
       await refresh();
     } catch {
+      diagnostics(exceptionTarget.eventType, 'EXCEPTION_FAILED');
       show('관리자 확인 요청을 처리하지 못했습니다.', true);
     } finally {
       operation.current = false;
@@ -643,7 +657,9 @@ export function AttendanceCard({
     if (actionDisabled || operation.current || feedback.locked.current || confirmationOpen.current) return;
     if (retryRead) {
       operation.current = true;
-      void refresh().finally(() => { operation.current = false; });
+      void refresh().then(day => {
+        if (!day) diagnostics('lookup', 'READ_FAILED');
+      }).finally(() => { operation.current = false; });
       return;
     }
     if (!action) return;
