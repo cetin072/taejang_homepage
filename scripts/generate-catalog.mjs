@@ -36,7 +36,9 @@ function detail(template, x) {
   const title = (service ? '창원 ' : '') + name + ' | ' + x.meta + ' | 태장';
   const price = x.price ? x.price.toLocaleString('ko-KR') + '원 / ' + x.unit :
     x.cat === '클래스' ? '수강료 문의' : '견적 문의';
-  const description = name + ' · ' + price + '. ' + x.line + ' ' + x.info[0].join(' · ');
+  const description = name + ' · ' + price + '. ' + x.line + ' ' + x.info[0].join(' · ') +
+    (service ? '. 희망 일정과 인원을 태장에 알려 주세요.' :
+      x.id === 'craft' ? '. 도안과 크기에 따른 제작 견적을 문의하세요.' : '');
   const inquiry = '/resources#' + (x.cat === '단체' ? 'teams/' : '') + x.id;
   const entity = {
     '@type': service || !x.price ? 'Service' : 'Product', name, url, image, description,
