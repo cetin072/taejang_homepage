@@ -218,3 +218,14 @@ test('team entry shows only fresh counts and discards late replies after backgro
   assert.equal(removed, true);
   assert.equal(render(), null);
 });
+
+test('staff attendance shortcut requires current account and attendance capability outside simulation and demo', () => {
+  const actor = { id: 'fixture', account_status: 'active', capabilities: ['attendance.admin_view'] };
+  const visible = (access, qa = false) => renderHome(access, 'ready', qa)
+    .some(n => n?.props?.accessibilityLabel === '직원 근태 현황');
+  assert.equal(visible(actor), true);
+  assert.equal(visible({ ...actor, id: 'other' }), false);
+  assert.equal(visible({ ...actor, capabilities: [], actual_roles: [{ code: 'operations_manager' }] }), false);
+  assert.equal(visible({ ...actor, role_simulation: { active: true } }), false);
+  assert.equal(visible(actor, true), false);
+});
