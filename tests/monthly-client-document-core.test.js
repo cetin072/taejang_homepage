@@ -209,3 +209,23 @@ test('legacy confirmed output retains the original template and new output reser
   const original=await JSZip.loadAsync(packageBytes);assert.deepEqual(Object.keys(zip.files).filter(p=>p.startsWith('word/media/')),Object.keys(original.files).filter(p=>p.startsWith('word/media/')));
  }
 });
+
+test('planning estimates use paid hours, whole per-company credits and incremental income', async()=>{
+  const {worker,compare}=await import('../app/assets/monthly-client-simulator.mjs');
+  const x={hours:3,days:5,wage:10700,pension:5,health:3.595,care:13.9,employment:1.15,
+    accident:1,limit:700000,welfare:60000,material:50000,reserve:47500,keep:11,ceiling:20,
+    credit:41,multiplier:2,price:906500,baseline:22662500,excluded:1,income:0,overhead:900000,hires:0};
+  const targets=[7,6,3,8,18,8,5,1];
+  targets.forEach((_,i)=>x['share'+i]=0);
+  const w=worker(x);
+  assert.deepEqual([w.paid,w.cost,w.grant],[79,1178087,507180]);
+  const [limited,partial,full]=compare(x,targets);
+  assert.deepEqual([limited.n,partial.n,full.n],[25,8,11]);
+  assert.deepEqual(partial.gaps,[0,0,0,0,7,0,0,0]);
+  assert.equal(full.after,202782250);
+  assert.equal(full.used,8893);
+  assert.equal(compare({...x,limit:0},targets)[2].profit,14242543);
+  assert.equal(compare({...x,share0:90},targets)[3],null);
+  assert.equal(compare(x,[0,0,0,0,80,0,0,0])[2].n,25);
+  assert.equal(compare({...x,ceiling:0},targets)[0],null);
+});

@@ -24,6 +24,37 @@ try {
  const btn=name=>page.getByRole('button',{name,exact:true});
  const tab=name=>page.getByRole('navigation').getByRole('button',{name,exact:true});
  await tab('공통 입력').waitFor();
+ const simulationCalls=await page.evaluate(()=>calls.length);
+ await tab('모회사 시뮬레이터').click();
+ const sim=page.locator('.parent-sim');
+ await sim.getByLabel('8개사 빠른 입력').fill('7 6 3 8 / 640 331 260 140 / 0 4 0 0');
+ await sim.getByRole('button',{name:'일괄 적용'}).click();
+ await sim.getByText('계약·지분·세금 기준').click();
+ await sim.locator('[name=baseline]').fill('22662500');
+ await sim.locator('[name=credit]').fill('41');
+ await sim.getByText('계약·지분·세금 기준').click();
+ assert.match(await sim.locator('.ps-unit').innerText(),/1,178,087원/);
+ const plans=sim.locator('.ps-options button');
+ for(const [index,expected] of ['9,921,645','14,981,564','19,314,343'].entries()){
+   assert.ok((await plans.nth(index).innerText()).includes(expected));
+ }
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'simulator viewport overflow');
+ await sim.getByRole('button',{name:'이 안을 직접 조정'}).click();
+ await sim.locator('[name=share4]').fill('95');
+ assert.match(await sim.locator('.ps-result').innerText(),/100%/);
+ await sim.locator('[name=share4]').fill('19');
+ assert.match(await sim.locator('.ps-result').innerText(),/7명 부족/);
+ await sim.getByText('근무·보험·고용장려금').click();
+ await sim.locator('[name=hours]').fill('2');
+ assert.match(await sim.locator('.ps-result').innerText(),/60시간 미만/);
+ await sim.locator('[name=hours]').fill('3');
+ await plans.nth(2).click();
+ assert.equal(await page.evaluate(()=>calls.length),simulationCalls);
+ assert.equal(await page.evaluate(()=>MonthlyClientDocuments.hasUnsavedChanges()),false);
+ await tab('정기 용역').click();
+ await tab('모회사 시뮬레이터').click();
+ assert.equal(await sim.locator('[name=share4]').inputValue(),'19');
+ await tab('정기 용역').click();
  assert.equal(await btn('수행 내용 수정').isDisabled(),true);
  await page.evaluate(()=>window.failUnlock=true);
  await btn('확정 해제').click();
