@@ -195,6 +195,45 @@
     return card;
   }
 
+  // Keep the list's loading/error visibility separate from the chosen view.
+  function bindAdminViews(key, form, list) {
+    const name = key === 'schedule' ? '일정' : '안내';
+    const editor = form.closest('details');
+    const preview = element(key + '-preview').closest('details');
+    const help = element(key + '-admin-panel').querySelector('.easy-writing-help');
+    const records = document.createElement('div');
+    const controls = text('div', '', 'admin-view-switch');
+    controls.setAttribute('role', 'group');
+    controls.setAttribute('aria-label', name + ' 화면 선택');
+    const browse = text('button', name + ' 목록');
+    const write = text('button', name + ' 작성');
+    browse.type = write.type = 'button';
+    browse.setAttribute('aria-controls', list.id);
+    write.setAttribute('aria-controls', form.id);
+    controls.append(browse, write);
+    help.before(controls);
+    list.before(records);
+    records.append(list);
+
+    function show(writing, focus = false) {
+      records.hidden = writing;
+      help.hidden = editor.hidden = preview.hidden = !writing;
+      if (writing) editor.open = true;
+      write.textContent = name + (element(key + '-id').value ? ' 수정' : ' 작성');
+      browse.setAttribute('aria-pressed', String(!writing));
+      write.setAttribute('aria-pressed', String(writing));
+      if (focus) {
+        (writing ? write : browse).focus({preventScroll: true});
+        controls.scrollIntoView({block: 'nearest'});
+      }
+      if (!writing) window.TaejangOperationsDeleteControls?.sync();
+    }
+    browse.addEventListener('click', () => { if (!form.inert) show(false); });
+    write.addEventListener('click', () => { if (!form.inert) show(true); });
+    show(false);
+    return show;
+  }
+
   const recordRefresh = new WeakMap();
   function refreshAdminList(list, success) {
     return recordRefresh.get(list)?.(success);
@@ -205,6 +244,7 @@
   function bindAdminEditor({ key, rpc, payload, reset, load, afterSave, message, success, failure }) {
     const form = element(key + '-form');
     const list = element(key + '-admin-list');
+    const showView = bindAdminViews(key, form, list);
     const submit = form.querySelector('button[type="submit"]');
     const refresh = element('refresh-' + key + '-admin');
     const status = element(key + '-admin-message');
@@ -247,6 +287,7 @@
       const loaded = await load({ preserveDraft: true });
       if (owner !== window.TaejangApp) return;
       if (!loaded) {
+        showView(true);
         showResult('저장 여부를 확인하지 못했습니다. 입력은 그대로입니다. 연결을 확인한 뒤 ‘목록 확인’을 눌러 주세요.', true);
         return;
       }
@@ -254,7 +295,8 @@
       showResult(requested
         ? '중복 등록을 막으려면 변경 내용이 반영되지 않았을 때만 다시 저장하세요.'
         : '저장 응답을 받지 못했습니다. ‘목록 확인’을 눌러 저장됐는지 먼저 확인하세요.', true);
-      if (requested) list.scrollIntoView({ block: 'start' });
+      showView(!requested, true);
+      if (requested) message('목록에서 저장 여부를 확인하세요. 입력 내용은 작성 화면에 남아 있습니다.');
     }
     resend.addEventListener('click', () => {
       if (!uncertain || form.inert || resend.hidden || !form.reportValidity()) return;
@@ -279,7 +321,7 @@
     }
     recordRefresh.set(list, async value => {
       const owner = window.TaejangApp;
-      const loaded = await load();
+      const loaded = await load({ preserveDraft: dirty });
       if (loaded === undefined && window.TaejangApp === owner) warnStale(value);
       return loaded;
     });
@@ -293,9 +335,10 @@
       clearRecovery();
       showResult('');
       dirty = false;
+      showView(true, true);
     }
     element('reset-' + key + '-form').addEventListener('click', () => replaceDraft(reset));
-    refresh.addEventListener('click', () => uncertain ? submit.click() : load());
+    refresh.addEventListener('click', () => uncertain ? submit.click() : load({ preserveDraft: dirty }));
     form.addEventListener('submit', async event => {
       event.preventDefault();
       if (submit.disabled) return;
@@ -318,6 +361,7 @@
         reset();
         const loaded = await refreshAdminList(list, success);
         if (owner !== window.TaejangApp) return;
+        showView(false, true);
         if (loaded) message(success);
         showResult(success);
         await afterSave?.();

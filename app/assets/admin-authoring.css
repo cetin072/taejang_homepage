@@ -87,3 +87,16 @@
   .app-form-grid { grid-template-columns:minmax(0,1fr); }
   :root { --authoring-section-padding:12px; }
 }
+
+.admin-view-switch {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px;
+  padding:4px; margin-block:12px; border-radius:12px; background:#edf2f7;
+}
+.admin-view-switch button {
+  min-height:44px; padding:6px; font:inherit; font-weight:700; color:#42576b;
+  border:1px solid transparent; border-radius:9px; background:transparent; cursor:pointer;
+}
+.admin-view-switch [aria-pressed="true"] {
+  color:var(--authoring-basic-accent); border-color:var(--authoring-basic-stroke); background:#fff;
+}
+.admin-view-switch button:focus-visible { outline:3px solid var(--authoring-basic-accent); }

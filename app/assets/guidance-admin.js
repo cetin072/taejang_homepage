@@ -44,15 +44,21 @@
       const data = options || await window.TaejangApp.rpc('get_today_board_admin_options');
       const [rows, scheduleRows] = await Promise.all([
         window.TaejangApp.rpc('list_manageable_staff_guidance', {p_limit: 200}),
-        preserveDraft ? schedules : window.TaejangApp.rpc('list_manageable_schedules', {p_include_past: true, p_limit: 200})
+        preserveDraft && options ? schedules : window.TaejangApp.rpc('list_manageable_schedules', {p_include_past: true, p_limit: 200})
       ]);
       if (request !== revision || !canManageGuidance()) return false;
       if (!Array.isArray(rows) || !Array.isArray(scheduleRows)) throw new Error('INVALID_LIST');
+      const initial = !options;
       options = data;
       guidance = rows;
-      if (!preserveDraft) {
+      if (initial || !preserveDraft) {
         schedules = scheduleRows.map(item => ({id: item.id, title: item.title}));
-        renderOptions();
+        // Only the related schedule choices change on refresh. Rebuilding
+        // every selector here would clear the selected department or worker.
+        if (initial) renderOptions();
+        else if (!ui.element('guidance-related-schedule').value) {
+          ui.fillSelect(ui.element('guidance-related-schedule'), schedules, '연결하지 않음');
+        }
       }
       renderList();
       document.dispatchEvent(new CustomEvent('taejang-guidance-admin-loaded'));

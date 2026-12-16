@@ -77,7 +77,16 @@ try{
   await debit(20000,'Synthetic work');await saved();await balance(80000);
   await debit(100000,'Synthetic insufficient');await expect(wallet.locator('[data-wallet-feedback]')).toContainText('충전금이 부족');await expect(wallet.getByLabel('금액 (원)',{exact:true})).toHaveValue('100000');assert.equal(entries().length,2);
   await debit(30000,'Synthetic second work');await saved();await balance(50000);
+  await wallet.getByLabel('금액 (원)',{exact:true}).fill('150000');
+  await wallet.getByLabel('메모 (선택)',{exact:true}).fill('다음 입금');
+  await wallet.getByRole('button',{name:'거래 이력',exact:true}).click();
+  await expect(wallet.locator('form')).toBeHidden();
   await wallet.getByRole('row').filter({hasText:'Synthetic work'}).getByRole('button',{name:'정정',exact:true}).click();await saved();await balance(70000);assert.equal(entries().length,4,'reversal preserves original');
+  await expect(wallet.getByRole('button',{name:'거래 이력',exact:true})).toHaveAttribute('aria-pressed','true');
+  await wallet.getByRole('button',{name:'충전·차감',exact:true}).click();
+  await expect(wallet.getByLabel('메모 (선택)',{exact:true})).toHaveValue('다음 입금');
+  await expect(wallet.getByLabel('금액 (원)',{exact:true})).toHaveValue('150000');
+  await expect(wallet).toContainText('저장 후 잔액 220,000원');
   const depositAmount=wallet.getByLabel('금액 (원)',{exact:true});
   await depositAmount.fill('99999');
   await expect(wallet).toContainText('최소 충전금은 100,000원입니다.');
@@ -86,6 +95,7 @@ try{
   await balance(70000);assert.equal(entries().length,4,'below-minimum deposit blocked');
   loseResponse=true;await depositAmount.fill('100000');await wallet.getByRole('button',{name:'충전금 저장',exact:true}).click();
   await expect(wallet.locator('[data-wallet-feedback]')).toContainText('처리 결과를 확인하지 못했습니다');await expect(wallet.getByLabel('금액 (원)',{exact:true})).toHaveValue('100000');
+  await expect(wallet.locator('form')).toHaveJSProperty('inert',true);
   await p.getByRole('button',{name:'저장 결과 확인 / 같은 요청 재시도',exact:true}).click();await saved();await balance(170000);assert.equal(entries().length,5,'lost-response retry does not duplicate deposit');
   await wallet.screenshot({path:`${output}/wallet-${width}.png`});
   await p.getByRole('row').filter({hasText:name}).getByRole('button',{name:'새 견적',exact:true}).click();

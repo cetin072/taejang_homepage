@@ -110,7 +110,10 @@
 .lg .lg-wallet-head h3 { margin:0; }
 .lg .lg-wallet-head .lg-stat { display:flex; align-items:center; flex-wrap:wrap; gap:6px; line-height:1.3; }
 .lg .lg-wallet-head .lg-low-balance { margin:0; }
-.lg .lg-wallet-editor form { margin:0 0 24px; }
+.lg .lg-wallet-switch { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; max-width:360px; margin-bottom:16px; background:#edf3f8; padding:4px; border-radius:12px; }
+.lg .lg-wallet-switch .lg-btn { min-height:44px; padding:6px; background:transparent; border-color:transparent; border-radius:9px; color:#465e78; }
+.lg .lg-wallet-switch .lg-btn[aria-pressed=true] { background:white; border-color:var(--lg-line); color:var(--lg-teal); box-shadow:0 1px 3px #183a4c1a; }
+.lg .lg-wallet-editor form { margin:0; }
 .lg .lg-wallet-editor .lg-fields { grid-template-columns:1fr 1.35fr 1.3fr; align-items:start; }
 .lg .lg-wallet-editor .lg-fields>* { min-width:0; }
 .lg .lg-wallet-presets { display:grid; grid-template-columns:repeat(3,1fr) 1.25fr; gap:5px; margin-top:8px; }

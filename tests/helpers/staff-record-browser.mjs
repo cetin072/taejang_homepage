@@ -74,7 +74,13 @@ export async function verifyStaffRecords(browser, origin, options, output, width
       const input=page.locator('#'+key+'-title-input');
       const release=()=>page.evaluate(()=>{fixture.release();fixture.release=null;});
       const submitTwice=()=>form.evaluate(node=>{node.requestSubmit();node.requestSubmit();});
+      const views=page.locator('#'+key+'-admin-panel .admin-view-switch');
+      const browse=views.getByRole('button',{name:/목록$/});
+      const write=views.getByRole('button',{name:/작성$|수정$/});
       await card.locator('[data-recovery-action=archive]').waitFor();
+      assert.equal(await form.isVisible(),false);
+      assert.equal(await browse.getAttribute('aria-pressed'),'true');
+      assert.ok(await views.evaluate(v=>v.getBoundingClientRect().right<=innerWidth && [...v.children].every(b=>b.offsetHeight>=44)));
       assert.equal(await page.evaluate(()=>fixture.loads),1,'no second active query to pair cards by position');
       await card.locator('[data-target-audit-action]').click();
       assert.equal(await page.evaluate(()=>fixture.history),'first');
@@ -82,7 +88,12 @@ export async function verifyStaffRecords(browser, origin, options, output, width
       await input.fill('수정 중인 안전교육');
       await page.locator('#'+key+'-reason').fill('시간 정정');
       await page.locator('#reset-'+key+'-form').click();
+      assert.equal(await list.isVisible(),false);
+      await browse.click();
+      assert.equal(await form.isVisible(),false);
       await list.locator('[data-record-id="second"]').getByRole('button',{name:/수정$/}).click();
+      await write.press('Enter');
+      assert.equal(await write.getAttribute('aria-pressed'),'true');
       assert.equal(await input.inputValue(),'수정 중인 안전교육','declining discard keeps the draft');
       await page.evaluate(()=>{fixture.failWrite=true;});
       await submitTwice();
@@ -124,6 +135,7 @@ export async function verifyStaffRecords(browser, origin, options, output, width
       }
       await card.locator('[data-recovery-action=archive]').waitFor();
       assert.equal(await page.evaluate(()=>fixture.writes.length),5,'one retry and one restore even on repeated clicks');
+      await write.click();
       await input.fill('새 교육 안내');
       await page.locator('#'+key+'-scope').selectOption('company');
       await page.locator('#'+key+'-reason').fill('교육 등록');
@@ -140,6 +152,8 @@ export async function verifyStaffRecords(browser, origin, options, output, width
       await status.getByText(/저장했습니다/).waitFor();
       assert.equal(await input.inputValue(),'');
 
+      assert.equal(await list.isVisible(),true);
+      await write.click();
       await input.fill('직원 안전교육');
       await page.locator('#'+key+'-scope').selectOption('company');
       await page.locator('#'+key+'-reason').fill('교육 추가');
@@ -168,15 +182,20 @@ export async function verifyStaffRecords(browser, origin, options, output, width
       await submit.click();
       const created=list.locator('[data-record-id="created"]');
       await created.waitFor();
+      assert.equal(await form.isVisible(),false);
+      await write.click();
       await resend.waitFor();
       await feedback.evaluate(el=>el.scrollIntoView({block:'center'}));
       await page.screenshot({path:path.join(output,key+'-uncertain-'+width+'.png')});
       await input.fill('새 교육 안내 수정');
       await input.press('Enter');
+      await created.waitFor();
+      await write.click();
       await resend.click();
       assert.equal(await writes(),7,'recheck, Enter and cancelled retry must never repeat a write');
       assert.equal(await input.inputValue(),'새 교육 안내 수정');
       await page.evaluate(()=>{fixture.lost=false;fixture.invalid=true;window.confirm=()=>true;});
+      await browse.click();
       await created.getByRole('button',{name:/수정$/}).click();
       assert.equal(await resend.isVisible(),false);
       await page.locator('#'+key+'-reason').fill('수정 사유');
@@ -185,8 +204,16 @@ export async function verifyStaffRecords(browser, origin, options, output, width
       await feedback.getByText(/저장 응답/).waitFor();
       assert.equal(await resend.isVisible(),false,'check the list before offering a retry');
       await submit.click();
+      await created.waitFor();
+      await write.click();
       await resend.waitFor();
       assert.equal(await page.locator('#'+key+'-target').inputValue(),'d2');
+      await page.locator('#refresh-'+key+'-admin').click();
+      await page.waitForFunction(key=>!document.getElementById('refresh-'+key+'-admin').disabled,key);
+      await page.evaluate(key=>document.dispatchEvent(new CustomEvent('taejang-open-'+key+'-admin')),key);
+      await page.waitForFunction(key=>!document.getElementById('refresh-'+key+'-admin').disabled,key);
+      await write.click();
+      assert.equal(await page.locator('#'+key+'-target').inputValue(),'d2','refresh retains the target');
       await page.evaluate(()=>{fixture.invalid=false;});
       await resend.click();
       await submitTwice();
