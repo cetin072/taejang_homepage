@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-const { chromium } = createRequire(import.meta.url)('playwright');
-const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || undefined});
-try {
+export async function checkOrgRoster(browser) {
   const page = await browser.newPage();
   await page.setContent('<main></main>');
   for (const name of ['employee-organization','employee-management-views']) {
@@ -43,4 +40,5 @@ try {
   await page.getByText('외부 강사 · 2명').click();
   assert.match(await page.locator('body').innerText(),/테라리움 강사/);
   assert.equal(await page.locator('[data-employee-id]').count(),0);
-} finally { await browser.close(); }
+  await page.close();
+}
