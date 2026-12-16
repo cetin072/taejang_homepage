@@ -349,5 +349,6 @@ export async function mountStrategyReports(target) {
   const purge = () => { ++generation; pending++; drafts.clear(); controllers.forEach(controller => controller.abort()); page.replaceChildren(); };
   for (const id of ['logout-button', 'desktop-logout-button']) document.getElementById(id)?.addEventListener('click', purge, { once: true });
   drawHistory();
-  await load();
+  // The mounted view owns its request and discards results after navigation.
+  void load();
 }

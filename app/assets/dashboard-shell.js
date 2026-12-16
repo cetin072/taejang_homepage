@@ -492,10 +492,12 @@
     const role = window.TaejangApp.getRoute();
     const app = window.TaejangApp;
     const checkRole = () => roleAllows(item, role);
+    const progress = el('menu-loading-status');
     let committed = false;
     openingView = true;
     syncSettingsActionAvailability();
     try {
+      if (progress) progress.textContent = '화면을 여는 중…';
       const allowed = item && (window.TaejangMenuAuthority
         ? await window.TaejangMenuAuthority.beforeOpen(viewMenuKey(key), checkRole(), checkRole) : checkRole());
       if (pendingView || app !== window.TaejangApp || role !== app.getRoute()) return;
@@ -534,6 +536,7 @@
           () => openView(key, historyMode, serviceDocument));
       }
     } finally {
+      if (progress) progress.textContent = '';
       openingView = false;
       syncSettingsActionAvailability();
       const next = pendingView;
