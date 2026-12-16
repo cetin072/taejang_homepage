@@ -67,6 +67,25 @@ async function ready(page) {
   }
   await page.evaluate(() => scrollTo(0, 0));
 }
+async function checkHomepageInquiryLinks(page) {
+  for (const selector of ['.hero-secondary', '.home-inquiry-trigger']) {
+    await page.goto(base + '/');
+    await page.locator(selector).click();
+    await page.waitForURL(url => url.pathname === '/partnership' && url.hash === '#inquiry', { waitUntil: 'load' });
+    await page.evaluate(() => document.fonts.ready);
+    const landing = await page.evaluate(() => ({
+      headerBottom: document.querySelector('.site-header').getBoundingClientRect().bottom,
+      lastFaqBottom: document.querySelector('.faq-item:last-child').getBoundingClientRect().bottom,
+      sectionTop: document.querySelector('.partnership-contact').getBoundingClientRect().top,
+      titleBottom: document.querySelector('#partnership-contact-title').getBoundingClientRect().bottom,
+      viewportHeight: innerHeight
+    }));
+    const label = selector + ' inquiry landing: ' + JSON.stringify(landing);
+    assert.ok(landing.lastFaqBottom <= landing.headerBottom, label);
+    assert.ok(landing.sectionTop >= landing.headerBottom && landing.sectionTop <= landing.headerBottom + 16, label);
+    assert.ok(landing.titleBottom <= landing.viewportHeight, label);
+  }
+}
 try {
   for (const width of [360, 390, 768, 1280]) {
     const context = await newPhotoSafeContext(browser, { viewport: { width, height: width < 600 ? 844 : 1000 }, reducedMotion: 'reduce' });
@@ -89,6 +108,9 @@ try {
     });
     const page = await context.newPage();
     const errors = []; page.on('pageerror', e => errors.push(e.message));
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await checkHomepageInquiryLinks(page);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await ready(page);
     assert.equal(await page.locator('main > section').count(), 6);
     assert.equal(await page.locator('.partner-company-list li').count(), 4);
