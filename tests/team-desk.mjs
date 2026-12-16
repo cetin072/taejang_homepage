@@ -46,6 +46,8 @@ const fieldCall=async(op,data={})=>(await db.query('select public.field_desk_v1(
 const task={id:randomUUID(),title:'작업',goal:'교부 확인',due:'2026-12-15',seat:'field',requires_review:true};
 const original={id:randomUUID(),person,held:'2025-01-01T14:00',kind:'정기',place:'회의실',shift:'오전반',body:'sample',work:'sample',wish:'sample',bodyState:'좋음',wishState:'보통',workState:'보통',action:'없음'};
 await db.exec(readFileSync('supabase/migrations/20261215155000_team_grievance_summary.sql','utf8'));
+await db.exec(readFileSync('supabase/migrations/20261216030000_team_instruction_edit.sql','utf8'));
+const edit=async data=>(await db.query('select public.edit_team_instruction_v1($1) as val',[JSON.stringify(data)])).rows[0].val;
 async function grievanceSummary(){
  return (await db.query('select public.team_grievance_summary_v1() as val')).rows[0].val;
 }
@@ -98,6 +100,36 @@ await db.exec("reset role;update team_desk.seats set account=null,pending_label=
 await login(field);assert.equal(await call('board'),null);
 await db.exec("reset role;update team_desk.seats set account='"+field+"',pending_label=null where seat='field'");
 await db.exec("reset role;update employees set employment_status='active';delete from team_desk.tasks");
+{
+ const id=randomUUID(),change={id,revision:1,title:'결과 확인',goal:'선정 여부와 발표일 보고'};
+ await login(director);
+ await call('create',{...task,id});
+ await login(field);
+ await assert.rejects(edit(change),{code:'42501'});
+ await login(director);
+ await assert.rejects(edit({...change,goal:'  '}),/INVALID/);
+ await assert.rejects(edit({...change,seat:'office'}),/INVALID/);
+ await assert.rejects(edit({...change,title:'[공단] 변경'}),/CHECKLIST_TYPE/);
+ assert.equal(await edit(change),true);
+ await assert.rejects(edit(change),/STALE/);
+ await login(field);
+ const updated=(await call('board')).tasks.find(t=>t.id===id);
+ assert.equal(updated.goal,change.goal);
+ assert.equal(updated.title,change.title);
+ await call('move',{id,revision:2,stage:'doing',note:'인수'});
+ await login(director);
+ const before=(await call('board')).tasks.find(t=>t.id===id);
+ await edit({...change,revision:3,goal:'발표일 보고'});
+ assert.deepEqual((await call('board')).tasks.find(t=>t.id===id),{...before,revision:4,goal:'발표일 보고'});
+ await login(field);
+ await call('move',{id,revision:4,stage:'review',note:'보고'});
+ await login(director);
+ await assert.rejects(edit({...change,revision:5}),/STALE/);
+ await assert.rejects(db.query('select * from team_desk.instruction_edits'));
+ await db.exec('reset role');
+ assert.equal((await db.query('select previous_goal from team_desk.instruction_edits order by revision')).rows[0].previous_goal,task.goal);
+ await db.exec('delete from team_desk.instruction_edits;delete from team_desk.tasks');
+}
 await login(director);
 await call('create',task);
 assert.equal((await call('board')).tasks[0].requires_review,true);
@@ -714,7 +746,7 @@ async function browserPass(){
     return route.fulfill({path:'.'+path,contentType:path.endsWith('css')?'text/css':'application/javascript'});
    });
    let privateReads=0;
-   await page.exposeFunction('rpc',(name,args)=>name==='team_grievance_summary_v1'?(privateReads++,grievanceSummary()):(name==='task_updates_v1'?updatesCall:name==='purchase_desk_v1'?buyCall:name==='office_check_v1'?officeCall:name==='field_desk_v1'?fieldCall:call)(args.op,args.data));
+   await page.exposeFunction('rpc',(name,args)=>name==='edit_team_instruction_v1'?edit(args.data):name==='team_grievance_summary_v1'?(privateReads++,grievanceSummary()):(name==='task_updates_v1'?updatesCall:name==='purchase_desk_v1'?buyCall:name==='office_check_v1'?officeCall:name==='field_desk_v1'?fieldCall:call)(args.op,args.data));
    async function mount(id){
     await login(id);
     await page.goto('http://localhost/');
@@ -861,6 +893,13 @@ async function browserPass(){
    await mount(director);await filter('ideas');await fits();
    await submitNote('업무로 채택','이번 주에 시범 적용');
    await filter('all');await page.getByText('선반 표시',{exact:true}).click();
+   await click('지시 수정');await fits();
+   assert.equal(await page.inputValue('dialog [name=title]'),'선반 표시');
+   await page.fill('dialog [name=title]','새 선반 표시');
+   await page.fill('dialog [name=goal]','완료 사진 제출');
+   await click('수정 저장');await page.getByText('저장했습니다.').waitFor();await click('닫기');
+   await page.getByText('새 선반 표시',{exact:true}).click();
+   await page.getByText('완료 기준 · 완료 사진 제출').waitFor();
    await click('담당 변경');await page.selectOption('dialog [name=seat]','office');
    await page.fill('[name=note]','휴가 중 대행');await click('담당 변경');
    await page.getByText('저장했습니다.').waitFor();
@@ -879,7 +918,7 @@ async function browserPass(){
    await mount(director);await filter('issue');await page.getByText('[긴급 현장보고] 현장 확인',{exact:true}).waitFor();
    await follow();await page.locator('dialog summary').click();
    await page.getByText('정리 완료',{exact:true}).first().waitFor();await fits();
-   await db.exec('reset role;delete from team_desk.tasks;delete from team_desk.rules');
+   await db.exec('reset role;delete from team_desk.instruction_edits;delete from team_desk.tasks;delete from team_desk.rules');
    // Opening the private discussion from a report must retain the unfinished report.
    {
     await login(shipping);
