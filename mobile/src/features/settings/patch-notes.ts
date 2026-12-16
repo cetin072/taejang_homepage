@@ -12,6 +12,12 @@ export type PatchNoteEntry = {
 // mobile/src/features/settings/patch-notes.ts. No runtime dependency on that app.
 export const MOBILE_PATCH_NOTES: readonly PatchNoteEntry[] = [
   {
+    id: '2026-12-16-attendance-confirmation', date: '2026-12-16',
+    title: '출퇴근 기록 확인 안내',
+    summary: '해당 근무일의 출근 또는 퇴근 기록을 확인한 뒤에만 완료로 표시합니다.',
+    items: ['저장 응답이 끊기면 기록을 다시 조회합니다.', '기록을 확인할 수 없을 때와 위치 정보에 문제가 있을 때 각각 해결 방법을 안내합니다.'],
+  },
+  {
     id: '2026-12-15-team-desk', date: '2026-12-15',
     title: '팀 업무 지시와 현장 보고',
     summary: '팀 업무 권한이 있는 계정에서 처리할 일과 마감 상태를 확인할 수 있습니다.',

@@ -74,6 +74,7 @@ async function attendance({
   remoteWork = false,
   fieldWork,
   persistRecord = false,
+  lostResponse = false, confirmationDate = '2026-10-09', confirmationStatus = 'recorded',
   reduced = false, autoAnimation = true, hapticFailure = false, recordGate = null, serverFailure = false, refreshFailure = false, initialClockIn = null,
 } = {}) {
   const h = hooks(), calls = [], settingsOpened = [];
@@ -110,14 +111,17 @@ async function attendance({
   });
   const client = { rpc: async (name, args) => {
     calls.push({ name, args });
-    if (name === 'get_my_attendance_today' && recordFinished && refreshFailure) throw Error('refresh offline');
+    if (name === 'get_my_attendance_today' && recordFinished && refreshFailure) {
+      refreshFailure = false;
+      throw Error('refresh offline');
+    }
     if (name === 'record_attendance_event' || name === 'qa_validate_attendance_event') {
       if (recordGate) await recordGate;
       if (serverFailure) throw Error('offline');
       recordFinished = true;
     }
     if (name === 'get_my_attendance_today') return { data: {
-      work_date: '2026-10-09', attendance_required: latestRequired,
+      work_date: recordFinished ? confirmationDate : '2026-10-09', attendance_required: latestRequired,
       is_workday: isWorkday, day_reason: dayReason,
       clock_in_available: clockInAvailable, clock_in: recordedIn, clock_out: recordedOut,
       remote_work: remoteWork, field_work: fieldWork,
@@ -128,9 +132,10 @@ async function attendance({
       return { data: { ok: true, code: 'EXCEPTION_REQUESTED' } };
     }
     if (persistRecord && name === 'record_attendance_event' && result.ok) {
-      const event = { status: 'recorded', event_at: '2026-10-09T01:00:00Z', requested_at: null };
+      const event = { status: confirmationStatus, event_at: '2026-10-09T01:00:00Z', requested_at: null };
       if (args.p_event_type === 'clock_in') recordedIn = event;
       else recordedOut = event;
+      if (lostResponse) throw Error('response lost after commit');
     }
     return { data: result };
   } };
@@ -547,6 +552,60 @@ test('SecureStore adapter restores a long session on module restart and removes 
   assert.equal(disk.size, 0, 'signout must leave no session chunk behind');
 });
 
+
+test('attendance requires a matching completed event for the requested workday before showing success', async () => {
+  for (const options of [
+    { persistRecord: false }, { refreshFailure: true }, { serverFailure: true },
+    { confirmationDate: '2026-10-10' }, { confirmationStatus: 'exception_pending' },
+    { result: { ok: true, work_date: '2026-10-10' } },
+    { result: { ok: false, code: 'ALREADY_RECORDED' } },
+    { persistRecord: false, initialClockIn: { status: 'corrected', event_at: '2026-10-09T01:00:00Z' } },
+  ]) {
+    const f = await attendance({ mode: 'record', required: true, persistRecord: true, result: { ok: true }, ...options });
+    await f.press();
+    const label = options.initialClockIn ? '퇴근' : '출근';
+    assert.ok(f.render().some(n => typeof n === 'string' && n.startsWith(label + ' 기록을 확인하지 못했습니다.')));
+    assert.ok(!f.render().some(n => typeof n === 'string' && n.startsWith('✓ ' + label + ' 기록을 확인했습니다.')));
+    assert.equal(mutations(f).length, 1);
+    assert.equal(f.haptics.length, 0);
+    assert.equal(f.animations.length, 0);
+  }
+});
+
+test('lost write response recovers clock-in and clock-out by reading without submitting again', async () => {
+  const f = await attendance({ mode: 'record', required: true, persistRecord: true, result: { ok: true }, lostResponse: true });
+  await f.press();
+  assert.ok(f.render().includes('✓ 출근 기록을 확인했습니다.'));
+  await f.press();
+  assert.ok(f.render().includes('✓ 퇴근 기록을 확인했습니다.'));
+  assert.deepEqual(mutations(f).map(call => call.args.p_event_type), ['clock_in', 'clock_out']);
+  assert.equal(f.haptics.length, 0);
+});
+
+test('returning to the app replaces an unconfirmed message with the saved attendance', async () => {
+  const f = await attendance({ mode: 'record', required: true, persistRecord: true, result: { ok: true }, refreshFailure: true });
+  await f.press();
+  await f.foreground();
+  assert.ok(f.render().includes('퇴근하기'));
+  assert.ok(!f.render().some(n => typeof n === 'string' && n.includes('기록을 확인하지 못했습니다.')));
+  assert.equal(mutations(f).length, 1);
+});
+
+test('an unconfirmed remote save is rechecked before a second tap can send another write', async () => {
+  const f = await attendance({ mode: 'record', required: true, remoteWork: true, persistRecord: true, result: { ok: true }, refreshFailure: true });
+  await f.press();
+  await f.press();
+  assert.equal(mutations(f).length, 1);
+  assert.ok(f.render().includes('이미 출근 기록이 있습니다. 기록 시간을 확인해 주세요.'));
+  assert.equal(f.locationRequests(), 0);
+});
+
+test('invalid location gives a location-specific message without claiming success', async () => {
+  const f = await attendance({ mode: 'record', required: true, result: { ok: false, code: 'INVALID_LOCATION' } });
+  await f.press();
+  assert.ok(f.render().includes('위치 정보를 확인할 수 없습니다. 위치 설정을 확인한 뒤 다시 시도해 주세요.'));
+  assert.equal(mutations(f).length, 1);
+});
 
 test('confirmed clock-in turns edge-on once, blocks same-frame taps and clock-out until the full 420ms transition ends', async () => {
   let release; const gate = new Promise(resolve => { release = resolve; });
