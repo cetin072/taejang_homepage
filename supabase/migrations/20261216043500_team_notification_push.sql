@@ -45,33 +45,11 @@ language sql stable set search_path='' as $$
      else false end)
 $$;
 
--- pg_net submits after commit. Vault and pg_net are optional in offline tests.
--- No employee fields cross the wakeup boundary. The worker claims rows itself.
-create function team_desk.wake_push(mode text) returns void language plpgsql security definer set search_path='' as $$
-declare project_ref text; dispatch_key text;
+-- No network dependency at schema installation. The approved activation
+-- script installs the actual wakeup and recovery schedule in one transaction.
+create function team_desk.wake_push(mode text) returns void language plpgsql set search_path='' as $$
 begin
- if mode is null or mode not in ('team-dispatch','team-receipts')
-   or not exists(select from team_desk.push_policy where enabled_from<=now()) then return; end if;
- if not exists(
-   select from team_desk.alerts a join public.notification_deliveries d on a.event_id=d.event_id
-   join public.notification_events e on e.id=a.event_id
-   where case when mode='team-dispatch' then
-     (d.status in ('queued','retry') and e.available_at<=clock_timestamp() and d.next_attempt_at<=clock_timestamp())
-     or (d.status='sending' and d.claimed_at<now()-interval '5 minutes')
-   else d.status in ('accepted','receipt_checking') and d.accepted_at<=now()-interval '15 minutes'
-     and (d.receipt_checked_at is null or d.receipt_checked_at<=now()-interval '10 minutes') end
- ) then return; end if;
- if to_regnamespace('net') is null or to_regnamespace('vault') is null then return; end if;
- execute $vault$
-   select max(decrypted_secret) filter(where name='team_push_project_ref'),
-          max(decrypted_secret) filter(where name='team_push_dispatch_key')
-   from vault.decrypted_secrets where name in ('team_push_project_ref','team_push_dispatch_key')
- $vault$ into project_ref,dispatch_key;
- if project_ref is null or project_ref !~ '^[a-z0-9]{20}$' or nullif(dispatch_key,'') is null then return; end if;
- execute $wake$select net.http_post(url:=$1,headers:=$2,body:=$3,timeout_milliseconds:=30000)$wake$
- using 'https://'||project_ref||'.supabase.co/functions/v1/attendance-reminders',
-   jsonb_build_object('content-type','application/json','x-taejang-notification-key',dispatch_key),
-   jsonb_build_object('mode',mode);
+ raise warning 'TEAM_PUSH_NOT_CONNECTED';
 end $$;
 
 create function team_desk.queue_push() returns trigger language plpgsql security definer set search_path='' as $$

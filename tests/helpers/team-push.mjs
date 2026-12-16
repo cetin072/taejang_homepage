@@ -55,6 +55,8 @@ export async function checkTeamPush({db,login,call,buyCall,edit,task,director,fi
  insert into public.notification_devices(profile_id,installation_id,provider,platform,push_token)
  select id,id,'expo','android','ExpoPushToken['||id||']' from public.profiles;`);
  await db.exec(sql('20261216043500_team_notification_push'));
+ const activation=readFileSync('scripts/team-push-schedule.sql','utf8');
+ await db.exec(activation.slice(activation.indexOf('create or replace function team_desk.wake_push'),activation.indexOf('select cron.schedule(')));
  await db.exec('begin');
  await login(director);
  const create=()=>call('create',{...task,id:randomUUID()});
