@@ -15,8 +15,8 @@ Notifications.setNotificationHandler({
 export async function ensureNativeNotificationChannel() {
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(NOTICE_CHANNEL_ID, {
-      name: '태장 중요공지',
-      description: '태장 중요공지와 꼭 확인해야 할 회사 알림',
+      name: '태장 업무·공지',
+      description: '팀 업무, 출퇴근 안내와 중요공지',
       importance: Notifications.AndroidImportance.HIGH,
       sound: 'default',
       vibrationPattern: [0, 180, 120, 180],

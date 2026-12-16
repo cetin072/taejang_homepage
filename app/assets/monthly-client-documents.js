@@ -926,18 +926,19 @@
       try{
         const {mountSimulator}=await import('./monthly-client-simulator.mjs');
         if(request!==authoritySequence||!workspace.isConnected||!currentCapability())return;
-        mountSimulator(simulation,state.common,state.companies);
+        mountSimulator(simulation,state.common,state.companies,()=>request===authoritySequence&&currentCapability());
         simulationKey=key;
       }catch{
         simulation.replaceChildren(el('p','계산 화면을 열지 못했습니다. 정기 용역 입력값을 확인한 뒤 다시 눌러 주세요.','message error'));
       }finally{loadingSimulation=false;}
     });
+    simulationTab.disabled=true;
     navigation.append(regularTab,singleTab,simulationTab);
     showSingle(false);
     workspace.append(navigation,regular,single,simulation);
     main.replaceChildren(workspace);
     statusNode=el('p','정보를 불러오는 중입니다.','mcd-inline-status'); root.append(statusNode);
-    try { await loadData(selection); if (request === authoritySequence) render(); }
+    try { await loadData(selection); if (request === authoritySequence) { render(); simulationTab.disabled=!state?.common; } }
     catch(error){ if (request === authoritySequence) report(`화면을 불러오지 못했습니다. ${friendlyError(error)}`,true); }
   }
   document.addEventListener('taejang-menu-authority-changed', () => {

@@ -210,21 +210,29 @@ test('legacy confirmed output retains the original template and new output reser
  }
 });
 
-test('planning estimates use paid hours, whole per-company credits and incremental income', async()=>{
-  const {worker,compare}=await import('../app/assets/monthly-client-simulator.mjs');
+test('planning uses the employee mix, fractional hours and the grant threshold before and after hiring',async()=>{
+  const {worker,compare,creditOf,operating,cohort}=await import('../app/assets/monthly-client-simulator.mjs');
   const x={hours:3,days:5,wage:10700,pension:5,health:3.595,care:13.9,employment:1.15,
-    accident:1,limit:700000,welfare:60000,material:50000,reserve:47500,keep:11,ceiling:20,
-    credit:41,multiplier:2,price:906500,baseline:22662500,excluded:1,income:0,overhead:900000,hires:0};
+    accident:1,welfare:60000,material:50000,reserve:47500,keep:11,ceiling:20,
+    price:906500,baseline:22662500,income:0,overhead:0,hires:0,capital:10000000,
+    others:0,extraLabor:0,baseFixed:0,ceo:10,director:1,other:0,duty:3.3,round:Math.floor,fill:0};
+  [700000,900000,350000,500000].forEach((v,i)=>{x['rate'+i]=v;x['skip'+i]=0;x['mix'+i]=0});
   const targets=[7,6,3,8,18,8,5,1];
   targets.forEach((_,i)=>x['share'+i]=0);
+  x.groups=[cohort(2,3,5,3,0,x),cohort(0,20,5,3,0,x)];
+  x.credit=creditOf(x.groups,x.round).total;
+  assert.equal(x.credit,41);
+  assert.equal(creditOf(x.groups,Math.ceil).total,42);
+  assert.equal(creditOf([cohort(0,1,5,2,0,x),cohort(3,1,5,2,0,x)],Math.floor).total,1);
+  x.base=operating(x,x.groups);
   const w=worker(x);
-  assert.deepEqual([w.paid,w.cost,w.grant],[79,1178087,507180]);
+  assert.deepEqual([w.wage,w.cost,w.grants[0]],[836893,1158195,502135]);
+  assert.deepEqual([x.base.budget.paid,x.base.budget.amount,x.base.cost],[22,10742700,26638485]);
   const [limited,partial,full]=compare(x,targets);
   assert.deepEqual([limited.n,partial.n,full.n],[25,8,11]);
   assert.deepEqual(partial.gaps,[0,0,0,0,7,0,0,0]);
-  assert.equal(full.after,202782250);
-  assert.equal(full.used,8893);
-  assert.equal(compare({...x,limit:0},targets)[2].profit,14242543);
+  assert.deepEqual([full.used,full.profit,full.after,full.budget.paid],[8893,20534840,214206102,32]);
+  assert.equal(compare({...x,overhead:350000},targets)[2].profit,full.profit-350000);
   assert.equal(compare({...x,share0:90},targets)[3],null);
   assert.equal(compare(x,[0,0,0,0,80,0,0,0])[2].n,25);
   assert.equal(compare({...x,ceiling:0},targets)[0],null);

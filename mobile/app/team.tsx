@@ -1,6 +1,7 @@
+import { screenStyles } from '@/src/features/common/screen';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as Crypto from 'expo-crypto';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert, AppState, BackHandler, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView,
@@ -10,9 +11,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePlatform } from '@/src/providers/platform-provider';
 import type { PlatformSupabaseClient } from '@/src/platform/supabase';
 import {
-  actionsFor, addPost, approvals, decide, type Purchase, checklist, closed, createTask, isLate, labels, listPosts, loadDesk,
+  actionsFor, addPost, approvals, decide, type Purchase, checklist, closed, createTask, isLate, labels, listPosts, loadDesk, loadTeamAlert,
   listCount, loadPhoto, rowsFor, seats, sendMove, undoReview,
-  type Board, type Filter, type Post, type Seat, type Stage, type Task,
+  type Board, type Filter, type Post, type ReportPhoto, type Seat, type Stage, type Task,
 } from '@/src/features/team/desk';
 import { selectPhoto } from '@/src/features/team/photo';
 
@@ -22,25 +23,29 @@ const stamp = (iso: string) => new Date(Date.parse(iso)+32400000).toISOString().
 const mode = (task: Task) => task.requires_review ? '전무 확인 후 종결' : '담당자 완료로 종결';
 type Op = { stage: Stage; label: string };
 
-function Action({ label, onPress, primary = false, disabled = false }: {
-  label: string; onPress: () => void; primary?: boolean; disabled?: boolean;
+function Action({ label, onPress, primary = false, disabled = false, selected, hint }: {
+  label: string; onPress: () => void; primary?: boolean; disabled?: boolean; selected?: boolean; hint?: string;
 }) {
-  return <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled}
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled, selected }} accessibilityHint={hint} disabled={disabled}
     onPress={onPress} style={({ pressed })=>[s.button, primary && s.active, (pressed || disabled) && s.dim]}>
-    <Text style={[s.buttonText, primary && s.white]}>{label}</Text>
+    <Text style={[s.buttonText, primary && s.white]}>{selected ? '✓ ' : ''}{label}</Text>
   </Pressable>;
 }
 
 export default function TeamScreen() {
+  const { alert } = useLocalSearchParams<{ alert?: string }>();
+  const event = typeof alert === 'string' ? alert : '';
   const { client, session, phase } = usePlatform();
   const router = useRouter();
   if (phase !== 'ready' || !client || !session) return <View style={s.center}>
     <Text style={s.title}>팀 업무</Text><Action label="직원 홈으로" onPress={()=>router.replace('/')} />
   </View>;
-  return <Desk key={session.user.id} client={client} />;
+  return <Desk key={session.user.id + event} event={event} client={client} />;
 }
 
-function Desk({ client }: { client: PlatformSupabaseClient }) {
+function Desk({ client, event }: { client: PlatformSupabaseClient; event: string }) {
+  const pendingAlert = useRef(event);
+  const [result, setResult] = useState<{type:'approved'|'declined';item:string;note:string}>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [board, setBoard] = useState<Board|null>(null);
@@ -74,15 +79,35 @@ function Desk({ client }: { client: PlatformSupabaseClient }) {
       const next=await loadDesk(client);
       if(n!==sequence.current)return;
       if (!next || (identity.current && identity.current!==next.seat)) {
-        reset();setUndo(null);setNotice('');setError(next?'담당 권한이 변경되었습니다.':'현재 계정으로는 팀 업무를 열 수 없습니다.');
+        setResult(undefined);reset();setUndo(null);setNotice('');setError(next?'담당 권한이 변경되었습니다.':'현재 계정으로는 팀 업무를 열 수 없습니다.');
       } else setError('');
       identity.current=next?.seat;
       setBoard(next);setVisible(true);
+      let list: Purchase[] | null = [];
       if(next?.seat==='director') {
         if (!quiet) setPending(undefined);
-        const list=await approvals(client).catch(()=>null);
+        list=await approvals(client).catch(()=>null);
         if(n===sequence.current)setPending(list);
       } else setPending([]);
+      if (!next || n!==sequence.current || !pendingAlert.current || detail.current) return;
+      const target=await loadTeamAlert(client,pendingAlert.current).catch(()=>undefined);
+      if(n!==sequence.current || detail.current)return;
+      if(target===undefined || (target?.type==='purchases' && !list)){
+        setError('알림을 불러오지 못했습니다. 새로고침해 주세요.');
+        return;
+      }
+      pendingAlert.current='';
+      if(target?.type==='tasks'){
+        const job=next.tasks.find(t=>t.id===target.id && t.revision===target.revision);
+        if(job){setTaskId(job.id);revision.current=job.revision;return}
+      }else if(target?.type==='purchases'){
+        const order=list?.find(p=>p.id===target.id && p.revision===target.revision);
+        if(order){setPurchase(order);return}
+      }else if(target && 'item' in target){
+        setResult(target);
+        return;
+      }
+      setNotice('이미 변경되었거나 확인할 수 없는 알림입니다. 최신 목록을 확인해 주세요.');
     } catch {
       if(n!==sequence.current)return;
       if (!quiet) setVisible(false);
@@ -94,7 +119,7 @@ function Desk({ client }: { client: PlatformSupabaseClient }) {
     if(active)void refresh();
     const subscription=AppState.addEventListener('change',state=>{
       active=state==='active';
-      if(!active){sequence.current++;setVisible(false);setUndo(null)}
+      if(!active){sequence.current++;setVisible(false);setUndo(null);setResult(undefined)}
       else if(!posting.current)void refresh();
     });
     const timer=setInterval(()=>{
@@ -163,7 +188,7 @@ function Desk({ client }: { client: PlatformSupabaseClient }) {
   return <KeyboardAvoidingView style={[s.page,{paddingTop:insets.top}]} behavior={Platform.OS==='ios'?'padding':undefined}>
     <View style={s.bar}>
       <Action label={creating||taskId||purchase?'뒤로':'직원 홈'} onPress={back} disabled={busy}/>
-      <Text style={s.title}>{purchase?'구매 결정':creating?'업무 지시':action?.label|| (task?'업무 상세':'팀 업무')}</Text>
+      <Text accessibilityRole="header" style={s.title}>{purchase?'구매 결정':creating?'업무 지시':action?.label|| (task?'업무 상세':'팀 업무')}</Text>
       <Action label="새로고침" onPress={()=>void refresh(true)} disabled={busy}/>
     </View>
     <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content,{paddingBottom:insets.bottom+32}]}>
@@ -181,28 +206,37 @@ function Desk({ client }: { client: PlatformSupabaseClient }) {
           <Summary t={task} board={board}/>
           {stale?<Text style={s.warning}>업무 상태가 바뀌었습니다. 작성 중인 내용을 확인한 뒤 목록에서 다시 열어 주세요.</Text>:null}
           {action?<MoveForm task={task} action={action} dirty={setDirty} blocked={stale}
-             onSubmit={(note,checks)=>void commit(()=>sendMove(client,task,action.stage,note,checks),action.label+' 처리했습니다.')} />
+             onSubmit={(note,checks,photo)=>void commit(()=>sendMove(client,task,action.stage,note,checks,photo),
+               photo?'현장 사진과 보고 내용을 함께 저장했습니다.':action.label+' 처리했습니다.')} />
           :<>
             <View style={s.row}>{actionsFor(board,task).map((op,i)=>
               <Action key={op.stage} label={op.label} primary={i===0} disabled={dirty||stale||busy} onPress={()=>choose(task,op)}/>)}</View>
+            <Thread key={task.id} client={client} task={task} visible={visible} dirty={setDirty} blocked={stale||busy}
+              post={(id,note,jpeg)=>commit(()=>addPost(client,task,id,note,jpeg),jpeg?'사진과 댓글을 등록했습니다.':'댓글을 등록했습니다.',undefined,true)}/>
             <View style={s.card}>
-              <Text style={s.title}>진행 이력</Text>
+              <Text accessibilityRole="header" style={s.title}>진행 이력</Text>
               {[...task.events].reverse().map((e,i)=><View key={i} style={s.event}>
                 <Text style={s.muted}>{stamp(e.at)} · {e.undo?'확인 취소':e.from_seat&&e.seat?seats[e.from_seat]+' → '+seats[e.seat]:labels[e.stage]}</Text>
                 {e.note?<Text style={s.body}>{e.note}</Text>:null}
               </View>)}
             </View>
-            <Thread key={task.id} client={client} task={task} visible={visible} dirty={setDirty} blocked={stale||busy}
-              post={(id,note,jpeg)=>commit(()=>addPost(client,task,id,note,jpeg),'댓글을 등록했습니다.',undefined,true)}/>
           </>}
         </View>:<View style={s.stack}>
+          {result ? <View style={[s.feedback, result.type==='declined' && s.declined]}>
+            <Text accessibilityLiveRegion="polite" style={result.type==='approved'?s.link:s.warning}>
+              {result.type==='approved'?'구매 승인':'구매 반려'}
+            </Text>
+            <Text style={s.title}>{result.item}</Text>
+            {result.note?<Text style={s.body}>{result.type==='approved'?'전달 사항':'반려 사유'} · {result.note}</Text>:null}
+            <Action label="확인" onPress={()=>setResult(undefined)}/>
+          </View> : null}
           <View style={s.row}>
             <Text style={[s.bold,s.fill]}>{seats[board.seat]} · {board.today}</Text>
             {board.seat==='director'?<Action label="업무 지시" primary onPress={()=>{setCreating(true);setNotice('');setUndo(null);scroll.current?.scrollTo({y:0})}}/>:null}
           </View>
           <View style={s.row}>{(Object.keys(tabs) as Filter[]).map(key=>{
             const count=countFor(key);
-            return <Action key={key} label={count===null ? tabs[key] : tabs[key]+' '+count} primary={filter===key} onPress={()=>setFilter(key)} />;
+            return <Action key={key} label={count===null ? tabs[key] : tabs[key]+' '+count} primary={filter===key} selected={filter===key} onPress={()=>setFilter(key)} />;
           })}</View>
           {filter==='action'&&board.seat==='director'?pending===undefined?
             <Text style={s.muted}>구매 승인 요청을 확인하고 있습니다.</Text>:pending===null?
@@ -218,7 +252,7 @@ function Desk({ client }: { client: PlatformSupabaseClient }) {
               setTaskId(t.id);revision.current=t.revision;setUndo(null);setNotice('');scroll.current?.scrollTo({y:0,animated:false});
             }} style={s.stack}>
               <Summary board={board} t={t} compact/>
-              <Text style={s.link}>상세 · 댓글 · 결과 사진  ›</Text>
+              <Text style={s.link}>상세 · 댓글 · 현장 사진  ›</Text>
             </Pressable>
           </View>)}
           {!error&&countFor(filter)===0?<Text style={s.body}>{filter==='action'?'지금 처리할 업무가 없습니다.':'해당 업무가 없습니다.'}</Text>:null}
@@ -250,7 +284,7 @@ function Entry({label,value,change,max=1200}:{label:string;value:string;change:(
   </View>;
 }
 function Check({label,on,toggle}:{label:string;on:boolean;toggle:()=>void}){
-  return <Pressable accessibilityRole="checkbox" accessibilityState={{checked:on}} onPress={toggle} style={s.check}>
+  return <Pressable accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{checked:on}} onPress={toggle} style={s.check}>
     <Text style={[s.tick,on&&s.active]}>{on?'✓':' '}</Text><Text style={[s.body,s.fill]}>{label}</Text>
   </Pressable>;
 }
@@ -279,7 +313,7 @@ function CreateForm({board,save,dirty}:{board:Board;save:(data:Parameters<typeof
   return <View style={s.stack}>
     <Text style={s.bold}>담당자</Text>
     <View style={s.row}>{(Object.keys(seats) as Seat[]).map(k=>
-      <Action key={k} label={seats[k]+(board.unstaffed.includes(k)?' · 미연결':'')} primary={k===seat}
+      <Action key={k} label={seats[k]+(board.unstaffed.includes(k)?' · 미연결':'')} primary={k===seat} selected={k===seat}
         disabled={board.unstaffed.includes(k)} onPress={()=>{dirty(true);setSeat(k)}}/>)}</View>
     <Entry label="업무명" value={title} max={160} change={v=>{setTitle(v);dirty(true)}}/>
     <Entry label="완료 기준과 제출할 결과" value={goal} change={v=>{setGoal(v);dirty(true)}}/>
@@ -292,8 +326,54 @@ function CreateForm({board,save,dirty}:{board:Board;save:(data:Parameters<typeof
       onPress={()=>seat&&save({id,seat,title,goal,due,requires_review:review})}/>
   </View>;
 }
-function MoveForm({task,action,dirty,blocked,onSubmit}:{task:Task;action:Op;dirty:Dirty;blocked:boolean;onSubmit:(text:string,checks:number[])=>void}){
+function PhotoField({ jpeg, blocked, selecting, setSelecting, change }: {
+  jpeg?: string; blocked: boolean; selecting: boolean;
+  setSelecting: (busy: boolean) => void; change: (next?: string) => void;
+}) {
+  const [error, setError] = useState('');
+  const picking = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  async function choose(camera: boolean) {
+    if (picking.current || blocked) return;
+    picking.current = true;
+    setSelecting(true);
+    setError('');
+    try {
+      const photo = await selectPhoto(camera);
+      if (mounted.current && photo) change(photo);
+    } catch {
+      if (mounted.current) setError(camera
+        ? '촬영한 사진을 준비하지 못했습니다. 다시 촬영하거나 앨범에서 선택해 주세요.'
+        : '사진을 준비하지 못했습니다. 다른 사진을 선택해 주세요.');
+    } finally {
+      picking.current = false;
+      if (mounted.current) setSelecting(false);
+    }
+  }
+  return <View style={s.stack}>
+    <Text style={s.bold}>현장 사진 1장 (선택)</Text>
+    <Text style={s.muted}>전무와 현재 담당 팀이 봅니다. 인계하면 새 담당 팀에 전달됩니다. 얼굴, 개인정보, 면담 기록은 담지 마세요.</Text>
+    {jpeg ? <Image source={{uri:'data:image/jpeg;base64,'+jpeg}} style={s.photo}
+      resizeMode="contain" accessibilityLabel="첨부할 사진" /> : null}
+    <View style={s.row}>
+      {Platform.OS==='android' ? <Action label={jpeg?'다시 촬영':'사진 촬영'} disabled={blocked||selecting}
+        onPress={()=>void choose(true)}/> : null}
+      <Action label={jpeg?'앨범에서 교체':'앨범에서 선택'} disabled={blocked||selecting} onPress={()=>void choose(false)}/>
+      {jpeg ? <Action label="사진 빼기" disabled={blocked||selecting} onPress={()=>{setError('');change()}}/> : null}
+    </View>
+    {selecting ? <Text accessibilityLiveRegion="polite" style={s.muted}>사진 준비 중…</Text> : null}
+    {error ? <Text accessibilityRole="alert" style={s.warning}>{error}{jpeg?' 기존 사진을 유지했습니다.':''}</Text> : null}
+  </View>;
+}
+
+function MoveForm({task,action,dirty,blocked,onSubmit}:{task:Task;action:Op;dirty:Dirty;blocked:boolean;onSubmit:(text:string,checks:number[],photo?:ReportPhoto)=>void}){
   const [notes,setNotes]=useState('');
+  const [photo,setPhoto]=useState<ReportPhoto>();
+  const [selecting,setSelecting]=useState(false);
   const [checks,setChecks]=useState<number[]>(()=>[...task.events].reverse().find(e=>e.checks)?.checks||[]);
   const items=task.stage==='doing'&&['review','closed'].includes(action.stage)?checklist(task):[];
   return <View style={s.stack}>
@@ -301,7 +381,13 @@ function MoveForm({task,action,dirty,blocked,onSubmit}:{task:Task;action:Op;dirt
     {items.map((label,i)=><Check key={i} label={label} on={checks.includes(i)} toggle={()=>{
       dirty(true);setChecks(checks.includes(i)?checks.filter(x=>x!==i):checks.concat(i));
     }}/>)}
-    <Action label={action.label} primary disabled={blocked||!notes.trim()||items.some((_,i)=>!checks.includes(i))} onPress={()=>onSubmit(notes,checks)}/>
+    {task.stage==='doing' ? <View style={s.card}>
+      <PhotoField jpeg={photo?.jpeg} blocked={blocked} selecting={selecting} setSelecting={setSelecting}
+        change={jpeg=>{setPhoto(jpeg?{jpeg,post:Crypto.randomUUID()}:undefined);dirty(true)}}/>
+    </View> : null}
+    <Action label={photo?'사진과 함께 '+action.label:action.label} primary
+      disabled={blocked||selecting||!notes.trim()||items.some((_,i)=>!checks.includes(i))}
+      onPress={()=>onSubmit(notes,checks,photo)}/>
   </View>;
 }
 
@@ -310,6 +396,8 @@ function Thread({client,task,visible,dirty,blocked,post}:{
   post:(id:string,note:string,jpeg?:string)=>Promise<boolean>;
 }){
   const [posts,setPosts]=useState<Post[]>([]);
+  const [writing,setWriting]=useState(false);
+  const noteRef=useRef('');
   const [note,setNote]=useState('');
   const [jpeg,setJpeg]=useState<string>();
   const [expanded,setExpanded]=useState<{id:string;bytes:string}>();
@@ -336,48 +424,41 @@ function Thread({client,task,visible,dirty,blocked,post}:{
       if(request.current===ticket)setExpanded({id,bytes});
     }catch{if(request.current===ticket)setError('이 사진을 열 수 없습니다. 권한과 연결을 확인해 주세요.')}
   }
-  async function choosePhoto(){
-    if(selecting)return;
-    setError('');setSelecting(true);
-    try{
-      const photo=await selectPhoto();
-      if(photo){setJpeg(photo);dirty(true)}
-    }catch{setError('사진을 처리할 수 없습니다. 다른 사진을 선택해 주세요.')}
-    finally{setSelecting(false)}
-  }
   async function submit(){
     if(!entry.current)entry.current=Crypto.randomUUID();
     const success=await post(entry.current,note,jpeg);
     if(success){
-      entry.current='';setNote('');setJpeg(undefined);setError('');setReload(v=>v+1);
+      entry.current='';noteRef.current='';setNote('');setJpeg(undefined);setWriting(false);setError('');setReload(v=>v+1);
     }
   }
   return <View style={s.card}>
-    <Text style={s.title}>댓글·결과 사진</Text>
-    {posts.map(p=><View style={s.event} key={p.id}>
+    <Text accessibilityRole="header" style={s.title}>댓글·현장 사진</Text>
+    {!closed(task)&&!writing?<Action label={jpeg||note?'댓글 이어 쓰기':'댓글 작성'} disabled={blocked&&!(jpeg||note)} onPress={()=>setWriting(true)}/>:null}
+    {writing&&!closed(task)?<>
+      <Entry label="댓글" value={note} max={600} change={v=>{noteRef.current=v;setNote(v);dirty(!!v||!!jpeg)}}/>
+      <PhotoField jpeg={jpeg} blocked={blocked} selecting={selecting} setSelecting={setSelecting}
+        change={value=>{setJpeg(value);dirty(!!value||!!noteRef.current)}}/>
+      <View style={s.row}>
+        <Action label={jpeg?'사진과 댓글 등록':'댓글 등록'} disabled={blocked||selecting||!note.trim()} primary onPress={()=>void submit()}/>
+        <Action label="작성 접기" disabled={selecting} onPress={()=>setWriting(false)}/>
+      </View>
+      <Text style={s.muted}>댓글은 업무 상태를 바꾸지 않습니다. 결과 보고는 위의 업무 처리 버튼을 이용하세요.</Text>
+    </>:null}
+    {!writing&&(jpeg||note)?<Text style={s.muted}>작성 중인 댓글이 있습니다.</Text>:null}
+    {[...posts].reverse().map(p=><View style={s.event} key={p.id}>
       <Text style={s.muted}>{seats[p.seat]} · {stamp(p.at)}</Text>
       <Text style={s.body}>{p.note}</Text>
-      {p.photo?<Action label={expanded?.id===p.id?'사진 접기':'사진 보기'} onPress={()=>void togglePhoto(p.id)}/>:null}
+      {p.photo?<Action label={expanded?.id===p.id?'사진 접기':'사진 보기'} hint={seats[p.seat]+' · '+stamp(p.at)+' · '+p.note} onPress={()=>void togglePhoto(p.id)}/>:null}
       {expanded?.id===p.id?<Image accessibilityLabel="결과 사진" source={{uri:'data:image/jpeg;base64,'+expanded.bytes}} style={s.photo} resizeMode="contain"/>:null}
     </View>)}
     {error?<><Text style={s.warning}>{error}</Text><Action label="댓글 새로고침" onPress={()=>{setError('');setReload(v=>v+1)}}/></>:null}
-    {closed(task)?<Text style={s.muted}>종결된 업무는 읽기만 가능합니다.</Text>:<>
-      <Text style={s.muted}>전무와 현재 담당 팀이 봅니다. 인계 시 새 팀에 전달됩니다. 개인 정보와 면담 기록은 올리지 마세요.</Text>
-      <Entry label="댓글" value={note} max={600} change={v=>{setNote(v);dirty(!!v||!!jpeg)}}/>
-      {jpeg?<Image source={{uri:'data:image/jpeg;base64,'+jpeg}} style={s.photo} resizeMode="contain" accessibilityLabel="첨부할 사진"/>:null}
-      <View style={s.row}>
-        <Action label={jpeg?'사진 빼기':selecting?'사진 준비 중…':'사진 선택'} disabled={blocked||selecting}
-          onPress={()=>{if(jpeg){setJpeg(undefined);dirty(!!note)}else void choosePhoto()}}/>
-        <Action label="댓글 등록" disabled={blocked||selecting||!note.trim()} primary onPress={()=>void submit()}/>
-      </View>
-      {jpeg||note?<Text style={s.muted}>댓글을 먼저 등록한 뒤 위에서 업무를 처리하세요.</Text>:null}
-    </>}
+    {closed(task)?<Text style={s.muted}>종결된 업무는 읽기만 가능합니다.</Text>:null}
   </View>;
 }
 const s=StyleSheet.create({
-  page:{flex:1,backgroundColor:'#f6f4ed'},center:{flex:1,justifyContent:'center',padding:24,gap:16},
+  page:screenStyles.page,center:{flex:1,justifyContent:'center',padding:24,gap:16},
   content:{padding:16,gap:14},stack:{gap:12},row:{flexDirection:'row',gap:8,alignItems:'center',flexWrap:'wrap'},
-  bar:{padding:12,flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:6},
+  bar:{padding:12,backgroundColor:'#fff',flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:6},
   fill:{flex:1},hidden:{display:'none'},dim:{opacity:0.5},white:{color:'#fff'},
   title:{fontSize:21,fontWeight:'800',lineHeight:30,color:'#173f31',flexShrink:1},
   link:{fontSize:16,fontWeight:'700',lineHeight:23,color:'#146349'},
@@ -385,14 +466,15 @@ const s=StyleSheet.create({
   body:{fontSize:17,lineHeight:26,color:'#253a32'},
   bold:{fontSize:17,fontWeight:'700',color:'#173f31'},
   warning:{fontSize:16,lineHeight:24,fontWeight:'700',color:'#9a3714'},
+  declined:{backgroundColor:'#fff1e5'},
   feedback:{borderRadius:14,padding:14,backgroundColor:'#deefe4',gap:10},
-  card:{borderRadius:20,padding:18,gap:12,borderColor:'#d6dfd9',borderWidth:1,backgroundColor:'white'},
+  card:screenStyles.card,
   event:{borderTopWidth:1,borderColor:'#dce6de',paddingTop:12,gap:5},
-  button:{borderRadius:14,minHeight:48,paddingHorizontal:13,paddingVertical:10,justifyContent:'center',alignItems:'center',
+  button:{maxWidth:'100%',minWidth:48,borderRadius:14,minHeight:48,paddingHorizontal:13,paddingVertical:10,justifyContent:'center',alignItems:'center',
     backgroundColor:'white',borderWidth:1,borderColor:'#b5c9bd'},
-  buttonText:{fontSize:16,fontWeight:'700',color:'#204c38'},active:{backgroundColor:'#174c37',borderColor:'#174c37'},
+  buttonText:{textAlign:'center',fontSize:16,fontWeight:'700',color:'#204c38'},active:{backgroundColor:'#174c37',borderColor:'#174c37'},
   input:{color:'#182e25',fontSize:17,backgroundColor:'white',borderWidth:1,borderColor:'#9eb2a7',padding:12,borderRadius:12,minHeight:50},
   long:{minHeight:100},photo:{width:'100%',height:230,backgroundColor:'#f3f5f3',borderRadius:10},
   check:{flexDirection:'row',gap:12,alignItems:'center',minHeight:48},
-  tick:{fontSize:17,width:26,height:26,textAlign:'center',borderRadius:7,borderWidth:1,borderColor:'#69917b',color:'white'},
+  tick:{fontSize:17,minWidth:28,minHeight:28,paddingHorizontal:3,textAlignVertical:'center',textAlign:'center',borderRadius:7,borderWidth:1,borderColor:'#69917b',color:'white'},
 });

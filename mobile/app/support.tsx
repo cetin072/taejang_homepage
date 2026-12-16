@@ -1,3 +1,4 @@
+import { screenStyles } from '@/src/features/common/screen';
 import Constants from 'expo-constants';
 import * as Linking from 'expo-linking';
 import { useCallback, useEffect, useState } from 'react';
@@ -35,8 +36,8 @@ export default function SupportScreen() {
   return (
     <View style={[styles.page, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        <Pressable accessibilityRole="button" accessibilityLabel="설정으로 돌아가기" onPress={() => router.back()} style={styles.back}><Text style={styles.backText}>← 설정</Text></Pressable>
-        <Text style={styles.title}>앱 정보와 연결 진단</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="설정으로 돌아가기" onPress={() => router.replace('/settings')} style={styles.back}><Text style={styles.backText}>← 설정</Text></Pressable>
+        <Text accessibilityRole="header" style={styles.title}>앱 정보와 연결 진단</Text>
         <Text style={styles.description}>비밀번호, 로그인 토큰, 위치 정보는 표시하지 않습니다.</Text>
         <View style={styles.card}>
           <Row label="앱 종류" value={appVariantLabel()} />
@@ -46,10 +47,12 @@ export default function SupportScreen() {
           <Row label="연결 상태" value={connectionText} />
           {config?.environmentLabel ? <Row label="환경" value={config.environmentLabel} /> : null}
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="연결 다시 확인" onPress={() => void checkConnection()} style={styles.button}>
-          {connection === 'checking' ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.buttonText}>연결 다시 확인</Text>}
+        <Pressable accessibilityRole="button" accessibilityLabel={connection === 'checking' ? '연결 확인 중' : '연결 다시 확인'}
+          accessibilityState={{busy: connection === 'checking', disabled: connection === 'checking'}}
+          disabled={connection === 'checking'} onPress={() => void checkConnection()} style={styles.primary}>
+          {connection === 'checking' ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.primaryText}>연결 다시 확인</Text>}
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="태장에 문의하기" onPress={() => void Linking.openURL('https://taejang.co.kr/#contact')} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>태장에 문의하기</Text></Pressable>
+        <Pressable accessibilityRole="link" accessibilityLabel="태장에 문의하기" onPress={() => void Linking.openURL('https://taejang.co.kr/#contact')} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>태장에 문의하기</Text></Pressable>
       </ScrollView>
     </View>
   );
@@ -60,11 +63,9 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#f6f4ed' }, scroll: { gap: 16, padding: 22, paddingBottom: 40 },
-  back: { alignSelf: 'flex-start', minHeight: 42, justifyContent: 'center' }, backText: { color: '#35624d', fontSize: 16, fontWeight: '800' },
-  title: { color: '#173f31', fontSize: 28, fontWeight: '900' }, description: { color: '#60746a', fontSize: 15, lineHeight: 22, fontWeight: '600' },
+  ...screenStyles,
+  description: { color: '#475e51', fontSize: 15, lineHeight: 22, fontWeight: '600' },
   card: { overflow: 'hidden', borderRadius: 18, borderWidth: 1, borderColor: '#d7ded8', backgroundColor: '#ffffff' },
-  row: { gap: 5, padding: 16, borderBottomWidth: 1, borderBottomColor: '#edf0ee' }, label: { color: '#60746a', fontSize: 13, fontWeight: '800' }, value: { color: '#173f31', fontSize: 16, fontWeight: '800' },
-  button: { minHeight: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: '#35624d' }, buttonText: { color: '#ffffff', fontSize: 17, fontWeight: '900' },
+  row: { gap: 5, padding: 16, borderBottomWidth: 1, borderBottomColor: '#edf0ee' }, label: { color: '#475e51', fontSize: 15, fontWeight: '800' }, value: { color: '#173f31', fontSize: 16, fontWeight: '800' },
   secondaryButton: { minHeight: 54, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 1, borderColor: '#aabbb0' }, secondaryButtonText: { color: '#35624d', fontSize: 16, fontWeight: '900' },
 });

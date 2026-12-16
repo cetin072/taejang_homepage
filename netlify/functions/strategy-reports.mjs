@@ -83,7 +83,16 @@ export function createHandler({ env = process.env, fetchImpl = fetch, now = () =
       const ownerId = env.TAEJANG_STRATEGY_OWNER_USER_ID?.trim().toLowerCase();
       if (!uuid(ownerId)) throw fail(503, 'STRATEGY_OWNER_NOT_CONFIGURED');
       if (actor.id.toLowerCase() !== ownerId) throw fail(403, 'STRATEGY_FORBIDDEN');
-      const context = await request('/rest/v1/rpc/get_my_access_context', 'ERP_ACCESS_UNAVAILABLE', { method: 'POST', body: '{}' });
+      const query = (table, values) => request(`/rest/v1/${table}?${new URLSearchParams(values)}`, 'STRATEGY_READ_FAILED', {}, true);
+      const readWorkspace = () => query('workspaces', { select: 'id,kind,owner_user_id,workspace_members(user_id,role)',
+        kind: 'eq.personal', owner_user_id: `eq.${actor.id}`, limit: '2',
+        'workspace_members.user_id': `eq.${actor.id}`, 'workspace_members.role': 'eq.owner', 'workspace_members.limit': '2' });
+      // Only overlap owner-scoped metadata reads. Never start a report read before both checks pass.
+      const access = request('/rest/v1/rpc/get_my_access_context', 'ERP_ACCESS_UNAVAILABLE', { method: 'POST', body: '{}' });
+      const parallel = req.method === 'GET' && env.WORKLOG_UNIFIED_READ_ENABLED === 'true';
+      const [account, personal] = await Promise.allSettled([access, parallel ? readWorkspace() : null]);
+      if (account.status === 'rejected') throw account.reason;
+      const context = account.value;
       if (context?.id !== actor.id || context.account_status !== 'active') throw fail(403, 'ERP_ACCOUNT_INACTIVE');
       if (context.role_simulation?.active === true) throw fail(403, 'STRATEGY_FORBIDDEN');
       if (!context.roles?.some(role => role.code === 'operations_manager')) throw fail(403, 'STRATEGY_FORBIDDEN');
@@ -98,10 +107,8 @@ export function createHandler({ env = process.env, fetchImpl = fetch, now = () =
       const month = params.get('month') || kstDay(current).slice(0, 7);
       const range = monthRange(month);
       const searchAll = search && !params.has('month');
-      const query = (table, values) => request(`/rest/v1/${table}?${new URLSearchParams(values)}`, 'STRATEGY_READ_FAILED', {}, true);
-      const spaces = await query('workspaces', { select: 'id,kind,owner_user_id,workspace_members(user_id,role)',
-        kind: 'eq.personal', owner_user_id: `eq.${actor.id}`, limit: '2',
-        'workspace_members.user_id': `eq.${actor.id}`, 'workspace_members.role': 'eq.owner', 'workspace_members.limit': '2' });
+      if (personal.status === 'rejected') throw personal.reason;
+      const spaces = parallel ? personal.value : await readWorkspace();
       if (!Array.isArray(spaces) || spaces.length !== 1 || !uuid(spaces[0].id) || spaces[0].kind !== 'personal' || spaces[0].owner_user_id !== actor.id) throw fail(403, 'PERSONAL_WORKSPACE_UNAVAILABLE');
       const workspace = spaces[0].id;
       const members = spaces[0].workspace_members;
