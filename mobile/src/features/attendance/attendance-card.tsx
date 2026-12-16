@@ -9,6 +9,7 @@ import {
   validateAttendanceQa,
   type AttendanceEvent,
   type AttendanceEventType,
+  type AttendanceResult,
   type AttendanceToday,
 } from './attendance-api';
 import {
@@ -91,6 +92,7 @@ export function AttendanceCard({
   } | null>(null);
   const attempts = useRef<Record<AttendanceEventType, number>>({ clock_in: 0, clock_out: 0 });
   const readSequence = useRef(0);
+  const hasConfirmationMessage = useRef(false);
   const operation = useRef(false);
   const confirmationOpen = useRef(false);
   const feedback = useAttendanceFeedback();
@@ -135,6 +137,10 @@ export function AttendanceCard({
       const blocker = checkLocation ? await getAttendanceLocationBlocker() : null;
       if (requestId !== readSequence.current) return null;
       setClockInLocationBlocker(blocker);
+      if (hasConfirmationMessage.current) {
+        hasConfirmationMessage.current = false;
+        setMessage('');
+      }
       if (blocker) {
         attempts.current.clock_in = 0;
         setExceptionTarget(current => current?.eventType === 'clock_in' ? null : current);
@@ -239,7 +245,8 @@ export function AttendanceCard({
     today?.server_time,
   ]);
 
-  function show(text: string, error = false) {
+  function show(text: string, error = false, untilRefresh = false) {
+    hasConfirmationMessage.current = untilRefresh;
     setMessage(text);
     setMessageError(error);
   }
@@ -306,6 +313,13 @@ export function AttendanceCard({
         return;
       }
 
+      const label = eventType === 'clock_in' ? '출근' : '퇴근';
+      if (!qaAttempt && completed(latest[eventType])) {
+        attempts.current[eventType] = 0;
+        show(`이미 ${label} 기록이 있습니다. 기록 시간을 확인해 주세요.`, false, true);
+        return;
+      }
+
       if (!qaAttempt && eventType === 'clock_in' && latest.clock_in_available === false) {
         attempts.current[eventType] = Math.max(0, attempts.current[eventType] - 1);
         show(latest.field_work?.clock_in ? formatTime(latest.clock_in_available_at) + '부터 현장 출근할 수 있습니다.' : '오전 6시부터 출근할 수 있습니다.', true);
@@ -325,11 +339,14 @@ export function AttendanceCard({
         ? '검수 서버에서 GPS·근무일·출입 위치를 확인하고 있습니다.'
         : '출퇴근 기록을 확인하고 있습니다.');
 
-      const result = qaAttempt
+      // A lost response can follow a committed write. Read once, never replay the write.
+      const result: AttendanceResult = qaAttempt
         ? await validateAttendanceQa(client, eventType, position!, Boolean(qaClockInAt))
-        : await recordAttendanceEvent(client, eventType, position);
+        : await recordAttendanceEvent(client, eventType, position).catch(() => ({}));
 
-      if (result.ok || (!qaAttempt && ['ALREADY_RECORDED', 'EXCEPTION_APPROVED'].includes(result.code || ''))) {
+      const existing = ['ALREADY_RECORDED', 'EXCEPTION_APPROVED'].includes(result.code || '');
+      const missingResponse = result.ok == null && !result.code;
+      if (result.ok || (!qaAttempt && (existing || missingResponse))) {
         attempts.current[eventType] = 0;
 
         if (qaAttempt) {
@@ -348,15 +365,24 @@ export function AttendanceCard({
           return;
         }
 
-        show(eventType === 'clock_in' ? '✓ 출근 완료 · 기록되었습니다.' : '✓ 퇴근 완료 · 기록되었습니다.');
         const confirmed = await refresh();
-        if (result.ok && !['ALREADY_RECORDED', 'EXCEPTION_APPROVED'].includes(result.code || '')
-          && completed(confirmed?.[eventType] || null)) feedback.success(eventType, { title, subtitle });
+        if (!latest.work_date || confirmed?.work_date !== latest.work_date
+          || (result.work_date && result.work_date !== latest.work_date)
+          || (latest.employee_uuid && latest.employee_uuid !== confirmed.employee_uuid)
+          || !completed(confirmed[eventType])) {
+          show(`${label} 기록을 확인하지 못했습니다. 앱을 다시 열어 기록 시간을 확인해 주세요.`, true, true);
+          return;
+        }
+        show(`✓ ${label} 기록을 확인했습니다.`, false, true);
+        if (result.ok && !existing) feedback.success(eventType, { title, subtitle });
         return;
       }
 
       if (result.code === 'FIELD_WORK_OUTSIDE_WINDOW') {
         show('현장 기록 가능 시간이 아닙니다. 담당자에게 확인해주세요.', true);
+      } else if (result.code === 'INVALID_LOCATION') {
+        attempts.current[eventType] = Math.max(0, attempts.current[eventType] - 1);
+        show('위치 정보를 확인할 수 없습니다. 위치 설정을 확인한 뒤 다시 시도해 주세요.', true);
       } else if (result.code === 'LOCATION_UNCERTAIN') {
         show(
           attempts.current[eventType] < 2
