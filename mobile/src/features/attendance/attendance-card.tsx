@@ -98,6 +98,17 @@ export function AttendanceCard({
   const feedback = useAttendanceFeedback();
   const previewMode = mode === 'preview';
 
+  const markReadFailed = useCallback(() => {
+    // A stale day must not offer a write, a location fix or a previous exception request.
+    setToday(null);
+    setClockInLocationBlocker(undefined);
+    setLocationSettings(undefined);
+    setExceptionTarget(null);
+    hasConfirmationMessage.current = true;
+    setMessage('출퇴근 정보를 불러오지 못했습니다. 연결 상태를 확인해 주세요.');
+    setMessageError(true);
+  }, []);
+
   const refresh = useCallback(async () => {
     const requestId = ++readSequence.current;
     if (!client || !session) return null;
@@ -162,10 +173,11 @@ export function AttendanceCard({
       return next;
     } catch {
       if (requestId !== readSequence.current) return null;
-      // Keep the existing Production/QA-server error behavior. Only preview
-      // must drop stale simulated day data when its calendar read fails.
+      if (mode === 'record') {
+        markReadFailed();
+        return null;
+      }
       if (mode === 'preview') setToday(null);
-      if (mode === 'record') setClockInLocationBlocker(undefined);
       setMessage(mode === 'preview'
         ? '서버 근무일 상태를 확인하지 못했습니다. 잠시 후 다시 시도해주세요.'
         : '출퇴근 정보를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.');
@@ -174,7 +186,7 @@ export function AttendanceCard({
     } finally {
       if (requestId === readSequence.current) setLoading(false);
     }
-  }, [client, session, mode, previewScenario]);
+  }, [client, session, mode, previewScenario, markReadFailed]);
 
   useEffect(() => {
     // A new QA scenario never inherits the previous scenario's simulated clock.
@@ -290,7 +302,13 @@ export function AttendanceCard({
     let position: AttendancePosition | null = null;
 
     try {
-      const latest = await loadMyAttendanceToday(client);
+      const latest = await loadMyAttendanceToday(client).catch(() => null);
+      if (!latest) {
+        attempts.current[eventType] = Math.max(0, attempts.current[eventType] - 1);
+        if (mode === 'record') markReadFailed();
+        else show('검수 서버와 연결하지 못했습니다. 네트워크를 확인한 뒤 다시 시도해주세요.', true);
+        return;
+      }
       setToday(latest);
 
       const qaAttempt = mode === 'qa' && latest.attendance_required === false;
@@ -370,7 +388,9 @@ export function AttendanceCard({
           || (result.work_date && result.work_date !== latest.work_date)
           || (latest.employee_uuid && latest.employee_uuid !== confirmed.employee_uuid)
           || !completed(confirmed[eventType])) {
-          show(`${label} 기록을 확인하지 못했습니다. 앱을 다시 열어 기록 시간을 확인해 주세요.`, true, true);
+          if (confirmed && !confirmed[eventType]) markReadFailed();
+          const hint = confirmed?.[eventType] ? '현재 기록 상태를 확인해 주세요.' : '‘다시 확인’을 눌러 주세요.';
+          show(`${label} 기록을 확인하지 못했습니다. ${hint}`, true, true);
           return;
         }
         show(`✓ ${label} 기록을 확인했습니다.`, false, true);
@@ -534,7 +554,12 @@ export function AttendanceCard({
   let title = '출근하기';
   let subtitle = '회사에서 눌러주세요.';
 
-  if (previewMode && !today) {
+  const retryRead = mode === 'record' && !today;
+  if (retryRead) {
+    action = null;
+    title = '다시 확인';
+    subtitle = loading ? '' : '오늘 기록만 조회합니다';
+  } else if (previewMode && !today) {
     action = null;
     title = '근무일 상태 확인 중';
     subtitle = '근무일 정보를 확인할 수 있을 때 체험할 수 있습니다';
@@ -591,6 +616,8 @@ export function AttendanceCard({
     action = null;
     title = '출근 전입니다';
     subtitle = today.field_work?.clock_in ? formatTime(today.clock_in_available_at) + '부터 현장 출근할 수 있습니다' : '오전 6시부터 출근할 수 있습니다';
+  } else if (today?.remote_work) {
+    subtitle = '재택근무 출근을 기록해 주세요.';
   } else if (today?.holiday_work_assigned) {
     subtitle = '휴일근무일입니다 · 회사에서 눌러주세요';
   }
@@ -607,13 +634,19 @@ export function AttendanceCard({
     clockInLocationBlocked || activeLocationSettings === 'app'
       || (activeLocationSettings === 'device' && Platform.OS === 'android')
   );
-  const actionDisabled = loading || Boolean(busy) || feedback.turning || !action || clockInLocationBlocked;
+  const actionDisabled = loading || Boolean(busy) || feedback.turning || (!action && !retryRead) || clockInLocationBlocked;
   if (clockInLocationBlocked) {
     subtitle = clockInLocationBlocker?.message ?? '위치 설정을 다시 확인해 주세요.';
   }
 
   function handleAction() {
-    if (!action || actionDisabled || operation.current || feedback.locked.current || confirmationOpen.current) return;
+    if (actionDisabled || operation.current || feedback.locked.current || confirmationOpen.current) return;
+    if (retryRead) {
+      operation.current = true;
+      void refresh().finally(() => { operation.current = false; });
+      return;
+    }
+    if (!action) return;
     if (action === 'clock_out') {
       confirmationOpen.current = true;
       Alert.alert(
@@ -664,15 +697,15 @@ export function AttendanceCard({
       <Animated.View style={{ transform: [{ perspective: 1000 }, { rotateY: feedback.angle.interpolate({ inputRange: [-90, 90], outputRange: ['-90deg', '90deg'] }) }] }}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={loading ? '출퇴근 확인 중' : busy ? '확인 중' : feedback.face?.title || title}
-          accessibilityState={{ disabled: actionDisabled, busy: Boolean(busy) || feedback.turning }}
-          accessibilityHint={clockInLocationBlocked ? subtitle : action === 'clock_out' ? '퇴근 확인창을 엽니다' : undefined}
+          accessibilityLabel={loading ? '출퇴근 확인 중' : busy ? '확인 중' : retryRead ? '기록 다시 확인' : feedback.face?.title || title}
+          accessibilityState={{ disabled: actionDisabled, busy: loading || Boolean(busy) || feedback.turning }}
+          accessibilityHint={retryRead || clockInLocationBlocked ? subtitle : action === 'clock_out' ? '퇴근 확인창을 엽니다' : undefined}
           disabled={actionDisabled}
           onPress={handleAction}
           style={({ pressed }) => [
             styles.action,
             { minHeight },
-            (!action || loading || clockInLocationBlocked) ? styles.actionInactive : null,
+            ((!action && !retryRead) || loading || clockInLocationBlocked) ? styles.actionInactive : null,
             pressed && !actionDisabled ? styles.actionPressed : null,
           ]}
         >

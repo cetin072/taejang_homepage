@@ -173,7 +173,7 @@ test('team entry shows only fresh counts and discards late replies after backgro
     } };
     if (name === 'expo-router') return { useRouter: () => ({ push: route => routes.push(route) }), useFocusEffect: fn => { focus = fn; } };
     if (name === './desk') return {
-      loadInbox: () => new Promise(resolve => requests.push(resolve)),
+      loadInbox: () => new Promise((resolve, reject) => requests.push(Object.assign(resolve, { reject }))),
     };
     throw new Error('unexpected team home dependency: ' + name);
   });
@@ -203,8 +203,17 @@ test('team entry shows only fresh counts and discards late replies after backgro
   assert.equal(render(), null);
   stateChanged('background');
   stateChanged('active');
+  requests[3].reject(Error('offline'));
+  await settle();
+  const retry = render();
+  assert.match(retry.props.accessibilityLabel, /건수를 확인하지 못했습니다/);
+  assert.doesNotMatch(JSON.stringify(retry), /처리할 일|private-task/);
+  retry.props.onPress();
+  assert.deepEqual(routes, ['/team', '/team']);
+  stateChanged('background');
+  stateChanged('active');
   cleanup();
-  requests[3]({ action: 7, late: 4 });
+  requests[4]({ action: 7, late: 4 });
   await settle();
   assert.equal(removed, true);
   assert.equal(render(), null);

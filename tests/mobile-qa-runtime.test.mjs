@@ -74,12 +74,13 @@ async function attendance({
   remoteWork = false,
   fieldWork,
   persistRecord = false,
+  failedReads = [],
   lostResponse = false, confirmationDate = '2026-10-09', confirmationStatus = 'recorded',
   reduced = false, autoAnimation = true, hapticFailure = false, recordGate = null, serverFailure = false, refreshFailure = false, initialClockIn = null,
 } = {}) {
   const h = hooks(), calls = [], settingsOpened = [];
   let latestRequired = required, locationRequests = 0, permissionRequests = 0;
-  let recordedIn = initialClockIn, recordedOut = null;
+  let recordedIn = initialClockIn, recordedOut = null, reads = 0;
   const animations = [], pendingAnimations = [], haptics = [], appListeners = [];
   const shadeListeners = {};
   let motionListener, active = 'active', recordFinished = false, confirmations = 0;
@@ -111,6 +112,7 @@ async function attendance({
   });
   const client = { rpc: async (name, args) => {
     calls.push({ name, args });
+    if (name === 'get_my_attendance_today' && failedReads.includes(++reads)) throw Error('offline');
     if (name === 'get_my_attendance_today' && recordFinished && refreshFailure) {
       refreshFailure = false;
       throw Error('refresh offline');
@@ -591,13 +593,47 @@ test('returning to the app replaces an unconfirmed message with the saved attend
   assert.equal(mutations(f).length, 1);
 });
 
-test('an unconfirmed remote save is rechecked before a second tap can send another write', async () => {
-  const f = await attendance({ mode: 'record', required: true, remoteWork: true, persistRecord: true, result: { ok: true }, refreshFailure: true });
+test('offline startup, preflight and repeated taps offer a read, never a location fix or a write', async () => {
+  for (const failedReads of [[1, 2], [2]]) {
+    const f = await attendance({ mode: 'record', required: true, failedReads });
+    if (failedReads[0] === 2) await f.press();
+    const retry = f.render().find(n => n.type === 'Pressable');
+    assert.equal(retry.props.accessibilityLabel, '기록 다시 확인');
+    assert.equal(retry.props.disabled, false);
+    assert.ok(!f.render().includes('위치 설정 다시 확인'));
+    retry.props.onPress(); retry.props.onPress(); await settle();
+    assert.equal(f.calls.length, failedReads[0] + 1);
+    if (failedReads[0] === 1) await f.press();
+    assert.ok(f.render().includes('출근하기'));
+    assert.equal(f.locationRequests(), 0);
+    assert.deepEqual(mutations(f), []);
+  }
+});
+
+test('retry after uncertain clock-in or clock-out never repeats a write, GPS or confirmation dialog', async () => {
+  for (const remoteWork of [false, true]) for (const checkout of [false, true]) {
+    const initialClockIn = checkout ? { status: 'corrected', event_at: '2026-10-09T00:00:00Z' } : null;
+    const f = await attendance({ mode: 'record', required: true, remoteWork, initialClockIn, persistRecord: true, result: { ok: true }, refreshFailure: true });
+    if (remoteWork && !checkout) assert.ok(f.render().includes('재택근무 출근을 기록해 주세요.'));
+    await f.press();
+    assert.ok(f.render().includes('다시 확인'));
+    await f.press();
+    assert.ok(f.render().includes(checkout ? '✓ 오늘 근무 완료' : '퇴근하기'));
+    assert.equal(mutations(f).length, 1);
+    assert.equal(f.locationRequests(), remoteWork ? 0 : 1);
+    assert.equal(f.confirmations(), checkout ? 1 : 0);
+    assert.equal(f.haptics.length, 0);
+  }
+});
+
+test('a missing event still needs a deliberate new tap after a read-only refresh', async () => {
+  const f = await attendance({ mode: 'record', required: true, result: { ok: true } });
   await f.press();
+  assert.ok(f.render().includes('다시 확인'));
   await f.press();
   assert.equal(mutations(f).length, 1);
-  assert.ok(f.render().includes('이미 출근 기록이 있습니다. 기록 시간을 확인해 주세요.'));
-  assert.equal(f.locationRequests(), 0);
+  assert.ok(f.render().includes('출근하기'));
+  assert.equal(f.locationRequests(), 1);
 });
 
 test('invalid location gives a location-specific message without claiming success', async () => {

@@ -95,14 +95,26 @@ export const addPost = (client: Client, t: Task, post: string, note: string, jpe
 export type Inbox = { action:number; late:number; today:number; fresh:number; decisions:number; purchases:number };
 export async function loadInbox(client: Client): Promise<Inbox|null> {
   const { data, error } = await client.rpc('task_updates_v1',{op:'inbox',data:{}});
+  if (error?.code === '42501') return null;
   if (error) throw error;
-  return data as Inbox|null;
+  if (data === null) return null;
+  if (!['action','late','today','fresh','decisions','purchases'].every(key =>
+    Number.isSafeInteger(data?.[key]) && data[key] >= 0)) throw new Error('INVALID_INBOX');
+  return data as Inbox;
 }
 export type Purchase = {
   id:string; revision:number; seat:Seat; item:string; qty:string; amount:number;
   vendor:string; stock:string; note:string; due:string;
 };
-export const approvals = (client:Client):Promise<Purchase[]> => request(client,'approvals',{},'task_updates_v1');
+export async function approvals(client:Client):Promise<Purchase[]> {
+  const items = await request(client,'approvals',{},'task_updates_v1');
+  if (!Array.isArray(items)) throw new Error('INVALID_APPROVALS');
+  return items;
+}
+export function listCount(seat: Seat, filter: Filter, tasks: number, pending?: Purchase[] | null) {
+  if (seat !== 'director' || filter !== 'action') return tasks;
+  return pending == null ? null : tasks + pending.length;
+}
 export function decide(client:Client, item:Purchase, approve:boolean, note:string) {
   return request(client, approve?'approve':'decline', {
     id:item.id,revision:item.revision,note:note.trim(),
