@@ -814,3 +814,30 @@ test('diagnostics keep eight redacted failures per account, retry separately, cl
   assert.deepEqual(Object.keys(calls.at(-1).params.p_reports[0]).sort(),['action','attempted_at','reason']);
   assert.equal(saved.size,0);
 });
+
+test('team push opens once after login and ignores invalid event references or QA',async()=>{
+ for (const qa of [true,false]) {
+  const h=hooks(),routes=[];
+  let session=null,listener;
+  const eventId='10000000-0000-4000-8000-000000000001';
+  const response=id=>({actionIdentifier:'default',notification:{request:{
+    identifier:id,content:{data:{target:'team',eventId:id}}}}});
+  const router={push:path=>routes.push(structuredClone(path))};
+  const bridge=load('mobile/src/notifications/push-notification-bridge.tsx',{
+    react:h.react,'expo-router':{useRouter:()=>router},
+    'expo-notifications':{
+      getLastNotificationResponseAsync:async()=>response(eventId),
+      clearLastNotificationResponseAsync:async()=>{},
+      addNotificationResponseReceivedListener:fn=>{listener=fn;return {remove(){}}}
+    },
+    '@/src/features/notices/notice-api':{},'@/src/features/schedules/schedule-api':{},
+    './push-registration':{},'@/src/platform/app-variant':{isQaApp:qa},
+    '@/src/providers/platform-provider':{usePlatform:()=>({client:null,session})},
+  });
+  const render=async()=>{h.begin();bridge.PushNotificationBridge();for(const effect of h.effects.splice(0))effect();await settle()};
+  await render();assert.deepEqual(routes,[]);
+  session={user:{id:'worker'}};
+  await render();listener(response(eventId));listener(response('../outside'));await settle();
+  assert.deepEqual(routes,qa?[]:[{pathname:'/team',params:{alert:eventId}}]);
+ }
+});

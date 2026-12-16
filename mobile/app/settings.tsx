@@ -93,7 +93,7 @@ export default function SettingsScreen() {
         </Pressable>
         <Text style={styles.title}>설정</Text>
         {session ? <SettingsGroup title="알림">
-          <SettingsRow title={notificationBusy ? '알림 확인 중…' : '공지 알림 설정'} label="공지 알림 설정" disabled={notificationBusy} onPress={() => void handleNotifications()} />
+          <SettingsRow title={notificationBusy ? '알림 확인 중…' : '팀 업무·공지 알림 설정'} label="팀 업무·공지 알림 설정" disabled={notificationBusy} onPress={() => void handleNotifications()} />
         </SettingsGroup> : null}
         <SettingsGroup title="앱 정보">
           <SettingsRow title="업데이트·패치노트" label="패치노트 열기" onPress={() => router.push('/patch-notes')} />

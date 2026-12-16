@@ -172,3 +172,18 @@ test('team updates use a stable post ID and retrieve photos only by explicit tas
   await assert.rejects(desk.loadPhoto(client(null, { code: '42501' }), id, post));
   await assert.rejects(desk.addPost(client(null, { message: 'STALE' }), job, post, note, jpeg));
 });
+
+test('team alert resolution is read-only, checks the response and handles reassignment',async()=>{
+ const info={type:'tasks',id:sample.id,revision:2};
+ const db=client(info);
+ assert.deepEqual(await desk.loadTeamAlert(db,'event'),info);
+ assert.deepEqual(db.calls,[['my_team_alert',{p_event:'event'}]]);
+ assert.equal(await desk.loadTeamAlert(client(null,{code:'42501'}),'event'),null);
+ assert.equal(await desk.loadTeamAlert(client(null),'event'),null);
+ await assert.rejects(desk.loadTeamAlert(client(null,{code:'503'}),'event'));
+ await assert.rejects(desk.loadTeamAlert(client({type:'tasks',id:sample.id}),'event'));
+ for(const type of ['approved','declined']){
+   const result={type,item:'상자',note:'사유'};
+   assert.deepEqual(await desk.loadTeamAlert(client(result),'event'),result);
+ }
+});

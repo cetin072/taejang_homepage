@@ -1,6 +1,6 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as Crypto from 'expo-crypto';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert, AppState, BackHandler, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView,
@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePlatform } from '@/src/providers/platform-provider';
 import type { PlatformSupabaseClient } from '@/src/platform/supabase';
 import {
-  actionsFor, addPost, approvals, decide, type Purchase, checklist, closed, createTask, isLate, labels, listPosts, loadDesk,
+  actionsFor, addPost, approvals, decide, type Purchase, checklist, closed, createTask, isLate, labels, listPosts, loadDesk, loadTeamAlert,
   listCount, loadPhoto, rowsFor, seats, sendMove, undoReview,
   type Board, type Filter, type Post, type Seat, type Stage, type Task,
 } from '@/src/features/team/desk';
@@ -32,15 +32,19 @@ function Action({ label, onPress, primary = false, disabled = false }: {
 }
 
 export default function TeamScreen() {
+  const { alert } = useLocalSearchParams<{ alert?: string }>();
+  const event = typeof alert === 'string' ? alert : '';
   const { client, session, phase } = usePlatform();
   const router = useRouter();
   if (phase !== 'ready' || !client || !session) return <View style={s.center}>
     <Text style={s.title}>팀 업무</Text><Action label="직원 홈으로" onPress={()=>router.replace('/')} />
   </View>;
-  return <Desk key={session.user.id} client={client} />;
+  return <Desk key={session.user.id + event} event={event} client={client} />;
 }
 
-function Desk({ client }: { client: PlatformSupabaseClient }) {
+function Desk({ client, event }: { client: PlatformSupabaseClient; event: string }) {
+  const pendingAlert = useRef(event);
+  const [result, setResult] = useState<{type:'approved'|'declined';item:string;note:string}>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [board, setBoard] = useState<Board|null>(null);
@@ -74,15 +78,35 @@ function Desk({ client }: { client: PlatformSupabaseClient }) {
       const next=await loadDesk(client);
       if(n!==sequence.current)return;
       if (!next || (identity.current && identity.current!==next.seat)) {
-        reset();setUndo(null);setNotice('');setError(next?'담당 권한이 변경되었습니다.':'현재 계정으로는 팀 업무를 열 수 없습니다.');
+        setResult(undefined);reset();setUndo(null);setNotice('');setError(next?'담당 권한이 변경되었습니다.':'현재 계정으로는 팀 업무를 열 수 없습니다.');
       } else setError('');
       identity.current=next?.seat;
       setBoard(next);setVisible(true);
+      let list: Purchase[] | null = [];
       if(next?.seat==='director') {
         if (!quiet) setPending(undefined);
-        const list=await approvals(client).catch(()=>null);
+        list=await approvals(client).catch(()=>null);
         if(n===sequence.current)setPending(list);
       } else setPending([]);
+      if (!next || n!==sequence.current || !pendingAlert.current || detail.current) return;
+      const target=await loadTeamAlert(client,pendingAlert.current).catch(()=>undefined);
+      if(n!==sequence.current || detail.current)return;
+      if(target===undefined || (target?.type==='purchases' && !list)){
+        setError('알림을 불러오지 못했습니다. 새로고침해 주세요.');
+        return;
+      }
+      pendingAlert.current='';
+      if(target?.type==='tasks'){
+        const job=next.tasks.find(t=>t.id===target.id && t.revision===target.revision);
+        if(job){setTaskId(job.id);revision.current=job.revision;return}
+      }else if(target?.type==='purchases'){
+        const order=list?.find(p=>p.id===target.id && p.revision===target.revision);
+        if(order){setPurchase(order);return}
+      }else if(target && 'item' in target){
+        setResult(target);
+        return;
+      }
+      setNotice('이미 변경되었거나 확인할 수 없는 알림입니다. 최신 목록을 확인해 주세요.');
     } catch {
       if(n!==sequence.current)return;
       if (!quiet) setVisible(false);
@@ -94,7 +118,7 @@ function Desk({ client }: { client: PlatformSupabaseClient }) {
     if(active)void refresh();
     const subscription=AppState.addEventListener('change',state=>{
       active=state==='active';
-      if(!active){sequence.current++;setVisible(false);setUndo(null)}
+      if(!active){sequence.current++;setVisible(false);setUndo(null);setResult(undefined)}
       else if(!posting.current)void refresh();
     });
     const timer=setInterval(()=>{
@@ -196,6 +220,14 @@ function Desk({ client }: { client: PlatformSupabaseClient }) {
               post={(id,note,jpeg)=>commit(()=>addPost(client,task,id,note,jpeg),'댓글을 등록했습니다.',undefined,true)}/>
           </>}
         </View>:<View style={s.stack}>
+          {result ? <View style={[s.feedback, result.type==='declined' && s.declined]}>
+            <Text accessibilityLiveRegion="polite" style={result.type==='approved'?s.link:s.warning}>
+              {result.type==='approved'?'구매 승인':'구매 반려'}
+            </Text>
+            <Text style={s.title}>{result.item}</Text>
+            {result.note?<Text style={s.body}>{result.type==='approved'?'전달 사항':'반려 사유'} · {result.note}</Text>:null}
+            <Action label="확인" onPress={()=>setResult(undefined)}/>
+          </View> : null}
           <View style={s.row}>
             <Text style={[s.bold,s.fill]}>{seats[board.seat]} · {board.today}</Text>
             {board.seat==='director'?<Action label="업무 지시" primary onPress={()=>{setCreating(true);setNotice('');setUndo(null);scroll.current?.scrollTo({y:0})}}/>:null}
@@ -385,6 +417,7 @@ const s=StyleSheet.create({
   body:{fontSize:17,lineHeight:26,color:'#253a32'},
   bold:{fontSize:17,fontWeight:'700',color:'#173f31'},
   warning:{fontSize:16,lineHeight:24,fontWeight:'700',color:'#9a3714'},
+  declined:{backgroundColor:'#fff1e5'},
   feedback:{borderRadius:14,padding:14,backgroundColor:'#deefe4',gap:10},
   card:{borderRadius:20,padding:18,gap:12,borderColor:'#d6dfd9',borderWidth:1,backgroundColor:'white'},
   event:{borderTopWidth:1,borderColor:'#dce6de',paddingTop:12,gap:5},
