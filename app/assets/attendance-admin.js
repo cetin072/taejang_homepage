@@ -1128,6 +1128,56 @@
     return detail;
   }
 
+  function appFailurePanel(workDate, rows) {
+    const reasons = {
+      READ_FAILED: '오늘 기록 조회 실패', UNCONFIRMED: '저장 결과 확인 실패',
+      LOCATION_DISABLED: '휴대폰 위치 꺼짐', PERMISSION_DENIED: '위치 권한 확인 필요',
+      POSITION_UNAVAILABLE: '위치 확인 실패', TIMEOUT: '위치 확인 시간 초과',
+      LOCATION_UNCERTAIN: '위치 정확도 부족', INVALID_LOCATION: '위치 정보 오류',
+      OUTSIDE_GEOFENCE: '등록 근무지 범위 밖', ATTENDANCE_LOCATION_UNAVAILABLE: '근무지 설정 확인 필요',
+      FIELD_WORK_OUTSIDE_WINDOW: '현장 기록 가능 시간 외', EXCEPTION_FAILED: '예외 요청 확인 실패',
+    };
+    const actions = { clock_in: '출근', clock_out: '퇴근', lookup: '조회' };
+    const body = el('div');
+    const panel = folded('직원앱 오류 내역', body);
+    const status = el('p');
+    status.setAttribute('role', 'status');
+    const refresh = el('button', '오류 내역 새로고침', 'button button-quiet');
+    refresh.type = 'button';
+    const list = el('ul');
+    body.append(el('p','휴대폰 시각 기준으로 같은 직원·동작·원인별 마지막 오류만 표시합니다. 실제 근태와 예외 승인에는 영향이 없습니다.'), status, refresh, list);
+    async function load() {
+      if (refresh.disabled || !can('attendance.admin_view')) return;
+      refresh.disabled = true;
+      status.textContent = '오류 내역을 확인하고 있습니다.';
+      list.replaceChildren();
+      try {
+        const reports = await app().rpc('get_attendance_app_failures', { p_work_date: workDate });
+        if (!panel.isConnected || !can('attendance.admin_view')) return;
+        if (!Array.isArray(reports)) throw new Error('DIAGNOSTICS_UNAVAILABLE');
+        for (const item of reports) {
+          const row = rows.find(r => r.employee_uuid === item.employee_uuid);
+          if (!row || !Object.hasOwn(actions, item.action)) continue;
+          const event = item.action === 'lookup' ? null : row[item.action];
+          const actual = item.action === 'lookup' ? '' : ' · 출근부 ' + (good(event) ? time(event.event_at) : statusText(event));
+          const entry = el('li');
+          entry.append(el('strong', [time(item.attempted_at), row.display_name, row.employee_id, actions[item.action]].filter(Boolean).join(' · ')),
+            el('div', (reasons[item.reason] || '기타 처리 오류') + actual));
+          list.append(entry);
+        }
+        status.textContent = list.childElementCount ? '오류 내역 ' + list.childElementCount + '건' : '이 날짜에 접수된 오류가 없습니다.';
+      } catch {
+        list.replaceChildren();
+        status.textContent = '오류 내역을 불러오지 못했습니다. 다시 조회해 주세요.';
+      } finally {
+        refresh.disabled = false;
+      }
+    }
+    refresh.addEventListener('click', load);
+    panel.addEventListener('toggle', () => { if (panel.open) void load(); });
+    return panel;
+  }
+
   function tabBar(panels, registrationButton) {
     const bar = el('nav', null, 'attendance-tabs');
     bar.setAttribute('aria-label', '출근부 보기');
@@ -1476,6 +1526,9 @@
       detailPanel.append(confirmedLedgerPanel(currentWorkDate));
       const unmatchedNode=unmatchedPanel(unmatched,rows,currentWorkDate,evidenceData);
       if(unmatchedNode)dailyPanel.append(folded('과거 외부 기록 · 미연결 '+unmatched.length+'건',unmatchedNode,true));
+      if (currentWorkDate >= new Date(Date.parse(today) - 29 * 86400000).toISOString().slice(0,10) && currentWorkDate <= today) {
+        dailyPanel.append(appFailurePanel(currentWorkDate, rows));
+      }
       dailyPanel.append(list);pieces.push(dailyPanel,monthly,detailPanel);
       if (registration) pieces.push(registration.dialog);
       target.replaceChildren(...pieces);
