@@ -11,6 +11,60 @@ const permitted=()=>C.allowed(app());
 const actor=()=>app()?.getAccessContext?.()?.id||'';
 const pendingKey=()=>`taejang-logistics-pending-v1:${actor()}`;
 const clone=C.copy;
+const draftKey=()=>`taejang-logistics-quote-drafts-v1:${actor()}`;
+let activeDraft=null;
+function readDrafts(){
+ const raw=sessionStorage.getItem(draftKey());
+ const drafts=raw?JSON.parse(raw):[];
+ if(!Array.isArray(drafts))throw Error('Invalid local drafts');
+ return drafts;
+}
+function storeDrafts(drafts){if(drafts.length)sessionStorage.setItem(draftKey(),JSON.stringify(drafts));else sessionStorage.removeItem(draftKey());}
+function removeDraft(id){storeDrafts(readDrafts().filter(item=>item.id!==id));}
+function saveDraft(){
+ if(!permitted()||!actor()||confirmed||pending)return;
+ try{
+  const drafts=readDrafts(),id=activeDraft||crypto.randomUUID(),others=drafts.filter(item=>item.id!==id);
+  if(others.length>=20){report('임시 견적은 최대 20개입니다. 쓰지 않는 초안을 먼저 버리세요.',true);return;}
+  storeDrafts([{id,savedAt:new Date().toISOString(),quote:clone(quote)},...others]);
+  activeDraft=id;dirty=false;render();report('임시 저장했습니다. 거래 내역과 고객 화면에는 표시되지 않습니다.');
+ }catch{report('임시 저장에 실패했습니다. 입력은 현재 화면에 남아 있습니다.',true);}
+}
+function openDraft(item){
+ if(!permitted()||pending)return;
+ if(dirty&&!confirm('저장하지 않은 변경을 버리고 이 초안을 불러올까요?'))return;
+ activeDraft=item.id;quote=clone(item.quote);customer=quote.customerId;confirmed=null;quoteReturn=null;dirty=false;render();
+ report('임시 견적을 불러왔습니다.');
+}
+function discardDraft(item){
+ if(!permitted()||pending||!confirm('이 임시 견적만 버릴까요? 거래 내역과 충전금은 변경되지 않습니다.'))return;
+ try{
+  removeDraft(item.id);
+  if(activeDraft===item.id){dirty=false;newQuote();}else render();
+  report('임시 견적을 버렸습니다.');
+ }catch{report('임시 견적을 버리지 못했습니다.',true);}
+}
+function renderDrafts(target){
+ const panel=el('section','','lg-panel lg-no-print'),heading=el('h3','임시 견적');
+ panel.append(heading,el('p','이 계정의 현재 브라우저 탭에만 저장됩니다. 다른 기기와 공유되지 않으며, 탭을 닫으면 사라질 수 있습니다.','lg-help'));
+ let drafts=[];
+ try{drafts=readDrafts();}catch{panel.append(el('p','임시 저장 공간을 읽지 못했습니다.','lg-help'));}
+ if(drafts.length){
+  const list=el('ul');
+  for(const item of drafts){
+   const row=el('li'),actions=el('div','','lg-actions');
+   const name=state.customers.find(c=>c.id===item.quote.customerId)?.name||'고객 미선택';
+   const date=new Date(item.savedAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
+   const open=button('불러오기',()=>openDraft(item)),discard=button('초안 버리기',()=>discardDraft(item));
+   open.disabled=discard.disabled=!!pending;
+   open.setAttribute('aria-label',name+' '+date+' 임시 견적 불러오기');
+   discard.setAttribute('aria-label',name+' '+date+' 임시 견적 버리기');
+   actions.append(el('span',name+' · '+date+(item.id===activeDraft?' · 작성 중':'')),open,discard);row.append(actions);list.append(row);
+  }
+  panel.append(list);
+ }
+ target.append(panel);
+}
 let cancelPrint, reviewDialog, reviewOpener, reviewListStale;
 let balanceStale=false;
 let walletHistoryDraft=null;
@@ -44,14 +98,19 @@ function applyResult(action,result){
 async function mutate(action,payload){
  if(busy||!permitted())return;
  if(pending&&(pending.action!==action||JSON.stringify(pending.payload)!==JSON.stringify(payload))){report('미확인 저장 요청이 있습니다. 먼저 처리 결과를 확인하세요.',true,action.startsWith('wallet.'));return;}
- pending=pending||{id:crypto.randomUUID(),action,payload:clone(payload)};
+ pending=pending||{id:crypto.randomUUID(),action,payload:clone(payload),...(action==='quote.confirm'&&activeDraft?{draftId:activeDraft}:{})};
  try{persistPending();}catch{pending=null;report('임시 저장 공간을 사용할 수 없어 거래를 시작하지 않았습니다.',true,action.startsWith('wallet.'));return;}
  busy=true;const generation=epoch,owner=actor();root.setAttribute('aria-busy','true');content.inert=true;
  try{
   const storageAction=action.startsWith('storage.');
   const result=await app().rpc(storageAction?'mutate_logistics_storage':'mutate_logistics_workspace',{p_request_id:pending.id,p_action:pending.action,p_payload:pending.payload});
   if(generation!==epoch||owner!==actor()||!permitted()||!root?.isConnected)return;
-  const done=pending.action, chargedQuote=pending.payload.quoteId;pending=null;persistPending();applyResult(done,result);
+  const done=pending.action, chargedQuote=pending.payload.quoteId, draftId=pending.draftId;
+  pending=null;persistPending();applyResult(done,result);
+  if(done==='quote.confirm'){
+   activeDraft=null;
+   if(draftId)try{removeDraft(draftId);}catch{/* Formal confirmation already succeeded. */}
+  }
   if(done==='wallet.charge'&&confirmed?.id===chargedQuote)confirmed={...confirmed,charged:true};
   if(storageAction){storageDraft=null;storageDirty=false;}
   try{
@@ -70,7 +129,7 @@ function showRetry(){
  const wallet=root?.querySelector('.lg-wallet-editor');
  wallet?.querySelectorAll(':scope > .lg-wallet-switch,:scope > form,:scope > [data-wallet-history]').forEach(node=>node.inert=!!pending);
  root?.querySelector('[data-logistics-retry]')?.remove();if(!pending)return;const retry=button('저장 결과 확인 / 같은 요청 재시도',()=>mutate(pending.action,pending.payload));retry.dataset.logisticsRetry='1';(root.querySelector('dialog[open] [data-customer-feedback],dialog[open] [data-quote-review-feedback]')||(pending.action.startsWith('wallet.')&&root.querySelector('[data-wallet-feedback]'))||status).after(retry);}
-function newQuote(nextCustomer=customer){if(dirty&&!confirm('작성 중인 입력을 버리고 새 견적을 만들까요?'))return;customer=nextCustomer;quoteReturn=null;quote=C.draft(state.settings.data);quote.customerId=customer;confirmed=null;dirty=false;tab='quote';render();}
+function newQuote(nextCustomer=customer){if(pending)return;if(dirty&&!confirm('작성 중인 입력을 버리고 새 견적을 만들까요?'))return;customer=nextCustomer;activeDraft=null;quoteReturn=null;quote=C.draft(state.settings.data);quote.customerId=customer;confirmed=null;dirty=false;tab='quote';render();}
 async function changeTab(next){
  if(busy||next===tab)return;
  if(tab==='customers'&&!leaveCustomerInputs())return;
@@ -104,7 +163,7 @@ function loadInquiry(request){
  if(pending||busy||!permitted())return;
  if(dirty&&!confirm('작성 중인 견적을 버리고 문의를 불러올까요?'))return;
  quote=fromInquiry(C,state.settings.data,request);
- customer='';confirmed=null;quoteReturn=null;dirty=true;tab='quote';render();
+ customer='';confirmed=null;activeDraft=null;quoteReturn=null;dirty=true;tab='quote';render();
  report('현재 ERP 단가로 계산했습니다. 고객·발송지·수량·단가를 확인한 뒤 확정하세요.');
 }
 function render(keepWalletHistory=false){if(!permitted()||!root?.isConnected)return;
@@ -146,8 +205,9 @@ function totals(){try{const t=confirmed&&quote.calculation?quote.calculation:C.c
  }for(const key of ['workSubtotal','storageAmount','subtotal','supply','vat','platform','total'])rowCost(key,money(t[key]));
  const selected=state.customers.find(c=>c.id===quote.customerId);rowCost('balance',selected?money(selected.balance):'고객 미선택');rowCost('remaining',selected?money(Number(selected.balance)-(isCharged()?0:t.total)):'—');
  const summary=root.querySelector('[data-wallet-summary]');if(summary)summary.replaceChildren(walletSummary(selected,t.total));
- const b=root.querySelector('[data-confirm]');if(b)b.disabled=!quote.customerId||!!pending;return t;
- }catch(e){rowCost('total','입력 확인');const b=root.querySelector('[data-confirm]');if(b)b.disabled=true;return null;}}
+ const b=root.querySelector('[data-confirm]');if(b)b.disabled=!quote.customerId||!!pending;
+ const preview=root.querySelector('[data-draft-preview]');if(preview)preview.disabled=!quote.customerId||!!pending;return t;
+ }catch(e){rowCost('total','입력 확인');const b=root.querySelector('[data-confirm]');if(b)b.disabled=true;const preview=root.querySelector('[data-draft-preview]');if(preview)preview.disabled=true;return null;}}
 function isCharged(){return !!(state.quotes.find(q=>q.id===confirmed?.id)?.charged||confirmed?.charged);}
 function lowBalance(c){return Number(c.balance)<=30000;}
 function balanceDisplay(c){const box=el('span',money(c.balance));if(lowBalance(c))box.append(el('span','충전 안내 필요','lg-low-balance'));return box;}
@@ -168,9 +228,10 @@ function out(key,initial='—'){const n=el('output',initial);n.dataset.amount=ke
 function quoteChange(){dirty=true;totals();}
 function renderQuote(target=content){
  if(!quote)quote=C.draft(state.settings.data);
- const actions=el('div','','lg-toolbar lg-no-print');if(target===content)actions.append(button('+ 새 견적',newQuote));actions.append(el('span',confirmed?'확정 당시 저장 내용 · PDF 재생성':'고객 선택 → 견적 확정 → 인쇄·PDF 저장 → 별도 차감','lg-muted'));
+ const actions=el('div','','lg-toolbar lg-no-print');if(target===content)actions.append(button('+ 새 견적',()=>newQuote()));actions.append(el('span',confirmed?'확정 당시 저장 내용 · PDF 재생성':'임시 저장·검토 → 금액 확정 → 별도 차감','lg-muted'));
  if(quoteReturn)actions.append(button('거래 목록으로 돌아가기',returnToQuoteList));
  target.append(actions);
+ if(target===content)renderDrafts(target);
  const sheet=el('article','','lg-panel lg-sheet');sheet.dataset.quoteSheet='1';
  const header=el('header','','lg-header'),title=el('div');title.append(el('h2','물류 견적서'),el('p',confirmed?.number||'견적번호 자동 발급','lg-muted'));header.append(title);sheet.append(header);
  if(target!==content){const heading=title.querySelector('h2');heading.id='lg-quote-review-title';heading.tabIndex=-1;}
@@ -312,8 +373,10 @@ function renderQuote(target=content){
   else{
    field(qty,'수량',line.quantity,v=>{line.quantity=v;if(split&&C.isInnerBox(line.key))syncBoxCount();quoteChange();},{type:'number'});
    if(['box','shipping'].includes(line.kind)){
-    const options=line.kind==='box'?Object.entries(C.BOXES).map(([k,label])=>[k,label+' · '+money(state.settings.data.boxes[k])]):state.settings.data.shipping.map((p,i)=>['ship-'+i,(i+1)+'구간 · '+money(p)]);
-    options.push(['manual','직접 입력']);const chosen=line.option||(line.kind==='shipping'?('ship-'+state.settings.data.shipping.indexOf(Number(line.unitPrice))):'manual');
+    const chosen=line.option||(line.kind==='shipping'?('ship-'+state.settings.data.shipping.indexOf(Number(line.unitPrice))):'manual');
+    const displayedRate=(key,currentRate)=>money(key===chosen?line.unitPrice:currentRate);
+    const options=line.kind==='box'?Object.entries(C.BOXES).map(([key,label])=>[key,label+' · '+displayedRate(key,state.settings.data.boxes[key])]):state.settings.data.shipping.map((rate,i)=>['ship-'+i,(i+1)+'구간 · '+displayedRate('ship-'+i,rate)]);
+    options.push(['manual','직접 입력']);
     field(price,'규격 / 운임',options.some(o=>o[0]===chosen)?chosen:'manual',v=>{line.option=v;if(v!=='manual')line.unitPrice=line.kind==='box'?state.settings.data.boxes[v]:state.settings.data.shipping[Number(v.slice(5))];dirty=true;render();},{options});
     if(line.option==='manual'||!options.some(o=>o[0]===chosen))field(price,'직접 단가',line.unitPrice,v=>{line.unitPrice=v;quoteChange();},{type:'number'});
    }else field(price,'단가',line.unitPrice,v=>{line.unitPrice=v;quoteChange();},{type:'number'});
@@ -331,8 +394,15 @@ function renderQuote(target=content){
  for(const [key,label] of [['supply','공급가액'],['vat','부가세 (10%)'],['platform','플랫폼 수수료']]){const r=el('div','','lg-billrow');r.append(el('span',label),out(key));right.append(r);}
  const total=el('div','','lg-total'),strong=el('strong');strong.append(out('total'));total.append(el('span','최종 견적금액'),strong);right.append(total);grid.append(left,right);summary.append(grid);
  const controls=el('div','','lg-actions lg-section lg-no-print');
- if(!confirmed){const confirmButton=button('금액 확정하기',()=>{const calc=totals();if(!calc||!quote.customerId)return;void mutate('quote.confirm',{quote:clone(quote)});},true);confirmButton.dataset.confirm='1';controls.append(confirmButton);}
- else{controls.append(button('견적서 인쇄 / PDF 저장',printQuote,true),button('복사해 새 견적',()=>{confirmed=null;quote=clone(quote);delete quote.number;dirty=true;render();}));}
+ if(!confirmed){const confirmButton=button('금액 확정하기',()=>{const calc=totals();if(!calc||!quote.customerId)return;void mutate('quote.confirm',{quote:clone(quote)});},true);confirmButton.dataset.confirm='1';
+  const save=button('임시 저장',saveDraft),preview=button('검토용 PDF',()=>{
+   if(!permitted()||pending||!quote.customerId)return;
+   if(!totals()){report('검토용 PDF를 열기 전에 입력값을 확인하세요.',true);return;}
+   printConfirmed(undefined,true);
+  });
+  preview.dataset.draftPreview='1';save.disabled=preview.disabled=!!pending;
+  controls.append(save,preview,confirmButton);}
+ else{controls.append(button('견적서 인쇄 / PDF 저장',printQuote,true),button('복사해 새 견적',()=>{confirmed=null;activeDraft=null;quote=clone(quote);delete quote.number;dirty=true;render();}));}
  sheet.append(controls);
  if(confirmed)sheet.append(el('p','보관된 원본 PDF 파일이 아닌 확정 당시 저장 내용으로 다시 생성합니다. 인쇄창에서 PDF로 저장을 선택하세요. A4 · 배율 100% · 머리글/바닥글 해제 권장.','lg-help lg-no-print'));
  target.append(sheet);
@@ -538,7 +608,7 @@ function renderReviewBody(dialog){
  renderQuote(dialog);
 }
 function showQuoteReview(found,opener){
- quoteReturn=tab;quote=clone(found.snapshot);confirmed=found;dirty=false;tab='quote';
+ quoteReturn=tab;activeDraft=null;quote=clone(found.snapshot);confirmed=found;dirty=false;tab='quote';
  const dialog=el('dialog','','erp-record-review erp-quote-review');
  dialog.setAttribute('aria-labelledby','lg-quote-review-title');
  dialog.addEventListener('cancel',event=>{event.preventDefault();returnToQuoteList();});
@@ -729,24 +799,30 @@ async function printQuote(){
  finally{busy=false;if(content)content.inert=false;}
  printConfirmed();
 }
-function printConfirmed(onClose){
+function printConfirmed(onClose,review=false){
  cancelPrint?.();const printed=el('div','','lg');printed.id='logistics-print';const source=root.querySelector('[data-quote-sheet]'),sheet=source.cloneNode(true);
  // cloneNode does not preserve the live selection of a select element.
  const selections=source.querySelectorAll('select');sheet.querySelectorAll('select').forEach((n,i)=>{n.value=selections[i].value;});
  sheet.querySelectorAll('.lg-no-print,button').forEach(n=>n.remove());sheet.querySelectorAll('input[type=checkbox]').forEach(n=>n.closest('label')?.remove());sheet.querySelector('[aria-label="수수료율 (%)"]')?.closest('label')?.remove();if(!quote.feeEnabled)sheet.querySelector('[data-amount=platform]')?.closest('.lg-billrow')?.remove();sheet.querySelectorAll('input,select,textarea').forEach(n=>{const value=n.tagName==='SELECT'?n.selectedOptions[0]?.textContent:n.type==='checkbox'?(n.checked?'적용':'미적용'):n.value;const text=el('span',value||'—','lg-print-value');n.replaceWith(text);});
- const summary=root.querySelector('[data-wallet-summary]').firstElementChild.cloneNode(true);
- summary.querySelectorAll('.lg-no-print').forEach(n=>n.remove());summary.append(el('p','조회: '+new Date().toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' (한국시간)','lg-help'));sheet.append(summary);
+ if(review){
+  sheet.querySelector('.lg-header h2').textContent='검토용 물류 견적서';
+  sheet.querySelector('.lg-header .lg-muted').textContent='미확정 · 거래 및 충전금 차감 없음';
+ }else{
+  const summary=root.querySelector('[data-wallet-summary]').firstElementChild.cloneNode(true);
+  summary.querySelectorAll('.lg-no-print').forEach(n=>n.remove());
+  summary.append(el('p','조회: '+new Date().toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' (한국시간)','lg-help'));sheet.append(summary);
+ }
  printed.append(sheet);document.body.append(printed);document.body.classList.add('lg-printing');
- const {customerName,issueDate}=confirmed.snapshot;
+ const {customerName,issueDate}=review?{customerName:'검토용 '+(state.customers.find(c=>c.id===quote.customerId)?.name||'물류 견적서'),issueDate:quote.issueDate}:confirmed.snapshot;
  try{cancelPrint=printErpPdf(customerName||'물류 견적서',issueDate,()=>{clearPrint();onClose?.();});}catch(error){if(onClose)throw error;report('인쇄창을 열지 못했습니다. 다시 눌러 주세요.',true);}
 }
 function clearPrint(){cancelPrint=null;document.body.classList.remove('lg-printing');document.getElementById('logistics-print')?.remove();}
 function resetStorage(){storageData=null;storageDraft=null;storageDirty=false;storageView={released:false,page:0};}
-function revoke(){if(permitted()&&sessionOwner===actor())return;epoch++;pending=null;walletHistoryDraft=null;state=null;quote=null;confirmed=null;dirty=false;resetStorage();dismissReview();reviewOpener=null;root?.replaceChildren(el('p','이 메뉴를 사용할 권한이 없습니다.'));cancelPrint?.();}
+function revoke(){if(permitted()&&sessionOwner===actor())return;epoch++;pending=null;walletHistoryDraft=null;state=null;quote=null;confirmed=null;activeDraft=null;dirty=false;resetStorage();dismissReview();reviewOpener=null;root?.replaceChildren(el('p','이 메뉴를 사용할 권한이 없습니다.'));cancelPrint?.();}
 for(const event of ['taejang-app-ready','taejang-capabilities-changed','taejang-menu-authority-changed'])document.addEventListener(event,revoke);
 window.addEventListener('storage',event=>{if(event.key==='taejang-staff-session-v1')revoke();});
 async function open(){
- if(!permitted())throw Error('LOGISTICS_FORBIDDEN');if(reviewDialog?.isConnected){tab=quoteReturn||'history';quoteReturn=null;}dismissReview();reviewOpener=null;if(sessionOwner!==actor()){state=null;quote=null;confirmed=null;dirty=false;pending=null;tab='quote';customer='';query='';page=0;customerSearch='';quoteReturn=null;resetStorage();}sessionOwner=actor();epoch++;root=el('section','','lg');const host=document.getElementById('dashboard-main');host.replaceChildren(root);
+ if(!permitted())throw Error('LOGISTICS_FORBIDDEN');if(reviewDialog?.isConnected){tab=quoteReturn||'history';quoteReturn=null;}dismissReview();reviewOpener=null;if(sessionOwner!==actor()){state=null;quote=null;confirmed=null;activeDraft=null;dirty=false;pending=null;tab='quote';customer='';query='';page=0;customerSearch='';quoteReturn=null;resetStorage();}sessionOwner=actor();epoch++;root=el('section','','lg');const host=document.getElementById('dashboard-main');host.replaceChildren(root);
  const head=el('header','','lg-toolbar');head.append(el('h2','물류 관리'),button('새로고침',reload));tabs=el('nav','','lg-tabs');tabs.setAttribute('aria-label','물류 업무');tabs.setAttribute('role','tablist');for(const [key,label] of [['quote','견적 작성'],['customers','고객 관리'],['inbox','홈페이지 문의'],['members','회원 승인'],['topups','충전 관리'],['history','거래 내역'],['storage','보관 관리'],['settings','단가 설정']]){const b=button(label,()=>changeTab(key));b.dataset.tab=key;b.setAttribute('role','tab');tabs.append(b);}status=el('p','','lg-status');status.setAttribute('role','status');content=el('div');root.append(head,tabs,status,content);
  if(!document.querySelector('[data-logistics-style]')){const link=document.createElement('link');link.rel='stylesheet';link.href=new URL('./logistics.css',import.meta.url).href;link.dataset.logisticsStyle='1';document.head.append(link);}
  try{const saved=sessionStorage.getItem(pendingKey());pending=saved?JSON.parse(saved):null;}catch{pending=null;}
