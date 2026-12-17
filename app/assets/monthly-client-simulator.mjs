@@ -142,6 +142,17 @@ function formatAmount(input){
   input.value=formatted;
   input.setSelectionRange(pos,pos);
 }
+// The monthly form stores one severe total. Use the reviewed split only for its matching month and counts.
+export function initialStaffGroups({year,month,severe,mildM,mildF}){
+  if(+year===2026 && +month===12 && severe===20 && mildM===2 && mildF===0){
+    const femaleSevere=5;
+    return {asOf:'2026. 12. 17.',rows:[[2,mildM],[0,severe-femaleSevere],[1,femaleSevere],[3,mildF]]};
+  }
+  const rows=[[2,mildM],[0,severe]];
+  if(mildF)rows.push([3,mildF]);
+  return {asOf:null,rows};
+}
+
 export function mountSimulator(root,common,companies,allowed){
   const sourceMonth=common.year+'년 '+common.month+'월';
   const period=common.year+'-'+String(common.month).padStart(2,'0');
@@ -331,7 +342,8 @@ export function mountSimulator(root,common,companies,allowed){
     del.onclick=()=>{el.remove();render()};
     find('#cohorts').append(el);
   }
-  addGroup(2,common.mildM);addGroup(0,common.severe);if(common.mildF)addGroup(3,common.mildF);
+  const initialStaff=initialStaffGroups(common);
+  for(const [type,n] of initialStaff.rows)addGroup(type,n);
   find('#addGroup').onclick=()=>{addGroup(0,0);render()};
   function cashTable(x,m,names){
     const total=x.capital/1000, issue=total-10000;
@@ -480,7 +492,7 @@ export function mountSimulator(root,common,companies,allowed){
     const ref={...x,wage:getRate(sourceYear),pension:sourceYear===2026?4.75:5,care:sourceYear===2026?13.14:13.9,duty:sourceYear===2026?3.1:3.3};
     const dec=year===sourceYear||!ref.wage?b:operating(ref,makeGroups(ref));
     find('#now').innerHTML=`<div class="tiles">${tile('장애인 실인원',x.actual+'명')}${tile('현재 산입인원',x.credit+'명')}${tile('현재 월 용역 매출',won(x.baseline))}${tile('월 세전이익 추정',won(dec.profit))}</div>
-      <p>정기 용역 인원을 기준으로 중증 성별·입사 순서·근무시간을 가정합니다. 실제 급여 및 장려금과 다를 수 있습니다. ${ref.wage?'':'기준월 시급 미등록으로 계획 연도 비용을 사용합니다.'} ${x.baseFixed===0?'기존 고정비 ':''}${x.baseFixed===0&&x.extraLabor===0?'및 ':''}${x.extraLabor===0?'기타 인건비 ':''}${!x.baseFixed||!x.extraLabor?'미반영. ':''}</p>`;
+      <p>${initialStaff.asOf ? `초기 인원은 직원 관리 집계(${initialStaff.asOf}) 기준입니다. 입사 순서와 근무시간은 가정값입니다.` : '정기 용역 인원을 기준으로 중증 성별·입사 순서·근무시간을 가정합니다.'} 실제 급여 및 장려금과 다를 수 있습니다. ${ref.wage?'':'기준월 시급 미등록으로 계획 연도 비용을 사용합니다.'} ${x.baseFixed===0?'기존 고정비 ':''}${x.baseFixed===0&&x.extraLabor===0?'및 ':''}${x.extraLabor===0?'기타 인건비 ':''}${!x.baseFixed||!x.extraLabor?'미반영. ':''}</p>`;
     const overview=(v,label)=>`<div><h4>${label}</h4>${lines([['급여',v.pay],['사업주 보험료',v.insurance],['퇴직급여 예산',v.retire],['1인 운영비 합계',v.ops],['기타 인건비',x.extraLabor],['고정비',x.baseFixed],['월 총비용',v.cost],['장려금 '+v.budget.paid+'명',v.budget.amount],['월 세전이익',v.profit]])}</div>`;
     find('#detailNow').innerHTML=`<div class="pair">${overview(dec,(ref.wage?sourceMonth:year+'년')+' 추정')}${year===sourceYear||!ref.wage?'':overview(b,year+'년 기존사 유지')}</div><p>${year}년 상시 ${gb.staff}명 × ${x.duty}% → 기준 ${gb.threshold}명 · 지급 제외 ${gb.excluded}명</p>`;
     groupList().forEach((el,i)=>{
