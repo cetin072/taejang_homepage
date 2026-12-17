@@ -85,14 +85,9 @@ async function makeDashboard(route) {
   document.addEventListener('taejang-open-employee-management', event => employeeViews.push(event.detail?.view || 'existing'));
   document.addEventListener('taejang-open-account-approval', () => { approvalOpens += 1; });
   const window = {
-    addEventListener() {}, setTimeout,
+    addEventListener() {}, setTimeout, fetch: async () => { throw new Error('Unexpected fixture fetch'); },
     TaejangApp: { hasCapabilityContract: () => true, can: () => true, getRoute: () => route, getContext: () => ({ display_name: 'QA 사용자', can_view_org_chart: route !== 'external_guide' }), rpc: async name => name === 'get_my_promotion_workspace' ? { review_items: [], my_items: [] } : [] },
     TaejangPromotionWorkspaceV2Api: { openPromotion: mode => promotionModes.push(mode) },
-    TaejangOfficialChannels: { list: [
-      { id: 'homepage', label: '홈페이지', href: '../index.html' },
-      { id: 'blog', label: '공식 블로그', href: 'https://blog.naver.com/taejang-official' },
-      { id: 'youtube', label: '공식 유튜브', href: 'https://youtube.com/@taejangofficial' }
-    ] },
     TaejangEmployeeOrganization: { open: () => employeeViews.push('organization') },
     TaejangEmployeeManagement: { openEmployeeManagement: view => employeeViews.push(view || 'existing') },
     TaejangAccountApproval: { openAccountApproval: () => { approvalOpens += 1; } },
@@ -101,6 +96,7 @@ async function makeDashboard(route) {
   };
   const sandbox = { location: {href:'https://fixture.test/app/'}, URL, history: {pushState(){}}, window, document, CustomEvent: FakeCustomEvent, Intl, Date, Set, Array, Promise, console };
   vm.runInNewContext(navigationRegistry, sandbox, { filename: 'platform-navigation-registry.js' });
+  vm.runInNewContext(officialChannelConfig, sandbox, { filename: 'official-channel-config.js' });
   vm.runInNewContext(source, sandbox, { filename: 'dashboard-shell.js' });
   document.dispatchEvent(new FakeCustomEvent('taejang-app-ready', { detail: { route, label: route } }));
   await nextTurn();
@@ -312,7 +308,7 @@ test('menu regrouping preserves every active canonical destination and restricte
     'payroll.manage', 'payslip.issue', 'notice.manage', 'daily_briefing.manage', 'promotion.write',
     'promotion.review', 'promotion.revision', 'promotion.sent', 'promotion.publication', 'promotion.existing',
     'homepage.content', 'homepage.direct',
-    'platform.settings', 'public.homepage', 'public.blog', 'public.youtube'
+    'platform.settings', 'public.homepage', 'public.blog', 'public.youtube', 'public.baromulryu'
   ];
   assert.deepEqual(plain(registry.items()).map(item => item.key).sort(), expectedKeys.sort());
   assert.deepEqual(plain(registry.byKey('strategy.reports').visibleRoles), ['operations_manager']);
@@ -350,7 +346,8 @@ test('legacy personal category preferences migrate once without losing ordering 
 
 test('official channels use the same canonical accordion hierarchy as other sidebar categories', () => {
   assert.match(source, /TaejangOfficialChannels\?\.list/);
-  assertOrdered(officialChannelConfig, ['homepage', 'blog', 'youtube']);
+  assertOrdered(officialChannelConfig, ['homepage', 'blog', 'youtube', 'baromulryu']);
+  assert.match(officialChannelConfig, /id: 'baromulryu', label: '바로물류', href: 'https:\/\/baromulryu\.pages\.dev\//);
   assert.ok(officialChannelConfig.indexOf("label: '홈페이지'") < officialChannelConfig.indexOf("label: '공식 블로그'"));
   assert.ok(officialChannelConfig.indexOf("label: '공식 블로그'") < officialChannelConfig.indexOf("label: '공식 유튜브'"));
   assert.match(officialChannelConfig, /https:\/\/youtube\.com\/@taejangofficial/);
