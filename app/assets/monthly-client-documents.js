@@ -777,10 +777,16 @@
       dialog.close();
       await saveMonth();
     }));
+    let requiredWork;
     if(step){
       const settings=el('details');
       settings.append(el('summary','세부 조정'));
       stageField.remove();choices.remove();hint.remove();
+      if(step===1 && !model.activities && !options.work.trim()){
+        const work=controls.querySelector('textarea[aria-label="수행 내용 (줄마다 한 항목)"]');
+        requiredWork=work.closest('label');
+        requiredWork.remove();
+      }
       if(step===2){
         actualSection.remove();
         actualSection.querySelector('summary').textContent='실제 수행일과 내용 확인';
@@ -792,6 +798,7 @@
         }
       }
       settings.append(...controls.children);
+      if(requiredWork)controls.append(requiredWork);
       if(step===2)controls.append(actualSection);
       controls.append(settings);
       pdf.textContent='직인 PDF 받기';
@@ -809,6 +816,11 @@
       if(!step)form.append(sentPdfPanel(company,sourceMonth,available));
     }
     dialog.append(form);root.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+    if(step===1 && !model.activities && !options.work.trim()){
+      feedback.textContent='수행 내용을 입력하고 미리보기를 눌러 주세요.';
+      form.querySelector('textarea').focus();
+      return;
+    }
     if(step===2){feedback.textContent='실제 수행일과 내용을 확인하고 미리보기를 눌러 주세요.';return;}
     if(selectedDocument)preview.click();
     else if(company)feedback.textContent='미리보기를 누르면 확정된 월의 PDF·Word 다운로드와 인쇄를 사용할 수 있습니다.';
