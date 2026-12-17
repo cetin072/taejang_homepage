@@ -1,7 +1,10 @@
+import { prepareMonthlyPdf } from '../scripts/build-monthly-pdf.mjs';
+import { PDFDocument } from 'pdf-lib';
 import { existsSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { chromium } from 'playwright';
+await prepareMonthlyPdf(process.cwd());
 const browser = await chromium.launch({executablePath:process.env.CHROME_PATH || ['/usr/bin/google-chrome','/usr/bin/chromium','/usr/bin/chromium-browser'].find(existsSync),args:['--no-sandbox']});
 const fixture = `<!doctype html><html lang="ko"><meta charset="utf-8"><base href="/app/"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/staff/assets/staff.css"><link rel="stylesheet" href="/app/assets/monthly-client-documents.css"><div id="dashboard-main"></div><script>
 const ids=['beomhan','samhyeon','cheongwoo-bj','hyundai-bng-steel'];
@@ -463,8 +466,68 @@ try {
  },Array.from(zipBytes));
  assert.equal(files[0],8);
  assert.match(files[1],/급식 봉사.*예정|예정.*급식 봉사/s);
+ // All seven non-empty subsets, including a resend with an actual date change.
+ await btn('발송 서류 미리보기').click();
+ await dialog.getByText('교육·홍보·사진',{exact:true}).click();
+ await dialog.getByLabel('실제 수행일 (여러 날은 쉼표로 구분)').fill('2026-10-14, 2026-10-23');
+ await dialog.getByLabel('실제 수행 내용 2').fill('식탁 정리');
+ await dialog.getByLabel('수행일과 활동별 실제 내용을 확인했습니다').check();
+ const pdfPaths={};
+ for(const [stage,count] of [['notice',1],['quote',1],['report',1],['advance',2],['noticeReport',2],['quoteReport',2],['resend',3]]){
+   await dialog.getByLabel('발행 문서').selectOption(stage);
+   assert.equal(await dialog.locator('.mcd-document-picks input:checked').count(),count);
+   await btn('미리보기').click();
+   await dialog.locator('iframe:visible').waitFor({timeout:5000});
+   const pages=dialog.frameLocator('iframe').locator('.sheet');
+   assert.equal(await pages.count(),count);
+   const text=await pages.allTextContents();
+   if(stage==='resend'){
+     assert.match(text[0],/2026\. 10\. 12\..*22일.*배식 보조/s);
+     assert.match(text[1],/22.*급식 봉사/s);
+     assert.match(text[2],/23.*식탁 정리/s);
+   }
+   if(width===1440||stage==='resend'){
+     const fileEvent=page.waitForEvent('download',{timeout:15000});
+     await btn('PDF 다운로드').click();
+     const file=await fileEvent;
+     assert.match(file.suggestedFilename(),/beomhan\.pdf$/);
+     pdfPaths[stage]=await file.path();
+     if(process.env.MONTHLY_RENDER_OUTPUT)await file.saveAs(process.env.MONTHLY_RENDER_OUTPUT+"/selection-"+stage+".pdf");
+     const doc=await PDFDocument.load(await fs.readFile(pdfPaths[stage]));
+     assert.equal(doc.getPageCount(),count);
+     assert.equal(doc.getSubject(),'taejang-monthly/2026-10/beomhan');
+   }
+ }
+ await dialog.locator('.mcd-document-picks input[value=quote]').uncheck();
+ assert.equal(await dialog.getByLabel('발행 문서').inputValue(),'noticeReport');
+ assert.equal(await btn('PDF 다운로드').isDisabled(),true);
+ if(width===1440){
+   await dialog.getByText('3차 · 기존 발송 PDF 그대로 합치기').click();
+   await dialog.getByLabel('1차 공문·견적서 (2쪽)').setInputFiles(pdfPaths.advance);
+   await dialog.getByLabel('2차 결과보고서 PDF').setInputFiles(pdfPaths.report);
+   await dialog.getByLabel('두 파일의 회사명·기준 월과 내용을 확인했습니다').check();
+   const fileEvent=page.waitForEvent('download',{timeout:8000});
+   await btn('발송본 합쳐서 PDF 받기').click();
+   const doc=await PDFDocument.load(await fs.readFile(await (await fileEvent).path()));
+   assert.equal(doc.getPageCount(),3);
+ }
+ await btn('닫기').click();
  console.log('PERSONAL_MENU_MONTHLY_DOCUMENT_BROWSER_PASS width='+width);
  await page.close();
  }
 } finally {await browser.close();}
 
+
+// Both source files can have two pages when the second mailing repeated the quote.
+const {mergeSent}=await import('../app/assets/monthly-client-document-pdf.mjs');
+async function makeSource(widths,subject){
+ const doc=await PDFDocument.create();
+ if(subject)doc.setSubject(subject);
+ widths.forEach(width=>doc.addPage([width,842]));
+ return new Blob([await doc.save()]);
+}
+const sources=[await makeSource([502,501]),await makeSource([504,503])];
+await assert.rejects(mergeSent(sources,'2026-11/example','sample'),/쪽수/);
+const merged=await mergeSent(sources,'2026-11/example','sample',{quoteFirst:true,reportSecond:true});
+assert.deepEqual((await PDFDocument.load(await merged.arrayBuffer())).getPages().map(p=>p.getWidth()),[501,502,503]);
+await assert.rejects(mergeSent([sources[0],await makeSource([503],'taejang-monthly/2026-11/other')],'2026-11/example','sample'),/다른 PDF/);

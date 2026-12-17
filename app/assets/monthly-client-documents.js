@@ -282,17 +282,78 @@
       ...output.shared,...(company?output.companies?.[company.id]:{})};
   }
 
+  const selections={
+    notice:['notice'],quote:['quote'],report:['report'],
+    advance:['notice','quote'],noticeReport:['notice','report'],quoteReport:['quote','report'],
+    resend:['notice','quote','report']
+  };
+  const labels={notice:'공문',quote:'견적서',report:'용역 수행 결과보고서'};
+  function selectionTitle(stage){
+    return selections[stage]?.map(key=>labels[key]).join('·') ||
+      (stage==='bundle'?'재발행 공문·견적서·용역 수행 결과보고서':'견적서·용역 수행 결과보고서');
+  }
+  function downloadFile(blob,name){
+    const url=URL.createObjectURL(blob),anchor=el('a');
+    anchor.download=name.replace(/[\\/:*?"<>|]/g,'-');
+    anchor.href=url;document.body.append(anchor);anchor.click();anchor.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }
+
+  function sentPdfPanel(company,month,valid){
+    const box=el('details',undefined,'mcd-sent');
+    box.append(el('summary','3차 · 기존 발송 PDF 그대로 합치기'),
+      el('p',month+' · '+company.name+'에 보낸 두 PDF를 순서대로 선택하세요. 파일은 이 기기에서만 처리합니다. 공단 증빙은 별도로 첨부하세요.'));
+    const first=field('1차 공문·견적서 (2쪽)','','file',reset);
+    const second=field('2차 결과보고서 PDF','','file',reset);
+    const order=field('1차 순서','notice','select',reset,{choices:[['notice','공문 → 견적서'],['quote','견적서 → 공문']]});
+    const layout=field('2차 구성','single','select',reset,{choices:[['single','결과보고서만 (1쪽)'],['double','견적서 → 결과보고서 (두 번째 쪽만 사용)']]});
+    const fileInputs=[first,second].map(label=>label.querySelector('input'));
+    for(const input of fileInputs)input.accept='.pdf,application/pdf';
+    const check=el('input'),line=el('label',undefined,'mcd-check'),message=el('p');
+    message.setAttribute('role','status');
+    check.type='checkbox';
+    line.append(check,'두 파일의 회사명·기준 월과 내용을 확인했습니다');
+    let revision=0;
+    function reset(){revision++;check.checked=false;message.textContent='';save.disabled=true;}
+    const save=button('발송본 합쳐서 PDF 받기',async()=>{
+      if(!check.checked||!valid())return;
+      const id=revision;
+      save.disabled=true;
+      message.textContent='두 발송본을 합치고 있습니다.';
+      const name=month+'_'+company.key+'_공문·견적서·결과보고서';
+      try{
+        const {mergeSent}=await import('./monthly-client-document-pdf.mjs');
+        const pdf=await mergeSent(fileInputs.map(i=>i.files[0]),month+'/'+company.id,name,{
+          quoteFirst:order.querySelector('select').value==='quote',
+          reportSecond:layout.querySelector('select').value==='double'
+        });
+        if(id!==revision||!valid()||!check.checked)return;
+        downloadFile(pdf,name+'.pdf');message.textContent='3쪽 PDF를 만들었습니다. 공단 산입 증빙도 함께 첨부하세요.';
+      }catch(error){
+        if(id===revision&&valid())message.textContent=/[가-힣]/.test(error.message)?error.message:'암호가 없고 정상적으로 열리는 PDF를 선택해 주세요.';
+      }finally{if(id===revision)save.disabled=!check.checked;}
+    });
+    save.disabled=true;
+    check.onchange=()=>{revision++;message.textContent='';save.disabled=!check.checked;};
+    const inputs=el('div',undefined,'mcd-grid');
+    for(const [file,format] of [[first,order],[second,layout]]){
+      const column=el('div');column.append(file,format);inputs.append(column);
+    }
+    box.append(inputs,line,save,message);
+    return box;
+  }
+
   async function makeStage(model,company,options,assets){
-    const stage=['notice','advance','quote','report'].includes(options.stage)?options.stage:'result';
+    const stage=Object.hasOwn(selections,options.stage)?options.stage:'result';
     const plan=options.stage==='bundle'?'single_bundle':options.stage==='skipped'?'notice_skipped':'three_step';
     const actualDates=options.actual.split(',').map(x=>x.trim()).filter(Boolean);
     const confirmed=options.actual.trim() && options.actual===options.confirmedActual;
-    if(stage==='result'||stage==='report'){
+    if(stage==='result'||selections[stage]?.includes('report')){
       if(!actualDates.length)throw new Error('REQUIRED_ACTUAL_PERFORMANCE_DATES');
       if(!confirmed)throw new Error('UNCONFIRMED_ACTUAL_PERFORMANCE_DATES');
     }
-    const common={...model,noticeDate:options.noticeDate,bundleIssueDate:options.bundleIssueDate,quoteDate:options.quoteDate,reportDate:options.reportDate,
-      perfDates:model.perfDates || [model.perfDate],actualPerfDates:confirmed?actualDates:[],
+    const common={...model,noticeDate:options.noticeDate,bundleIssueDate:options.bundleIssueDate,quoteDate:options.quoteDate,reportDate:options.reportDate||(confirmed?actualDates.at(-1):''),
+      perfDates:model.perfDates || [model.perfDate],actualPerfDates:confirmed && !['quote','advance','notice'].includes(stage)?actualDates:[],
       completedActivities:options.completedActivities,safetySummary:options.safetySummary,
       serviceType:'custom',customService:{item:options.item,report:options.name,work:options.work.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)},
       workDescription:options.work.trim(),safety:{mode:options.mode},promotion:{status:options.promotion},photoSets:options.photos};
@@ -326,7 +387,7 @@
     const dialog=el('dialog'), form=el('div',undefined,'mcd-panel');
     dialog.className='mcd-email-dialog app-authoring-dialog';dialog.style.cssText='width:min(96vw,1020px);max-height:92vh;overflow:auto';
     const model=structuredClone(state.common), sourceMonth=activeMonthKey, sourceRevision=revision, owner=authoritySequence;
-    const available=()=>dialog.isConnected && owner===authoritySequence && currentCapability() && activeMonthKey===sourceMonth && revision===sourceRevision;
+    const available=()=>dialog.open && dialog.isConnected && owner===authoritySequence && currentCapability() && activeMonthKey===sourceMonth && revision===sourceRevision;
     const output=model.documentOutput?.month===sourceMonth ? model.documentOutput : {};
     const shared=output.shared || {};
     const saved=company ? output.companies?.[company.id] : null;
@@ -336,12 +397,13 @@
       if(!options.actual)options.actual=model.activities.map(row=>row.date).join(', ');
     }
     if(selectedDocument)options.stage=selectedDocument;
+    else if(company && !saved?.stage && !shared.stage)options.stage='advance';
     const original=structuredClone(options);
     const controls=el('div',undefined,'mcd-grid'),feedback=el('p'),actions=el('div',undefined,'mcd-actions');
     const frame=el('iframe');frame.title='발송 문서 미리보기';frame.style.cssText='width:100%;height:58vh;border:1px solid #ddd';frame.hidden=true;
     feedback.setAttribute('role','status');
     let pair=null,sequence=0;
-    function invalidate(){sequence++;pair=null;frame.hidden=true;word.disabled=print.disabled=true;feedback.textContent='';}
+    function invalidate(){sequence++;pair=null;frame.hidden=true;word.disabled=print.disabled=pdf.disabled=true;feedback.textContent='';}
     let group=controls;
     function section(name){const details=el('details');details.append(el('summary',name));group=el('div',undefined,'mcd-grid');details.append(group);controls.append(details);}
     const add=(label,key,type,choices,afterChange)=>{
@@ -350,24 +412,71 @@
     };
     const word=button('Word 받기',()=>{
       if(!pair || !available())return;
-      const url=URL.createObjectURL(pair.blob),a=el('a');a.download=pair.name+'.docx';a.href=url;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+      downloadFile(pair.blob,pair.name+'.docx');
     });
+    const pdf=button('PDF 다운로드',async()=>{
+      if(!pair||!available()||record?.status!=='confirmed')return;
+      const current=pair;
+      pdf.disabled=true;
+      feedback.textContent='PDF를 만들고 있습니다.';
+      try{
+        const {previewPdf}=await import('./monthly-client-document-pdf.mjs');
+        if(!available()||pair!==current)return;
+        const blob=await previewPdf(frame,sourceMonth+'/'+company.id,current.name);
+        if(!available()||pair!==current)return;
+        downloadFile(blob,current.name+'.pdf');
+        feedback.textContent='PDF를 만들었습니다.';
+      }catch(error){
+        if(available()&&pair===current)feedback.textContent=/[가-힣]/.test(error.message)?error.message:'PDF를 생성하지 못했습니다. 인쇄에서 PDF로 저장해 주세요.';
+      }finally{if(available()&&pair===current)pdf.disabled=false;}
+    },true);
     const print=button('인쇄 · PDF로 저장',()=>{if(pair && available())frame.contentWindow.print();});
     invalidate();
-    const stageField=add('발행 문서','stage','select',[['notice','공문'],...(model.activities?[['advance','공문·견적서']]:[]),['quote','견적서'],['report','용역 수행 결과보고서'],['result','견적서·결과보고서'],['skipped','견적서·결과보고서 (공문 생략)'],['bundle','공문·견적서·결과보고서 합본']]);
+    const stageField=add('발행 문서','stage','select',[
+      ['advance','1차 · 공문 + 견적서 (매월 중순)'],['report','2차 · 결과보고서 (용역 수행 후)'],
+      ['resend','3차 · 공문 + 견적서 + 결과보고서 (산입 증빙 송부 시)'],
+      ['notice','공문만'],['quote','견적서만'],['noticeReport','공문 + 결과보고서'],['quoteReport','견적서 + 결과보고서'],
+      ['result','수행 내역 반영 견적서 + 결과보고서'],['skipped','견적서·결과보고서 (공문 생략)'],
+      ['bundle','완료 공문 새로 발행 + 견적서 + 결과보고서']
+    ]);
+    const stageSelect=stageField.querySelector('select');
+    const choices=el('fieldset',undefined,'mcd-document-picks');
+    const hint=el('p',undefined,'mcd-document-hint');
+    choices.append(el('legend','PDF에 포함할 서류'));
+    const checks=Object.keys(labels).map(key=>{
+      const label=el('label',undefined,'mcd-check'),check=el('input');
+      check.type='checkbox';check.value=key;
+      label.append(check,labels[key]);choices.append(label);
+      check.onchange=()=>{
+        const selected=checks.filter(c=>c.checked).map(c=>c.value);
+        const found=Object.keys(selections).find(k=>selections[k].join()===selected.join());
+        if(!found){check.checked=true;hint.textContent='문서를 한 개 이상 선택해 주세요.';return;}
+        stageSelect.value=found;
+        stageSelect.dispatchEvent(new Event('change'));
+      };
+      return check;
+    });
+    if(company)controls.append(choices,hint);
     section('문서 날짜');
     const noticeField=add('공문일','noticeDate','date');
     const bundleIssueField=add('합본 공문 발행일','bundleIssueDate','date');
     add('견적일','quoteDate','date');
-    add('결과보고일','reportDate','date');
+    const reportField=add('결과보고일','reportDate','date');
+    if(model.activities)reportField.append(el('small','비우면 확인한 마지막 실제 수행일을 사용합니다.'));
     const dateSection=bundleIssueField.closest('details'), bundleDateInput=bundleIssueField.querySelector('input');
     const syncNoticeDateFields=()=>{
       const isBundle=options.stage==='bundle';
+      const picked=selections[options.stage] || (isBundle?selections.resend:selections.quoteReport);
+      for(const check of checks)check.checked=picked.includes(check.value);
+      hint.textContent=isBundle?'새 발행일과 완료 문구를 사용하는 합본입니다. 기존 공문 재송부는 3차를 선택하세요.':
+        options.stage==='resend'?'기존 공문일과 예정 일정을 유지합니다. 직인 등 발송 원본은 아래에서 합치고 공단 증빙은 별도로 첨부하세요.':
+        picked.includes('report')?'실제 수행일과 내용을 확인해 주세요. 결과보고일은 문서 날짜에서 바꿀 수 있습니다.':
+        picked.length===1?'선택한 서류 한 장을 PDF로 내려받습니다.':'선택한 서류를 공문, 견적서 순서로 PDF 한 개에 담습니다.';
       noticeField.style.display=isBundle?'none':'';
       bundleIssueField.style.display=isBundle?'':'none';
       bundleDateInput.required=isBundle;
     };
-    stageField.querySelector('select').addEventListener('change',syncNoticeDateFields);
+    stageSelect.addEventListener('change',syncNoticeDateFields);
     syncNoticeDateFields();
     section('수행 내용과 품목');
     if(!model.activities)add('수행 내용 (줄마다 한 항목)','work','textarea');
@@ -414,19 +523,19 @@
       try{
         const assets=await window.MonthlyClientDocumentDocx.loadAssets('monthly-stages-1');
         const blob=await makeStage(model,company,options,assets);
-        const name=String(model.year).slice(2)+'년 '+model.month+'월 '+({notice:'공문',advance:'공문·견적서',quote:'견적서',report:'용역 수행 결과보고서',result:'견적서·용역 수행 결과보고서',skipped:'견적서·용역 수행 결과보고서',bundle:'공문·견적서·용역 수행 결과보고서'}[options.stage])+'_'+company.key;
+        const name=String(model.year).slice(2)+'년 '+model.month+'월 '+selectionTitle(options.stage)+'_'+company.key;
         const {previewWord}=await import('./monthly-client-document-preview.mjs');
         const bytes=await blob.arrayBuffer();
         if(!available()||request!==sequence)return;
         await previewWord(frame,bytes,name);
         if(!available()||request!==sequence)return;
         frame.hidden=false;
-        if(model.activities && Array.from(frame.contentDocument.querySelectorAll('.sheet')).some(page=>page.offsetHeight>1124)){
+        if(Array.from(frame.contentDocument.querySelectorAll('.sheet')).some(page=>page.offsetHeight>1124)){
           feedback.textContent='A4 한 쪽을 초과한 문서가 있습니다. 활동 문구와 줄바꿈을 확인해 주세요.';
           return;
         }
-        pair={blob,name};word.disabled=print.disabled=record?.status!=='confirmed';
-        feedback.textContent=word.disabled?'저장한 월을 확정하면 Word와 인쇄를 사용할 수 있습니다.':'';
+        pair={blob,name};word.disabled=print.disabled=pdf.disabled=record?.status!=='confirmed';
+        feedback.textContent=word.disabled?'저장한 월을 확정하면 PDF·Word 다운로드와 인쇄를 사용할 수 있습니다.':'';
       }catch(error){
         if(!available()||request!==sequence)return;
         feedback.textContent=friendlyError(error);
@@ -454,9 +563,10 @@
       dialog.close();
       await saveMonth();
     }));
-    if(company)actions.append(preview,word,print);
+    if(company)actions.append(preview,pdf,word,print);
     actions.append(button('닫기',()=>dialog.close()));
     form.append(el('h3',company?company.name+' 발송 서류':'서류 공통 설정'),controls,actions,feedback,frame);
+    if(company && record?.status==='confirmed')form.append(sentPdfPanel(company,sourceMonth,available));
     dialog.append(form);root.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
     if(selectedDocument)preview.click();
   }
