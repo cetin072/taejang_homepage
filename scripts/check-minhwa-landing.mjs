@@ -31,7 +31,7 @@ assert.match(hero, /<img src="assets\/images\/workplace\/minhwa-fish-scale-paint
 assert.doesNotMatch(hero, /minhwa-gallery-hero-/);
 const gallery = html.match(/<section class="mh-section mh-exhibition"[^>]*>[\s\S]*?<\/section>/)?.[0] || '';
 const works = [...gallery.matchAll(/<figure class="mh-(?:artwork|exhibition-view)">([\s\S]*?)<\/figure>/g)];
-assert.equal(works.length, 11);
+assert.equal(works.length, 10);
 const photos = new Set();
 for (const [, figure] of works) {
   const image = figure.match(/<a class="mh-image-link" href="(assets\/images\/minhwa\/minhwa-work-\d{2}\.webp)"[^>]*>\s*<img src="\1" width="\d+" height="\d+"[^>]*loading="lazy"/);

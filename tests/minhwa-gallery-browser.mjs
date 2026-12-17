@@ -82,7 +82,7 @@ try {
     const gallery = page.locator('#mh-gallery');
     assert.ok(await gallery.locator('.mh-exhibition-view img').isVisible());
     const artworkImages = gallery.locator('.mh-artwork-grid img');
-    assert.equal(await artworkImages.count(), 10);
+    assert.equal(await artworkImages.count(), 9);
     for (const image of await artworkImages.all()) {
       await image.scrollIntoViewIfNeeded();
       await image.evaluate(img => img.decode());
