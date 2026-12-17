@@ -38,7 +38,7 @@ try{
   };
   await page.goto(base+'/tests/browser/employee-profile-gate.html');
   await page.evaluate(()=>{
-   const positions=[{id:'worker',code:'general_worker',name:'일반 근로자'},{id:'ops',code:'operations_manager',name:'운영총괄'},{id:'lead',code:'department_lead',name:'팀장'},{id:'position',code:'staff',name:'사원'}];
+   const positions=[{id:'worker',code:'general_worker',name:'일반 근로자',sort_order:90},{id:'ops',code:'operations_manager',name:'운영총괄',sort_order:20},{id:'lead',code:'department_lead',name:'팀장',sort_order:40},{id:'position',code:'staff',name:'사원',sort_order:80}];
    fixtureContext.positions=positions;
    for(const [index,position] of [[0,positions[0]],[1,positions[2]],[2,positions[1]]])Object.assign(fixtureContext.employees[index],{position_id:position.id,position_name:position.name});
    fixtureContext.employees[3].position_id=null;
@@ -54,9 +54,10 @@ try{
    assert.equal(await page.getByLabel('정렬',{exact:true}).locator('option').count(),6);
    assert.equal(await page.locator('.employee-list-row').first().getAttribute('data-employee-id'),'fixture-2');
    const shifts=page.locator('.employee-list-shift');
-   assert.deepEqual(await shifts.locator('h3').allTextContents(),['일반 근로자 · 오전반','일반 근로자 · 오후반','일반 근로자 · 근무반 미지정']);
+   assert.deepEqual(await shifts.locator('h3').allTextContents(),['사원 · 오전반','사원 · 오후반','사원 · 근무반 미지정','일반 근로자 · 오후반']);
    assert.deepEqual(await shifts.nth(0).locator('[data-employee-id]').evaluateAll(rows=>rows.map(r=>r.dataset.employeeId)),['fixture-4','fixture-5']);
-   assert.deepEqual(await shifts.nth(1).locator('[data-employee-id]').evaluateAll(rows=>rows.map(r=>r.dataset.employeeId)),['fixture-0','fixture-6']);
+   assert.deepEqual(await shifts.nth(1).locator('[data-employee-id]').evaluateAll(rows=>rows.map(r=>r.dataset.employeeId)),['fixture-6']);
+   assert.deepEqual(await shifts.nth(3).locator('[data-employee-id]').evaluateAll(rows=>rows.map(r=>r.dataset.employeeId)),['fixture-0']);
    assert.match(await page.locator('[data-employee-id="fixture-3"]').innerText(),/직책 미지정/);
    await page.getByLabel('정렬',{exact:true}).selectOption('employee_desc');
    assert.equal(await page.locator('.employee-list-row').first().getAttribute('data-employee-id'),'fixture-49');
