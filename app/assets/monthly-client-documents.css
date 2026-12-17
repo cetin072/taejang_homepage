@@ -263,3 +263,17 @@
 .service-document-workspace > .mcd-actions button{flex:0 1 auto}
 @media(max-width:600px){.service-document-workspace > .mcd-actions{gap:4px}
 .service-document-workspace > .mcd-actions button{font-size:13px;padding:7px 5px;flex:1 1 auto;min-width:0}}
+
+.mcd-dispatch{margin:16px 0 20px;border-block:1px solid var(--line,#d8dfdb);padding:16px 0}
+.mcd-dispatch .help{font-size:.9rem;line-height:1.5;color:var(--sub,#52635d)}
+.mcd-dispatch-row{display:grid;align-items:center;grid-template-columns:minmax(108px,.8fr) repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.mcd-dispatch-row .mcd-button{display:grid;gap:4px;min-height:64px;align-content:center;padding:9px 6px;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+.mcd-dispatch-row .mcd-button small{font-size:.8rem;font-weight:500}
+.mcd-dispatch-row .mcd-button:disabled{opacity:1;background:#f1f4f6;color:#586675;border:1px solid #dae1e7}
+.mcd-dispatch-row .mcd-button.is-sent{background:#edf7f2;color:#17573e;border:1px solid #bfdccc}
+.mcd-draft input,.mcd-draft textarea{box-sizing:border-box;width:100%;padding:10px;margin:8px 0;border:1px solid #d8dfdb;border-radius:8px;font:inherit}
+.mcd-draft summary{cursor:pointer;font-weight:600;padding:10px 0}
+@media(max-width:760px){
+ .mcd-dispatch-row{grid-template-columns:1fr;gap:5px;margin-top:14px}
+ .mcd-dispatch-row .mcd-button{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:8px 10px;text-align:left;flex-wrap:wrap}
+}
