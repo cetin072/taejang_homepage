@@ -54,6 +54,8 @@ export async function previewWord(frame, bytes, filename) {
         const fill=attr(child(pr,'shd'),'fill');
         if(/^[0-9a-f]{6}$/i.test(fill))cell.style.backgroundColor='#'+fill;
         for(const p of Array.from(tc.children).filter(x=>x.localName==='p'))cell.append(paragraph(p));
+        // Reserve room for the 18 mm seal without covering adjacent supplier rows.
+        if(cell.previousElementSibling?.textContent.replace(/\s/g,'')==='대표자')cell.style.height='20mm';
       }
     }
     return tbl;
