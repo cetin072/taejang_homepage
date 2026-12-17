@@ -155,16 +155,25 @@
       .attendance-holiday-work h3 { margin:0; }
       .attendance-holiday-work p { margin:8px 0 12px; line-height:1.5; }
       .attendance-holiday-work-list { display:grid; gap:8px; }
-      .attendance-field-dialog { box-sizing:border-box; width:min(680px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); padding:clamp(16px,4vw,24px); border:1px solid var(--app-border,#cfdcd4); border-radius:16px; color:var(--app-text,#1b3026); }
+      .attendance-field-dialog { box-sizing:border-box; width:min(760px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); padding:clamp(12px,3vw,18px); border:1px solid var(--app-border,#cfdcd4); border-radius:16px; color:var(--app-text,#1b3026); }
       .attendance-field-dialog::backdrop { background:rgba(15,23,42,.48); }
-      .attendance-field-dialog h2 { margin:0 0 16px; }
-      .attendance-field-dialog form,.attendance-field-settings { display:grid; gap:12px; }
+      .attendance-field-dialog h2 { margin:0 0 6px; }
+      .attendance-field-dialog form,.attendance-field-settings { display:grid; gap:5px; }
       .attendance-field-settings { grid-template-columns:repeat(2,minmax(0,1fr)); }
       .attendance-field-mode { grid-column:1/-1; }
       .attendance-field-dialog fieldset { min-width:0; margin:0; padding:4px 10px 8px; border:1px solid var(--app-border,#cfdcd4); border-radius:10px; }
       .attendance-field-dialog legend { padding:0 4px; font-size:.92rem; font-weight:750; }
       .attendance-field-participants { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:8px; max-height:clamp(176px,calc(100dvh - 514px),360px); overflow:auto; padding:4px; }
-      .attendance-field-participants small { display:block; }
+      .attendance-field-participants small { display:block; font-size:12px; line-height:1.3; }
+      .attendance-field-participants label[hidden] { display:none !important }
+      .attendance-field-participants label:has(:checked) { background:#e5f3ec; border-radius:6px; }
+      .attendance-field-dialog .attendance-field-hint { font-size:13px; line-height:1.4; margin:0; }
+      .app-authoring-dialog.attendance-field-dialog .app-authoring-inline :is(input[type=date],input[type=time],input[type=search],input[type=text],input:not([type]),select) {
+        --authoring-field-height:38px; padding:5px 8px;
+      }
+      .app-authoring-dialog.attendance-field-dialog .app-authoring-inline .form-actions { position:sticky; bottom:0; background:white; margin:0; padding:4px 0; }
+      .attendance-field-dialog .field-help:not(:empty) { margin:4px 0; font-size:13px; }
+      .attendance-field-dialog .attendance-field-settings label { gap:2px; }
       .attendance-field-dialog .error { margin:0; color:#862f29; }
       .attendance-field-dialog .error:empty,.attendance-field-dialog .field-help:empty { position:absolute; clip-path:inset(50%); }
       .attendance-field-dialog .form-actions { justify-content:flex-end; }
@@ -834,7 +843,14 @@
     const start = el('input'); start.type = 'time'; start.required = true; start.defaultValue = '09:00';
     const end = el('input'); end.type = 'time'; end.required = true; end.defaultValue = '12:00';
     const mode = el('select');
-    mode.append(new Option('현장 출근 → 현장 퇴근', 'both'), new Option('평소 근무지 출근 → 현장 퇴근', 'out'));
+    mode.append(new Option('평소 근무지 출근 → 현장 퇴근', 'out'), new Option('현장 출근 → 현장 퇴근', 'both'));
+    site.placeholder = '예: 환경정비';
+    const hint = el('p', '', 'attendance-field-hint');
+    function explain() {
+      const rule = mode.value === 'out' ? '출근은 평소대로, 퇴근은 본사·현장 어디서나' : '출근과 퇴근 모두 위치 제한 없이';
+      hint.textContent = '선택한 직원만 당일 ' + rule + ' 가능합니다. 퇴근은 종료 1시간 전부터 1시간 후까지입니다.';
+    }
+    mode.addEventListener('change', explain);
     settings.append(
       field('근무일', date, 'attendance-field-day'),
       field('현장명', site, 'attendance-field-site'),
@@ -849,14 +865,21 @@
     rosterMessage.setAttribute('role', 'status');
     const retry = el('button', '직원 다시 조회', 'button button-quiet');
     retry.type = 'button';
-    selection.append(el('legend', '참여 직원'), rosterMessage, participants, retry);
+    const legend = el('legend', '참여 직원');
+    legend.setAttribute('aria-live','polite');
+    const search = el('input', null, 'attendance-field-find');
+    search.type = 'search';
+    search.placeholder = '이름 · 사번 · 오전반 / 오후반 검색';
+    search.setAttribute('aria-label','참여 직원 검색');
+    search.addEventListener('keydown', event => { if (event.key === 'Enter') event.preventDefault(); });
+    selection.append(legend, search, rosterMessage, participants, retry);
     const formMessage = el('p', '', 'error');
     formMessage.setAttribute('role', 'status');
     const save = el('button', '현장근무 저장', 'button'); save.type = 'submit';
     const cancel = el('button', '취소', 'button button-quiet'); cancel.type = 'button';
     const actions = el('div', null, 'form-actions');
     actions.append(cancel, save);
-    form.append(settings, selection, formMessage, actions);
+    form.append(settings, hint, selection, formMessage, actions);
     dialog.append(title, form);
 
     let rosterRequest = 0;
@@ -866,24 +889,61 @@
       participants.querySelectorAll('input:checked'), input => input.value
     );
 
+    function updateSelection() {
+      const query = search.value.trim().toLowerCase();
+      const checked = selectedEmployees();
+      legend.textContent = '참여 직원 · ' + checked.length + '명 선택';
+      let visible = 0;
+      const conflicts = [];
+      for (const label of participants.children) {
+        label.hidden = !label.textContent.toLowerCase().includes(query);
+        if (!label.hidden) visible++;
+        const box = label.querySelector('input');
+        if (box.checked && box.dataset.minutes && start.value && end.value &&
+          Number(box.dataset.minutes) !== (end.valueAsNumber - start.valueAsNumber) / 60000) {
+          conflicts.push(box.dataset.name);
+        }
+      }
+      if (!rosterDate) return;
+      const notices = [];
+      if (!visible && query) notices.push('검색 결과가 없습니다.');
+      const hidden = Array.from(participants.querySelectorAll('label[hidden] input:checked'), box => box.dataset.name);
+      if (hidden.length) notices.push('검색 외 선택 유지 · ' + hidden.join(', '));
+      if (conflicts.length) notices.push('기존 근무시간과 다릅니다. 휴게시간과 근무시간 확인 · ' + conflicts.join(', '));
+      rosterMessage.textContent = notices.join(' / ');
+    }
+    search.addEventListener('input', updateSelection);
+    participants.addEventListener('change', updateSelection);
+    start.addEventListener('input', updateSelection);
+    end.addEventListener('input', updateSelection);
     function showEmployees(employeeRows, requestedDate) {
       const selected = new Set(selectedEmployees());
       const options = employeeRows.filter(row => row.employee_uuid).map(row => {
         const checkbox = el('input');
         checkbox.type = 'checkbox';
         checkbox.value = row.employee_uuid;
-        checkbox.checked = selected.has(checkbox.value);
+        const leave = Boolean(row.attendance_status?.leave_portion);
+        const unavailable = row.field_eligible === false || leave || row.account_active === false || row.account_linked === false;
+        checkbox.disabled = unavailable;
+        checkbox.checked = !unavailable && selected.has(checkbox.value);
+        checkbox.dataset.name = row.display_name || '직원';
+        checkbox.dataset.minutes = row.shift_minutes || '';
         const label = el('label');
         const name = el('span', row.display_name || '직원');
         if (row.employee_id) name.append(el('small', row.employee_id));
+        const group = {morning:'오전반',afternoon:'오후반',full_day:'종일',remote:'자택'}[row.roster_group];
+        const hours = row.shift_start && row.shift_end ? time(row.shift_start) + '–' + time(row.shift_end) : '';
+        const detail = [group, hours, leave ? '휴가' : unavailable ? '배정 불가' : ''].filter(Boolean).join(' ');
+        if (detail) name.append(el('small',detail));
         label.append(checkbox, name);
         return label;
       });
       participants.replaceChildren(...options);
       rosterDate = requestedDate;
+      updateSelection();
       participants.hidden = !options.length;
       save.disabled = !options.length;
-      rosterMessage.textContent = options.length ? '' : '이 근무일에 선택할 수 있는 직원이 없습니다.';
+      if (!options.length) rosterMessage.textContent = '이 근무일에 선택할 수 있는 직원이 없습니다.';
     }
 
     async function loadEmployees() {
@@ -957,6 +1017,7 @@
     button.setAttribute('aria-haspopup', 'dialog');
     button.addEventListener('click', () => {
       form.reset();
+      explain();
       participants.replaceChildren();
       dialog.showModal();
       void loadEmployees();
@@ -1453,6 +1514,9 @@
       const comparisons = evidenceAvailable
         ? rows.map(row => {
           const fieldWork = fieldByEmployee.get(String(row.employee_uuid));
+          if (fieldWork && currentWorkDate > today && !row.clock_in && !row.clock_out && dayStatusCode(row) === 'work') {
+            return {label:'현장근무 예정', needsReview:false};
+          }
           if (fieldWork && !fieldWork.reviewed_at && (fieldWork.clock_in || fieldWork.clock_out)) {
             return {label:'현장근무 · 확인 필요',needsReview:true};
           }
@@ -1488,6 +1552,10 @@
         line.append(person,cell('출근',row.clock_in,fingerprint?.clock_in_at),cell('퇴근',row.clock_out,fingerprint?.clock_out_at),compare);
         const compact=el('details',null,'attendance-compact');compact.dataset.review=String(comparison.needsReview);
         const heading=el('summary');heading.append(el('strong',row.display_name || '직원'),el('span',row.employee_id || '사번 미등록'),el('span',time(row.clock_in?.event_at)+'~'+time(row.clock_out?.event_at)),el('span',comparison.label));
+        const shift = fieldByEmployee.get(String(row.employee_uuid));
+        if (shift?.starts_at && shift.ends_at) {
+          heading.append(el('span', shift.site + ' · ' + shift.starts_at.slice(0,5) + '–' + shift.ends_at.slice(0,5) + ' · 어디서나 퇴근'));
+        }
         compact.append(heading,line);dailyEntries.push({row,comparison,compact});
       });
       function renderDaily(){

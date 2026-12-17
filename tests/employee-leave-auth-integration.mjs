@@ -201,6 +201,12 @@ select pg_temp.expect_reminder(false,'attendance.clock_in_missing','09:02:00','b
 select pg_temp.expect_reminder(true,'attendance.clock_in_missing','10:02:00','field clock-in uses assignment start');
 update private.attendance_field_assignments set field_clock_in=false where employee_uuid='${employee}' and work_date='${today}';
 select pg_temp.expect_reminder(true,'attendance.clock_in_missing','09:02:00','checkout-only field assignment preserves base clock-in');
+savepoint earlier_office_shift;
+update private.attendance_field_assignments set starts_at='07:00',ends_at='08:30' where employee_uuid='${employee}' and work_date='${today}';
+select pg_temp.expect_reminder(false,'attendance.clock_in_missing','07:01:59','no early reminder before temporary office shift');
+select pg_temp.expect_reminder(true,'attendance.clock_in_missing','07:02:00','earlier office start uses assigned time');
+select pg_temp.expect_reminder(false,'attendance.clock_in_missing','09:02:00','no duplicate reminder after early shift ends');
+rollback to savepoint earlier_office_shift;
 update public.employee_reminder_policy set enabled=false where singleton;
 select pg_temp.expect_reminder(false,'attendance.clock_in_missing','09:02:00','disabled policy never sends');
 update public.employee_reminder_policy set enabled=true where singleton;
