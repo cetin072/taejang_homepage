@@ -85,6 +85,18 @@
   }
 
   function stageBody(template, common, company, stage, plan, settings) {
+    // A resend keeps the advance notice and quote separate from the actual report.
+    // Compose standalone sections so changing the actual date cannot rewrite earlier pages.
+    const resend={noticeReport:['notice','report'],quoteReport:['quote','report'],resend:['notice','quote','report']}[stage];
+    if(resend && plan==='three_step'){
+      return resend.map(kind=>{
+        const data=kind==='report'?common:{...common,actualPerfDates:[]};
+        const xml=stageBody(template,data,company,kind,plan,settings);
+        if(kind==='report')return xml;
+        const section=kind==='notice'?template.noticeSection:template.sectR;
+        return xml.replace(/<\/w:pPr>(?![\s\S]*<\/w:pPr>)/,section+'</w:pPr>');
+      }).join('');
+    }
     const pages = stagePages(stage, plan);
     const bundle = plan === 'single_bundle' && pages.includes('C');
     const preset = common.serviceType === 'custom' ? common.customService : settings.service_types[common.serviceType];

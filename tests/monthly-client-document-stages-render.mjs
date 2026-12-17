@@ -96,3 +96,12 @@ for(const stage of ['notice','advance','result']){
   }
 }
 await assert.rejects(renderCompanyDocuments({...afterWork,common:{...mixed,actualPerfDates:['2026-11-20']},plan:'three_step'}),/활동마다/);
+for(const stage of ['noticeReport','quoteReport','resend']){
+  const {pdf}=await renderCompanyDocuments({common:mixed,company:companies[0],stage,plan:'three_step',settings});
+  const pages=execFileSync('pdftotext',['-layout','-','-'],{input:pdf,encoding:'utf8'}).split('\f').map(s=>s.replace(/\s/g,'')).filter(Boolean);
+  assert.equal(pages.length,stage==='resend'?3:2);
+  assert.match(pages.at(-1),/2026\.11\.27\..*26일.*식탁정리/);
+  if(stage!=='quoteReport')assert.match(pages[0],/2026\.11\.13\..*25일.*배식보조/);
+  if(stage!=='noticeReport')assert.match(pages.at(-2),/견적일자:2026\.11\.13\..*수행예정.*25/);
+  assert.doesNotMatch(pages.slice(0,-1).join(''),/식탁정리/);
+}

@@ -43,7 +43,7 @@ test('product landings identify themselves consistently and are linked from the 
   const sitemap = await readFile('sitemap.xml', 'utf8');
   const expected = [
     ['new-zealand-salt.html', /5kg·10kg·25kg 납품/, /Grade 27 Fine Solar Salt/],
-    ['terrarium.html', /창원 테라리움.*DIY 키트/, /일반인 모집은 아직 시작하지 않았습니다/],
+    ['terrarium.html', /창원 테라리움.*DIY 키트/, /주문과 수강 일정은 상담 후 확정됩니다/],
     ['minhwa-gallery.html', /창원 민화 초급반 상시 모집/, /매주 수요일·금요일/],
   ];
   for (const [filename, intent, visibleFact] of expected) {

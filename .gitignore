@@ -10,3 +10,4 @@ mobile/.push/
 mobile/google-services*.json
 **/*service-account*.json
 dist/
+/app/assets/vendor/pdf-lib-1.17.1.mjs

@@ -79,8 +79,30 @@ test('published activity and workplace stories are crawlable without JS', () => 
       const url = 'https://taejang.co.kr/' + (page === 'index.html' ? '' : page.slice(0,-5));
       assert.ok(map.includes('<loc>' + url + '</loc>'), 'published page belongs in sitemap: ' + page);
     }
-    assert.equal((map.match(/<url>/g) || []).length, publicPages.length + approved.length,
-      'Sitemap includes one generated URL for each approved article');
+    const { products, productPath } = require('../assets/js/resources-catalog.js');
+    const hub = readFileSync(path.join(dist, 'resources.html'), 'utf8');
+    assert.ok(products.length >= 17);
+    for (const item of products) {
+      const route = productPath(item);
+      const html = readFileSync(path.join(dist, route + '.html'), 'utf8');
+      const url = 'https://taejang.co.kr' + route;
+      assert.ok(hub.includes('href="' + route + '"'));
+      assert.ok(map.includes('<loc>' + url + '</loc>'));
+      assert.ok(html.includes('rel="canonical" href="' + url + '"'));
+      assert.ok(html.includes('href="/resources#' + (item.cat === '단체' ? 'teams/' : '') + item.id + '"'));
+      assert.equal(html.match(/<h1\b/g)?.length, 1);
+      const graph = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1])['@graph'];
+      const entity = graph.find(node => ['Product', 'Service'].includes(node['@type']));
+      assert.equal(entity.url, url);
+      assert.ok(existsSync(path.join(dist, new URL(entity.image).pathname)), entity.image);
+      if (entity['@type'] === 'Product') {
+        assert.equal(entity.offers.price, item.price);
+        assert.equal(entity.offers.priceCurrency, 'KRW');
+        assert.ok(html.includes(item.price.toLocaleString('ko-KR') + '원'));
+      }
+    }
+    assert.equal((map.match(/<url>/g) || []).length, publicPages.length + approved.length + products.length,
+      'Sitemap includes one generated URL for each approved article and catalog detail');
     const redirects = readFileSync(path.join(dist, '_redirects'), 'utf8').trim().split(/\r?\n/);
     assert.equal(redirects.filter(line => line.includes(' id=')).length, approved.length*2);
     for (const { type, item } of approved) {

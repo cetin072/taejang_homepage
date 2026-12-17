@@ -50,7 +50,7 @@
       const placeholder = document.createElement('div');
       placeholder.className = 'community-esg-record-placeholder';
       placeholder.setAttribute('role', 'img');
-      placeholder.setAttribute('aria-label', `${activity.title} 대표사진 준비 중`);
+      placeholder.setAttribute('aria-label', `${activity.title} 활동 기록`);
       const label = document.createElement('span');
       label.textContent = 'ACTIVITY RECORD';
       const title = document.createElement('strong');

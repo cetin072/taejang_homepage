@@ -23,6 +23,11 @@ const esc = (s) =>
 const jsonScript = (value) =>
   '<script type="application/ld+json">' + JSON.stringify(value).replaceAll('<', '\\u003c') + '</script>';
 
+export function searchSource(file) {
+  if (file.startsWith('products/')) return 'assets/js/resources-catalog.js';
+  return file.includes('/') ? 'assets/js/content.js' : file;
+}
+
 export function sourceModified(repoRoot, file) {
   // Git checkout mtimes are reset at deployment. Only use mtime for untracked sources / fixtures.
   try {
@@ -93,7 +98,7 @@ export async function publishSearch({ repoRoot, outputRoot, files }) {
     let html = await readFile(location, 'utf8');
     const route = canonicalPath(file),
       url = ORIGIN + route;
-    const source = file.includes('/') ? 'assets/js/content.js' : file;
+    const source = searchSource(file);
     if (!modified.has(source)) modified.set(source, await sourceModified(repoRoot, source));
     const title = html.match(/<title>([^<]+)<\/title>/)[1].split(' | ')[0];
     const graph = [organization(cfg)];

@@ -12,6 +12,12 @@ export type PatchNoteEntry = {
 // mobile/src/features/settings/patch-notes.ts. No runtime dependency on that app.
 export const MOBILE_PATCH_NOTES: readonly PatchNoteEntry[] = [
   {
+    id: '2026-12-17-team-photo-policy', date: '2026-12-17',
+    title: '팀 업무 사진 보관 안내',
+    summary: '일반 사진은 60일간 보관합니다. 보고 내용과 댓글은 그대로 남습니다.',
+    items: ['사진을 200KB 이하로 줄여 전송합니다.', '중요 증빙은 전무가 ERP에서 보존을 지정합니다.'],
+  },
+  {
     id: '2026-12-16-accessibility', date: '2026-12-16',
     title: '큰 글씨와 화면 읽기 지원 개선',
     summary: '설정, 공지, 일정 등에서 제목과 버튼 모양을 맞추고 누를 수 있는 영역을 넓혔습니다.',
