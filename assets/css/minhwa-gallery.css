@@ -79,7 +79,7 @@
 .mh-artwork-grid {align-items:start;gap:40px 24px}
 .mh-artwork summary,.mh-more summary {cursor:pointer;list-style:none}
 .mh-artwork summary::-webkit-details-marker,.mh-more summary::-webkit-details-marker {display:none}
-.mh-artwork summary img {aspect-ratio:5/4;object-fit:contain;background:var(--wash);padding:clamp(8px,1vw,16px)}
+.mh-artwork summary img {aspect-ratio:4/5;object-fit:contain;background:var(--wash);padding:clamp(8px,1vw,16px)}
 .mh-artwork summary h3 {font-size:23px;margin-top:8px}
 .art-year {font:400 15px/1.5 'Taejang UI',system-ui,sans-serif;color:var(--quiet);white-space:nowrap}
 .mh-artwork[open]>summary .art-year {display:none}
@@ -131,7 +131,7 @@
   .artist-layout,.craft-layout {gap:32px}
 }
 @media (min-width:681px) and (max-aspect-ratio:17/10) {
-  .mh-hero-image>img {object-fit:cover;object-position:center}
+  .mh-hero-image>img {object-fit:cover;object-position:50% 33%}
   .hero-crop-note {display:inline}
 }
 @media (max-width:680px) {
@@ -140,7 +140,7 @@
   .studio-header nav {gap:clamp(8px,2.5vw,16px)}.studio-header nav a {font-size:14px}
   .mh-hero {display:flex;flex-direction:column;align-items:stretch}
   .mh-hero-image {order:-1}
-  .mh-hero-image>img {object-fit:cover;object-position:center}
+  .mh-hero-image>img {object-fit:cover;object-position:50% 33%}
   .mh-hero-image>img {height:51svh}
   .hero-crop-note {display:inline}
   .mh-hero-copy {padding:24px 0 32px}
@@ -179,7 +179,7 @@ details[open]>summary .disclosure-mark::after {display:none}
 .studio .space-photo {width:min(var(--measure),calc(100% - var(--gutter) * 2));margin-inline:auto}
 .art-material {display:block;font:400 13px/1.6 'Taejang UI',system-ui,sans-serif;color:var(--quiet)}
 .mh-artwork[open]>summary .art-material {display:none}
-.space-photo img {width:100%;height:clamp(300px,50vw,700px);object-fit:cover}
+.space-photo img {width:100%;height:auto}
 .space-copy {padding-block:64px}
 .space-copy p {margin:18px 0 24px}
 .participation {border-top:1px solid var(--rule);padding-top:32px}
