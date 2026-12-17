@@ -16,7 +16,7 @@ if(enhanced)record.payload.common.documentOutput={month:year+'-'+String(month).p
   samhyeon:{actual:'2026-10-18'},'cheongwoo-bj':{actual:'2026-10-17',confirmedActual:'2026-10-17'}
 }};
 window.TaejangApp={hasCapabilityContract:()=>true,can:()=>true,rpc:async(name,args)=>{calls.push({name,args}); if(name==='monthly_client_documents_get')return {defaults,months:[record],performanceVersion:enhanced?2:undefined};if(name==='monthly_client_documents_get_month')return args.p_year===year&&args.p_month===month?record:null;if(name==='monthly_client_documents_unconfirm'){if(failUnlock)throw Error('REVISION_CONFLICT'); if(args.p_expected_revision!==4)throw Error('wrong revision');record={...record,status:'draft',revision:5};return record;}if(name==='monthly_client_documents_copy_previous')throw Error('MONTH_ALREADY_EXISTS');if(name==='monthly_client_documents_confirm'){record={...record,status:'confirmed',revision:record.revision+1};return record;}if(name==='monthly_client_documents_list')return [record];if(name==='monthly_client_documents_save'){if(args.p_expected_revision!==record.revision)throw Error('REVISION_CONFLICT');record={...record,revision:record.revision+1,status:'draft',templateVersion:'client-template-2',payload:structuredClone(args.p_payload)};return record;}return defaults;}};
-</script><script src="/app/assets/vendor/jszip-3.10.1.min.js"></script><script src="/app/assets/monthly-client-document-core.js"></script><script src="/app/assets/monthly-client-document-docx.js"></script><script src="/app/assets/monthly-client-documents.js"></script><script>MonthlyClientDocuments.open()</script></html>`;
+</script><script src="/app/assets/vendor/jszip-3.10.1.min.js"></script><script src="/app/assets/monthly-client-document-core.js"></script><script src="/app/assets/monthly-client-document-docx.js"></script><script src="/app/assets/monthly-client-document-email.js"></script><script src="/app/assets/monthly-client-documents.js"></script><script>MonthlyClientDocuments.open()</script></html>`;
 try {
  for(const width of [1440,390]){
  const page=await browser.newPage({viewport:{width,height:900},timezoneId:'UTC'});
@@ -485,14 +485,14 @@ try {
  await btn('닫기').click();
  await btn('확정').click();
  const zipEvent=page.waitForEvent('download',{timeout:5000});
- await btn('선택 회사 공문·메일 ZIP').click();
+ await btn('선택 회사 공문 ZIP').click();
  const zipBytes=await fs.readFile(await (await zipEvent).path());
  const files=await page.evaluate(async bytes=>{
    const zip=await JSZip.loadAsync(Uint8Array.from(bytes));
-   return [Object.keys(zip.files).length,await zip.file(/beomhan_메일.txt/)[0].async('string')];
+   return Object.keys(zip.files);
  },Array.from(zipBytes));
- assert.equal(files[0],8);
- assert.match(files[1],/급식 봉사.*예정|예정.*급식 봉사/s);
+ assert.equal(files.length,4);
+ assert.ok(files.every(name=>name.endsWith('.docx')));
  await btn('공문 + 견적서 합본').click();
  assert.equal(await dialog.getByLabel('발행 문서').inputValue(),'advance');
  await dialog.frameLocator('iframe').locator('.sheet').nth(1).waitFor();
@@ -506,10 +506,13 @@ try {
    canvas.width=canvas.height=32;
    const ctx=canvas.getContext('2d');
    ctx.fillStyle='red';ctx.fillRect(0,0,32,32);
-   window.sealDraws=0;
+   window.sealDraws=0;window.sealWidths=[];
    const draw=CanvasRenderingContext2D.prototype.drawImage;
    CanvasRenderingContext2D.prototype.drawImage=function(image,...args){
-     if(image instanceof ImageBitmap && image.width===32)window.sealDraws++;
+     if(image instanceof ImageBitmap && image.width===32){
+       window.sealDraws++;
+       window.sealWidths.push(args[2]*this.getTransform().a/this.canvas.width*210);
+     }
      return draw.call(this,image,...args);
    };
    TaejangApp.rpc=async(name,args)=>{
@@ -546,6 +549,7 @@ try {
      const file=await fileEvent;
      assert.match(file.suggestedFilename(),/beomhan\.pdf$/);
      assert.equal(await page.evaluate(()=>window.sealDraws),before+count);
+     assert.ok(await page.evaluate(()=>window.sealWidths.every(mm=>Math.abs(mm-18)<0.02)));
      pdfPaths[stage]=await file.path();
      if(process.env.MONTHLY_RENDER_OUTPUT)await file.saveAs(process.env.MONTHLY_RENDER_OUTPUT+"/selection-"+stage+".pdf");
      const doc=await PDFDocument.load(await fs.readFile(pdfPaths[stage]));
@@ -571,6 +575,7 @@ try {
  await page.goto('http://localhost/?v2=1');
  await tab('공통 입력').waitFor();
  await page.evaluate(async()=>{
+   Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.copied=value;}}});
    const prior=TaejangApp.rpc, files=new Map(), receipts=[];
    const canvas=document.createElement('canvas');
    canvas.width=canvas.height=32;
@@ -619,6 +624,21 @@ try {
      const proof=await PDFDocument.create();proof.addPage([444,842]);
      await dialog.getByLabel('산입 증빙 PDF').setInputFiles({name:'sample.pdf',mimeType:'application/pdf',buffer:Buffer.from(await proof.save())});
    }
+   const draft=dialog.locator('.mcd-draft');
+   await draft.locator('summary').click();
+   const mail=draft.getByLabel('메일 본문');
+   await mail.waitFor({timeout:10000});
+   assert.match(await mail.inputValue(),/김형철 전무이사.*고용산입 인원.*공급가액.*첨부/s);
+   if(n===2){
+     assert.match(await mail.inputValue(),/10월 15일.*합성 수행 완료/s);
+     await draft.getByLabel(/현장 사진 압축파일/).check();
+     assert.match(await mail.inputValue(),/ESG.*압축파일 1건/s);
+   }
+   await btn('제목 복사').click();
+   assert.equal(await page.evaluate(()=>window.copied),await draft.getByLabel('메일 제목').inputValue());
+   await btn('본문 복사').click();
+   assert.equal(await page.evaluate(()=>window.copied),await mail.inputValue());
+   await draft.locator('summary').click();
    assert.equal(await btn('발송 완료').isDisabled(),true);
    const [download]=await Promise.all([
      page.waitForEvent('download',{timeout:15000}),
