@@ -25,7 +25,8 @@ window.TaejangApp={getAccessContext:()=>({id:window.actorId||'synthetic-actor',a
   return {quote:{id:'confirmed-new',number:'L-20261115-0002',customer_id:quote.customerId,charged:false,total:C.calculate(quote).total,snapshot:{...quote,customerName:'검수용 고객',calculation:C.calculate(quote)}}};
  }
  readCalls++;if(readFailure)throw Error('Synthetic read failure');
- return {settings:{data:C.copy(C.DEFAULTS),revision:1},customers:[{id:'synthetic-customer',name:'검수용 고객',balance:window.balance,latest_debit:{amount:12900,created_at:'2026-11-16T03:00:00Z'}}],entries:[],quoteCount:1,entryCount:0,
+ const data=C.copy(C.DEFAULTS); if(window.useRaisedBoxRate)data.boxes.basic=1200;
+ return {settings:{data,revision:window.useRaisedBoxRate?2:1},customers:[{id:'synthetic-customer',name:'검수용 고객',balance:window.balance,latest_debit:{amount:12900,created_at:'2026-11-16T03:00:00Z'}}],entries:[],quoteCount:1,entryCount:0,
  quotes:[{id:'synthetic-quote',number:'L-20261115-0001',customer_id:'synthetic-customer',snapshot:{...C.copy(fixture),calculation:C.calculate(fixture)},total:C.calculate(fixture).total,actor:'검수 담당자',charged:window.charged}]};
 }};
 await import('/app/assets/logistics.js');await window.TaejangLogistics.open();
@@ -101,6 +102,18 @@ try{
   assert.equal(await pdf(p,`draft-${width}`),1);
   assert.equal(await p.evaluate(()=>mutations),0,'draft storage and review PDF do not write to ERP');
   await finishPrint(p);
+  // Simulate a unit price change on the server between saving and restoring a draft.
+  await p.evaluate(()=>window.useRaisedBoxRate=true);
+  await exactButton('새로고침').click();
+  await drafts.first().click();
+  await exactButton('검토용 PDF').click();
+  const staleRateRow=p.locator('#logistics-print tr[data-row="innerBox"]');
+  await staleRateRow.waitFor();
+  assert.match(await staleRateRow.textContent(),/기본 박스 · 500원/, 'the restored draft prints the price used for its subtotal');
+  assert.doesNotMatch(await staleRateRow.textContent(),/1,200원/, 'the current tariff must not mislabel the saved draft');
+  await finishPrint(p);
+  await p.evaluate(()=>window.useRaisedBoxRate=false);
+  await exactButton('새로고침').click();
   await exactButton('+ 새 견적').click();
   await pickup.fill('검토 초안 B');
   await exactButton('임시 저장').click();

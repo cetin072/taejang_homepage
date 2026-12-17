@@ -373,8 +373,10 @@ function renderQuote(target=content){
   else{
    field(qty,'수량',line.quantity,v=>{line.quantity=v;if(split&&C.isInnerBox(line.key))syncBoxCount();quoteChange();},{type:'number'});
    if(['box','shipping'].includes(line.kind)){
-    const options=line.kind==='box'?Object.entries(C.BOXES).map(([k,label])=>[k,label+' · '+money(state.settings.data.boxes[k])]):state.settings.data.shipping.map((p,i)=>['ship-'+i,(i+1)+'구간 · '+money(p)]);
-    options.push(['manual','직접 입력']);const chosen=line.option||(line.kind==='shipping'?('ship-'+state.settings.data.shipping.indexOf(Number(line.unitPrice))):'manual');
+    const chosen=line.option||(line.kind==='shipping'?('ship-'+state.settings.data.shipping.indexOf(Number(line.unitPrice))):'manual');
+    const displayedRate=(key,currentRate)=>money(key===chosen?line.unitPrice:currentRate);
+    const options=line.kind==='box'?Object.entries(C.BOXES).map(([key,label])=>[key,label+' · '+displayedRate(key,state.settings.data.boxes[key])]):state.settings.data.shipping.map((rate,i)=>['ship-'+i,(i+1)+'구간 · '+displayedRate('ship-'+i,rate)]);
+    options.push(['manual','직접 입력']);
     field(price,'규격 / 운임',options.some(o=>o[0]===chosen)?chosen:'manual',v=>{line.option=v;if(v!=='manual')line.unitPrice=line.kind==='box'?state.settings.data.boxes[v]:state.settings.data.shipping[Number(v.slice(5))];dirty=true;render();},{options});
     if(line.option==='manual'||!options.some(o=>o[0]===chosen))field(price,'직접 단가',line.unitPrice,v=>{line.unitPrice=v;quoteChange();},{type:'number'});
    }else field(price,'단가',line.unitPrice,v=>{line.unitPrice=v;quoteChange();},{type:'number'});
