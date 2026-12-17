@@ -53,7 +53,8 @@
 
     { key:'public.homepage', label:'홈페이지', section:'공식 채널', public:true, locked:true },
     { key:'public.blog', label:'공식 블로그', section:'공식 채널', public:true, locked:true },
-    { key:'public.youtube', label:'공식 유튜브', section:'공식 채널', public:true, locked:true }
+    { key:'public.youtube', label:'공식 유튜브', section:'공식 채널', public:true, locked:true },
+    { key:'public.baromulryu', label:'바로물류', section:'공식 채널', public:true, locked:true }
   ]);
 
   const ALIASES = Object.freeze({

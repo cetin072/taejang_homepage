@@ -312,7 +312,7 @@ test('menu regrouping preserves every active canonical destination and restricte
     'payroll.manage', 'payslip.issue', 'notice.manage', 'daily_briefing.manage', 'promotion.write',
     'promotion.review', 'promotion.revision', 'promotion.sent', 'promotion.publication', 'promotion.existing',
     'homepage.content', 'homepage.direct',
-    'platform.settings', 'public.homepage', 'public.blog', 'public.youtube'
+    'platform.settings', 'public.homepage', 'public.blog', 'public.youtube', 'public.baromulryu'
   ];
   assert.deepEqual(plain(registry.items()).map(item => item.key).sort(), expectedKeys.sort());
   assert.deepEqual(plain(registry.byKey('strategy.reports').visibleRoles), ['operations_manager']);
@@ -350,7 +350,8 @@ test('legacy personal category preferences migrate once without losing ordering 
 
 test('official channels use the same canonical accordion hierarchy as other sidebar categories', () => {
   assert.match(source, /TaejangOfficialChannels\?\.list/);
-  assertOrdered(officialChannelConfig, ['homepage', 'blog', 'youtube']);
+  assertOrdered(officialChannelConfig, ['homepage', 'blog', 'youtube', 'baromulryu']);
+  assert.match(officialChannelConfig, /id: 'baromulryu', label: '바로물류', href: 'https:\/\/baromulryu\.pages\.dev\//);
   assert.ok(officialChannelConfig.indexOf("label: '홈페이지'") < officialChannelConfig.indexOf("label: '공식 블로그'"));
   assert.ok(officialChannelConfig.indexOf("label: '공식 블로그'") < officialChannelConfig.indexOf("label: '공식 유튜브'"));
   assert.match(officialChannelConfig, /https:\/\/youtube\.com\/@taejangofficial/);
