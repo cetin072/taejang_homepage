@@ -8,7 +8,27 @@ function tag(pdf, key, title){
 
 // Print individual DOM lines at 288 dpi. Use their measured positions so a
 // different browser font cannot wrap a line differently during export.
-function paintSheet(sheet){
+// Locate the printed name, not a fixed page offset. Fail closed on unknown layouts.
+function stamp(ctx, sheet, page, image){
+  const clean=node=>node?.textContent.replace(/\s/g,'') || '';
+  const signature=[...sheet.querySelectorAll(':scope > p')].reverse()
+    .find(p=>/^(농업회사법인태장주식회사)?대표이사이영희$/.test(clean(p)));
+  const cell=[...sheet.querySelectorAll('td')].find(td=>
+    clean(td.previousElementSibling)==='대표자' && clean(td)==='이영희');
+  const target=signature || cell;
+  if(!target)throw new Error('대표자 직인 위치를 찾지 못해 출력을 중단했습니다.');
+  const range=sheet.ownerDocument.createRange();
+  range.selectNodeContents(target);
+  const box=range.getBoundingClientRect();
+  const size=page.width*(signature?18:13)/210;
+  const x=signature?box.right-size*0.32:box.right-size-3;
+  const y=box.top+(box.height-size)/2;
+  if(!box.width || !box.height || x<page.left || y<page.top || x+size>page.right || y+size>page.bottom)
+    throw new Error('직인 위치가 용지 범위를 벗어났습니다.');
+  ctx.drawImage(image,x,y,size,size);
+}
+
+function paintSheet(sheet,seal){
   const doc=sheet.ownerDocument, view=doc.defaultView, page=sheet.getBoundingClientRect();
   if(!page.width || page.height>1124 || sheet.scrollWidth>sheet.clientWidth+1)
     throw new Error('A4 한 쪽에 맞게 내용을 줄인 후 다시 확인해 주세요.');
@@ -61,16 +81,25 @@ function paintSheet(sheet){
     flush();
   }
   if(!printed)throw new Error('출력할 내용이 없습니다.');
+  if(seal)stamp(ctx,sheet,page,seal);
   return canvas;
 }
 
-export async function previewPdf(frame,key,title){
+export async function sealedPreviewPdf(frame,key,title,webp){
+  if(!webp)throw new Error('직인이 등록되지 않아 PDF를 만들 수 없습니다.');
+  const bytes=Uint8Array.from(atob(webp),c=>c.charCodeAt(0));
+  const image=await createImageBitmap(new Blob([bytes],{type:'image/webp'}));
+  try{return await previewPdf(frame,key,title,image);}
+  finally{image.close();}
+}
+
+export async function previewPdf(frame,key,title,seal){
   const sheets=[...frame.contentDocument.querySelectorAll('.sheet')];
   if(!sheets.length)throw new Error('미리보기를 먼저 확인해 주세요.');
   const pdf=await PDFDocument.create();
   tag(pdf,key,title);
   for(const sheet of sheets){
-    const canvas=paintSheet(sheet);
+    const canvas=paintSheet(sheet,seal);
     const image=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
     canvas.width=canvas.height=0;
     if(!image)throw new Error('PDF 생성에 실패했습니다. 인쇄에서 PDF로 저장해 주세요.');
