@@ -603,8 +603,14 @@ try {
  assert.equal(await round(2).isDisabled(),true);
  assert.ok(await page.locator('.mcd-dispatch').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
  for(const n of [1,2,3]){
+   console.log('DISPATCH_ROUND',width,n);
    await round(n).click();
+   if(n===1){
+     await dialog.getByLabel('수행 내용 (줄마다 한 항목)').fill('합성 작업 내용');
+     await btn('미리보기').click();
+   }
    if(n===2){
+     await dialog.getByLabel('수행 내용 (줄마다 한 항목)').fill('합성 수행 완료');
      await dialog.getByLabel('실제 수행일 1',{exact:true}).fill('2026-10-15');
      await dialog.getByLabel('입력한 날짜가 실제 수행일임을 확인').check();
      await btn('미리보기').click();
@@ -614,9 +620,11 @@ try {
      await dialog.getByLabel('산입 증빙 PDF').setInputFiles({name:'sample.pdf',mimeType:'application/pdf',buffer:Buffer.from(await proof.save())});
    }
    assert.equal(await btn('발송 완료').isDisabled(),true);
-   const event=page.waitForEvent('download',{timeout:15000});
-   await btn(n===3?'증빙 포함 PDF 받기':'직인 PDF 받기').click();
-   const downloaded=await PDFDocument.load(await fs.readFile(await (await event).path()));
+   const [download]=await Promise.all([
+     page.waitForEvent('download',{timeout:15000}),
+     btn(n===3?'증빙 포함 PDF 받기':'직인 PDF 받기').click({timeout:12000})
+   ]).catch(async error=>{throw Error(String(error)+' '+await dialog.locator('[role=status]').first().textContent());});
+   const downloaded=await PDFDocument.load(await fs.readFile(await download.path()));
    assert.equal(downloaded.getPageCount(),[0,2,1,4][n]);
    if(n===3)assert.equal(downloaded.getPage(3).getWidth(),444);
    assert.deepEqual(await page.evaluate(()=>roundCounts()),[n-1,n-1]);
