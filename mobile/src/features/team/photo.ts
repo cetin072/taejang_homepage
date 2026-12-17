@@ -1,8 +1,9 @@
+import { requireOptionalNativeModule } from 'expo';
 import { File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat, type ImageRef } from 'expo-image-manipulator';
 import { launchImageLibraryAsync } from 'expo-image-picker';
 
-const maxBytes = 650_000;
+const maxBytes = 200_000;
 
 // Only process freshly encoded JPEGs. An encoder may add an APP1 segment even
 // when the picker was asked not to return EXIF. Never forward such metadata.
@@ -45,7 +46,20 @@ async function encode(image: ImageRef, source: string, compress: number) {
   }
 }
 
-export async function selectPhoto(): Promise<string | null> {
+export async function selectPhoto(camera = false): Promise<string | null> {
+  if (camera) {
+    const native = requireOptionalNativeModule<{ capture(): Promise<string | null> }>('TaejangFieldPhoto');
+    if (!native) throw new Error('NO_CAMERA');
+    const name = await native.capture();
+    if (name === null) return null;
+    if (!/^[a-f0-9-]{36}\.jpg$/i.test(name)) throw new Error('INVALID_CAPTURE');
+    const file = new File(Paths.cache, 'FieldPhoto', name);
+    try {
+      return await preparePhoto(file.uri);
+    } finally {
+      if (file.exists) file.delete();
+    }
+  }
   try {
     const picked = await launchImageLibraryAsync({
       mediaTypes: ['images'], allowsEditing: false, allowsMultipleSelection: false, exif: false,
@@ -53,29 +67,33 @@ export async function selectPhoto(): Promise<string | null> {
     if (picked.canceled) return null;
     const source = picked.assets[0]?.uri;
     if (!source) throw new Error();
-    const context = ImageManipulator.manipulate(source);
-    try {
-      // Use the decoded orientation; the picker can report zero dimensions.
-      const original = await context.renderAsync();
-      const { width, height } = original;
-      original.release();
-      for (const [limit, quality] of [[1440, 0.82], [1080, 0.72], [768, 0.62]]) {
-        const edge = Math.min(limit, Math.max(width, height));
-        context.resize(width >= height ? { width: edge } : { height: edge });
-        const image = await context.renderAsync();
-        try {
-          if (Math.max(image.width, image.height) > 1440) throw new Error();
-          const jpeg = await encode(image, source, quality);
-          if (jpeg) return jpeg;
-        } finally {
-          image.release();
-        }
-      }
-    } finally {
-      context.release();
-    }
+    return await preparePhoto(source);
   } catch {
     throw new Error('사진을 불러오지 못했습니다. 다른 사진을 선택해 주세요.');
+  }
+}
+
+async function preparePhoto(source: string): Promise<string> {
+  const context = ImageManipulator.manipulate(source);
+  try {
+    // Use the decoded orientation; the picker can report zero dimensions.
+    const original = await context.renderAsync();
+    const { width, height } = original;
+    original.release();
+    for (const [limit, quality] of [[1440, 0.82], [1080, 0.72], [768, 0.62], [512, 0.55]]) {
+      const edge = Math.min(limit, Math.max(width, height));
+      context.resize(width >= height ? { width: edge } : { height: edge });
+      const image = await context.renderAsync();
+      try {
+        if (Math.max(image.width, image.height) > 1440) throw new Error();
+        const jpeg = await encode(image, source, quality);
+        if (jpeg) return jpeg;
+      } finally {
+        image.release();
+      }
+    }
+  } finally {
+    context.release();
   }
   throw new Error('사진 용량이 큽니다. 더 작은 사진을 선택해 주세요.');
 }

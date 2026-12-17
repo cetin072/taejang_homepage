@@ -809,7 +809,7 @@ export function AttendanceCard({
 const styles = StyleSheet.create({
   wrap: { gap: 9 },
   todaySummary: { gap: 7 },
-  todaySummaryTitle: { color: '#52685d', fontSize: 13, fontWeight: '600' },
+  todaySummaryTitle: { color: '#52685d', fontSize: 15, fontWeight: '600' },
   todaySummaryChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   recordChip: {
     maxWidth: '100%',
@@ -823,7 +823,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#f1f4f0',
   },
   recordChipText: { color: '#52685d', fontSize: 15, fontWeight: '600', flexShrink: 1 },
-  recordChipStatus: { color: '#52685d', fontSize: 13, flexShrink: 1 },
+  recordChipStatus: { color: '#52685d', fontSize: 15, flexShrink: 1 },
   qaBadge: {
     alignSelf: 'center',
     paddingHorizontal: 12,
@@ -831,7 +831,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: '#fff4d8',
     color: '#795b12',
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: '900',
     textAlign: 'center',
   },
@@ -883,5 +883,5 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: '#eef1ec',
   },
-  exceptionText: { color: '#173f31', fontSize: 16, fontWeight: '800' },
+  exceptionText: { textAlign: 'center', color: '#173f31', fontSize: 16, fontWeight: '800' },
 });

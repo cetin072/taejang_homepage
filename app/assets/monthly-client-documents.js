@@ -996,10 +996,14 @@
     single.hidden=true;
     root=regular;
     let singleLoading=false;
-    function showSingle(enabled){
-      regular.hidden=enabled;
+    const simulation=el('div',undefined,'monthly-client-documents parent-sim');
+    let simulationKey='', loadingSimulation=false;
+    function showSingle(enabled, planning=false){
+      simulation.hidden=!planning;
+      regular.hidden=enabled||planning;
       single.hidden=!enabled;
-      regularTab.setAttribute('aria-pressed',String(!enabled));
+      regularTab.setAttribute('aria-pressed',String(!enabled&&!planning));
+      simulationTab.setAttribute('aria-pressed',String(planning));
       singleTab.setAttribute('aria-pressed',String(enabled));
     }
     const regularTab=button('정기 용역',()=>showSingle(false));
@@ -1016,12 +1020,35 @@
         single.replaceChildren(el('p','단건 의뢰를 열지 못했습니다. 다시 눌러 주세요.','message error'));
       }finally{singleLoading=false;}
     });
-    navigation.append(regularTab,singleTab);
+    const simulationTab=button('모회사 시뮬레이터',async()=>{
+      showSingle(false,true);
+      if(loadingSimulation||!currentCapability())return;
+      if(!state?.common||busy){
+        simulation.replaceChildren(el('p','월 자료를 불러온 뒤 다시 눌러 주세요.'));
+        simulationKey='';
+        return;
+      }
+      const key=fingerprint();
+      if(key===simulationKey)return;
+      loadingSimulation=true;
+      simulationKey='';
+      simulation.replaceChildren(el('p','계산 화면을 준비하고 있습니다.'));
+      try{
+        const {mountSimulator}=await import('./monthly-client-simulator.mjs');
+        if(request!==authoritySequence||!workspace.isConnected||!currentCapability())return;
+        mountSimulator(simulation,state.common,state.companies,()=>request===authoritySequence&&currentCapability());
+        simulationKey=key;
+      }catch{
+        simulation.replaceChildren(el('p','계산 화면을 열지 못했습니다. 정기 용역 입력값을 확인한 뒤 다시 눌러 주세요.','message error'));
+      }finally{loadingSimulation=false;}
+    });
+    simulationTab.disabled=true;
+    navigation.append(regularTab,singleTab,simulationTab);
     showSingle(false);
-    workspace.append(navigation,regular,single);
+    workspace.append(navigation,regular,single,simulation);
     main.replaceChildren(workspace);
     statusNode=el('p','정보를 불러오는 중입니다.','mcd-inline-status'); root.append(statusNode);
-    try { await loadData(selection); if (request === authoritySequence) render(); }
+    try { await loadData(selection); if (request === authoritySequence) { render(); simulationTab.disabled=!state?.common; } }
     catch(error){ if (request === authoritySequence) report(`화면을 불러오지 못했습니다. ${friendlyError(error)}`,true); }
   }
   document.addEventListener('taejang-menu-authority-changed', () => {

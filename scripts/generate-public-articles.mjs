@@ -5,7 +5,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import presentation from '../assets/js/archive-presentation.js';
 
-import { ORIGIN, canonicalPath, excluded, sourceModified } from './public-search.mjs';
+import { ORIGIN, canonicalPath, excluded, searchSource, sourceModified } from './public-search.mjs';
 const GROUPS = [
   { key: 'activities', page: 'activities.html', label: '태장 소식' },
   { key: 'workplace', page: 'workplace.html', label: '우리의 일터' }
@@ -280,7 +280,7 @@ function attr(tag, name) {
   return tag.match(new RegExp('\\b' + name + '\\s*=\\s*(["\'])(.*?)\\1', 'i'))?.[2] || '';
 }
 
-export async function buildPublicSitemap({ repoRoot, outputRoot, publicFiles, articleFiles = [], modified = new Map() }) {
+export async function buildPublicSitemap({ repoRoot, outputRoot, publicFiles, articleFiles = [], productFiles = [], modified = new Map() }) {
   const publishedHtml = publicFiles.filter(file => /^[^/]+\.html$/.test(file));
   const rootHtml = (await readdir(repoRoot)).filter(file => file.endsWith('.html'));
   const unclassified = rootHtml.filter(file => !publishedHtml.includes(file));
@@ -289,7 +289,7 @@ export async function buildPublicSitemap({ repoRoot, outputRoot, publicFiles, ar
   }
   const urls = [];
   const titles = new Set();
-  for (const file of [...publishedHtml, ...articleFiles]) {
+  for (const file of [...publishedHtml, ...articleFiles, ...productFiles]) {
     if (excluded.has(file)) continue;
     const html = await readFile(path.join(outputRoot, file), 'utf8');
     const metas = [...html.matchAll(/<meta\b[^>]*>/gi)].map(match => match[0]);
@@ -304,7 +304,7 @@ export async function buildPublicSitemap({ repoRoot, outputRoot, publicFiles, ar
     }
     if (titles.has(title.trim().toLowerCase())) throw new Error('Duplicate public page title: ' + file);
     titles.add(title.trim().toLowerCase());
-    const source = file.includes('/') ? 'assets/js/content.js' : file;
+    const source = searchSource(file);
     const lastmod = modified.get(source) || await sourceModified(repoRoot,source);
     urls.push({canonical,lastmod});
   }

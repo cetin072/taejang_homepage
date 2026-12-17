@@ -21,6 +21,7 @@ const registry = load('mobile/src/features/common/employee-feature-registry.ts',
 const qaState = load('mobile/src/features/qa/qa-preview-state.ts', () => { throw new Error('unexpected QA state dependency'); });
 const jsx = (type, props) => ({ type, props });
 const native = Object.fromEntries(['View', 'Text', 'Pressable', 'ScrollView', 'Image', 'KeyboardAvoidingView', 'TextInput'].map(name => [name, name]));
+native.Platform = { OS: 'android' };
 native.StyleSheet = { create: styles => styles };
 native.useWindowDimensions = () => ({ width: 360, height: 800 });
 const brand = load('mobile/src/features/common/brand-loading-view.tsx', name => {
@@ -31,7 +32,7 @@ const brand = load('mobile/src/features/common/brand-loading-view.tsx', name => 
   throw new Error(`unexpected brand dependency: ${name}`);
 });
 
-function renderHome(access, phase = 'ready', qa = false, persona = 'operations_lead') {
+function renderHome(access, phase = 'ready', qa = false, persona = 'operations_lead', signedIn = true) {
   const home = load('mobile/app/index.tsx', name => {
     if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
     if (name === 'react') return {
@@ -42,7 +43,7 @@ function renderHome(access, phase = 'ready', qa = false, persona = 'operations_l
     if (name === 'expo-router') return { useRouter: () => ({ push: () => {} }) };
     if (name === 'react-native-safe-area-context') return { useSafeAreaInsets: () => ({ top: 24, bottom: 24 }) };
     if (name === 'expo-status-bar') return { StatusBar: 'StatusBar' };
-    if (name.endsWith('platform-provider')) return { usePlatform: () => ({ phase, client: {}, session: { user: { id: 'fixture' } } }) };
+    if (name.endsWith('platform-provider')) return { usePlatform: () => ({ phase, client: {}, session: signedIn ? { user: { id: 'fixture' } } : null }) };
     if (name.endsWith('team-home')) return { TeamHome: 'TeamHome' };
     if (name.endsWith('employee-feature-registry')) return registry;
     if (name.endsWith('qa-preview-state')) return qaState;
@@ -217,4 +218,36 @@ test('team entry shows only fresh counts and discards late replies after backgro
   await settle();
   assert.equal(removed, true);
   assert.equal(render(), null);
+});
+
+test('staff attendance shortcut requires current account and attendance capability outside simulation and demo', () => {
+  const actor = { id: 'fixture', account_status: 'active', capabilities: ['attendance.admin_view'] };
+  const visible = (access, qa = false) => renderHome(access, 'ready', qa)
+    .some(n => n?.props?.accessibilityLabel === '직원 근태 현황');
+  assert.equal(visible(actor), true);
+  assert.equal(visible({ ...actor, id: 'other' }), false);
+  assert.equal(visible({ ...actor, capabilities: [], actual_roles: [{ code: 'operations_manager' }] }), false);
+  assert.equal(visible({ ...actor, role_simulation: { active: true } }), false);
+  assert.equal(visible(actor, true), false);
+});
+
+test('large type puts the password toggle below the secure input and keeps empty login disabled', () => {
+  const original = native.useWindowDimensions;
+  try {
+    for (const fontScale of [1, 2]) {
+      native.useWindowDimensions = () => ({ width: 320, height: 640, fontScale });
+      const nodes = renderHome(null, 'ready', false, 'operations_lead', false);
+      const toggle = nodes.find(n => n?.props?.accessibilityLabel === '비밀번호 보기');
+      assert.equal(toggle.props.accessibilityRole, 'button');
+      assert.ok(toggle.props.style.minHeight >= 48 && toggle.props.style.minWidth >= 48);
+      const row = nodes.find(n => n?.type === 'View' && Array.isArray(n.props.children) && n.props.children.includes(toggle));
+      assert.equal(Object.assign({}, ...row.props.style).flexDirection, fontScale === 2 ? 'column' : 'row');
+      assert.ok(nodes.some(n => n?.type === 'TextInput' && n.props.secureTextEntry));
+      assert.ok(nodes.some(n => n?.type === 'Pressable' && n.props.disabled && n.props.accessibilityState?.disabled));
+      const email = nodes.find(n => n?.type === 'TextInput' && n.props.accessibilityLabel === '이메일');
+      if (fontScale === 2) assert.equal(email.props.placeholder, '이메일 입력');
+    }
+  } finally {
+    native.useWindowDimensions = original;
+  }
 });

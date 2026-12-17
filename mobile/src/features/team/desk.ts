@@ -12,7 +12,7 @@ export type Assignment = { id: string; seat: Seat; title: string; goal: string; 
 type Event = { at: string; stage: Stage; note?: string; checks?: number[]; from_seat?: Seat; seat?: Seat; undo?: boolean };
 export type Task = Assignment & { revision: number; stage: Stage; events: Event[]; last_event: Event; result_note?: string };
 export type Board = { seat: Seat; today: string; tasks: Task[]; unstaffed: Seat[] };
-export type Post = { id: string; seat: Seat; at: string; note: string; photo: boolean };
+export type Post = { id: string; seat: Seat; at: string; note: string; photo: boolean; retained?: boolean; expired?: boolean };
 
 const kstDay = (iso: string) => new Date(Date.parse(iso) + 9 * 3600000).toISOString().slice(0, 10);
 export const closed = (t: Task) => t.stage === 'closed' || t.stage === 'declined';
@@ -73,15 +73,21 @@ export function checklist(t: Task): string[] {
   const steps = t.goal.split('\n')[0].split(' → ');
   return steps.length === 4 ? steps : ['대상과 기한 확인', '사전 준비 확인', '업무 처리 확인', '최종 결과 확인'];
 }
-export async function sendMove(client: Client, t: Task, stage: Stage, value: string, checks?: number[]) {
+export type ReportPhoto = { post: string; jpeg: string };
+export async function sendMove(client: Client, t: Task, stage: Stage, value: string, checks?: number[], photo?: ReportPhoto) {
   const note = value.trim();
   if ((!note && !(t.stage === 'review' && stage === 'closed')) || note.length > 1200) throw new Error('INVALID');
   const data = { id: t.id, revision: t.revision, stage, note };
-  if (t.stage === 'doing' && (stage === 'closed' || stage === 'review') && checklist(t).length) {
-    if (!checks || ![0,1,2,3].every(i => checks.includes(i))) throw new Error('CHECKS_REQUIRED');
-    return request(client, 'complete', { ...data, checks }, 'office_check_v1');
+  const complete = t.stage === 'doing' && (stage === 'closed' || stage === 'review') && checklist(t).length > 0;
+  if (complete && (!checks || ![0,1,2,3].every(i => checks.includes(i)))) throw new Error('CHECKS_REQUIRED');
+  const payload = complete ? { ...data, checks } : data;
+  const op = complete ? 'complete' : 'move';
+  if (photo) {
+    if (t.stage !== 'doing' || !['issue','decision','review','closed'].includes(stage) || !photo.jpeg || !photo.post)
+      throw new Error('INVALID_PHOTO');
+    return request(client, op, { ...payload, post: photo.post, jpeg: photo.jpeg }, 'report_team_photo_v1');
   }
-  return request(client, 'move', data);
+  return request(client, op, payload, complete ? 'office_check_v1' : 'team_desk_v1');
 }
 export const undoReview = (client: Client, t: Task) =>
   request(client, 'move', { id: t.id, revision: t.revision + 1, stage: 'review', note: '' });
@@ -119,4 +125,20 @@ export function decide(client:Client, item:Purchase, approve:boolean, note:strin
   return request(client, approve?'approve':'decline', {
     id:item.id,revision:item.revision,note:note.trim(),
   },'purchase_desk_v1');
+}
+
+export type TeamAlert =
+  | { type: 'tasks' | 'purchases'; id: string; revision: number }
+  | { type: 'approved' | 'declined'; item: string; note: string };
+
+export async function loadTeamAlert(client: Client, event: string): Promise<TeamAlert | null> {
+  const { data, error } = await client.rpc('my_team_alert', { p_event: event });
+  if (error?.code === '42501' || error?.code === '22P02') return null;
+  if (error) throw error;
+  if (data == null) return null;
+  if ((data.type === 'tasks' || data.type === 'purchases') && typeof data.id === 'string'
+    && Number.isSafeInteger(data.revision)) return data;
+  if ((data.type === 'approved' || data.type === 'declined') && typeof data.item === 'string'
+    && typeof data.note === 'string') return data;
+  throw new Error('INVALID_TEAM_ALERT');
 }

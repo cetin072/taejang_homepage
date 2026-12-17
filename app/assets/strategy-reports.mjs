@@ -96,7 +96,7 @@ function reportBody(content, sourceUrl) {
       currentItem.append(row);
       continue;
     }
-    const item = /^([-•□])\s+(.+)$/.exec(line);
+    const item = /^([-•□○])\s+(.+)$/.exec(line);
     if (item) {
       paragraph = null;
       if (!list) {

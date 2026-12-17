@@ -38,6 +38,8 @@ await db.exec(`update team_desk.seats set account=(case seat when 'director' the
 async function login(id){await db.exec(`reset role;set test.actor='${id}';set role authenticated`)}
 await db.exec(readFileSync('supabase/migrations/20261215130000_team_purchase_desk.sql','utf8'));
 await db.exec(readFileSync('supabase/migrations/20261215134500_team_task_updates.sql','utf8'));
+await db.exec(readFileSync('supabase/migrations/20261216114000_team_photo_report.sql','utf8'));
+await db.exec(readFileSync('supabase/migrations/20261216161627_team_photo_retention.sql','utf8'));
 const updatesCall=async(op,data={})=>(await db.query('select public.task_updates_v1($1,$2) as val',[op,JSON.stringify(data)])).rows[0].val;
 const buyCall=async(op,data={})=>(await db.query('select public.purchase_desk_v1($1,$2) as val',[op,JSON.stringify(data)])).rows[0].val;
 const officeCall=async(op,data={})=>(await db.query('select public.office_check_v1($1,$2) as val',[op,JSON.stringify(data)])).rows[0].val;
@@ -48,6 +50,7 @@ const original={id:randomUUID(),person,held:'2025-01-01T14:00',kind:'정기',pla
 await db.exec(readFileSync('supabase/migrations/20261215155000_team_grievance_summary.sql','utf8'));
 await db.exec(readFileSync('supabase/migrations/20261216030000_team_instruction_edit.sql','utf8'));
 const edit=async data=>(await db.query('select public.edit_team_instruction_v1($1) as val',[JSON.stringify(data)])).rows[0].val;
+await (await import('./helpers/team-push.mjs')).checkTeamPush({db,login,call,buyCall,edit,task,director,field,office,shipping});
 async function grievanceSummary(){
  return (await db.query('select public.team_grievance_summary_v1() as val')).rows[0].val;
 }
@@ -402,6 +405,8 @@ async function testTaskUpdates(){
  const taskId=randomUUID(),otherId=randomUUID(),entry=randomUUID();
  // Synthetic 3 x 3 JPEG, no personal metadata.
  const jpeg='/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAADAAMDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAABQb/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCjgA04/9k=';
+ await testPhotoReports(jpeg);
+ await testRetention(jpeg);
  const data={id:taskId,post:entry,revision:1,note:'  synthetic update  ',jpeg};
  const photo=()=>invoke('photo',{id:taskId,post:entry});
  const list=()=>invoke('list',{id:taskId});
@@ -458,6 +463,44 @@ async function testTaskUpdates(){
  await db.exec(`reset role;update employees set employment_status='active' where person_id='${shipping}'`);
  const audit=await db.query('select action,count(*)::int as n from team_desk.access_log where item=$1 group by action order by action',[entry]);
  assert.deepEqual(audit.rows,[{action:'task_photo',n:3},{action:'task_post',n:1}]);
+}
+
+async function testPhotoReports(jpeg){
+ const submit=async(data,op='move')=>(await db.query('select public.report_team_photo_v1($1,$2) as val',[op,JSON.stringify(data)])).rows[0].val;
+ await db.exec('reset role;set role anon');
+ await assert.rejects(submit({}),{code:'42501'});
+ for(const stage of ['review','issue','decision','closed']){
+  const id=randomUUID(), post=randomUUID(), checklist=stage==='closed';
+  await login(director);
+  await call('create',{id,seat:'office',title:checklist?'[환경정화] 현장 사진 확인':'현장 작업',
+   goal:'작업 확인',due:(await call('board')).today,requires_review:!checklist});
+  await login(office);
+  await call('move',{id,revision:1,stage:'doing',note:'인수'});
+  const data={id,revision:2,stage,note:'가'.repeat(1200),jpeg,post};
+  const list=()=>updatesCall('list',{id});
+  await login(shipping);
+  await assert.rejects(submit(data),{code:'42501'});
+  await login(office);
+  await assert.rejects(submit({...data,revision:1}),/STALE/);
+  await assert.rejects(submit({...data,jpeg:'invalid'}),/INVALID_PHOTO/);
+  await assert.rejects(submit({...data,stage:checklist?'review':'closed'}),/INVALID_MOVE/);
+  if(checklist){
+   await assert.rejects(submit(data),/CHECKS_REQUIRED/);
+   await assert.rejects(submit({...data,checks:[0,1]},'complete'),/CHECKS_REQUIRED/);
+  }
+  assert.deepEqual(await list(),[],'failed movement must roll back the photo');
+  const send=()=>checklist?submit({...data,checks:[0,1,2,3]},'complete'):submit(data);
+  assert.equal(await send(),true);
+  await assert.rejects(send(),/STALE/);
+  await login(director);
+  const record=(await call('board')).tasks.find(t=>t.id===id);
+  assert.equal(record.stage,stage);
+  assert.equal(record.last_event.note,data.note);
+  assert.doesNotMatch(JSON.stringify(record),/SkZJRg/);
+  assert.deepEqual((await list()).map(p=>[p.id,p.photo]),[[post,true]]);
+  assert.equal(await updatesCall('photo',{id,post}),jpeg);
+ }
+ await db.exec('reset role');
 }
 
 async function testOffice(){
@@ -950,6 +993,7 @@ async function browserPass(){
     await mount(director);await filter('done');await page.getByText(fixture.title,{exact:true}).click();
     await click('댓글·결과 사진');await page.getByText('확인용 <사진>',{exact:true}).waitFor();
     assert.equal(await page.locator('dialog [name=photo]').count(),0);
+    await click('중요 증빙으로 보존');await page.getByText('중요 증빙 보존 중 · 해제').waitFor();await fits();
     await click('사진 보기');await image.waitFor();await fits();await click('사진 접기');
     await page.evaluate(()=>{
      const app=window.TaejangApp,prior=app.rpc,actor=app.getAccessContext();
@@ -1048,4 +1092,52 @@ async function browserPass(){
    assert.deepEqual(errors,[]);await page.close();
   }
  }finally{await browser.close()}
+}
+
+async function testRetention(jpeg){
+ const id=randomUUID(),post=randomUUID();
+ await db.exec('reset role');
+ await login(director);
+ await call('create',{...task,id,due:(await call('board')).today});
+ await login(field);
+ const data={id,post,revision:1,note:'kept',jpeg};
+ await updatesCall('post',data);
+ const hold=retain=>updatesCall('retain_photo',{id,post,retain});
+ await assert.rejects(updatesCall('photo_usage'),{code:'42501'});
+ await assert.rejects(hold(true),{code:'42501'});
+ await login(director);
+ await hold(true);
+ await db.exec('reset role');
+ await db.query("update team_desk.task_updates set at=now()-interval '61 days' where id=$1",[post]);
+ await db.exec(`create temporary table photos(k uuid primary key,b bytea);
+ create or replace function team_desk.photo_io(mode text,k uuid,bytes bytea) returns bytea language plpgsql set search_path='' as $$
+ begin
+ if mode='store' then insert into pg_temp.photos values($2,$3);return $3;
+ elsif mode='read' then return (select b from pg_temp.photos p where p.k=$2);
+ else delete from pg_temp.photos p where p.k=$2;return null;end if;
+ end $$;`);
+ await db.exec('select team_desk.process_photo()');
+ await login(director);
+ assert.equal(await updatesCall('photo',{id,post}),jpeg);
+ await hold(false);
+ const expired=await updatesCall('list',{id});
+ assert.equal(expired[0].photo,false);
+ assert.equal(expired[0].expired,true);
+ await db.exec('reset role;select team_desk.process_photo()');
+ assert.equal((await db.query('select count(*)::int as n from pg_temp.photos')).rows[0].n,0);
+ await login(director);
+ assert.equal((await updatesCall('list',{id}))[0].note,'kept');
+ await db.exec('reset role');
+ await db.query(`insert into team_desk.task_updates(id,task,actor,seat,note,photo_bytes)
+  select gen_random_uuid(),$1,$2,'field','size fixture',500000 from generate_series(1,900)`,[id,field]);
+ await login(director);
+ const usage=await updatesCall('photo_usage');
+ assert.ok(usage.warning && usage.blocked);
+ await login(field);
+ await assert.rejects(updatesCall('post',{...data,post:randomUUID()}),/PHOTO_CAPACITY/);
+ await updatesCall('post',{id,post:randomUUID(),revision:1,note:'text still works'});
+ await db.exec('reset role');
+ await db.query('delete from team_desk.task_updates where task=$1',[id]);
+ await db.query('delete from team_desk.tasks where id=$1',[id]);
+ await db.exec(`drop table pg_temp.photos;create or replace function team_desk.photo_io(mode text,k uuid,bytes bytea) returns bytea language plpgsql set search_path='' as $$begin raise exception 'PHOTO_OFFLINE';end $$;`);
 }

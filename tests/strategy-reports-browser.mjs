@@ -17,6 +17,7 @@ const longText = [
   '○ (상태) 12,000원 확인.',
   '○ (다음) 증빙 검수.',
   '○ (기한) 1월 5일.',
+  '○ (신규) 합성 주문 확인.',
   '',
   '[매출 기회·결정]',
   '- 견적 회신',
@@ -166,6 +167,12 @@ try {
     assert.deepEqual(await reportBody.locator('section').filter({ has: page.getByRole('heading', { name: '결정·후속', exact: true }) }).getByRole('listitem').allTextContents(),
       ['행사 자료가 준비되었습니다.', '최종 PDF 승인이 남았습니다.']);
     assert.ok(!(await reportBody.textContent()).includes(sourceUrl), 'one canonical link is shown outside the body');
+    const items = reportBody.locator('.strategy-report-numbered .strategy-report-item-title');
+    assert.deepEqual(await items.allTextContents(), ['계약 확인', '(신규) 합성 주문 확인.']);
+    assert.equal(await items.evaluateAll(nodes => new Set(nodes.map(el => {
+      const style = getComputedStyle(el);
+      return [style.fontFamily, style.fontWeight, style.fontSize, style.lineHeight, el.offsetLeft].join('|');
+    })).size), 1);
     const historyBox = await page.getByRole('combobox', { name: '보고 이력' }).boundingBox();
     const detailBox = await page.locator('.strategy-detail').boundingBox();
     const sectionBox = await page.locator('.strategy-reports').boundingBox();
