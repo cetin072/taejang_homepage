@@ -20,9 +20,14 @@ function stamp(ctx, sheet, page, image){
   const range=sheet.ownerDocument.createRange();
   range.selectNodeContents(target);
   const box=range.getBoundingClientRect();
-  const size=page.width*(signature?18:13)/210;
-  const x=signature?box.right-size*0.32:box.right-size-3;
+  const size=page.width*18/210; // 18 mm on every A4 page
+  const x=signature?box.right-size*0.32:cell.getBoundingClientRect().right-size-4;
   const y=box.top+(box.height-size)/2;
+  if(!signature){
+    const bounds=cell.getBoundingClientRect();
+    if(x<bounds.left || y<bounds.top || y+size>bounds.bottom)
+      throw new Error('견적서 대표자 칸에 직인이 들어갈 공간이 부족합니다.');
+  }
   if(!box.width || !box.height || x<page.left || y<page.top || x+size>page.right || y+size>page.bottom)
     throw new Error('직인 위치가 용지 범위를 벗어났습니다.');
   ctx.drawImage(image,x,y,size,size);
