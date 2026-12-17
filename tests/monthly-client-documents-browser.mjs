@@ -131,16 +131,23 @@ try {
  await page.screenshot({path:'/tmp/monthly-documents-qa/monthly-'+width+'.png'});
  await page.goto('http://localhost/?v2=1');
  await tab('beomhan').click();
+ for(const label of ['회사 서류 모음 받기','선택 회사 서류 모음']){
+   let confirmation='';
+   if(label==='회사 서류 모음 받기')page.once('dialog',async d=>{confirmation=d.message();await d.dismiss();});
+   await btn(label).click();
+   if(label==='회사 서류 모음 받기')assert.match(confirmation,/2026-10-14.*실제 수행일/s);
+   else await page.getByText(/실제 수행일과 공통 일정이 다릅니다/).waitFor();
+ }
  await btn('발송 서류 미리보기').click();
  const dialog=page.locator('dialog[open]');
  await dialog.getByText('수행 내용과 품목',{exact:true}).click();
  await dialog.getByLabel('수행 내용 (줄마다 한 항목)').fill('합성 작업 내용');
- for(const [stage,count] of [['notice',1],['quote',1],['report',1],['result',2],['bundle',3]]){
+ for(const [stage,count] of [['notice',1],['advance',2],['quote',1],['report',1],['result',2],['skipped',2],['bundle',3]]){
    await dialog.getByLabel('발행 문서').selectOption(stage);
    const preview=dialog.getByRole('button',{name:'미리보기',exact:true});
    if(stage==='report'){
      const missing='결과 서류를 만들려면 실제 수행일을 입력해 주세요.';
-     const actual=dialog.getByLabel('실제 수행일 (여러 날은 쉼표로 구분)');
+     const actual=dialog.getByLabel('실제 수행일 1');
      for(const completedStage of ['report','result','skipped','bundle']){
        await dialog.getByLabel('발행 문서').selectOption(completedStage);
        await preview.click();
@@ -151,7 +158,27 @@ try {
        assert.equal(await dialog.getByRole('button',{name:'Word 받기'}).isDisabled(),true);
        assert.equal(await dialog.getByRole('button',{name:'인쇄 · PDF로 저장'}).isDisabled(),true);
      }
+     await dialog.getByLabel('발행 문서').selectOption(stage);
+     assert.equal(await actual.getAttribute('type'),'date');
      await actual.fill('2026-10-16');
+     const verified=dialog.getByRole('checkbox',{name:'입력한 날짜가 실제 수행일임을 확인'});
+     await verified.check();
+     await btn('+ 실제 수행일 추가').click();
+     assert.equal(await verified.isChecked(),false);
+     await dialog.getByLabel('실제 수행일 2',{exact:true}).fill('2026-10-16');
+     await preview.click();
+     await dialog.getByText(/중복 없이 날짜순/).waitFor();
+     await dialog.getByLabel('실제 수행일 2',{exact:true}).fill('2026-10-20');
+     await dialog.locator('.mcd-actual-dates').screenshot({path:'/tmp/monthly-documents-qa/dates-'+width+'.png'});
+     await verified.check();
+     await preview.click();
+     await dialog.locator('iframe:visible').waitFor();
+     assert.match(await dialog.frameLocator('iframe').locator('.sheet').first().textContent(),/20일/);
+     assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+     await btn('실제 수행일 2 삭제').click();
+     assert.equal(await dialog.locator('iframe:visible').count(),0);
+     assert.equal(await verified.isChecked(),false);
+     await verified.check();
      await dialog.getByLabel('발행 문서').selectOption(stage);
    }
    if(stage==='bundle'){
@@ -216,7 +243,7 @@ try {
    await dialog.getByLabel('수행 내용 (줄마다 한 항목)').fill('합성 작업 내용');
    await dialog.getByText('교육·홍보·사진',{exact:true}).click();
    await dialog.getByLabel('발행 문서').selectOption('report');
-   const actual=dialog.getByLabel('실제 수행일 (여러 날은 쉼표로 구분)');
+   const actual=dialog.getByLabel('실제 수행일 1');
    const confirm=dialog.getByRole('checkbox',{name:'입력한 날짜가 실제 수행일임을 확인'});
    const preview=dialog.getByRole('button',{name:'미리보기',exact:true});
    assert.equal(await actual.inputValue(),date);
@@ -275,7 +302,7 @@ try {
    await tab(company).click();
    await btn('발송 서류 미리보기').click();
    await dialog.getByText('교육·홍보·사진',{exact:true}).click();
-   assert.equal(await dialog.getByLabel('실제 수행일 (여러 날은 쉼표로 구분)').inputValue(),'');
+   assert.equal(await dialog.getByLabel('실제 수행일 1').inputValue(),'');
    assert.equal(await dialog.getByRole('checkbox',{name:'입력한 날짜가 실제 수행일임을 확인'}).isDisabled(),true);
    await btn('닫기').click();
  }
@@ -448,7 +475,7 @@ try {
  await dialog.getByText(/불러온 날짜가 실제 수행일/).waitFor();
  await dialog.getByText('문서 날짜',{exact:true}).click();
  await dialog.getByLabel('결과보고일').fill('2026-10-24');
- await dialog.getByLabel('실제 수행일 (여러 날은 쉼표로 구분)').fill('2026-10-14, 2026-10-23');
+ await dialog.getByLabel('실제 수행일 2',{exact:true}).fill('2026-10-23');
  await dialog.getByLabel('실제 수행 내용 2').fill('식탁 정리');
  await dialog.getByLabel('수행일과 활동별 실제 내용을 확인했습니다').check();
  await btn('미리보기').click();
@@ -469,7 +496,8 @@ try {
  // All seven non-empty subsets, including a resend with an actual date change.
  await btn('발송 서류 미리보기').click();
  await dialog.getByText('교육·홍보·사진',{exact:true}).click();
- await dialog.getByLabel('실제 수행일 (여러 날은 쉼표로 구분)').fill('2026-10-14, 2026-10-23');
+ await dialog.getByLabel('실제 수행일 1',{exact:true}).fill('2026-10-14');
+ await dialog.getByLabel('실제 수행일 2',{exact:true}).fill('2026-10-23');
  await dialog.getByLabel('실제 수행 내용 2').fill('식탁 정리');
  await dialog.getByLabel('수행일과 활동별 실제 내용을 확인했습니다').check();
  const pdfPaths={};

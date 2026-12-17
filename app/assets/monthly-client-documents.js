@@ -92,7 +92,7 @@
   }
   function friendlyError(error) {
     const message = error?.message || String(error);
-    const guidance = {REVISION_CONFLICT:'다른 곳에서 수정했습니다. 월을 다시 열어 주세요.',REQUIRED_WORK_DESCRIPTION:'수행 내용를 입력해 주세요.',INVALID_SERVICE_DATE:'모든 수행일을 올바른 날짜로 입력해 주세요.',INVALID_SERVICE_DATES:'수행일의 중복과 순서를 확인해 주세요.',REQUIRED_SERVICE_DATES:'추가한 수행일을 입력하거나 빈 칸을 삭제해 주세요.',INVALID_DOCUMENT_DATE:'문서 작성일을 입력해 주세요.',REQUIRED_ACTUAL_PERFORMANCE_DATES:'결과 서류를 만들려면 실제 수행일을 입력해 주세요.',UNCONFIRMED_ACTUAL_PERFORMANCE_DATES:'불러온 날짜가 실제 수행일인지 확인해 주세요.',INVALID_BUNDLE_ISSUE_DATE:'합본 공문 발행일을 직접 선택해 주세요.',BUNDLE_ISSUE_BEFORE_PERFORMANCE:'합본 공문 발행일은 마지막 실제 수행일과 같거나 그 이후여야 합니다.',DOCUMENT_LAYOUT_LIMIT:'3쪽 양식 범위를 넘었습니다. 초안은 보존되며 내용 검토 후 확정·출력할 수 있습니다.'};
+    const guidance = {REVISION_CONFLICT:'다른 곳에서 수정했습니다. 월을 다시 열어 주세요.',REQUIRED_WORK_DESCRIPTION:'수행 내용을 입력해 주세요.',INVALID_SERVICE_DATE:'모든 수행일을 올바른 날짜로 입력해 주세요.',INVALID_SERVICE_DATES:'수행일의 중복과 순서를 확인해 주세요.',REQUIRED_SERVICE_DATES:'추가한 수행일을 입력하거나 빈 칸을 삭제해 주세요.',INVALID_DOCUMENT_DATE:'문서 작성일을 입력해 주세요.',REQUIRED_ACTUAL_PERFORMANCE_DATES:'결과 서류를 만들려면 실제 수행일을 입력해 주세요.',UNCONFIRMED_ACTUAL_PERFORMANCE_DATES:'불러온 날짜가 실제 수행일인지 확인해 주세요.',INVALID_BUNDLE_ISSUE_DATE:'합본 공문 발행일을 직접 선택해 주세요.',BUNDLE_ISSUE_BEFORE_PERFORMANCE:'합본 공문 발행일은 마지막 실제 수행일과 같거나 그 이후여야 합니다.',DOCUMENT_LAYOUT_LIMIT:'3쪽 양식 범위를 넘었습니다. 초안은 보존되며 내용 검토 후 확정·출력할 수 있습니다.'};
     if (guidance[message]) return guidance[message];
     return message.includes('MONTH_ALREADY_EXISTS') ? '이미 저장된 월입니다. 저장된 월 불러오기를 사용하세요.' : (/[A-Z]{2,}_/.test(message)?'입력 내용과 저장 상태를 확인해 주세요.':message);
   }
@@ -180,6 +180,15 @@
     const { warnings } = latestCalculations();
     if (warnings.length) throw new Error(warnings.join(' '));
     if(state.common.activities)return batchNotices(companies,stage);
+    // Legacy full sets print the saved common dates on every company's report.
+    const dates=record.templateVersion==='claude-template-1'?[state.common.perfDate]:window.MonthlyClientDocumentCore.serviceDates(state.common);
+    const printed=dates.join(', ');
+    for(const company of companies){
+      const {actual}=outputOptions(state.common,company,activeMonthKey);
+      if(actual && actual.split(',').map(s=>s.trim()).join(', ')!==printed)
+        throw new Error(company.name+'의 실제 수행일과 공통 일정이 다릅니다. 회사별 발송 서류 미리보기에서 출력해 주세요.');
+    }
+    if(!window.confirm(companies.map(c=>c.name).join(', ')+'\n공문·견적서·결과보고서에 공통 일정 '+printed+'을 사용합니다.\n모든 회사의 실제 수행일과 일치합니까? 다르면 취소 후 회사별 발송 서류 미리보기에서 날짜를 선택하세요.'))return;
     const request = authoritySequence;
     const assets = await window.MonthlyClientDocumentDocx.loadAssets(record.templateVersion);
     if (request !== authoritySequence || !currentCapability() || !root?.isConnected) return;
@@ -494,22 +503,61 @@
       add('실제 안전관리 조치 (미입력 시 생략)','safetySummary','textarea');
     }else add('안전교육','mode','select',[['outdoor','현장 안전교육'],['indoor_hq','본사 실내 안전교육'],['indoor_video','영상 안전교육']]);
     add('홍보 게시','promotion','select',[['none','기재 생략'],['planned','게시 예정'],['posted','게시 완료']]);
-    const actualLabel='실제 수행일 (여러 날은 쉼표로 구분)';
-    const actualField=add(actualLabel,'actual','text',undefined,()=>{
-      options.confirmedActual=!model.activities && options.actual.trim()?options.actual:'';
+    const actualBox=el('div',undefined,'mcd-actual-dates');
+    group.append(actualBox);
+    const actualSection=actualBox.closest('details');
+    const dates=options.actual.split(',').map(date=>date.trim());
+    while(dates.length<(model.activities?.length || 1))dates.push('');
+    function changeDates(){
+      options.actual=dates.join(', ');
+      options.confirmedActual='';
+      invalidate();
       syncActualConfirmation();
-    });
-    const actualInput=actualField.querySelector('input'), actualSection=actualField.closest('details');
+    }
+    function drawActualDates(){
+      actualBox.replaceChildren();
+      dates.forEach((date,i)=>{
+        const row=el('div',undefined,'mcd-actual-row');
+        row.append(field('실제 수행일 '+(i+1),date,'date',value=>{
+          if(dates[i]===value)return;
+          dates[i]=value;
+          changeDates();
+        }));
+        if(dates.length>(model.activities?.length || 1)){
+          const remove=button('삭제',()=>{
+            dates.splice(i,1);changeDates();drawActualDates();
+            actualBox.querySelectorAll('input[type=date]')[Math.min(i,dates.length-1)].focus();
+          });
+          remove.setAttribute('aria-label','실제 수행일 '+(i+1)+' 삭제');
+          row.append(remove);
+        }
+        actualBox.append(row);
+      });
+      if(!model.activities && dates.length<4)actualBox.append(button('+ 실제 수행일 추가',()=>{
+        dates.push('');changeDates();drawActualDates();
+        actualBox.querySelectorAll('input[type=date]')[dates.length-1].focus();
+      }));
+      actualBox.append(confirmation);
+    }
     const confirmation=el('label',undefined,'mcd-check'), actualConfirm=el('input');
     actualConfirm.type='checkbox';
     confirmation.append(actualConfirm,model.activities?'수행일과 활동별 실제 내용을 확인했습니다':'입력한 날짜가 실제 수행일임을 확인');
-    group.append(confirmation);
+    drawActualDates();
     // Older values may include dates copied from an earlier month. Keep them visible,
-    // but never treat them as confirmed unless the user verifies or edits them.
+    // but require confirmation again after each edit.
     const actualIsConfirmed=()=>Boolean(options.actual.trim())&&options.confirmedActual===options.actual;
-    const syncActualConfirmation=()=>{
-      actualConfirm.checked=actualIsConfirmed();
-      actualConfirm.disabled=!options.actual.trim();
+    const syncActualConfirmation=(focus=false)=>{
+      const index=dates.findIndex((d,i)=>!d || (i>0 && d<=dates[i-1]));
+      actualConfirm.disabled=index>=0;
+      actualConfirm.checked=index<0 && actualIsConfirmed();
+      if(index<0 || (dates.length===1 && !dates[0]))return true;
+      feedback.textContent=dates[index]?'실제 수행일을 중복 없이 날짜순으로 선택해 주세요.'
+        :model.activities?'활동별 실제 수행일을 선택해 주세요.':'빈 수행일을 선택하거나 삭제해 주세요.';
+      if(focus){
+        actualSection.open=true;
+        actualBox.querySelectorAll('input[type=date]')[index].focus();
+      }
+      return false;
     };
     actualConfirm.onchange=()=>{options.confirmedActual=actualConfirm.checked?options.actual:'';invalidate();};
     syncActualConfirmation();
@@ -520,6 +568,8 @@
     controls.className='mcd-output-sections';
     const preview=button('미리보기',async()=>{
       invalidate();const request=sequence;
+      if(!['notice','advance','quote'].includes(options.stage) && !syncActualConfirmation(true))return;
+      feedback.textContent='미리보기를 준비하고 있습니다.';
       try{
         const assets=await window.MonthlyClientDocumentDocx.loadAssets('monthly-stages-1');
         const blob=await makeStage(model,company,options,assets);
@@ -543,12 +593,12 @@
           dateSection.open=true;bundleDateInput.focus();
         }else if(['REQUIRED_ACTUAL_PERFORMANCE_DATES','UNCONFIRMED_ACTUAL_PERFORMANCE_DATES'].includes(error.message)){
           actualSection.open=true;
-          (error.message==='UNCONFIRMED_ACTUAL_PERFORMANCE_DATES'?actualConfirm:actualInput).focus();
+          (error.message==='UNCONFIRMED_ACTUAL_PERFORMANCE_DATES'?actualConfirm:actualBox.querySelector('input')).focus();
         }
       }
     },true);
     if (record?.status!=='confirmed') actions.append(button(company?'이 회사 출력 설정 저장':'전체 회사에 적용',async()=>{
-      if (!available() || busy) return;
+      if (!available() || busy || !syncActualConfirmation(true)) return;
       const companies=structuredClone(output.companies || {});
       if(company){
         const individual={...saved};
@@ -569,6 +619,7 @@
     if(company && record?.status==='confirmed')form.append(sentPdfPanel(company,sourceMonth,available));
     dialog.append(form);root.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
     if(selectedDocument)preview.click();
+    else if(company)feedback.textContent='미리보기를 누르면 확정된 월의 PDF·Word 다운로드와 인쇄를 사용할 수 있습니다.';
   }
 
   function emailFor(company, calculation, includePhotos = true) {
