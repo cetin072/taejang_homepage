@@ -6,8 +6,17 @@ const cycle=r=>r.frequency==='weekly'?'매주 '+weekdays[r.slot]:r.frequency==='
 const isIdea=t=>['idea','declined'].includes(t.stage);
 const finished=t=>['closed','declined'].includes(t.stage);
 const summary=t=>isIdea(t)?'제안한 실행 기한 '+t.due:(t.rule_id?'반복 · ':'')+modes[t.requires_review];
-const modes={false:'담당자 완료로 종결',true:'전무 검토 후 종결'};
+const modes={false:'담당자 완료 시 자동 종결',true:'전무 검토 후 종결'};
 const kstDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'});
+// board.today is a Seoul calendar date supplied by team_desk_v1.
+const tomorrow=today=>new Date(Date.parse(today)+86400000).toISOString().slice(0,10);
+const ordinary=t=>['new','doing'].includes(t.stage);
+export function priorityTasks(board,pinned){
+ const next=tomorrow(board.today);
+ return board.tasks.filter(t=>!finished(t)&&!isIdea(t)&&(
+  board.seat!=='director'||!ordinary(t)||!t.due||t.due<=next||pinned(t.id)
+ ));
+}
 function noteHeading(t){
  if(['review','closed'].includes(t.stage))return '제출 결과 · ';
  if(t.stage==='issue')return '보고 내용 · ';
@@ -149,6 +158,21 @@ export async function mountDesk(anchor){
   draw();
  }
  let filter='all',team='all';
+ // Browser preference only. No task content or RPC changes.
+ const pinKey=id=>'team-desk:always:'+uid+':'+id;
+ function pinned(id){
+  try{return localStorage.getItem(pinKey(id))==='1'}catch{return false}
+ }
+ function pin(id,on){
+  try{
+   if(on)localStorage.setItem(pinKey(id),'1');
+   else localStorage.removeItem(pinKey(id));
+   return true;
+  }catch{
+   msg.textContent='이 브라우저에 항상 표시 설정을 저장하지 못했습니다.';
+   return false;
+  }
+ }
  // Refresh a dashboard left open overnight without disturbing unsaved forms.
  const resumeDay=()=>{
   if(board&&!document.hidden&&!dialog.open&&board.today<kstDay.format(new Date()))refresh();
@@ -399,7 +423,7 @@ export async function mountDesk(anchor){
  function officeDesk(){
   if(!['director','office'].includes(board.seat))return;
   show('인사·행정');
-  const current=board.tasks.filter(t=>officeType(t)&&!finished(t)&&!isIdea(t)).sort((a,b)=>a.due.localeCompare(b.due));
+  const current=board.tasks.filter(t=>officeType(t)&&!finished(t)&&!isIdea(t)).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
   const choices=el('div','','td-roster');
   const follow=el('div','','td-office');
   body.append(follow,el('h3','새 업무 시작'),choices);
@@ -616,18 +640,19 @@ export async function mountDesk(anchor){
  }
  function draw(){
   const director=board.seat==='director';
-  const open=board.tasks.filter(t=>!finished(t)&&!isIdea(t));
+  const open=priorityTasks(board,pinned);
+  const next=tomorrow(board.today);
   const ideas=board.tasks.filter(t=>t.stage==='idea');
   const done=board.tasks.filter(t=>t.stage==='closed'&&kstDay.format(new Date(t.last_event.at))===board.today);
   done.sort((a,b)=>Date.parse(b.last_event.at)-Date.parse(a.last_event.at));
-  const late=t=>!finished(t)&&!isIdea(t)&&t.due<board.today;
+  const late=t=>!finished(t)&&!isIdea(t)&&!!t.due&&t.due<board.today;
   const waiting=t=>['new','decision','issue','review'].includes(t.stage)
    ?(Date.parse(board.today)-Date.parse(kstDay.format(new Date(t.last_event.at))))/86400000:0;
   const stalled=open.filter(t=>waiting(t)>=2);
   const rank=t=>director
     ?({issue:0,decision:1,review:2}[t.stage]??(late(t)||waiting(t)>=2?3:4))
-    :t.stage==='new'?0:late(t)?1:t.due===board.today?2:3;
-  open.sort((a,b)=>rank(a)-rank(b)||a.due.localeCompare(b.due));
+    :late(t)?0:t.due===board.today?1:t.due===next?2:t.stage==='new'?3:4;
+  open.sort((a,b)=>rank(a)-rank(b)||(a.due||'9999').localeCompare(b.due||'9999'));
   const filters=[
    ['all','진행 업무',open],
    ...(director?[
@@ -669,7 +694,7 @@ export async function mountDesk(anchor){
   }
   const subset=filters.find(f=>f[0]===filter)[2].filter(t=>team==='all'||team===t.seat);
   const more=button('전체 이력',()=>run(async()=>{await update();if(valid())list()}));
-  more.title='최근 완료 건과 전체 처리 이력';
+  more.title='마감이 남은 업무와 최근 완료 건을 포함한 전체 처리 이력';
   toolbar.append(more);
   rows.setAttribute('aria-live','polite');
   for(const task of subset.slice(0,5)){
@@ -681,6 +706,8 @@ export async function mountDesk(anchor){
    detail.append(el('strong',task.title),desc,el('small',summary(task)));
    const due=task.stage==='closed'
     ?el('span',new Date(task.last_event.at).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'})+' 완료')
+    :!task.due?el('span','기한 없음')
+    :!director&&task.due===next?el('strong','내일 마감','td-deadline')
     :el('span',task.due===board.today?'오늘 마감':task.due.slice(5).replace('-','.')+(late(task)?' 초과':' 마감'),late(task)?'late':'');
    const meta=el('div','','td-meta');meta.append(el('span',seats[task.seat]));
    if(!isIdea(task))meta.append(due);
@@ -700,7 +727,7 @@ export async function mountDesk(anchor){
   })));
   if(!subset.length){
    const empty={
-    all:'진행 중인 업무가 없습니다.',
+    all:director?'지금 표시할 업무가 없습니다. 마감이 남은 업무는 전체 이력에서 확인하세요.':'진행 중인 업무가 없습니다.',
     mine:director?'결정할 업무가 없습니다.':'인수할 업무가 없습니다.',
     issue:'보고된 문제나 지연된 업무가 없습니다.',
     review:'검토할 결과가 없습니다.',
@@ -715,7 +742,7 @@ export async function mountDesk(anchor){
   bar.replaceChildren(head,metrics,toolbar,rows);
   if(director&&board.unstaffed?.length){
    const missing=board.unstaffed;
-   const held=open.filter(t=>missing.includes(t.seat));
+   const held=board.tasks.filter(t=>!finished(t)&&!isIdea(t)&&missing.includes(t.seat));
    const alert=el('div','','td-vacant');
    alert.append(el('strong','담당자 연결 필요 · '+missing.map(s=>seats[s]).join(', ')));
    if(held.length)alert.append(button('남은 업무 '+held.length+'건',()=>list(null,held)));
@@ -965,6 +992,12 @@ export async function mountDesk(anchor){
    };
   }else field(form,'due',idea?'희망 실행 기한':'기한','date').value=board.today;
   if(!idea)field(form,'requires_review','완료 방식','text',modes);
+  let always;
+  if(director&&op==='create'){
+   const label=el('label','대시보드에 항상 표시 (이 브라우저)');
+   always=el('input');always.type='checkbox';label.prepend(always);
+   form.append(label,el('small','기본은 마감 전날부터 표시합니다. 전체 이력에서 변경할 수 있습니다.'));
+  }
   if(director&&!draft){
    const caption=field(form,'bulletin','관리자 단톡 공유 문구 (선택)','text',null,false);
    caption.maxLength=100;caption.placeholder='개인정보 없이 작성 · 비워두면 공유 안 함';
@@ -977,16 +1010,33 @@ export async function mountDesk(anchor){
    if(repeat)data.slot=Number(data.slot||1);
    await rpc(op,{...data,id,requires_review:data.requires_review==='true'});
    filter=idea?'ideas':'all';team='all';
-  },draft?()=>body.append(button('등록한 업무 보기',()=>list(id))):undefined);
+  },()=>{
+   if(always?.checked)pin(id,true);
+   if(always)body.append(button('등록한 업무 보기',()=>list(id)));
+  });
   if(draft)form.onsubmit=e=>e.preventDefault();
  }
  function list(id,items=board.tasks){
   show(id!=null?'업무 상세':'팀 업무');
   if(!items.length)body.append(el('p','등록된 업무가 없습니다.'));
   for(const t of items.filter(t=>id==null||t.id===id).sort((a,b)=>Number(finished(a))-Number(finished(b)))){
-   const card=el('article'),late=!finished(t)&&!isIdea(t)&&t.due<board.today;
-   card.append(el('strong',seats[t.seat]+' · '+stages[t.stage]+' · '+t.due+(late?' 기한 초과':''),late?'late':''),
+   const card=el('article'),late=!finished(t)&&!isIdea(t)&&!!t.due&&t.due<board.today;
+   card.append(el('strong',seats[t.seat]+' · '+stages[t.stage]+' · '+(t.due||'기한 없음')+(late?' 기한 초과':''),late?'late':''),
     el('h3',t.title),el('p','완료 기준 · '+t.goal),el('small',summary(t)));
+   if(board.seat==='director'&&ordinary(t)){
+    const toggle=button('',()=>{
+     if(!valid()||!pin(t.id,!pinned(t.id)))return;
+     msg.textContent='';paint();draw();
+    });
+    const paint=()=>{
+     const on=pinned(t.id);
+     toggle.textContent=on?'항상 표시 해제':'항상 표시';
+     toggle.setAttribute('aria-pressed',String(on));
+    };
+    paint();card.append(toggle,el('small','이 브라우저에 저장 · 기본은 마감 전날부터 표시'));
+   }else if(board.seat!=='director'&&ordinary(t)&&t.due===tomorrow(board.today)){
+    card.append(el('strong','내일 마감','td-deadline'));
+   }
    if(taskNote(t))card.append(el('p',noteHeading(t)+taskNote(t),'td-note'));
    const history=el('details');history.append(el('summary','처리 이력'));
    for(const event of t.events){

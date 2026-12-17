@@ -2,6 +2,20 @@ import {PGlite} from '@electric-sql/pglite';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
+import {priorityTasks} from '../app/assets/team-desk.mjs';
+{
+ const tasks=['new','doing','decision','issue','review','idea','closed','declined']
+  .map(stage=>({id:stage,stage,due:'2027-01-11'}));
+ tasks.push({id:'none',stage:'doing',due:null},{id:'late',stage:'doing',due:'2027-01-08'});
+ const ids=(today,seat='director',pin='')=>priorityTasks({today,seat,tasks},id=>id===pin).map(t=>t.id);
+ const urgent=['decision','issue','review','none','late'];
+ assert.deepEqual(ids('2027-01-09'),urgent);
+ assert.deepEqual(ids('2027-01-09','director','doing'),['doing',...urgent]);
+ assert.deepEqual(ids('2027-01-09','director','closed'),urgent);
+ assert.deepEqual(ids('2027-01-09','shipping'),['new','doing',...urgent]);
+ for(const day of ['10','11','12'])assert.deepEqual(ids('2027-01-'+day),['new','doing',...urgent]);
+ assert.equal(tasks.length,10);
+}
 const db=new PGlite();
 const [director,field,office,successor,staff,person,shipping]=Array.from({length:7},()=>randomUUID());
 await db.exec(`
@@ -810,6 +824,29 @@ async function browserPass(){
     await click(label);await page.fill('[name=note]',note);await click(label);
     await page.getByText('저장했습니다.').waitFor();await click('닫기');
    };
+   await mount(director);
+   const dateAfter=days=>new Date(Date.parse(baseDay)+days*86400000).toISOString().slice(0,10);
+   const baseDay=(await call('board')).today;
+   const count=()=>page.locator('[data-kind=all] strong').innerText();
+   await click('업무 등록');await page.selectOption('[name=seat]','shipping');
+   await page.fill('[name=title]','장기 지시');await page.fill('[name=goal]','확인');
+   await page.fill('[name=due]',dateAfter(10));
+   await page.getByLabel(/대시보드에 항상 표시/).check();
+   await click('등록');await page.getByText('저장했습니다.').waitFor();await click('닫기');
+   await mount(director);assert.equal(await count(),'1');
+   await click('전체 이력');await click('항상 표시 해제');await fits();await click('닫기');
+   assert.equal(await count(),'0');
+   await click('전체 이력');await click('항상 표시');await click('닫기');
+   assert.equal(await count(),'1');
+   for(let i=0;i<5;i++)await call('create',{...task,seat:'shipping',id:randomUUID(),title:'예정 '+i,due:dateAfter(3)});
+   const soon=randomUUID();
+   await call('create',{...task,seat:'shipping',id:soon,title:'임박 업무',due:dateAfter(1)});
+   await mount(shipping);await submitNote('인수','준비');
+   assert.equal(await count(),'7');
+   assert.match(await page.locator('.td-row').first().innerText(),/임박 업무[\s\S]*내일 마감/);
+   await click('전체 이력');assert.equal(await page.getByText('항상 표시',{exact:true}).count(),0);
+   await mount(director);assert.equal(await count(),'2');
+   await db.exec('reset role;delete from team_desk.tasks');
    await mount(shipping);
    assert.equal(await page.getByRole('button',{name:'경영분석'}).count(),0);
    assert.equal(await page.getByRole('button',{name:'전무 비서'}).count(),0);

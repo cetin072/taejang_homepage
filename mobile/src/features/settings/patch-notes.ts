@@ -12,6 +12,12 @@ export type PatchNoteEntry = {
 // mobile/src/features/settings/patch-notes.ts. No runtime dependency on that app.
 export const MOBILE_PATCH_NOTES: readonly PatchNoteEntry[] = [
   {
+    id: '2026-12-17-team-deadlines', date: '2026-12-17',
+    title: '내일 마감할 팀 업무 확인',
+    summary: '내일 마감할 담당 업무를 기한 초과와 오늘 마감 업무 다음에 표시합니다.',
+    items: ['업무 목록과 상세에서 내일 마감 표시를 확인할 수 있습니다.', '담당자 완료 시 자동 종결되는 업무를 구분하기 쉽게 안내합니다.'],
+  },
+  {
     id: '2026-12-17-team-photo-policy', date: '2026-12-17',
     title: '팀 업무 사진 보관 안내',
     summary: '일반 사진은 60일간 보관합니다. 보고 내용과 댓글은 그대로 남습니다.',
