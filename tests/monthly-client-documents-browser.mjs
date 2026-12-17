@@ -635,6 +635,8 @@ try {
      assert.match(await mail.inputValue(),/ESG.*압축파일 1건/s);
    }
    await btn('제목 복사').click();
+   const topic=['장애인 고용산입 현황 및 용역비 안내','용역 수행 결과보고서 송부','장애인 고용산입 증빙자료 송부'][n-1];
+   assert.equal(await page.evaluate(()=>window.copied),'[태장] 2026년 10월 '+topic);
    assert.equal(await page.evaluate(()=>window.copied),await draft.getByLabel('메일 제목').inputValue());
    await btn('본문 복사').click();
    assert.equal(await page.evaluate(()=>window.copied),await mail.inputValue());

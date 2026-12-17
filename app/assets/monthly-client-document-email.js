@@ -168,7 +168,11 @@ ${attachments.join('\n')}
     if (quote) sections.push('세금계산서는 별도 발행할 예정입니다.\n견적서 품목은 ‘' + options.item +
       '’으로 기재했습니다. 품목 표기나 발행 시기에 요청사항이 있으시면 회신 부탁드립니다.');
     sections.push('감사합니다.');
-    return { subject: '[태장] ' + period + ' ' + label + ' 송부', body: sections.join('\n\n'), attachments };
+    const advance = documents.length === 2 && documents.includes('notice') && quote;
+    const topic = evidence ? '장애인 고용산입 증빙자료 송부'
+      : advance ? '장애인 고용산입 현황 및 용역비 안내'
+      : label + ' 송부';
+    return { subject: '[태장] ' + year + '년 ' + month + '월 ' + topic, body: sections.join('\n\n'), attachments };
   }
 
   return Object.freeze({ dispatch, generate, dateLabel, activityParagraph });

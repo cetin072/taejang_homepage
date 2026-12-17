@@ -154,10 +154,15 @@ test('dispatch reflects actual attachments, agreed limits, confirmed work and op
     completedActivities:[{place:'수행 장소',title:'정화',detail:'보행로 청소'}]};
   const generate=(documents,includePhotos=false)=>email.dispatch({monthly,company,calculation,options,documents,includePhotos});
   const first=generate(['notice','quote'],true);
+  assert.equal(first.subject, '[태장] 2026년 11월 장애인 고용산입 현황 및 용역비 안내');
+  assert.equal(generate(['quote']).subject, '[태장] 2026년 11월 견적서 송부');
   assert.match(first.body,/41명.*19\.0%.*7명.*6명.*5,439,000원.*5,982,900원.*906,500원.*18일.*공문·견적서_검수/s);
   assert.doesNotMatch(first.body,/사진|수행 장소/);
   assert.throws(()=>generate(['report']),/실제 수행일/);
   options.confirmedActual=options.actual;
+  assert.equal(generate(['report'],true).subject, '[태장] 2026년 11월 용역 수행 결과보고서 송부');
+  assert.equal(generate(['notice','quote','report','evidence']).subject, '[태장] 2026년 11월 장애인 고용산입 증빙자료 송부');
+  assert.equal(generate(['quote','report']).subject, '[태장] 2026년 11월 견적서·용역 수행 결과보고서 송부');
   assert.match(generate(['quote','report'],true).body,/20일\(금\).*보행로 청소.*ESG.*견적서·용역 수행 결과보고서_검수.*압축파일 1건.*지역사회 환경정화 용역/s);
   assert.doesNotMatch(generate(['report']).body,/예정 장소|압축파일|견적서/);
   assert.match(generate(['notice','quote','report','evidence']).body,/결과보고서·고용산입 증빙/);
