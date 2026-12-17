@@ -701,6 +701,9 @@ try {
     await load();
     await page.getByRole('button',{name:'+ 직원 등록',exact:true}).click();
     assert.equal(await page.locator('.employee-list-row').count(),0);
+    const positionPicker = page.locator('select').filter({has:page.locator('option[value="position"]')});
+    assert.equal(await positionPicker.inputValue(),'','missing default code must not silently assign a title');
+    await positionPicker.selectOption('position');
     await page.getByLabel('이름',{exact:true}).fill('가상 신규직원'); await page.getByLabel('입사일',{exact:true}).fill('2026-10-14');
     await page.getByRole('button',{name:'직원 등록',exact:true}).click(); await page.locator('.employee-list-row').first().waitFor();
     assert.equal(await page.evaluate(()=>calls.some(call=>call.name==='create_employee')),true);
@@ -930,7 +933,8 @@ try {
       fixtureRoute='general_worker';window.registrationAllowed=true;window.registrationWait=false;
       const previous=TaejangApp.rpc;
       window.registrationMetadata={registration_only:true,access_level:'operations_manager',
-        departments:fixtureContext.departments,positions:fixtureContext.positions};
+        departments:fixtureContext.departments,positions:fixtureContext.positions.map(row=>
+          row.id==='position'?{...row,code:'general_worker'}:row)};
       TaejangApp.rpc=async(name,args)=>{
         if(name==='get_my_menu_authority')return {version:1,can_manage:false,decisions:[
           {menu_key:'employee.manage',allowed:false},{menu_key:'employee.new',allowed:registrationAllowed}]};
@@ -947,6 +951,7 @@ try {
     await page.getByRole('button',{name:'직원 등록',exact:true}).waitFor();
     assert.equal(await page.getByRole('button',{name:'← 직원 목록',exact:true}).count(),0);
     assert.equal(await page.locator('.employee-list-row,[data-employee-profile]').count(),0);
+    assert.equal(await positionPicker.inputValue(),'position','registration metadata selects general_worker');
     await page.getByLabel('이름',{exact:true}).fill('합성 등록 전용 직원');
     await page.getByLabel('입사일',{exact:true}).fill('2026-01-01');
     await page.getByRole('button',{name:'직원 등록',exact:true}).click();
