@@ -1,8 +1,9 @@
+import { screenStyles, ScreenButton } from '@/src/features/common/screen';
 import { NoticeBody } from '@/src/features/notices/notice-body';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Button, Image, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -168,8 +169,8 @@ export default function NoticeDetailScreen() {
   if (!session) {
     return (
       <View style={[styles.center, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-        <Text style={styles.title}>로그인이 필요합니다</Text>
-        <Button title="홈으로" onPress={() => router.replace('/')} />
+        <Text accessibilityRole="header" style={styles.title}>로그인이 필요합니다</Text>
+        <ScreenButton title="홈으로" onPress={() => router.replace('/')} />
       </View>
     );
   }
@@ -178,7 +179,10 @@ export default function NoticeDetailScreen() {
     <View style={[styles.page, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <StatusBar style="dark" />
       <ScrollView contentContainerStyle={styles.scroll}>
-        <Button title="← 공지 목록으로" onPress={() => router.back()} />
+        <Pressable accessibilityRole="button" accessibilityLabel="공지 목록으로 돌아가기"
+          onPress={() => router.replace('/notices')} style={styles.back}>
+          <Text style={styles.backText}>← 공지 목록</Text>
+        </Pressable>
 
         {loading ? (
           <View style={styles.centerInline}>
@@ -189,15 +193,15 @@ export default function NoticeDetailScreen() {
 
         {!loading && error ? (
           <View style={styles.card}>
-            <Text style={styles.error}>{error}</Text>
-            <Button title="다시 시도" onPress={() => void load()} />
+            <Text accessibilityRole="alert" style={styles.error}>{error}</Text>
+            <ScreenButton title="다시 시도" onPress={() => void load()} />
           </View>
         ) : null}
 
         {!loading && !error && notice && noticeOwner === `${userId}:${noticeId}` ? (
           <View style={styles.card}>
             <Text style={styles.eyebrow}>{importanceLabel(notice.importance)}</Text>
-            <Text style={styles.title}>{notice.title}</Text>
+            <Text accessibilityRole="header" style={styles.title}>{notice.title}</Text>
             <NoticeBody notice={notice} onLinkError={() => setMessage('링크를 열 수 없습니다.')}
               photo={item => client ? <NoticePhoto client={client} userId={session.user.id} item={item} /> : null} />
 
@@ -208,16 +212,16 @@ export default function NoticeDetailScreen() {
               notice.acknowledged ? (
                 <Text style={styles.acknowledged}>✓ 내용을 확인했습니다.</Text>
               ) : (
-                <Button
+                <ScreenButton
                   title={ackBusy ? '저장 중…' : '내용 확인했습니다'}
-                  disabled={ackBusy}
+                  busy={ackBusy}
                   onPress={() => void acknowledge()}
                 />
               )
             ) : null}
 
-            {readError ? <View><Text style={styles.error}>{readError}</Text><Button title="읽음 저장 다시 시도" onPress={() => setReadRetry(value => value + 1)} /></View> : null}
-            {message ? <Text style={styles.message}>{message}</Text> : null}
+            {readError ? <View><Text accessibilityRole="alert" style={styles.error}>{readError}</Text><ScreenButton title="읽음 저장 다시 시도" onPress={() => setReadRetry(value => value + 1)} /></View> : null}
+            {message ? <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text> : null}
           </View>
         ) : null}
       </ScrollView>
@@ -226,27 +230,17 @@ export default function NoticeDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#f4f7f4' },
-  scroll: { gap: 16, padding: 20 },
+  ...screenStyles,
   center: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 14,
     padding: 24,
-    backgroundColor: '#f4f7f4',
+    backgroundColor: '#f6f4ed',
   },
   centerInline: { alignItems: 'center', gap: 10, paddingVertical: 24 },
-  card: {
-    gap: 14,
-    padding: 20,
-    borderRadius: 16,
-    backgroundColor: '#ffffff',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#d4e0d7',
-  },
-  eyebrow: { color: '#35624d', fontSize: 13, fontWeight: '800' },
-  title: { color: '#173f31', fontSize: 28, fontWeight: '800', lineHeight: 36 },
+  eyebrow: { color: '#35624d', fontSize: 15, fontWeight: '800' },
   photo: { width: '100%', borderRadius: 14, overflow: 'hidden', backgroundColor: '#eef2ef' },
   photoImage: { width: '100%', height: '100%' },
   photoModal: { flex: 1, padding: 16, backgroundColor: '#17231d' },
@@ -264,9 +258,9 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: '#eef2ef',
   },
-  photoHelp: { color: '#60746a', fontSize: 14, fontWeight: '700', textAlign: 'center' },
-  meta: { color: '#60746a', fontSize: 14, lineHeight: 21 },
-  help: { color: '#60746a', fontSize: 14 },
+  photoHelp: { color: '#475e51', fontSize: 15, fontWeight: '700', textAlign: 'center' },
+  meta: { color: '#475e51', fontSize: 15, lineHeight: 21 },
+  help: { color: '#475e51', fontSize: 14 },
   error: { color: '#9b2c2c', fontSize: 15, lineHeight: 22 },
   acknowledged: { color: '#35624d', fontSize: 15, fontWeight: '800' },
   message: {
@@ -274,6 +268,6 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: '#e6f0e9',
     color: '#214b35',
-    fontSize: 14,
+    fontSize: 15,
   },
 });

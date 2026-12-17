@@ -94,6 +94,10 @@
 
   function calculate(common, company) {
     validateCommon(common);
+    return projectCompany(common, company);
+  }
+
+  function projectCompany(common, company) {
     validateCompany(company);
     const A = common.severe, F = common.mildF, Mn = common.mildM;
     const totalCredit = Math.floor(A * 2 + F + Mn * 0.5 + 1e-9);
@@ -233,5 +237,5 @@
     return content;
   }
 
-  return Object.freeze({ VERSION, calculate, validateCommon, normalizeCommon, validateCompany, validateDate, dateLabel, serviceDates, layoutWarnings, buildContent, buildLegacyContent, formatAmount, koreanNumber, esc });
+  return Object.freeze({ VERSION, calculate, projectCompany, validateCommon, normalizeCommon, validateCompany, validateDate, dateLabel, serviceDates, layoutWarnings, buildContent, buildLegacyContent, formatAmount, koreanNumber, esc });
 });

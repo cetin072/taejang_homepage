@@ -1,3 +1,4 @@
+import { screenStyles } from '@/src/features/common/screen';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -18,11 +19,11 @@ export default function NoticeListScreen() {
     <View style={[styles.page, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <StatusBar style="dark" />
       <ScrollView contentContainerStyle={styles.scroll}>
-        <Pressable accessibilityRole="button" onPress={() => router.replace('/')} style={styles.back}>
+        <Pressable accessibilityRole="button" accessibilityLabel="홈으로 돌아가기" onPress={() => router.replace('/')} style={styles.back}>
           <Text style={styles.backText}>← 홈</Text>
         </Pressable>
         <Text style={styles.eyebrow}>태장</Text>
-        <Text style={styles.title}>공지사항</Text>
+        <Text accessibilityRole="header" style={styles.title}>공지사항</Text>
 
         {showInitialLoading && !hasCachedItems ? (
           <View style={styles.loading}>
@@ -32,15 +33,15 @@ export default function NoticeListScreen() {
         ) : null}
 
         {!showInitialLoading && error ? (
-          <Pressable onPress={() => void load()} style={styles.emptyCard}>
-            <Text style={styles.error}>{error}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={error + ' 공지 다시 불러오기'} onPress={() => void load()} style={styles.emptyCard}>
+            <Text accessibilityRole="alert" style={styles.error}>{error}</Text>
             <Text style={styles.retry}>다시 시도</Text>
           </Pressable>
         ) : null}
 
         {!hasCachedItems && !showInitialLoading && !error ? (
           <View style={styles.emptyCard}>
-            <Text style={styles.emptyTitle}>현재 확인할 공지가 없습니다.</Text>
+            <Text accessibilityRole="header" style={styles.emptyTitle}>현재 확인할 공지가 없습니다.</Text>
           </View>
         ) : null}
 
@@ -53,12 +54,8 @@ export default function NoticeListScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#f6f4ed' },
-  scroll: { gap: 14, padding: 22, paddingBottom: 40 },
-  back: { alignSelf: 'flex-start', minHeight: 42, justifyContent: 'center' },
-  backText: { color: '#35624d', fontSize: 16, fontWeight: '800' },
-  eyebrow: { color: '#35624d', fontSize: 13, fontWeight: '800' },
-  title: { color: '#173f31', fontSize: 32, fontWeight: '900', marginBottom: 8 },
+  ...screenStyles,
+  eyebrow: { color: '#35624d', fontSize: 15, fontWeight: '800' },
   loading: { alignItems: 'center', gap: 10, paddingVertical: 30 },
   emptyCard: {
     gap: 8,
@@ -69,7 +66,7 @@ const styles = StyleSheet.create({
     borderColor: '#d7ded8',
   },
   emptyTitle: { color: '#344b40', fontSize: 18, fontWeight: '800' },
-  help: { color: '#60746a', fontSize: 14 },
+  help: { color: '#475e51', fontSize: 14 },
   error: { color: '#8b2f2f', fontSize: 15, lineHeight: 22 },
   retry: { color: '#35624d', fontSize: 15, fontWeight: '800' },
 });

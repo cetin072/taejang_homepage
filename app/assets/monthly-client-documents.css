@@ -86,3 +86,158 @@
   border: 1px solid #c7d7cd;
   background: white;
 }
+
+.parent-sim{--green:#125741;--light:#edf6f1;--line:#dce6e2;--sub:#536862;--ink:#162f2b}
+.parent-sim *{box-sizing:border-box;min-width:0}
+.parent-sim button,.parent-sim input,.parent-sim select{font:inherit;max-width:100%;background:white;color:var(--ink);border:1px solid #c5d5d0;padding:9px 12px;border-radius:9px}
+.parent-sim button,.parent-sim select,.parent-sim summary{cursor:pointer}
+.parent-sim button{font-size:14px;color:var(--green);font-weight:650}
+.parent-sim button:hover:not(:disabled),.parent-sim a:hover{background:#e1efea}
+.parent-sim button.button{background:var(--green);color:white;border-color:var(--green)}
+.parent-sim button.button:hover{background:#1a6b52}
+.parent-sim button:disabled{opacity:.55;cursor:default}
+.parent-sim :focus-visible{outline:3px solid #59bfa7;outline-offset:2px}
+.parent-sim input[aria-invalid=true]{border-color:#b04428;background:#fff4ed}
+.parent-sim .jump{display:flex;gap:4px;position:sticky;top:0;background:#f3f6f5;z-index:5;padding:9px 0}
+.parent-sim .jump button{flex:1;text-decoration:none;font-weight:650;color:var(--green);text-align:center;padding:9px 0;border-radius:8px;background:white;border:1px solid var(--line);font-size:14px}
+.parent-sim h2,.parent-sim h3,.parent-sim h4,.parent-sim p{margin:0}
+.parent-sim h2{font-size:clamp(21px,3vw,28px);letter-spacing:-.05em}
+.parent-sim h3{font-size:19px;letter-spacing:-.03em}
+.parent-sim h4{margin:10px 0}
+.parent-sim i{font-style:normal;color:#34816d;font-size:15px;margin-right:6px}
+.parent-sim small,.parent-sim p,.parent-sim .mcd-field span{color:var(--sub);font-size:14px}
+.parent-sim p{margin:8px 0 12px}
+.parent-sim .mcd-header{margin:16px 0 20px}
+.parent-sim .mcd-panel{margin:14px 0;padding:22px 24px;background:white;border:1px solid var(--line);border-radius:17px;box-shadow:0 2px 5px #16372d03}
+.parent-sim .tiles,.parent-sim .ps-grid,.parent-sim .ps-options,.parent-sim .ps-list,.parent-sim .pair,.parent-sim .ps-inputs{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0}
+.parent-sim .tiles{background:var(--light);padding:17px;border-radius:13px}
+.parent-sim .tiles strong,.parent-sim .hero strong,.parent-sim .ps-options strong{display:block;font-size:clamp(17px,2vw,22px);letter-spacing:-.04em;line-height:1.4;overflow-wrap:anywhere}
+.parent-sim .tiles strong{color:var(--green);margin-top:4px}
+.parent-sim .three{grid-template-columns:repeat(3,1fr)}
+.parent-sim .ps-list,.parent-sim .ps-inputs,.parent-sim .pair,.parent-sim .ps-company .ps-grid{grid-template-columns:repeat(2,1fr)}
+.parent-sim .pair{gap:24px}
+.parent-sim .mcd-field{display:flex;flex-direction:column;gap:5px}
+.parent-sim .mcd-field input{width:100%;text-align:right;font-size:16px}
+.parent-sim .mcd-field select{font-size:16px}
+.parent-sim .ps-bar .mcd-field,.parent-sim .capital .mcd-field{flex:1}
+.parent-sim .ps-existing label{width:210px}
+.parent-sim .ps-existing,.parent-sim .cohort{padding:14px 0;border-top:1px solid var(--line)}
+.parent-sim .ps-existing p{margin:3px 0}
+.parent-sim details:not(.mcd-panel){border-top:1px solid var(--line)}
+.parent-sim summary{padding:14px 0;font-weight:650;list-style:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.parent-sim summary::-webkit-details-marker{display:none}
+.parent-sim summary:before{content:'＋';color:var(--green)}
+.parent-sim details[open]>summary:before{content:'−'}
+.parent-sim summary b{margin-left:auto;color:var(--green);font-size:14px;font-weight:600}
+.parent-sim details.mcd-panel{padding-block:4px}
+.parent-sim details[open]{padding-bottom:12px}
+.parent-sim a{color:var(--green)}
+.parent-sim .ps-company{border:1px solid var(--line);border-radius:13px;padding:16px}
+.parent-sim .ps-company .ps-bar{align-items:end}
+.parent-sim .ps-company .ps-bar input{text-align:left;font-weight:650}
+.parent-sim .ps-company summary{font-size:14px;color:var(--sub);padding:10px 0}
+.parent-sim .ps-company .ps-bar button{border:0;color:var(--sub)}
+.parent-sim .ps-need,.parent-sim .offer{font-size:14px;gap:5px}
+.parent-sim .offer,.parent-sim .live,.parent-sim .accent{background:var(--light);color:var(--green);padding:11px 13px;border-radius:9px;margin:10px 0}
+.parent-sim .offer{margin-bottom:0}
+.parent-sim .offer:empty,.parent-sim .ps-error:empty{display:none}
+.parent-sim .sub,.parent-sim .capital{margin-top:14px}
+.parent-sim .capital{align-items:end}
+.parent-sim .ps-error,.parent-sim .ps-note{padding:10px 12px;color:#85431d;background:#fff5e6;border-radius:9px;font-size:14px}
+.parent-sim .ps-options button{display:flex;align-items:flex-start;flex-direction:column;gap:4px;padding:15px;text-align:left}
+.parent-sim .ps-options button[aria-pressed=true]{background:var(--green);color:white}
+.parent-sim .ps-options button[aria-pressed=true] small{color:#c9f2de}
+.parent-sim .ps-line{border-bottom:1px solid var(--line);padding:8px 0}
+.parent-sim .ps-line strong{margin-left:auto}
+.parent-sim .ps-scroll{overflow:auto}
+.parent-sim table{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap}
+.parent-sim th,.parent-sim td{text-align:right;padding:11px 10px;border-bottom:1px solid var(--line)}
+.parent-sim th:first-child{text-align:left}
+.parent-sim .ps-scroll th:first-child{position:sticky;left:0;background:#f7faf9;max-width:190px;white-space:normal;overflow-wrap:anywhere}
+.parent-sim thead{background:#f1f6f4;color:var(--sub)}
+.parent-sim .hero{display:grid;grid-template-columns:1fr 1fr;background:#104d3e;color:#dcf7ee;padding:20px 24px;gap:20px;border-radius:12px;margin:16px 0}
+.parent-sim .hero>div+div{border-left:1px solid #ffffff40;padding-left:24px}
+.parent-sim .hero strong{color:white;font-size:clamp(19px,2.7vw,29px)}
+.parent-sim .pl{table-layout:fixed;font-size:16px}
+.parent-sim .pl th,.parent-sim .pl td{padding:13px}
+.parent-sim .pl tbody tr:nth-last-child(2){background:#f6f8f7;font-weight:650}
+.parent-sim .pl tbody tr:last-child{background:#e5f4ec;font-weight:750;color:var(--green)}
+.parent-sim .pl td:nth-child(3){font-weight:700}
+.parent-sim .pos{color:#006e55}
+.parent-sim .neg{color:#a4462f}
+.parent-sim .ps-result{margin-top:14px}
+.parent-sim #compare{margin-top:24px}
+
+@media(max-width:850px){.parent-sim .tiles,.parent-sim .ps-options,.parent-sim .ps-grid{grid-template-columns:repeat(2,1fr)}
+.parent-sim .ps-list,.parent-sim .pair{grid-template-columns:1fr}
+.parent-sim .pl{font-size:14px}
+.parent-sim .pl th,.parent-sim .pl td{padding:10px 6px}
+.parent-sim .tiles.three>div:last-child{grid-column:1/-1}
+.parent-sim .hero{padding:16px}
+.parent-sim .ps-existing label{width:100%}
+}
+
+@media(max-width:620px){.parent-sim body{font-size:14px}
+.parent-sim main,.parent-sim nav{padding-inline:10px}
+.parent-sim .jump button{font-size:12px;letter-spacing:-.05em}
+.parent-sim .mcd-panel{padding:15px 12px;border-radius:12px}
+.parent-sim h3{font-size:17px}
+.parent-sim .tiles,.parent-sim .ps-company,.parent-sim .ps-options button{padding:11px}
+.parent-sim .tiles,.parent-sim .ps-grid,.parent-sim .ps-options{gap:9px}
+.parent-sim .tiles strong,.parent-sim .ps-options strong{font-size:clamp(14px,4vw,19px)}
+.parent-sim .hero{grid-template-columns:1fr;gap:9px}
+.parent-sim .hero>div+div{border:0;padding:8px 0 0;border-top:1px solid #ffffff40;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.parent-sim .hero strong{font-size:25px}
+.parent-sim .hero>div+div strong{font-size:16px}
+.parent-sim small,.parent-sim p,.parent-sim .mcd-field span,.parent-sim summary b,.parent-sim .ps-options small{font-size:13px}
+.parent-sim .capital .mcd-field{flex:1 0 100%}
+.parent-sim .ps-inputs{gap:6px}
+.parent-sim .ps-company .ps-grid{grid-template-columns:1fr}
+.parent-sim .pl,.parent-sim .pl tbody,.parent-sim .pl thead{display:block}
+.parent-sim .pl tr{display:grid;grid-template-columns:repeat(3,1fr);padding:8px 6px;border-bottom:1px solid var(--line);gap:3px}
+.parent-sim .pl th,.parent-sim .pl td{border:none;padding:0;font-size:clamp(11px,3.25vw,15px);white-space:normal;overflow-wrap:anywhere;letter-spacing:-.04em}
+.parent-sim .pl thead th:first-child{display:none}
+.parent-sim .pl tbody th{grid-column:1/-1;font-size:13px}
+.parent-sim .ps-existing .live{font-size:13px}
+.parent-sim input,.parent-sim select{padding:9px 7px;font-size:16px}
+.parent-sim .ps-options button{font-size:13px}
+.parent-sim .ps-company .offer{font-size:13px}
+.parent-sim .ps-bar .mcd-field{flex-basis:65%}
+.parent-sim .ps-line{font-size:13px}
+.parent-sim .mcd-header{margin:6px 0}
+.parent-sim .tiles strong{overflow-wrap:anywhere}
+}
+.parent-sim [data-cap][aria-pressed=true]{background:#edf8f1;border-color:#418360}
+.parent-sim .offer b{margin-left:auto}
+.parent-sim .ps-result .mcd-panel>small{display:block;margin-top:5px}
+.parent-sim .ps-options button:focus-visible{outline-offset:1px}
+.parent-sim .ps-grid.three .mcd-field{justify-content:end}
+.parent-sim .ps-scroll table th{white-space:nowrap}
+.parent-sim #cohorts select{max-width:100%}
+.parent-sim #future{width:100%}
+.parent-sim #profit{scroll-margin-top:10px}
+
+@media(max-width:450px){.parent-sim .ps-options strong{font-size:14px}
+.parent-sim .cohort .ps-bar{gap:4px}
+.parent-sim .cohort button{padding:9px}
+.parent-sim .ps-grid.three .mcd-field:last-child:nth-child(odd){grid-column:1/-1}
+.parent-sim .ps-bar label:has(#year){display:flex;justify-content:space-between;align-items:center;width:100%}
+.parent-sim .pl td{font-size:clamp(10px,3.2vw,14px)}
+}
+
+
+.parent-sim {color:var(--ink);font:15px/1.55 system-ui,sans-serif;word-break:keep-all;font-variant-numeric:tabular-nums}
+.parent-sim [hidden]{display:none!important}
+.parent-sim .jump{position:static;background:transparent}
+.parent-sim .jump button{padding:9px 2px;cursor:pointer}
+.parent-sim :is(#candidates,#current,#costs,#profit,#compare,#cash){scroll-margin-top:100px}
+.parent-sim .ps-print-bottom{margin-top:16px}
+.parent-sim .ps-feedback:empty{display:none}
+.parent-sim .ps-report{width:min(97vw,910px);height:92vh;border:1px solid #c5d5d0;border-radius:16px;padding:14px;background:white}
+.parent-sim .ps-report[open]{display:flex;flex-direction:column;gap:12px}
+.parent-sim .ps-report::backdrop{background:#082c2580}
+.parent-sim .ps-report iframe{width:100%;flex:1;min-height:0;border:1px solid #dce6e2}
+.parent-sim .ps-report p{margin:0}
+.service-document-workspace > .mcd-actions button{flex:0 1 auto}
+@media(max-width:600px){.service-document-workspace > .mcd-actions{gap:4px}
+.service-document-workspace > .mcd-actions button{font-size:13px;padding:7px 5px;flex:1 1 auto;min-width:0}}

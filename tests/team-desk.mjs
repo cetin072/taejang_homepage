@@ -39,6 +39,7 @@ async function login(id){await db.exec(`reset role;set test.actor='${id}';set ro
 await db.exec(readFileSync('supabase/migrations/20261215130000_team_purchase_desk.sql','utf8'));
 await db.exec(readFileSync('supabase/migrations/20261215134500_team_task_updates.sql','utf8'));
 await db.exec(readFileSync('supabase/migrations/20261216114000_team_photo_report.sql','utf8'));
+await db.exec(readFileSync('supabase/migrations/20261216161627_team_photo_retention.sql','utf8'));
 const updatesCall=async(op,data={})=>(await db.query('select public.task_updates_v1($1,$2) as val',[op,JSON.stringify(data)])).rows[0].val;
 const buyCall=async(op,data={})=>(await db.query('select public.purchase_desk_v1($1,$2) as val',[op,JSON.stringify(data)])).rows[0].val;
 const officeCall=async(op,data={})=>(await db.query('select public.office_check_v1($1,$2) as val',[op,JSON.stringify(data)])).rows[0].val;
@@ -405,6 +406,7 @@ async function testTaskUpdates(){
  // Synthetic 3 x 3 JPEG, no personal metadata.
  const jpeg='/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAADAAMDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAABQb/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCjgA04/9k=';
  await testPhotoReports(jpeg);
+ await testRetention(jpeg);
  const data={id:taskId,post:entry,revision:1,note:'  synthetic update  ',jpeg};
  const photo=()=>invoke('photo',{id:taskId,post:entry});
  const list=()=>invoke('list',{id:taskId});
@@ -991,6 +993,7 @@ async function browserPass(){
     await mount(director);await filter('done');await page.getByText(fixture.title,{exact:true}).click();
     await click('댓글·결과 사진');await page.getByText('확인용 <사진>',{exact:true}).waitFor();
     assert.equal(await page.locator('dialog [name=photo]').count(),0);
+    await click('중요 증빙으로 보존');await page.getByText('중요 증빙 보존 중 · 해제').waitFor();await fits();
     await click('사진 보기');await image.waitFor();await fits();await click('사진 접기');
     await page.evaluate(()=>{
      const app=window.TaejangApp,prior=app.rpc,actor=app.getAccessContext();
@@ -1089,4 +1092,52 @@ async function browserPass(){
    assert.deepEqual(errors,[]);await page.close();
   }
  }finally{await browser.close()}
+}
+
+async function testRetention(jpeg){
+ const id=randomUUID(),post=randomUUID();
+ await db.exec('reset role');
+ await login(director);
+ await call('create',{...task,id,due:(await call('board')).today});
+ await login(field);
+ const data={id,post,revision:1,note:'kept',jpeg};
+ await updatesCall('post',data);
+ const hold=retain=>updatesCall('retain_photo',{id,post,retain});
+ await assert.rejects(updatesCall('photo_usage'),{code:'42501'});
+ await assert.rejects(hold(true),{code:'42501'});
+ await login(director);
+ await hold(true);
+ await db.exec('reset role');
+ await db.query("update team_desk.task_updates set at=now()-interval '61 days' where id=$1",[post]);
+ await db.exec(`create temporary table photos(k uuid primary key,b bytea);
+ create or replace function team_desk.photo_io(mode text,k uuid,bytes bytea) returns bytea language plpgsql set search_path='' as $$
+ begin
+ if mode='store' then insert into pg_temp.photos values($2,$3);return $3;
+ elsif mode='read' then return (select b from pg_temp.photos p where p.k=$2);
+ else delete from pg_temp.photos p where p.k=$2;return null;end if;
+ end $$;`);
+ await db.exec('select team_desk.process_photo()');
+ await login(director);
+ assert.equal(await updatesCall('photo',{id,post}),jpeg);
+ await hold(false);
+ const expired=await updatesCall('list',{id});
+ assert.equal(expired[0].photo,false);
+ assert.equal(expired[0].expired,true);
+ await db.exec('reset role;select team_desk.process_photo()');
+ assert.equal((await db.query('select count(*)::int as n from pg_temp.photos')).rows[0].n,0);
+ await login(director);
+ assert.equal((await updatesCall('list',{id}))[0].note,'kept');
+ await db.exec('reset role');
+ await db.query(`insert into team_desk.task_updates(id,task,actor,seat,note,photo_bytes)
+  select gen_random_uuid(),$1,$2,'field','size fixture',500000 from generate_series(1,900)`,[id,field]);
+ await login(director);
+ const usage=await updatesCall('photo_usage');
+ assert.ok(usage.warning && usage.blocked);
+ await login(field);
+ await assert.rejects(updatesCall('post',{...data,post:randomUUID()}),/PHOTO_CAPACITY/);
+ await updatesCall('post',{id,post:randomUUID(),revision:1,note:'text still works'});
+ await db.exec('reset role');
+ await db.query('delete from team_desk.task_updates where task=$1',[id]);
+ await db.query('delete from team_desk.tasks where id=$1',[id]);
+ await db.exec(`drop table pg_temp.photos;create or replace function team_desk.photo_io(mode text,k uuid,bytes bytea) returns bytea language plpgsql set search_path='' as $$begin raise exception 'PHOTO_OFFLINE';end $$;`);
 }

@@ -24,6 +24,7 @@ function fixture(options = {}) {
     const u = new URL(input); calls.push({ u, init });
     assert.equal(u.origin, env.SUPABASE_URL); assert.equal(init.headers.Authorization, 'Bearer erp-fixture');
     assert.equal(init.headers.apikey, env.SUPABASE_PUBLISHABLE_KEY); assert.equal(init.cache, 'no-store'); assert.ok(init.signal);
+    await options.onRequest?.(u.pathname);
     if (options.network) throw new Error('secret upstream detail');
     if (u.pathname === '/auth/v1/user') return options.expired ? new Response('', { status: 401 }) : Response.json({ id: options.loginId ?? actor, is_anonymous: !!options.anonymous });
     if (u.pathname === '/rest/v1/rpc/get_my_access_context') return Response.json({ id: options.wrongActor ? other : actor,
@@ -255,4 +256,20 @@ test('midday replies target their own report and use the midday label', async ()
   assert.equal(res.status, 200);
   assert.equal(f.saved.p_metadata.taejangStrategy.reportId, reportId);
   assert.match(f.saved.p_title, /점심 전략보고 답변/);
+});
+
+test('GET overlaps owner metadata but waits for active access before reading records', async () => {
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  let workspaceStarted = false;
+  const f = fixture({ inactive: true, onRequest(path) {
+    if (path.endsWith('/get_my_access_context')) return pending;
+    if (path.endsWith('/workspaces')) workspaceStarted = true;
+  } });
+  const result = f.run();
+  await new Promise(resolve => setImmediate(resolve));
+  release();
+  assert.equal((await result).status, 403);
+  assert.equal(workspaceStarted, true);
+  assert.equal(f.calls.some(({ u }) => u.pathname.endsWith('/work_records')), false);
 });

@@ -44,7 +44,14 @@
     const errorText = e => e?.message || '조직도를 불러오지 못했습니다.';
     async function refresh() {
       chart = await rpc('get_employee_org_chart');
-      if (site === undefined) site = chart.sites.length === 1 ? chart.sites[0].id : '';
+      // Derived placements never acquire a revision or enter the edit RPC.
+      const assigned = new Set(chart.placements.map(m => m.person_id));
+      for (const row of chart.automatic || []) {
+        if (assigned.has(row.person_id)) continue;
+        assigned.add(row.person_id);
+        chart.placements.push({ ...row, automatic: true });
+      }
+      if (site === undefined) site = '';
       if (!chart.can_edit) editing = false;
       if (root.isConnected) draw();
     }
@@ -145,14 +152,19 @@
         const li = node('li',null,'org-person');
         const identity = node('div',null,'org-identity');
         identity.append(node('strong',m.full_name),node('span',m.title,'org-role'));
+        if (m.automatic) identity.append(node('span','자동','org-tag'));
+        if (m.external_instructor) identity.append(node('span','외부 강사','org-tag'));
         if (m.concurrent_work_assistant && !m.title.includes('근로지원인')) identity.append(node('span','근로지원인','org-tag'));
         if (m.remote_work) identity.append(node('span','재택','org-tag'));
         if (placements.get(m.person_id).length>1) identity.append(node('span','겸직','org-tag'));
-        if (chart.sites.length>1 && !site) identity.append(node('small',siteNames.get(m.site_id)));
+        if (!site && (chart.sites.length>1 || !m.site_id)) identity.append(node('small',siteNames.get(m.site_id) || '근무지 미지정'));
         li.append(identity);
         if (editing) {
           const buttons=node('div',null,'org-row-actions');
-          buttons.append(action('수정',()=>placement(unit,m)),action('해제',()=>remove(unit,m)));
+          if (m.automatic) {
+            const candidate = chart.people.find(p => p.id === m.person_id);
+            if (candidate) buttons.append(action('배치 지정',()=>placement(unit.id ? unit : null,null,candidate)));
+          } else buttons.append(action('수정',()=>placement(unit,m)),action('해제',()=>remove(unit,m)));
           li.append(buttons);
         }
         list.append(li);
@@ -160,7 +172,7 @@
       section.append(list);
       if (!members.length) section.append(node('p','배치된 구성원이 없습니다.','org-empty'));
       else if (members.every(m=>m.title.endsWith('강사'))) section.append(node('p','직원 배치 미정','org-empty'));
-      if (editing) section.append(action('직원 넣기',()=>placement(unit)));
+      if (editing && unit.id) section.append(action('직원 넣기',()=>placement(unit)));
       return section;
     }
     // Use all placements, even when the visible chart is filtered by site.
@@ -169,7 +181,7 @@
       const list = node('div', null, 'org-review-list');
       for (const person of chart.people) {
         const assigned = placements.get(person.id) || [];
-        if (assigned.length > 1 || (!person.position_name && !person.worksite_id)) continue;
+        if (assigned[0]?.automatic || assigned.length > 1 || (!person.position_name && !person.worksite_id)) continue;
         const current = assigned[0];
         const changedTitle = person.position_name && person.position_name !== current?.title;
         const changedSite = person.worksite_id && person.worksite_id !== current?.site_id;
@@ -225,9 +237,15 @@
         if(site && !members.length && chart.placements.some(m=>m.unit_id===unit.id) && !editing) continue;
         (unit.kind==='team'?teams:top).append(card(unit,members,placements,siteNames));
       }
+      const pending = visible.filter(m => m.automatic && !m.unit_id);
+      for (const department of new Set(pending.map(m => m.department))) {
+        const members = pending.filter(m => m.department === department);
+        teams.append(card({name:department || '부서 미배정',kind:'team'},members,placements,siteNames));
+      }
       const review = chart.can_edit && placementReview(placements, siteNames);
       root.replaceChildren(bar,tools);
       if (review) root.append(review);
+      if (editing) root.append(node('p','직접 배치를 모두 해제하면 직원관리 정보로 자동 표시됩니다.','help'));
       root.append(top,teams);
       if (!visible.length) root.append(node('p','표시할 배치가 없습니다.','org-empty'));
     }

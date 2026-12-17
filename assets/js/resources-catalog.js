@@ -40,10 +40,16 @@ const pages={
 
 const price=x=>x.price;
 const cost=x=>price(x)?money(price(x))+' <small>/ '+x.unit+'</small>':x.cat==='클래스'?'수강료 문의':x.cat==='민화'?'작품가 문의':'견적 문의';
+const src=x=>x.startsWith('/')?x:'assets/images/'+(x.includes('/')?'':'terrarium/')+x+'.webp';
+const productPath=x=>'/products/'+x.id;
+const products=[...classes,...gifts,'team','group',...works.map(w=>w[0])].map(get);
+if(typeof module!=='undefined' && module.exports){
+ module.exports={products,productPath,src};
+ return;
+}
 const root=document.querySelector('.catalog');
 const $=q=>root.querySelector(q),money=v=>v.toLocaleString('ko-KR')+'원';
 const modal=$('dialog'),email='taejang2025@naver.com';
-const src=x=>x.startsWith('/')?x:'assets/images/'+(x.includes('/')?'':'terrarium/')+x+'.webp';
 async function copy(btn,str){try{await navigator.clipboard.writeText(str);btn.textContent='복사 완료'}catch{prompt('복사할 내용',str)}}
 
 const localDate=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
@@ -67,6 +73,7 @@ function show(x,agency) {
       <dl>${x.info.map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('')}</dl>
       ${x.id==='salt'?'<a href="new-zealand-salt.html">천일염 산지·제조 과정과 포장 규격 보기 →</a>':''}
       ${agency?'<p>제출 가능한 서류와 우선구매 실적 인정 여부는 품목별로 확인합니다.</p>':''}
+      ${products.includes(x)?`<a href="${productPath(x)}">상세 페이지 보기 →</a>`:''}
       <h3>${label}</h3>
       <form>
         ${agency?'<label>기업·기관명<input maxlength="80" required></label>':''}
@@ -97,7 +104,7 @@ function show(x,agency) {
     location.href='mailto:'+email+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(message());
   };
   $('#draft').onclick=e=>{if(form.reportValidity())copy(e.currentTarget,subject+'\n'+message())};
-  $('#share').onclick=e=>copy(e.currentTarget,location.href);
+  $('#share').onclick=e=>copy(e.currentTarget,products.includes(x)?location.origin+productPath(x):location.href);
   if(!modal.open)modal.showModal();
   modal.scrollTop=0;
 }

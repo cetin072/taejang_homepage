@@ -12,7 +12,7 @@ export type Assignment = { id: string; seat: Seat; title: string; goal: string; 
 type Event = { at: string; stage: Stage; note?: string; checks?: number[]; from_seat?: Seat; seat?: Seat; undo?: boolean };
 export type Task = Assignment & { revision: number; stage: Stage; events: Event[]; last_event: Event; result_note?: string };
 export type Board = { seat: Seat; today: string; tasks: Task[]; unstaffed: Seat[] };
-export type Post = { id: string; seat: Seat; at: string; note: string; photo: boolean };
+export type Post = { id: string; seat: Seat; at: string; note: string; photo: boolean; retained?: boolean; expired?: boolean };
 
 const kstDay = (iso: string) => new Date(Date.parse(iso) + 9 * 3600000).toISOString().slice(0, 10);
 export const closed = (t: Task) => t.stage === 'closed' || t.stage === 'declined';

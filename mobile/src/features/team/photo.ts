@@ -3,7 +3,7 @@ import { File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat, type ImageRef } from 'expo-image-manipulator';
 import { launchImageLibraryAsync } from 'expo-image-picker';
 
-const maxBytes = 650_000;
+const maxBytes = 200_000;
 
 // Only process freshly encoded JPEGs. An encoder may add an APP1 segment even
 // when the picker was asked not to return EXIF. Never forward such metadata.
@@ -80,7 +80,7 @@ async function preparePhoto(source: string): Promise<string> {
     const original = await context.renderAsync();
     const { width, height } = original;
     original.release();
-    for (const [limit, quality] of [[1440, 0.82], [1080, 0.72], [768, 0.62]]) {
+    for (const [limit, quality] of [[1440, 0.82], [1080, 0.72], [768, 0.62], [512, 0.55]]) {
       const edge = Math.min(limit, Math.max(width, height));
       context.resize(width >= height ? { width: edge } : { height: edge });
       const image = await context.renderAsync();
