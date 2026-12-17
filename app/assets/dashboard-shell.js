@@ -207,7 +207,8 @@
   }
   function makeOfficialChannelLinks() {
     const channels = window.TaejangOfficialChannels?.list || [];
-    return channels.map(channel => {
+    const shortcuts = [...channels, { id: 'baromulryu', label: '바로물류', href: 'https://baromulryu.pages.dev/' }];
+    return shortcuts.map(channel => {
       const link = document.createElement('a');
       link.href = channel.href;
       link.target = '_blank';
