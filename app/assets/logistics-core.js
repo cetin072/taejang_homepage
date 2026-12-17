@@ -23,9 +23,21 @@
   const STAGES = ['1차 작업 · 입고 확인과 분류','2차 작업 · 재포장과 개별 송장','3차 작업 · 합포장 및 출고 준비','4차 작업 · 국내 발송','기타 비용'];
   const ROWS = [
     ['receive',1,'상품 입고 확인','free'], ['damage',1,'개봉 후 파손 상품 확인','free'], ['unbox',1,'기존 박스 포장 해체','free'],
-    ['innerBox',2,'규격에 맞는 새 박스 선택','box'], ['repack',2,'개별 재포장 + 기본 뽁뽁이','normal'], ['individualLabel',2,'별도 운송장 출력 및 부착','normal'],
-    ['bundle',3,'큰 박스 한 개로 합배송 작업','normal'], ['outerBox',3,'합배송용 대형 외박스','box'], ['photo',3,'무게·부피 측정 및 사진 전달','photo'], ['finalLabel',3,'최종 배대지 주소 운송장 부착','free'],
+    ['innerBox',2,'규격에 맞는 새 박스 선택','box'], ['repack',2,'개별 재포장 + 기본 뽁뽁이','normal'], ['individualLabel',2,'개별 상품·내부 박스 서류·송장 추가 부착','normal'],
+    ['bundle',3,'큰 박스 한 개로 합배송 작업','normal'], ['outerBox',3,'합배송용 대형 외박스','box'], ['photo',3,'무게·부피 측정 및 사진 전달','photo'], ['finalLabel',3,'기본·화주 제공 운송장 출력 및 부착','free'],
     ['ship',4,'국내 택배 발송','shipping'], ['trackingReply',4,'송장번호 정리 및 회신','free']
+  ];
+  const ADDONS = [
+    ['insert','화주 제공 인쇄물 동봉',300,'건'],
+    ['sticker','라벨·바코드·스티커 부착',200,'개'],
+    ['relabel','기존 라벨 제거 및 교체',300,'개'],
+    ['return-check','기본 반품 검수·사진 공유',1000,'건'],
+    ['return-restock','반품 검수·재포장·재입고 (OPP 포함)',1500,'건'],
+    ['kit','세트 조립·사은품 합입',500,'건'],
+    ['gift','선물포장',1000,'건'],
+    ['paper','친환경 완충재 (종이·벌집)',300,'건'],
+    ['test','기능 테스트·정밀 검수',1500,'5분'],
+    ['clean','오염 제거·상품 복원',1500,'5분']
   ];
   const copy = value => JSON.parse(JSON.stringify(value));
   function integer(value, label, min=0, max=MAX) {
@@ -35,10 +47,10 @@
   function draft(rates=DEFAULTS) {
     return { customerId:'', issuer:rates.issuer, issueDate:new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul'}).format(new Date()),
       validity:'30일', pickup:'창원', dropoff:'인천', photoMonth:1,
-      lines:ROWS.map(([key,stage,label,kind])=>({key,stage,label,kind,quantity:kind==='free'?0:1,
+      lines:ROWS.map(([key,stage,label,kind])=>({key,stage,label,kind,quantity:kind==='free'||key==='individualLabel'?0:1,
         unitPrice:kind==='free'?0:key==='innerBox'?rates.boxes.basic:key==='outerBox'?rates.boxes.u5:key==='ship'?rates.shipping[0]:rates[key],
         option:key==='innerBox'?'basic':key==='outerBox'?'u5':''})),
-      storage:{shelves:1,startMonth:1,months:1,rate:rates.shelf},discount:0,vatMode:'inclusive',feeEnabled:false,feeRate:20 };
+      storage:{freeMonths:2,shelves:1,startMonth:1,months:1,rate:rates.shelf},discount:0,vatMode:'inclusive',feeEnabled:false,feeRate:20 };
   }
   function calculate(input) {
     if(!input || !Array.isArray(input.lines) || input.lines.length<ROWS.length || input.lines.length>52+INNER_BOX_GROUPS.length+ITEM_CHECKS.length) throw Error('작업 항목을 확인하세요.');
@@ -67,7 +79,9 @@
     const shelves=integer(storage.shelves,'선반 칸 수',0,100000), startMonth=integer(storage.startMonth,'선반 시작 월차',1,1200);
     const months=integer(storage.months,'보관 개월',1,1200),rate=integer(storage.rate,'보관 단가',0,100000000);
     if(startMonth+months-1>1200) throw Error('보관 기간을 확인하세요.');
-    const basicShelfMonths=shelves>0?Math.max(0,startMonth+months-4)-Math.max(0,startMonth-4):0;
+    // Quotes saved before the tariff change have no freeMonths field.
+    const firstPaid=1+integer(storage.freeMonths===undefined?3:storage.freeMonths,'기본 칸 무료 개월',2,3);
+    const basicShelfMonths=shelves>0?Math.max(0,startMonth+months-firstPaid)-Math.max(0,startMonth-firstPaid):0;
     const extraShelfMonths=Math.max(0,shelves-1)*months;
     const storageAmount=(basicShelfMonths+extraShelfMonths)*rate;
     const subtotal=integer(workSubtotal+storageAmount,'합계');
@@ -87,7 +101,7 @@
     return !!app && app.getAccessContext?.()?.account_status==='active' && !app.getAccessContext?.()?.role_simulation?.active
       && ROLES.some(role=>app.getActualRoles?.().includes(role)) && ROLES.some(role=>app.getEffectiveRoles?.().includes(role));
   }
-  const api={ROLES,DEFAULTS,BOXES,STAGES,ROWS,MAX,copy,draft,calculate,allowed,integer,INNER_BOX_GROUPS,isInnerBox,ITEM_CHECKS,OPTIONAL_RATES,optionalRate};
+  const api={ADDONS,ROLES,DEFAULTS,BOXES,STAGES,ROWS,MAX,copy,draft,calculate,allowed,integer,INNER_BOX_GROUPS,isInnerBox,ITEM_CHECKS,OPTIONAL_RATES,optionalRate};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   if(host)host.TaejangLogisticsCore=api;
 })(typeof window!=='undefined'?window:null);

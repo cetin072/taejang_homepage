@@ -136,3 +136,13 @@
 @container (max-width:252px) {
  .lg .lg-wallet-presets { grid-template-columns:1fr 1fr; }
 }
+
+.lg .lg-addons{margin:12px 0;padding:12px;border:1px solid var(--lg-line);border-radius:8px}
+.lg .lg-addons summary{cursor:pointer;font-weight:700;color:var(--lg-teal)}
+.lg .lg-addons .lg-actions{flex-wrap:wrap;margin-top:10px}
+.lg .lg-terms{border-top:1px solid #ccd5db;margin-top:10px;padding-top:7px}
+@media print{
+ #logistics-print .lg-terms{font-size:8pt;line-height:1.3;break-inside:avoid;margin-top:4px;padding-top:4px}
+ #logistics-print .lg-shelf{grid-template-columns:repeat(4,minmax(0,1fr)) auto}
+ #logistics-print .lg-card label{display:flex;justify-content:space-between;flex-direction:row}
+}
