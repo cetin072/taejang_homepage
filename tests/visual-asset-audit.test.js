@@ -38,7 +38,7 @@ for (const relativePath of [
 ]) assert.ok(fs.existsSync(path.join(root, relativePath)), `${relativePath} 공개용 최적화 사진이 존재합니다`);
 assert.match(business, /assets\/images\/minhwa\/minhwa-goods-concept-800\.webp[\s\S]*?class="staged-photo-label">연출<\/span>[\s\S]*?<figcaption>민화 굿즈 활용 예시<\/figcaption>/);
 for (const [file, expected] of Object.entries({
-  'terrarium.html': 40, 'minhwa-gallery.html': 7, 'business.html': 1, 'farm.html': 1, 'index.html': 1
+  'terrarium.html': 40, 'minhwa-gallery.html': 1, 'business.html': 1, 'farm.html': 1, 'index.html': 1
 })) {
   const html = read(file);
   const badges = file === 'terrarium.html'
@@ -55,3 +55,10 @@ assert.match(policy, /의미 없이 반복 사용하지 않습니다/);
 assert.match(sitePolish, /\.photo-slot,[\s\S]*?margin: 0;[\s\S]*?width: 100%;/, '사진 figure의 기본 여백이 모바일 가로 넘침을 만들지 않습니다');
 
 console.log('visual asset audit: all cases passed');
+
+const exhibition = read('minhwa-gallery.html').split('id="mh-gallery"')[1].split('</section>')[0];
+assert.doesNotMatch(exhibition, /staged-photo|minhwa-concept/);
+const originals = [...exhibition.matchAll(/<img src="(assets\/images\/minhwa\/minhwa-work-\d+\.webp)"/g)];
+assert.equal(new Set(originals.map(match => match[1])).size, 11);
+assert.equal((exhibition.match(/미담 서정희 작/g) || []).length, 11);
+for (const [, file] of originals) assert.ok(fs.statSync(path.join(root, file)).size < 260000);
