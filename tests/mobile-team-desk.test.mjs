@@ -80,6 +80,20 @@ test('mobile counts follow actionable work per seat and KST completion day, not 
   assert.deepEqual(structuredClone(desk.counts(director)), { action: 5, late: 4 });
 });
 
+test('staff see tomorrow ahead of future intake without losing assignments', () => {
+  const b = { ...board('shipping', [
+    task('new', { due: '2027-01-15' }), task('doing', { due: '2027-01-11' }),
+    task('doing', { due: '2027-01-10' }), task('new', { due: '2027-01-09' }),
+  ]), today: '2027-01-10' };
+  for (const filter of ['action', 'open']) {
+    const rows = desk.rowsFor(b, filter);
+    assert.deepEqual(Array.from(rows, t => t.due.slice(-2)), ['09','10','11','15']);
+    assert.deepEqual(Array.from(rows, t => desk.dueTomorrow(b,t)), [false,false,true,false]);
+  }
+  assert.equal(desk.dueTomorrow({ ...b, today: '2027-01-09' }, b.tasks[1]), false);
+  assert.equal(desk.dueTomorrow(b, task('closed', { due: '2027-01-11' })), false);
+});
+
 test('a normal purchase closes without a second director sign-off, reviewed work returns for confirmation', () => {
   const actions = (seat, stage, requires_review = false) =>
     Array.from(desk.actionsFor(board(seat), task(stage, { requires_review })), a => a.stage).sort();

@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePlatform } from '@/src/providers/platform-provider';
 import type { PlatformSupabaseClient } from '@/src/platform/supabase';
 import {
-  actionsFor, addPost, approvals, decide, type Purchase, checklist, closed, createTask, isLate, labels, listPosts, loadDesk, loadTeamAlert,
+  actionsFor, addPost, approvals, decide, type Purchase, checklist, closed, createTask, dueTomorrow, isLate, labels, listPosts, loadDesk, loadTeamAlert,
   listCount, loadPhoto, rowsFor, seats, sendMove, undoReview,
   type Board, type Filter, type Post, type ReportPhoto, type Seat, type Stage, type Task,
 } from '@/src/features/team/desk';
@@ -20,7 +20,7 @@ import { selectPhoto } from '@/src/features/team/photo';
 const tabs = { action: '내가 처리', open: '진행 전체', done: '오늘 완료' };
 const day = (d: Date) => [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
 const stamp = (iso: string) => new Date(Date.parse(iso)+32400000).toISOString().slice(5,16).replace('T',' ');
-const mode = (task: Task) => task.requires_review ? '전무 확인 후 종결' : '담당자 완료로 종결';
+const mode = (task: Task) => task.requires_review ? '전무 확인 후 종결' : '담당자 완료 시 자동 종결';
 type Op = { stage: Stage; label: string };
 
 function Action({ label, onPress, primary = false, disabled = false, selected, hint }: {
@@ -264,10 +264,11 @@ function Desk({ client, event }: { client: PlatformSupabaseClient; event: string
 }
 
 function Summary({t,board,compact=false}:{t:Task;board:Board;compact?:boolean}){
-  const date=t.due===board.today?'오늘 마감':isLate(board,t)?t.due+' 기한 초과':t.due+' 기한';
+  const tomorrow=dueTomorrow(board,t);
+  const date=tomorrow?'내일 마감':t.due===board.today?'오늘 마감':isLate(board,t)?t.due+' 기한 초과':t.due+' 기한';
   const note=t.result_note||t.last_event.note;
   return <View style={s.stack}>
-    <Text style={isLate(board,t)||t.stage==='issue'?s.warning:s.link}>
+    <Text style={tomorrow||isLate(board,t)||t.stage==='issue'?s.warning:s.link}>
       {seats[t.seat]} · {labels[t.stage]} · {closed(t)?stamp(t.last_event.at):date}
     </Text>
     <Text style={s.title}>{t.title}</Text>

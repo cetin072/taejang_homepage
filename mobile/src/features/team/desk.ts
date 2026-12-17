@@ -17,6 +17,9 @@ export type Post = { id: string; seat: Seat; at: string; note: string; photo: bo
 const kstDay = (iso: string) => new Date(Date.parse(iso) + 9 * 3600000).toISOString().slice(0, 10);
 export const closed = (t: Task) => t.stage === 'closed' || t.stage === 'declined';
 export const isLate = (b: Board, t: Task) => !closed(t) && t.stage !== 'idea' && t.due < b.today;
+export const dueTomorrow = (b: Board, t: Task) =>
+  b.seat !== 'director' && (t.stage === 'new' || t.stage === 'doing') &&
+  Date.parse(t.due) - Date.parse(b.today) === 86400000;
 export async function loadDesk(client: Client): Promise<Board | null> {
   const { data, error } = await client.rpc('team_desk_v1', { op: 'board', data: {} });
   if (error?.code === '42501') return null;
@@ -45,7 +48,8 @@ export function actionsFor(b: Board, t: Task): { stage: Stage; label: string }[]
 }
 export function rowsFor(b: Board, filter: Filter) {
   const rank = (t: Task) => t.stage === 'issue' ? 0 : isLate(b,t) ? 1 :
-    t.stage === 'decision' || t.stage === 'new' ? 2 : t.stage === 'review' ? 3 : 4;
+    b.seat !== 'director' && t.due === b.today ? 2 : dueTomorrow(b,t) ? 3 :
+    t.stage === 'decision' || t.stage === 'new' ? 4 : t.stage === 'review' ? 5 : 6;
   return b.tasks.filter(t => filter === 'done'
     ? t.stage === 'closed' && kstDay(t.last_event.at) === b.today
     : !closed(t) && (filter === 'open' || actionsFor(b,t).length > 0)
