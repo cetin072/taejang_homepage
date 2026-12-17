@@ -429,14 +429,18 @@
       pdf.disabled=true;
       feedback.textContent='PDF를 만들고 있습니다.';
       try{
-        const {previewPdf}=await import('./monthly-client-document-pdf.mjs');
+        const {sealedPreviewPdf}=await import('./monthly-client-document-pdf.mjs');
         if(!available()||pair!==current)return;
-        const blob=await previewPdf(frame,sourceMonth+'/'+company.id,current.name);
+        const seal=await rpc('monthly_client_documents_pdf_seal',{
+          p_year:model.year,p_month:model.month,p_expected_revision:sourceRevision,p_company_id:company.id
+        }).catch(()=>{ throw new Error('직인 권한과 월 확정 상태를 확인한 뒤 다시 열어 주세요.'); });
+        if(!available()||pair!==current)return;
+        const blob=await sealedPreviewPdf(frame,sourceMonth+'/'+company.id,current.name,seal?.webp);
         if(!available()||pair!==current)return;
         downloadFile(blob,current.name+'.pdf');
-        feedback.textContent='PDF를 만들었습니다.';
+        feedback.textContent='직인을 포함한 PDF를 만들었습니다.';
       }catch(error){
-        if(available()&&pair===current)feedback.textContent=/[가-힣]/.test(error.message)?error.message:'PDF를 생성하지 못했습니다. 인쇄에서 PDF로 저장해 주세요.';
+        if(available()&&pair===current)feedback.textContent=/[가-힣]/.test(error.message)?error.message:'직인 PDF를 만들지 못했습니다. 월을 다시 열고 시도해 주세요.';
       }finally{if(available()&&pair===current)pdf.disabled=false;}
     },true);
     const print=button('인쇄 · PDF로 저장',()=>{if(pair && available())frame.contentWindow.print();});
@@ -613,10 +617,15 @@
       dialog.close();
       await saveMonth();
     }));
-    if(company)actions.append(preview,pdf,word,print);
+    if(company){
+      actions.append(preview,pdf,word,print);
+    }
     actions.append(button('닫기',()=>dialog.close()));
     form.append(el('h3',company?company.name+' 발송 서류':'서류 공통 설정'),controls,actions,feedback,frame);
-    if(company && record?.status==='confirmed')form.append(sentPdfPanel(company,sourceMonth,available));
+    if(company && record?.status==='confirmed'){
+      actions.after(el('p','PDF 다운로드 시 각 서류에 직인이 자동으로 들어갑니다. 미리보기·Word·인쇄에는 직인이 없습니다.','help'));
+      form.append(sentPdfPanel(company,sourceMonth,available));
+    }
     dialog.append(form);root.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
     if(selectedDocument)preview.click();
     else if(company)feedback.textContent='미리보기를 누르면 확정된 월의 PDF·Word 다운로드와 인쇄를 사용할 수 있습니다.';

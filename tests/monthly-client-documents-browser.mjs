@@ -493,6 +493,31 @@ try {
  },Array.from(zipBytes));
  assert.equal(files[0],8);
  assert.match(files[1],/급식 봉사.*예정|예정.*급식 봉사/s);
+ await btn('공문 + 견적서 합본').click();
+ assert.equal(await dialog.getByLabel('발행 문서').inputValue(),'advance');
+ await dialog.frameLocator('iframe').locator('.sheet').nth(1).waitFor();
+ assert.equal(await dialog.frameLocator('iframe').locator('.sheet').count(),2);
+ await btn('PDF 다운로드').click();
+ await dialog.getByText(/직인이 등록되지 않아/).waitFor({timeout:4000});
+ await dialog.getByRole('button',{name:'닫기',exact:true}).click();
+ await page.evaluate(()=>{
+   const previous=TaejangApp.rpc;
+   const canvas=document.createElement('canvas');
+   canvas.width=canvas.height=32;
+   const ctx=canvas.getContext('2d');
+   ctx.fillStyle='red';ctx.fillRect(0,0,32,32);
+   window.sealDraws=0;
+   const draw=CanvasRenderingContext2D.prototype.drawImage;
+   CanvasRenderingContext2D.prototype.drawImage=function(image,...args){
+     if(image instanceof ImageBitmap && image.width===32)window.sealDraws++;
+     return draw.call(this,image,...args);
+   };
+   TaejangApp.rpc=async(name,args)=>{
+     if(name!=='monthly_client_documents_pdf_seal')return previous(name,args);
+     if(args.p_company_id!=='beomhan'||Number(args.p_month)!==10||!args.p_expected_revision)throw Error('invalid seal request');
+     return {webp:canvas.toDataURL('image/webp').split(',')[1]};
+   };
+ });
  // All seven non-empty subsets, including a resend with an actual date change.
  await btn('발송 서류 미리보기').click();
  await dialog.getByText('교육·홍보·사진',{exact:true}).click();
@@ -515,10 +540,12 @@ try {
      assert.match(text[2],/23.*식탁 정리/s);
    }
    if(width===1440||stage==='resend'){
+     const before=await page.evaluate(()=>window.sealDraws);
      const fileEvent=page.waitForEvent('download',{timeout:15000});
      await btn('PDF 다운로드').click();
      const file=await fileEvent;
      assert.match(file.suggestedFilename(),/beomhan\.pdf$/);
+     assert.equal(await page.evaluate(()=>window.sealDraws),before+count);
      pdfPaths[stage]=await file.path();
      if(process.env.MONTHLY_RENDER_OUTPUT)await file.saveAs(process.env.MONTHLY_RENDER_OUTPUT+"/selection-"+stage+".pdf");
      const doc=await PDFDocument.load(await fs.readFile(pdfPaths[stage]));
