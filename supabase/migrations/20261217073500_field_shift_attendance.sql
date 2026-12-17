@@ -99,7 +99,10 @@ CREATE OR REPLACE FUNCTION public.private_management_clock_in_attention(p_now ti
  SET search_path TO ''
 AS $function$
  with candidates as materialized (
-  select e.id,e.employee_id,p.full_name,coalesce((f.work_date+f.starts_at) at time zone 'Asia/Seoul', (s.value->>'starts_at')::timestamptz) as due_start
+  select e.id,e.employee_id,p.full_name,
+    case when f.field_clock_in then (f.work_date+f.starts_at) at time zone 'Asia/Seoul'
+         else least((s.value->>'starts_at')::timestamptz, (f.work_date+f.starts_at) at time zone 'Asia/Seoul')
+    end as due_start
   from public.employees e join public.people p on p.id=e.person_id
   cross join lateral (select public.private_employee_schedule(e.id,(p_now at time zone 'Asia/Seoul')::date) as value) s
   left join private.attendance_field_assignments f on f.employee_uuid=e.id
@@ -144,8 +147,12 @@ begin
   where employee_uuid=p_employee and work_date=p_day;
  if found then
   if not public.private_attendance_is_workday(p_day) or not private.field_attendance_workday(p_employee,p_day) then return false; end if;
-  -- The flag controls GPS at entry, not the participant's planned hours.
-  shift_start:=(p_day+field_shift.starts_at) at time zone 'Asia/Seoul';
+  -- Office first: an earlier assignment advances attendance; later travel must not delay it.
+  if field_shift.field_clock_in then
+   shift_start:=(p_day+field_shift.starts_at) at time zone 'Asia/Seoul';
+  else
+   shift_start:=least(shift_start,(p_day+field_shift.starts_at) at time zone 'Asia/Seoul');
+  end if;
   shift_end:=(p_day+field_shift.ends_at) at time zone 'Asia/Seoul';
  end if;
  if p_event_type='attendance.clock_out_missing' then
