@@ -870,15 +870,18 @@
       actions.append(button('회사 기본값 수정',()=>editFields(company.key+' 기본값 수정',defaults,contractFields,saveDefaults)));
       const output=button('발송 서류 미리보기',()=>openCompanyOutput(company));output.disabled=!company.enabled;
       const email=button('메일 초안',()=>showEmail(company));email.disabled=!locked||!company.enabled;
-      const check=field(common.activities?'일괄 출력에 포함':'합본에 포함','','checkbox',v=>{if(v)outputSelection.add(company.id);else outputSelection.delete(company.id);drawSummary();},{scope:'selection',checked:outputSelection.has(company.id)});
+      const check=field(common.activities?'이 회사를 일괄 출력에 포함':'이 회사를 여러 회사 합본에 포함','','checkbox',v=>{if(v)outputSelection.add(company.id);else outputSelection.delete(company.id);drawSummary();},{scope:'selection',checked:outputSelection.has(company.id)});
       check.querySelector('input').disabled=!company.enabled;
       const word=button(common.activities?'공문·메일 ZIP':'회사 서류 모음 받기',()=>downloadCompanies([company]).catch(e=>report(friendlyError(e),true)));
       word.dataset.mcdDocxOne='1';word.dataset.companyId=company.id;
       const singles=el('div',undefined,'mcd-actions');
+      const advance=button('공문 + 견적서 합본',()=>openCompanyOutput(company,'advance'),true);
+      advance.disabled=!company.enabled;
+      singles.append(advance);
       for(const [kind,title] of [['notice','공문'],['quote','견적서'],['report','용역 수행 결과보고서']]){
         const one=button(title,()=>openCompanyOutput(company,kind));one.disabled=!company.enabled;singles.append(one);
       }
-      panel.append(el('h4','한 장씩 열기'),singles,check);actions.append(output,email,word);
+      panel.append(el('h4','서류 바로 열기'),singles,check);actions.append(output,email,word);
     }
     panel.append(actions);
     const resultPanel = el('section', undefined, 'mcd-panel app-authoring'); resultPanel.append(el('h3', '계산 요약'));
