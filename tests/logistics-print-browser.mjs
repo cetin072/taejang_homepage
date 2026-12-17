@@ -17,8 +17,13 @@ import '/app/assets/logistics-core.js';
 const C=window.TaejangLogisticsCore;
 window.fixture=C.draft();Object.assign(fixture,{customerId:'synthetic-customer',customerName:'검수용 고객',issueDate:'2026-11-15',pickup:'태장 물류센터',dropoff:'인천 입고센터',vatMode:'exclusive'});
 window.charged=false;window.balance=500000;window.readFailure=false;window.printCalls=0;window.print=()=>{printCalls++;window.printTitle=document.title;};window.readCalls=0;window.mutations=0;window.role='operations_manager';
-window.TaejangApp={getAccessContext:()=>({id:'synthetic-actor',account_status:'active'}),getActualRoles:()=>[role],getEffectiveRoles:()=>[role],rpc:async(name)=>{
- if(name!=='get_logistics_workspace'){mutations++;throw Error('Printing must never write');}
+window.TaejangApp={getAccessContext:()=>({id:window.actorId||'synthetic-actor',account_status:'active'}),getActualRoles:()=>[role],getEffectiveRoles:()=>[role],rpc:async(name,args)=>{
+ if(name!=='get_logistics_workspace'){
+  mutations++;
+  if(!window.allowConfirm||name!=='mutate_logistics_workspace'||args.p_action!=='quote.confirm')throw Error('Printing must never write');
+  const quote=args.p_payload.quote;
+  return {quote:{id:'confirmed-new',number:'L-20261115-0002',customer_id:quote.customerId,charged:false,total:C.calculate(quote).total,snapshot:{...quote,customerName:'검수용 고객',calculation:C.calculate(quote)}}};
+ }
  readCalls++;if(readFailure)throw Error('Synthetic read failure');
  return {settings:{data:C.copy(C.DEFAULTS),revision:1},customers:[{id:'synthetic-customer',name:'검수용 고객',balance:window.balance,latest_debit:{amount:12900,created_at:'2026-11-16T03:00:00Z'}}],entries:[],quoteCount:1,entryCount:0,
  quotes:[{id:'synthetic-quote',number:'L-20261115-0001',customer_id:'synthetic-customer',snapshot:{...C.copy(fixture),calculation:C.calculate(fixture)},total:C.calculate(fixture).total,actor:'검수 담당자',charged:window.charged}]};
@@ -78,6 +83,57 @@ try{
   assert.equal(await p.getByRole('textbox',{name:'입고지',exact:true}).inputValue(),'창원');
   assert.equal(await p.getByRole('textbox',{name:'발송지',exact:true}).inputValue(),'인천');
   assert.equal(await p.locator('[data-amount="total"]').textContent(),'6,240원');
+  const exactButton=name=>p.getByRole('button',{name,exact:true});
+  const selectedCustomer=p.getByRole('combobox',{name:'고객명',exact:true});
+  const pickup=p.getByRole('textbox',{name:'입고지',exact:true});
+  const drafts=p.getByRole('button',{name:/임시 견적 불러오기$/});
+  await selectedCustomer.selectOption('synthetic-customer');
+  await pickup.fill('검토 초안 A');
+  await exactButton('임시 저장').click();
+  assert.equal(await drafts.count(),1);
+  await exactButton('검토용 PDF').click();
+  await p.locator('#logistics-print').waitFor({state:'attached'});
+  const reviewPDF=await p.locator('#logistics-print').textContent();
+  assert.match(reviewPDF,/검토용 물류 견적서/);
+  assert.match(reviewPDF,/미확정 · 거래 및 충전금 차감 없음/);
+  assert.match(reviewPDF,/검토 초안 A/);
+  assert.doesNotMatch(reviewPDF,/현재 충전 잔액|견적번호 자동 발급/);
+  assert.equal(await pdf(p,`draft-${width}`),1);
+  assert.equal(await p.evaluate(()=>mutations),0,'draft storage and review PDF do not write to ERP');
+  await finishPrint(p);
+  await exactButton('+ 새 견적').click();
+  await pickup.fill('검토 초안 B');
+  await exactButton('임시 저장').click();
+  assert.equal(await drafts.count(),2);
+  await p.getByRole('tab',{name:'거래 내역',exact:true}).click();
+  assert.equal(await p.getByRole('button',{name:/견적 보기/}).count(),1,'only the old formal quote appears in history');
+  await p.reload();
+  await drafts.first().waitFor();
+  assert.equal(await drafts.count(),2,'separate in-tab drafts survive reload');
+  await p.evaluate(async()=>{window.actorId='other-actor';await TaejangLogistics.open();});
+  assert.equal(await drafts.count(),0,'another account does not load the drafts');
+  await p.evaluate(async()=>{window.actorId='synthetic-actor';await TaejangLogistics.open();});
+  assert.equal(await drafts.count(),2);
+  await drafts.first().click();
+  assert.equal(await pickup.inputValue(),'검토 초안 B');
+  p.once('dialog',dialog=>dialog.dismiss());
+  await p.getByRole('button',{name:/임시 견적 버리기$/}).first().click();
+  assert.equal(await drafts.count(),2);
+  p.once('dialog',dialog=>dialog.accept());
+  await p.getByRole('button',{name:/임시 견적 버리기$/}).first().click();
+  assert.equal(await drafts.count(),1);
+  await drafts.first().click();
+  assert.equal(await pickup.inputValue(),'검토 초안 A');
+  assert.equal(await p.evaluate(()=>mutations),0,'discard does not write to ERP');
+  await p.evaluate(()=>window.allowConfirm=true);
+  await exactButton('금액 확정하기').click();
+  await exactButton('충전금에서 차감').waitFor();
+  assert.equal(await drafts.count(),0,'successful formal confirmation removes only its promoted draft');
+  assert.equal(await p.evaluate(()=>mutations),1,'only explicit confirmation writes; no wallet charge');
+  await p.reload();
+  await vatMode.waitFor();
+  assert.equal(await drafts.count(),0);
+
   const addProtection=p.getByRole('button',{name:'+ 부속품 개별 보호포장',exact:true});
   await addProtection.click();await addProtection.click();
   const mode=p.getByLabel('보호포장 청구 방식');
