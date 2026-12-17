@@ -298,7 +298,13 @@
       ? select([{id:'',name:'미배정'}, ...worksites], worksites.find(site => site.name === '창원 본사')?.id)
       : null;
     const positionItems = !employee && teamRequest ? arr(context.new_employee_positions) : arr(context.positions);
-    const position = select(positionItems, employee?.position_id || positionItems?.[0]?.id || '');
+    const initialPosition = employee ? employee.position_id : positionItems.find(p => p.code === 'general_worker')?.id;
+    const position = select(window.TaejangEmployeeViews.orderedPositions(positionItems));
+    if (!initialPosition || !positionItems.some(p => p.id === initialPosition)) {
+      position.prepend(new Option(employee ? '기존 직책 확인 필요' : '직책 선택', ''));
+    }
+    position.value = positionItems.some(p => p.id === initialPosition) ? initialPosition : '';
+    position.required = true;
     const assistant = input('checkbox');
     assistant.checked = !!employee?.concurrent_work_assistant;
     const canSetAssistant = employee ? context.access_level === 'operations_manager' && typeof employee.concurrent_work_assistant === 'boolean' : !!worksite;

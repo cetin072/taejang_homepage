@@ -29,7 +29,7 @@ const orderedEmployees = [
 ];
 test('position order reuses DB-ranked options, moves general_worker last and groups unknown and departed employees',()=>{
   const original=structuredClone(orderedEmployees);
-  assert.deepEqual(views.sortEmployees(orderedEmployees,positions).map(e=>e.id),['o','l1','l2','w','s','missing','stale','mismatch','retired']);
+  assert.deepEqual(views.sortEmployees(orderedEmployees,positions).map(e=>e.id),['o','l1','l2','s','w','missing','stale','mismatch','retired']);
   assert.deepEqual(orderedEmployees,original,'input context is not mutated');
   const ranks=views.positionRanks(positions);
   assert.equal(views.positionIssue(orderedEmployees[5],ranks),'직책 미지정');
@@ -37,7 +37,7 @@ test('position order reuses DB-ranked options, moves general_worker last and gro
   const numeric=[{id:'lead',sort_order:40},{id:'ops',sort_order:20}];
   assert.deepEqual(views.sortEmployees(orderedEmployees.slice(1,4),numeric).map(e=>e.id),['o','l1','l2']);
 });
-test('staff and general workers share shift groups and sort by numeric employee ID',()=>{
+test('group shifts within each position and sort by numeric employee ID',()=>{
  const workers=[
    {id:'afternoon',employee_id:'TJ-1',position_id:'staff',work_shift:'오후반'},
    {id:'morning-10',employee_id:'TJ-10',position_id:'worker',work_shift:'오전반'},
@@ -45,7 +45,7 @@ test('staff and general workers share shift groups and sort by numeric employee 
    {id:'unassigned',employee_id:'TJ-0',position_id:'worker'}
  ];
  assert.deepEqual(views.sortEmployees([...workers,orderedEmployees[1]],positions).map(e=>e.id),
-   ['l2','morning-2','morning-10','afternoon','unassigned']);
+   ['l2','morning-2','afternoon','morning-10','unassigned']);
 });
 test('all six sort modes compose with filters and retain retired employees at the bottom',()=>{
  const rows=orderedEmployees.slice(0,5),ids=sort=>views.sortEmployees(rows,positions,sort).map(e=>e.id);
@@ -111,4 +111,15 @@ test('근로지원인 검색은 전담과 겸임을 한 번씩 포함하고 원�
   assert.equal(lead.position_id, 'lead');
   lead.concurrent_work_assistant = false;
   assert.deepEqual(search('근로지원인'), [primary]);
+});
+
+test('registration default does not change the display order of HR titles', () => {
+  const codes = ['chairperson','ceo','executive_director','outside_director','operations_manager',
+    'department_lead','field_support_lead','promotion_lead','logistics_lead','staff',
+    'general_worker','intern','work_assistant','external_guide'];
+  const options = ['general_worker', ...codes.filter(c => c !== 'general_worker')].map(code => ({code,id:code}));
+  const employees = options.map(p => ({position_id:p.id, concurrent_work_assistant:p.code==='field_support_lead'}));
+  assert.deepEqual(views.orderedPositions(options).map(p => p.code), codes);
+  assert.deepEqual(views.sortEmployees(employees, options).map(e => e.position_id), codes);
+  assert.equal(options[0].code, 'general_worker');
 });

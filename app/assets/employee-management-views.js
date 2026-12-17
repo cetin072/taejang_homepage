@@ -61,13 +61,22 @@
 
   const compareText = (a, b) => String(a || '').localeCompare(String(b || ''), 'ko', { numeric: true });
 
+  function orderedPositions(positions) {
+    const rows = arr(positions).slice();
+    if (rows.every(p => Number.isFinite(p.sort_order))) {
+      return rows.sort((a, b) => a.sort_order - b.sort_order);
+    }
+    // Registration RPCs promote the default worker ahead of the DB order.
+    if (rows[0]?.code === 'general_worker') {
+      const worker = rows.shift();
+      const next = rows.findIndex(p => ['intern', 'work_assistant', 'external_guide'].includes(p.code));
+      rows.splice(next < 0 ? rows.length : next, 0, worker);
+    }
+    return rows;
+  }
+
   function positionRanks(positions) {
-    // The existing RPC orders positions by DB sort_order (with general_worker
-    // first for the new-hire default), but currently omits the numeric field.
-    const rows = arr(positions);
-    return new Map(rows.map((position, index) => [position.id, {
-      ...position, rank: Number.isFinite(position.sort_order) ? position.sort_order : index
-    }]));
+    return new Map(orderedPositions(positions).map((p, rank) => [p.id, { ...p, rank }]));
   }
 
   function positionIssue(employee, ranks) {
@@ -97,10 +106,9 @@
       if (sort === 'employee_asc') return byId(a, b);
       if (positionIssue(a, ranks) || positionIssue(b, ranks)) return byId(a, b);
       const ap = ranks.get(a.position_id), bp = ranks.get(b.position_id);
-      const aWorker = workerPositions.has(ap.code), bWorker = workerPositions.has(bp.code);
-      if (aWorker !== bWorker) return Number(aWorker) - Number(bWorker);
-      if (aWorker) return workShifts.indexOf(workShift(a)) - workShifts.indexOf(workShift(b)) || byId(a, b);
-      return ap.rank - bp.rank || byId(a, b);
+      if (ap.rank !== bp.rank) return ap.rank - bp.rank;
+      if (workerPositions.has(ap.code)) return workShifts.indexOf(workShift(a)) - workShifts.indexOf(workShift(b)) || byId(a, b);
+      return byId(a, b);
     });
   }
 
@@ -162,7 +170,7 @@
           const issue = positionIssue(employee, ranks);
           const worker = workerPositions.has(ranks.get(employee.position_id)?.code);
           const groupByShift = (listState.sort || 'position') === 'position';
-          const shiftGroup = groupByShift && !issue && worker ? `일반 근로자 · ${workShift(employee)}` : '';
+          const shiftGroup = groupByShift && !issue && worker ? `${ranks.get(employee.position_id).name} · ${workShift(employee)}` : '';
           const title = [departed ? '퇴직 직원' : !listState.employment ? '재직 직원' : '',
             issue ? '직책 확인 필요' : shiftGroup].filter(Boolean).join(' · ');
           const groupKey = [departed, Boolean(issue), shiftGroup].join('|');
@@ -408,7 +416,7 @@
     }
     return { employeeList, employeeProfile };
   }
-  const api = { create, connectionReviewIds, accountState, filterEmployees, sortEmployees, positionRanks, positionIssue };
+  const api = { create, connectionReviewIds, accountState, filterEmployees, sortEmployees, orderedPositions, positionRanks, positionIssue };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.TaejangEmployeeViews = api;
 })();
