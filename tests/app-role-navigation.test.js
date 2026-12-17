@@ -85,14 +85,9 @@ async function makeDashboard(route) {
   document.addEventListener('taejang-open-employee-management', event => employeeViews.push(event.detail?.view || 'existing'));
   document.addEventListener('taejang-open-account-approval', () => { approvalOpens += 1; });
   const window = {
-    addEventListener() {}, setTimeout,
+    addEventListener() {}, setTimeout, fetch: async () => { throw new Error('Unexpected fixture fetch'); },
     TaejangApp: { hasCapabilityContract: () => true, can: () => true, getRoute: () => route, getContext: () => ({ display_name: 'QA 사용자', can_view_org_chart: route !== 'external_guide' }), rpc: async name => name === 'get_my_promotion_workspace' ? { review_items: [], my_items: [] } : [] },
     TaejangPromotionWorkspaceV2Api: { openPromotion: mode => promotionModes.push(mode) },
-    TaejangOfficialChannels: { list: [
-      { id: 'homepage', label: '홈페이지', href: '../index.html' },
-      { id: 'blog', label: '공식 블로그', href: 'https://blog.naver.com/taejang-official' },
-      { id: 'youtube', label: '공식 유튜브', href: 'https://youtube.com/@taejangofficial' }
-    ] },
     TaejangEmployeeOrganization: { open: () => employeeViews.push('organization') },
     TaejangEmployeeManagement: { openEmployeeManagement: view => employeeViews.push(view || 'existing') },
     TaejangAccountApproval: { openAccountApproval: () => { approvalOpens += 1; } },
@@ -101,6 +96,7 @@ async function makeDashboard(route) {
   };
   const sandbox = { location: {href:'https://fixture.test/app/'}, URL, history: {pushState(){}}, window, document, CustomEvent: FakeCustomEvent, Intl, Date, Set, Array, Promise, console };
   vm.runInNewContext(navigationRegistry, sandbox, { filename: 'platform-navigation-registry.js' });
+  vm.runInNewContext(officialChannelConfig, sandbox, { filename: 'official-channel-config.js' });
   vm.runInNewContext(source, sandbox, { filename: 'dashboard-shell.js' });
   document.dispatchEvent(new FakeCustomEvent('taejang-app-ready', { detail: { route, label: route } }));
   await nextTurn();
