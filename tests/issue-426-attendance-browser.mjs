@@ -15,7 +15,7 @@ const good={employee_uuid:'fixture-normal',employee_id:'V001',display_name:'가�
 const missing={...good,employee_uuid:'fixture-missing',employee_id:'V002',display_name:'가상 누락 직원',clock_out:null};
 const ledger={period_fingerprint:'fixture-only',rows:dates.map(d=>({employee_uuid:good.employee_uuid,employee_id_at_confirmation:good.employee_id,display_name_at_confirmation:good.display_name,work_date:d,clock_in_at:d+'T09:00:00+09:00',clock_out_at:d+'T18:00:00+09:00',record_snapshot:{attendance_status:'work'},revision_no:1,record_fingerprint:'fixture-'+d}))};
 const deleted={...good,employee_uuid:'fixture-deleted',employee_id:'V003',display_name:'가상 삭제 계정',account_active:false};
-const scheduledEmployee={...good,employee_uuid:'fixture-scheduled',employee_id:'V004',display_name:'가상 예정일 직원'};
+const scheduledEmployee={...good,employee_uuid:'fixture-scheduled',employee_id:'V004',display_name:'가상 예정일 직원',clock_in:null,clock_out:null,roster_group:'afternoon',shift_start:'2026-11-30T13:00:00+09:00',shift_end:'2026-11-30T16:00:00+09:00',shift_minutes:180};
 const corrected={...good,employee_uuid:'fixture-corrected',employee_id:'V005',display_name:'가상 보정 직원',clock_out:{event_at:'2026-11-26T13:00:00+09:00',status:'corrected'}};
 const groupedDate='2026-10-15';
 const groupedRows=[
@@ -197,7 +197,8 @@ try{
   assert.equal(await dialog.getByLabel('시작 시각').inputValue(),'09:00');
   assert.equal(await dialog.getByLabel('종료 시각').inputValue(),'12:00');
   await dialog.getByLabel('종료 시각').fill('13:00');
-  await dialog.getByLabel('기록 방식').selectOption('out');
+  assert.equal(await dialog.getByLabel('기록 방식').inputValue(),'out');
+  await dialog.getByText(/본사·현장 어디서나/).waitFor();
   assert.equal(await dialog.getByLabel('기록 방식').locator('option:checked').textContent(),'평소 근무지 출근 → 현장 퇴근');
   await save.click();
   await dialog.getByText('직원을 한 명 이상 선택해주세요.',{exact:true}).waitFor();
@@ -210,7 +211,15 @@ try{
   await page.evaluate(()=>window.failRoster=false);
   await dialog.getByRole('button',{name:'직원 다시 조회',exact:true}).click();
   const scheduledCheckbox=dialog.getByRole('checkbox',{name:/가상 예정일 직원.*V004/});
+  const fieldSearch=dialog.getByRole('searchbox');
+  assert.equal(await dialog.getByRole('checkbox',{name:/가상 삭제 계정/}).isDisabled(),true);
+  await fieldSearch.fill('오후반');
+  await dialog.getByText(/검색 외 선택 유지 · 가상 정상 직원/).waitFor();
+  assert.equal(await dialog.getByRole('checkbox').count(),1);
   await scheduledCheckbox.check();
+  await dialog.getByText('참여 직원 · 2명 선택').waitFor();
+  await dialog.getByText(/기존 근무시간과 다릅니다/).waitFor();
+  await fieldSearch.fill('');
   assert.equal(await dialog.getByRole('checkbox',{name:'가상 정상 직원'}).isChecked(),true);
   assert.equal(await date.inputValue(),today,'changing the modal date leaves the current ledger in place until save');
   const dialogBounds=await dialog.evaluate(node=>({width:node.clientWidth,scrollWidth:node.scrollWidth,top:node.getBoundingClientRect().top}));
@@ -234,6 +243,9 @@ try{
   assert.equal(saved.p_work_date,scheduledDate);
   assert.deepEqual(saved.p_employee_uuids,[good.employee_uuid,scheduledEmployee.employee_uuid]);
   assert.equal(saved.p_field_clock_in,false);
+  const scheduledLine=page.locator('.attendance-compact').filter({hasText:'가상 예정일 직원'});
+  assert.match(await scheduledLine.innerText(),/현장근무 예정/);
+  assert.match(await scheduledLine.innerText(),/09:00–13:00 · 어디서나 퇴근/);
   assert.equal(saved.p_starts_at,'09:00');
   assert.equal(saved.p_ends_at,'13:00');
   await registration.click();
