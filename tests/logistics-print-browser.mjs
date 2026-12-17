@@ -108,7 +108,7 @@ try{
   await drafts.first().click();
   await exactButton('검토용 PDF').click();
   const staleRateRow=p.locator('#logistics-print tr[data-row="innerBox"]');
-  await staleRateRow.waitFor();
+  await staleRateRow.waitFor({state:'attached'});
   assert.match(await staleRateRow.textContent(),/기본 박스 · 500원/, 'the restored draft prints the price used for its subtotal');
   assert.doesNotMatch(await staleRateRow.textContent(),/1,200원/, 'the current tariff must not mislabel the saved draft');
   await finishPrint(p);
