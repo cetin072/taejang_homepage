@@ -20,7 +20,7 @@ function stamp(ctx, sheet, page, image){
   const range=sheet.ownerDocument.createRange();
   range.selectNodeContents(target);
   const box=range.getBoundingClientRect();
-  const size=page.width*(signature?18:13)/210;
+  const size=page.width*18/210; // 18 mm on every A4 page
   const x=signature?box.right-size*0.32:box.right-size-3;
   const y=box.top+(box.height-size)/2;
   if(!box.width || !box.height || x<page.left || y<page.top || x+size>page.right || y+size>page.bottom)
