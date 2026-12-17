@@ -82,29 +82,31 @@ try {
     const gallery = page.locator('#mh-gallery');
     assert.ok(await gallery.locator('.mh-exhibition-view img').isVisible());
     const artworkImages = gallery.locator('.mh-artwork-grid img');
-    assert.equal(await artworkImages.count(), 4);
+    assert.equal(await artworkImages.count(), 10);
     for (const image of await artworkImages.all()) {
+      await image.scrollIntoViewIfNeeded();
+      await image.evaluate(img => img.decode());
       const artwork = await image.evaluate(element => ({
         width: element.naturalWidth,
         height: element.naturalHeight,
         fit: getComputedStyle(element).objectFit
       }));
       assert.equal(artwork.fit, 'contain');
-      assert.ok(Math.abs(artwork.width - artwork.height * 1.5) <= 2, 'responsive preview preserves the complete 3:2 painting');
+      assert.ok(artwork.width > 0 && artwork.height > 0);
       const original = await image.evaluate(async element => {
         const full = new Image();
         full.src = element.closest('a').href;
         await full.decode();
         return [full.naturalWidth, full.naturalHeight];
       });
-      assert.deepEqual(original, [1200, 800]);
+      assert.deepEqual(original, [artwork.width, artwork.height]);
     }
     assert.equal(await gallery.locator('.mh-artwork-grid').evaluate(grid =>
       getComputedStyle(grid).gridTemplateColumns.split(' ').length
     ), width <= 640 ? 1 : 2);
-    const artworkLink = gallery.getByRole('link', { name: '소나무 아래 호랑이 이미지 크게 보기', exact: true });
+    const artworkLink = gallery.getByRole('link', { name: '까치와 호랑이 크게 보기', exact: true });
     await artworkLink.press('Enter');
-    await page.waitForURL(url => url.pathname.endsWith('/minhwa-concept-tiger-full.webp'));
+    await page.waitForURL(url => url.pathname.endsWith('/minhwa-work-01.webp'));
     await page.goBack();
     for (const id of ['mh-artist','mh-gallery','mh-programs','mh-goods']) {
       const link = page.locator(`.mh-paths a[href="#${id}"]`);

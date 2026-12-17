@@ -15,7 +15,7 @@ for (const m of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
   assert.ok(existsSync(target) || (!path.extname(target) && existsSync(target + '.html')), 'Missing local reference: ' + ref);
 }
 for (const m of html.matchAll(/<img\b[^>]*>/g)) assert.match(m[0], /\balt="[^"]+"/, 'Images need meaningful alt text');
-for (const concept of ['minhwa-gallery-hero', 'minhwa-goods-concept']) {
+for (const concept of ['minhwa-goods-concept']) {
   for (const width of [800, 1600]) {
     const filename = `${concept}-${width}.webp`;
     const image = readFileSync(path.join(root, 'assets/images/minhwa', filename));
@@ -25,28 +25,27 @@ for (const concept of ['minhwa-gallery-hero', 'minhwa-goods-concept']) {
   }
 }
 assert.match(html, /미담 서정희/);
-assert.equal((html.match(/class="staged-photo-label">연출</g) || []).length, 7);
+assert.equal((html.match(/class="staged-photo-label">연출</g) || []).length, 1);
 const hero = html.match(/<section class="mh-hero"[^>]*>[\s\S]*?<\/section>/)?.[0] || '';
 assert.match(hero, /<img src="assets\/images\/workplace\/minhwa-fish-scale-painting\.webp"[^>]*fetchpriority="high"/);
 assert.doesNotMatch(hero, /minhwa-gallery-hero-/);
 const gallery = html.match(/<section class="mh-section mh-exhibition"[^>]*>[\s\S]*?<\/section>/)?.[0] || '';
-const concepts = [...gallery.matchAll(/<figure class="mh-artwork">([\s\S]*?)<\/figure>/g)];
-assert.equal(concepts.length, 4);
-const conceptAssets = new Set();
-for (const [, figure] of concepts) {
-  const image = figure.match(/<a class="mh-image-link staged-photo" href="(assets\/images\/minhwa\/minhwa-concept-[a-z]+-full\.webp)"[^>]*>\s*<img src="\1" width="1200" height="800"[^>]*loading="lazy"/);
-  assert.ok(image, 'Each concept links to its own image');
-  assert.match(figure, /class="staged-photo-label">연출</);
+const works = [...gallery.matchAll(/<figure class="mh-(?:artwork|exhibition-view)">([\s\S]*?)<\/figure>/g)];
+assert.equal(works.length, 11);
+const photos = new Set();
+for (const [, figure] of works) {
+  const image = figure.match(/<a class="mh-image-link" href="(assets\/images\/minhwa\/minhwa-work-\d{2}\.webp)"[^>]*>\s*<img src="\1" width="\d+" height="\d+"[^>]*loading="lazy"/);
+  assert.ok(image, 'Each work links to its own photo');
+  assert.match(figure, /미담 서정희 작<\/p>/);
   const bytes = readFileSync(path.join(root, image[1]));
   assert.equal(bytes.subarray(8, 12).toString(), 'WEBP', image[1]);
-  assert.ok(bytes.length < 260_000, image[1]);
-  conceptAssets.add(image[1]);
+  assert.ok(bytes.length <= 200 * 1024, image[1]);
+  photos.add(image[1]);
 }
-assert.equal(conceptAssets.size, concepts.length);
-assert.match(gallery, /<figure class="mh-exhibition-view">[\s\S]*?<img src="assets\/images\/minhwa\/minhwa-gallery-hero-800\.webp"[\s\S]*?class="staged-photo-label">연출</);
-assert.doesNotMatch(gallery, /minhwa-concept-industrial/);
+assert.equal(photos.size, works.length);
+assert.doesNotMatch(gallery, /minhwa-concept|staged-photo/);
 const goods = html.match(/<section class="mh-section mh-goods"[^>]*>[\s\S]*?<\/section>/)?.[0] || '';
-assert.match(goods, /class="mh-custom-concept"[\s\S]*?minhwa-concept-industrial\.webp/);
+assert.match(goods, /class="mh-custom-concept"[\s\S]*?minhwa-work-03\.webp/);
 const sections = [...html.matchAll(/<section\b[^>]* id="(mh-[^"]+)"/g)].map(([, id]) => id);
 assert.deepEqual(sections, ['mh-gallery', 'mh-artist', 'mh-story', 'mh-goods', 'mh-programs', 'mh-contact']);
 assert.match(html, /<ul class="mh-goods-types"[^>]*>\s*<li>아트프린트<\/li>\s*<li>엽서<\/li>\s*<li>마그넷<\/li>\s*<li>보석함<\/li>/);
