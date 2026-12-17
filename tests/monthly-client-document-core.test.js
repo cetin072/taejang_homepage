@@ -244,3 +244,26 @@ test('candidate demand uses the combined staff threshold and does not subtract b
   assert.equal(obligation(49,0,0,3.3).need,0);
   assert.equal(obligation(145,0,5,3.3).need,0);
 });
+
+test('company shortcut previews the advance notice and quote in one document without actual dates', async () => {
+  const assets = path.join(__dirname, '../app/assets');
+  const ui = await fs.readFile(path.join(assets, 'monthly-client-documents.js'), 'utf8');
+  assert.match(ui, /button\('공문 \+ 견적서 합본',\(\)=>openCompanyOutput\(company,'advance'\),true\)/);
+  assert.match(ui, /advance\.disabled=!company\.enabled/);
+  assert.match(ui, /if\(selectedDocument\)preview\.click\(\)/);
+  const input = common();
+  const bytes = await docx.createDocx({
+    JSZip, type:'nodebuffer', companies:[companies[0]], stage:'advance', plan:'three_step',
+    template: JSON.parse(await fs.readFile(path.join(assets, 'monthly-client-document-template-stages.json'), 'utf8')),
+    packageBytes: await fs.readFile(path.join(assets, 'monthly-client-document-package.zip')),
+    settings:{contract_basis_text:'계약 별첨2(용역 제공 기준)'},
+    common:{...input, noticeDate:input.docDate, quoteDate:input.docDate, perfDates:[input.perfDate],
+      actualPerfDates:[], reportDate:'', safety:{mode:'outdoor'}, promotion:{status:'none'}, photoSets:[],
+      serviceType:'custom', customService:{item:'환경정화',report:'환경정화',work:['환경정화']}}
+  });
+  const xml = await (await JSZip.loadAsync(bytes)).file('word/document.xml').async('string');
+  assert.equal((xml.match(/<w:sectPr\b/g) || []).length, 2);
+  const content = xml.replace(/<[^>]+>/g,'');
+  assert.match(content, /문서번호:.*견적번호:/s);
+  assert.doesNotMatch(content, /■ 수행 개요|작성일자:|삼현/);
+});
