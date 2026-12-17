@@ -21,6 +21,7 @@ try{
  db.raw(readFileSync('supabase/migrations/20261117152728_logistics_wallet_summary.sql','utf8'));
  db.raw(readFileSync('supabase/migrations/20261124070445_logistics_split_inner_boxes.sql','utf8'));
  db.raw(readFileSync('supabase/migrations/20261202051711_logistics_storage.sql','utf8'));
+ db.raw(readFileSync("supabase/migrations/20261217163000_logistics_storage_tariff.sql","utf8"));
  // Existing isolated fixture supplies real role/capability foundation, not hosted accounts.
  const roles=['department_lead','promotion_lead','ceo','field_lead','super_admin'];const actors={};
  for(const role of roles){const id=randomUUID();actors[role]=id;db.raw(`insert into public.roles(code,name) select '${role}','Synthetic ${role}' where not exists(select 1 from public.roles where code='${role}');insert into public.profiles values('${id}','Synthetic ${role}','active');insert into public.profile_roles select '${id}',id,null from public.roles where code='${role}';`);}
@@ -71,7 +72,7 @@ try{
  const depositId=randomUUID(),deposit={customerId:customer.id,amount:50000,memo:'Synthetic received payment'};
  mutate('wallet.deposit',deposit,depositId);mutate('wallet.deposit',deposit,depositId);ok(Number(getBalance())===50000,'deposit retry exactly once');
  rejects(()=>mutate('wallet.deposit',{...deposit,amount:40000},depositId),/LOGISTICS_REQUEST_REUSE/,'idempotency key cannot be reused for different input');
- const q={...C.draft(),vatMode:'exclusive'};q.customerId=customer.id;const confirmed=mutate('quote.confirm',{quote:q}).quote;ok(confirmed.total===6864,'server recalculates v8 quote');ok(Number(getBalance())===50000,'confirmation does not charge');
+ const q={...C.draft(),vatMode:'exclusive'};q.lines.find(l=>l.key==="individualLabel").quantity=1;q.customerId=customer.id;const confirmed=mutate('quote.confirm',{quote:q}).quote;ok(confirmed.total===6864,'server recalculates v8 quote');ok(Number(getBalance())===50000,'confirmation does not charge');
  const mixed=C.copy(q),inner=mixed.lines[3];
  Object.assign(inner,{quantity:2,option:'u1',unitPrice:560});
  mixed.lines.splice(4,0,{...inner,key:'innerBox-2',quantity:2,option:'u3',unitPrice:880},{...inner,key:'innerBox-3',quantity:1,option:'u5',unitPrice:1840});
@@ -108,9 +109,9 @@ try{
  rejects(()=>mutate('customer.save',{id:customer.id,name:'Stale',revision:1}),/LOGISTICS_CONFLICT/,'stale customer edit rejected');
  rejects(()=>db.raw(`update logistics_private.quotes set total=1 where id='${confirmed.id}';`),/LOGISTICS_IMMUTABLE/,'confirmed quote immutable even for owner writes');
  rejects(()=>db.raw(`delete from logistics_private.entries where id='${chargeId}';`),/LOGISTICS_IMMUTABLE/,'ledger originals immutable');
- const vectors=[];for(const mode of ['inclusive','exclusive'])for(const shelves of [0,1,2,5])for(const start of [1,3,4]){const x=C.draft();x.vatMode=mode;x.storage={shelves,startMonth:start,months:3,rate:15000};x.feeEnabled=true;x.feeRate=12.34;x.discount=123;vectors.push(x);}
+ const vectors=[];for(const mode of ['inclusive','exclusive'])for(const shelves of [0,1,2,5])for(const start of [1,2,3,4])for(const freeMonths of [undefined,2,3]){const x=C.draft();x.vatMode=mode;x.storage={freeMonths,shelves,startMonth:start,months:3,rate:15000};x.feeEnabled=true;x.feeRate=12.34;x.discount=123;vectors.push(x);}
  for(const vector of vectors){const expected=C.calculate(vector),actual=JSON.parse(db.raw(`select logistics_private.calculate(${literal(vector)});`));for(const key of ['subtotal','supply','vat','platform','total','storageAmount'])assert.equal(actual[key],expected[key],key);}
- ok(true,'48 SQL and JS pricing vectors match');
+ ok(true,'96 SQL and JS pricing vectors match');
  const invalid=C.draft();invalid.lines[0].unitPrice=999;rejects(()=>mutate('quote.confirm',{quote:{...invalid,customerId:customer.id}}),/LOGISTICS_INVALID/,'free item price manipulation rejected');
  db.raw(`insert into public.role_simulation_modes(profile_id,role_code,expires_at) values('${OPS}','promotion_lead',now()+interval '1 hour');`);rejects(()=>read(),/LOGISTICS_FORBIDDEN/,'role simulation cannot operate ledger');rejects(()=>readStorage(),/LOGISTICS_FORBIDDEN/,'simulation cannot read storage');db.raw(`delete from public.role_simulation_modes where profile_id='${OPS}';`);
  db.raw(`update public.profiles set account_status='suspended' where id='${actors.department_lead}';`);rejects(()=>read(actors.department_lead),/LOGISTICS_FORBIDDEN/,'suspension revokes server access immediately');rejects(()=>readStorage(false,storedBy),/LOGISTICS_FORBIDDEN/,'suspension revokes storage access');

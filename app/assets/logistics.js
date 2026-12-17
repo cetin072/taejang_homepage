@@ -198,6 +198,7 @@ function protectionTerms(line){
  return null;
 }
 function rowCost(id,value){root.querySelectorAll(`[data-amount="${id}"]`).forEach(node=>node.textContent=value);}
+const unusedAddon=l=>l.kind==='extra'&&C.ADDONS.some(([key])=>key===l.option)&&Number(l.quantity)===0;
 function totals(){try{const t=confirmed&&quote.calculation?quote.calculation:C.calculate(quote);for(const line of t.lines){
   rowCost(line.key,money(line.amount));
   const terms=protectionTerms(line);
@@ -250,13 +251,13 @@ function renderQuote(target=content){
  const split=innerBoxes.length>1;
  const individualChecks=quote.lines.some(l=>l.key==='arrivalPhoto');
  const measurementKeys=['packedDimensions','packedWeight'];
- const repackCount=field(quick,'개별 재포장 수량',split?boxCount():quote.lines.find(l=>l.key==='repack').quantity,v=>{setQuantity(['innerBox','repack','individualLabel',...measurementKeys],v);quoteChange();},{type:'number'});
+ const repackCount=field(quick,'개별 재포장 수량',split?boxCount():quote.lines.find(l=>l.key==='repack').quantity,v=>{setQuantity(['innerBox','repack',...measurementKeys],v);quoteChange();},{type:'number'});
  repackCount.readOnly=split;
  repackCount.addEventListener('focus',e=>e.target.select());
  const syncBoxCount=()=>{
   const count=boxCount();
   repackCount.value=count;
-  setQuantity(['repack','individualLabel',...measurementKeys],count);
+  setQuantity(['repack',...measurementKeys],count);
  };
  let addBox;
  if(!confirmed){
@@ -289,20 +290,45 @@ function renderQuote(target=content){
   });
   service.dataset.individualChecks='1';service.classList.add('lg-no-print');work.append(service);
  }
+ if(!confirmed){
+  const choices=el('details','','lg-no-print lg-addons');
+  choices.append(el('summary','선택 부가서비스 · 작업별 단가'));
+  const buttons=el('div','','lg-actions');
+  for(const [option,label,unitPrice,unit] of C.ADDONS){
+   const add=button(label+' · '+money(unitPrice)+'/'+unit,()=>{
+    let item=quote.lines.find(l=>l.option===option&&l.kind==='extra');
+    if(!item){
+     if(quote.lines.filter(l=>l.kind==='extra').length>=40)return report('기타 항목은 최대 40개입니다.',true);
+     item={key:'extra-'+crypto.randomUUID(),stage:5,kind:'extra',quantity:1,label:label+' ('+unit+')',unitPrice,option};
+     quote.lines.push(item);dirty=true;render();
+    }
+    root.querySelector('[data-row="'+item.key+'"] .lg-qty input')?.select();
+   });
+   buttons.append(add);
+  }
+  choices.append(buttons);
+  for(const note of [
+   '반품 사유를 화주와 확인한 뒤 외관과 사진을 공유합니다. 재입고 요금에는 기본 검수와 OPP 교체가 포함됩니다. 같은 건은 한 번만 청구하세요.',
+   '정밀 검수·복원 내부 기준: 추가 작업 5분당 1,500원, 5분 단위 올림. 예상 시간과 자재비를 화주가 승인한 후 진행하세요.',
+   '새 박스·리본·특수 자재는 별도입니다. 본품 손상 우려가 있거나 15분을 넘기면 중단 후 재협의하세요.'
+  ])choices.append(el('p',note,'lg-help'));
+  work.append(choices);
+  work.append(el('p','기본·화주 제공 발송 운송장은 무료입니다. 내부 박스 등에 별도로 붙이는 서류·송장만 수량을 입력하세요.','lg-help lg-no-print'));
+ }
  if(individualChecks)work.append(el('p','입고 상태를 받은 그대로 개별 촬영합니다. 제품 보호에 필요한 범위에서 포장 크기를 줄이고, 재포장한 박스마다 치수와 실중량을 기록합니다. 합배송 박스는 촬영·계측 대상에서 제외합니다.','lg-help'));
  if(individualChecks&&!confirmed)work.append(el('p','단가 설정의 기본값을 불러왔습니다. 이 견적의 단가는 별도로 바꿀 수 있습니다.','lg-help lg-no-print'));
  const tw=el('div','','lg-table-wrap'),t=el('table'),th=el('thead'),hr=el('tr');['No.','작업 항목','구분','수량','단가(원)','금액(원)'].forEach(x=>hr.append(el('th',x)));th.append(hr);t.append(th);const tbody=el('tbody');let stage=0;
  // Rebuild the display order from the operation, including saved extras whose
  // server calculation uses the generic extra-cost stage.
  const protectiveLines=quote.lines.filter(line=>protectionTerms(line));
- const visibleLines=quote.lines.filter(line=>!protectionTerms(line)&&(!individualChecks||line.key!=='photo'));
+ const visibleLines=quote.lines.filter(line=>!(confirmed&&line.key==='individualLabel'&&!Number(line.quantity))&&!protectionTerms(line)&&(!individualChecks||line.key!=='photo'));
  visibleLines.splice(visibleLines.findIndex(line=>line.key==='repack')+1,0,...protectiveLines);
  visibleLines.forEach((line,i)=>{
   const protection=protectionTerms(line);
   const lineStage=protection?2:line.stage;
   if(stage!==lineStage){stage=lineStage;const sr=el('tr','','lg-stage'),td=el('td',C.STAGES[stage-1]);td.colSpan=6;sr.append(td);tbody.append(sr);}
   const tr=el('tr'),no=el('td',String(i+1).padStart(2,'0')),name=el('td','','lg-line-label'),kind=el('td'),qty=el('td','','lg-num lg-qty'),price=el('td','','lg-num lg-price'),amount=el('td','','lg-num');
-  if(line.kind==='extra'&&!confirmed){if(protection)name.append(document.createTextNode(line.label),el('br'));else field(name,'항목명',line.label,v=>{line.label=v;quoteChange();});name.append(button('삭제',()=>{quote.lines=quote.lines.filter(l=>l!==line);dirty=true;render();}));}else name.textContent=line.label;
+  if(line.kind==='extra'&&!confirmed){if(protection||C.ADDONS.some(([key])=>key===line.option))name.append(document.createTextNode(line.label),el('br'));else field(name,'항목명',line.label,v=>{line.label=v;quoteChange();});name.append(button('삭제',()=>{quote.lines=quote.lines.filter(l=>l!==line);dirty=true;render();}));}else name.textContent=line.label;
  if(line.key==='repack'&&!confirmed){
   function addPacking(wrap){
    let item=quote.lines.find(row=>{
@@ -385,7 +411,15 @@ function renderQuote(target=content){
  });t.append(tbody);tw.append(t);work.append(tw);
  if(!confirmed){const extra=button('+ 기타 항목 추가',()=>{if(quote.lines.filter(l=>l.kind==='extra').length>=40)return report('기타 항목은 최대 40개입니다.',true);quote.lines.push({key:'extra-'+crypto.randomUUID(),stage:5,label:'기타 비용',kind:'extra',quantity:1,unitPrice:0});dirty=true;render();});extra.classList.add('lg-no-print');work.append(extra);}
  const storage=section(sheet,'03','선반 보관료'),shelf=el('div','','lg-shelf');
- for(const [key,label,min] of [['shelves','사용 칸 수',0],['startMonth','시작 월차',1],['months','청구 개월',1],['rate','칸당 월 단가',0]])field(shelf,label,quote.storage[key],v=>{quote.storage[key]=v;quoteChange();},{type:'number',min});shelf.append(out('storageAmount'));storage.append(shelf,el('p','기본 1칸 최초 3개월 무료 · 추가 칸은 첫 달부터 과금','lg-help'));
+ for(const [key,label,min] of [['shelves','사용 칸 수',0],['startMonth','시작 월차',1],['months','청구 개월',1],['rate','칸당 월 단가',0]])field(shelf,label,quote.storage[key],v=>{quote.storage[key]=v;quoteChange();},{type:'number',min});shelf.append(out('storageAmount'));
+ const monthsFree=quote.storage.freeMonths??3;
+ if(!confirmed){
+  const terms=el('div','','lg-no-print');
+  field(terms,'기본 칸 적용 조건',monthsFree,v=>{quote.storage.freeMonths=Number(v);dirty=true;render();},
+   {options:[['2','신규 · 2개월 무료'],['3','기존 약정 고객 · 3개월 무료']]});
+  storage.append(terms);
+ }
+ storage.append(shelf,el('p','기본 1칸 최초 '+monthsFree+'개월 무료 · 추가 칸은 첫 달부터 과금','lg-help'));
  const tax=section(sheet,'04','부가세 적용');field(tax,'금액 기준',quote.vatMode,v=>{quote.vatMode=v;quoteChange();},{options:[['exclusive','부가세 별도 (+10%)'],['inclusive','부가세 포함']]});
  const summary=section(sheet,'05','금액 계산'),grid=el('div','','lg-summary'),left=el('div','','lg-card'),right=el('div','','lg-card');
  for(const [key,label] of [['workSubtotal','작업 · 자재 · 택배'],['storageAmount','선반 보관료'],['subtotal','소계']]){const r=el('div','','lg-billrow');r.append(el('span',label),out(key));left.append(r);}
@@ -394,7 +428,10 @@ function renderQuote(target=content){
  for(const [key,label] of [['supply','공급가액'],['vat','부가세 (10%)'],['platform','플랫폼 수수료']]){const r=el('div','','lg-billrow');r.append(el('span',label),out(key));right.append(r);}
  const total=el('div','','lg-total'),strong=el('strong');strong.append(out('total'));total.append(el('span','최종 견적금액'),strong);right.append(total);grid.append(left,right);summary.append(grid);
  const controls=el('div','','lg-actions lg-section lg-no-print');
- if(!confirmed){const confirmButton=button('금액 확정하기',()=>{const calc=totals();if(!calc||!quote.customerId)return;void mutate('quote.confirm',{quote:clone(quote)});},true);confirmButton.dataset.confirm='1';
+ if(!confirmed){const confirmButton=button('금액 확정하기',()=>{const calc=totals();if(!calc||!quote.customerId)return;
+  const payload=clone(quote);
+  payload.lines=payload.lines.filter(l=>!unusedAddon(l));
+  void mutate('quote.confirm',{quote:payload});},true);confirmButton.dataset.confirm='1';
   const save=button('임시 저장',saveDraft),preview=button('검토용 PDF',()=>{
    if(!permitted()||pending||!quote.customerId)return;
    if(!totals()){report('검토용 PDF를 열기 전에 입력값을 확인하세요.',true);return;}
@@ -402,8 +439,20 @@ function renderQuote(target=content){
   });
   preview.dataset.draftPreview='1';save.disabled=preview.disabled=!!pending;
   controls.append(save,preview,confirmButton);}
- else{controls.append(button('견적서 인쇄 / PDF 저장',printQuote,true),button('복사해 새 견적',()=>{confirmed=null;activeDraft=null;quote=clone(quote);delete quote.number;dirty=true;render();}));}
+ else{controls.append(button('견적서 인쇄 / PDF 저장',printQuote,true),button('복사해 새 견적',()=>{confirmed=null;activeDraft=null;quote=clone(quote);delete quote.number;delete quote.calculation;
+ if(quote.storage.freeMonths===undefined){
+  for(const line of quote.lines)if(['individualLabel','finalLabel'].includes(line.key))line.label=C.ROWS.find(r=>r[0]===line.key)[2];
+  quote.storage.freeMonths=3;
+ }
+ dirty=true;render();}));}
  sheet.append(controls);
+ if(quote.storage.freeMonths!==undefined){
+  const notes=el('div','','lg-help lg-terms');
+  for(const note of ['당일 출고는 사전 안내한 마감 시각까지 작업이 완료된 건에 한하며 물량에 따라 달라질 수 있습니다.',
+    '제주·도서산간 추가 운임과 특수 포장재 비용은 별도입니다.',
+    '파손·분실 시 귀책사유와 관련 법령 및 적용 운송약관에 따라 보상 절차를 진행합니다.'])notes.append(el('div',note));
+  sheet.append(notes);
+ }
  if(confirmed)sheet.append(el('p','보관된 원본 PDF 파일이 아닌 확정 당시 저장 내용으로 다시 생성합니다. 인쇄창에서 PDF로 저장을 선택하세요. A4 · 배율 100% · 머리글/바닥글 해제 권장.','lg-help lg-no-print'));
  target.append(sheet);
  const wallet=el('section','','lg-panel lg-no-print');wallet.append(el('h3','고객 충전금'));
@@ -773,7 +822,7 @@ function renderStorage(){
 function pager(parent){const bar=el('div','','lg-pager'),back=button('이전',()=>reload(page-1)),next=button('다음',()=>reload(page+1));back.disabled=page===0;next.disabled=(page+1)*50>=(tab==='customers'?state.entryCount:Math.max(state.quoteCount,state.entryCount));bar.append(back,el('span',(page+1)+'페이지'),next);parent.append(bar);}
 function renderSettings(){
  const panel=el('section','','lg-panel');panel.append(el('h3','기본 단가 설정'),el('p','새 견적부터 적용','lg-muted'));const data=clone(state.settings.data),fields=el('div','','lg-fields');
- for(const [key,label] of [['shelf','선반 1칸 · 월'],['repack','재포장'],['individualLabel','개별 운송장'],['bundle','합포장'],['photo','사진·실측']])field(fields,label,data[key],v=>{data[key]=Number(v);settingsDirty=true;},{type:'number'});
+ for(const [key,label] of [['shelf','선반 1칸 · 월'],['repack','재포장'],['individualLabel','개별 상품·내부 박스 서류·송장 추가 부착'],['bundle','합포장'],['photo','사진·실측']])field(fields,label,data[key],v=>{data[key]=Number(v);settingsDirty=true;},{type:'number'});
  for(const [key,label] of C.OPTIONAL_RATES){
   data[key]=C.optionalRate(data,key);
   field(fields,label,data[key],v=>{data[key]=v;settingsDirty=true;},{type:'number',max:100000000});
@@ -803,7 +852,16 @@ function printConfirmed(onClose,review=false){
  cancelPrint?.();const printed=el('div','','lg');printed.id='logistics-print';const source=root.querySelector('[data-quote-sheet]'),sheet=source.cloneNode(true);
  // cloneNode does not preserve the live selection of a select element.
  const selections=source.querySelectorAll('select');sheet.querySelectorAll('select').forEach((n,i)=>{n.value=selections[i].value;});
- sheet.querySelectorAll('.lg-no-print,button').forEach(n=>n.remove());sheet.querySelectorAll('input[type=checkbox]').forEach(n=>n.closest('label')?.remove());sheet.querySelector('[aria-label="수수료율 (%)"]')?.closest('label')?.remove();if(!quote.feeEnabled)sheet.querySelector('[data-amount=platform]')?.closest('.lg-billrow')?.remove();sheet.querySelectorAll('input,select,textarea').forEach(n=>{const value=n.tagName==='SELECT'?n.selectedOptions[0]?.textContent:n.type==='checkbox'?(n.checked?'적용':'미적용'):n.value;const text=el('span',value||'—','lg-print-value');n.replaceWith(text);});
+ if(!Number(quote.discount))sheet.querySelector('[aria-label="할인액"]')?.closest('label')?.remove();
+ const unused=new Set(quote.lines.filter(l=>(l.key==='individualLabel'&&!Number(l.quantity))||unusedAddon(l)).map(l=>l.key));
+ let rowNo=0;
+ for(const tr of sheet.querySelectorAll('tr[data-row]')){
+  if(unused.has(tr.dataset.row))tr.remove();
+  else tr.cells[0].textContent=String(++rowNo).padStart(2,'0');
+ }
+ sheet.querySelectorAll('.lg-no-print,button').forEach(n=>n.remove());sheet.querySelectorAll('input[type=checkbox]').forEach(n=>n.closest('label')?.remove());sheet.querySelector('[aria-label="수수료율 (%)"]')?.closest('label')?.remove();if(!quote.feeEnabled)sheet.querySelector('[data-amount=platform]')?.closest('.lg-billrow')?.remove();sheet.querySelectorAll('input,select,textarea').forEach(n=>{const value=n.tagName==='SELECT'?n.selectedOptions[0]?.textContent:n.type==='checkbox'?(n.checked?'적용':'미적용'):n.value;const text=el('span',n.getAttribute('aria-label')==='칸당 월 단가'?money(n.value):value||'—','lg-print-value');n.replaceWith(text);});
+ const lastStage=Array.from(sheet.querySelectorAll('.lg-stage')).at(-1);
+ if(lastStage&&!lastStage.nextElementSibling)lastStage.remove();
  if(review){
   sheet.querySelector('.lg-header h2').textContent='검토용 물류 견적서';
   sheet.querySelector('.lg-header .lg-muted').textContent='미확정 · 거래 및 충전금 차감 없음';
@@ -812,6 +870,7 @@ function printConfirmed(onClose,review=false){
   summary.querySelectorAll('.lg-no-print').forEach(n=>n.remove());
   summary.append(el('p','조회: '+new Date().toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' (한국시간)','lg-help'));sheet.append(summary);
  }
+ const notes=sheet.querySelector('.lg-terms');if(notes)sheet.append(notes);
  printed.append(sheet);document.body.append(printed);document.body.classList.add('lg-printing');
  const {customerName,issueDate}=review?{customerName:'검토용 '+(state.customers.find(c=>c.id===quote.customerId)?.name||'물류 견적서'),issueDate:quote.issueDate}:confirmed.snapshot;
  try{cancelPrint=printErpPdf(customerName||'물류 견적서',issueDate,()=>{clearPrint();onClose?.();});}catch(error){if(onClose)throw error;report('인쇄창을 열지 못했습니다. 다시 눌러 주세요.',true);}
