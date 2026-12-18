@@ -431,6 +431,31 @@ try {
  await page.locator('.app-workspace').evaluate(n=>n.scrollTop=0);await page.screenshot({path:output+'/product-1440.png',fullPage:true});
  // Reload and search exercise real persisted records, not an in-memory browser fixture.
  await page.reload();await page.getByRole('button',{name:'상품 판매 등록',exact:true}).waitFor();await page.locator('.erp-body [name=from]').fill('2099-01-01');await page.locator('.erp-body [name=to]').fill('2099-12-31');await page.getByRole('button',{name:'조회',exact:true}).click();await page.getByText('총 2건',{exact:true}).waitFor();
+ const progressToggle=page.getByRole('button',{name:'매출 진행 현황',exact:true});
+ await progressToggle.click();
+ const stageRows=page.locator('.erp-progress-row');
+ await stageRows.nth(1).locator('.erp-progress-cell').last().waitFor({timeout:15000});
+ for(const width of [1440,390]){
+  await page.setViewportSize({width,height:900});
+  const stages=stageRows.first().locator('.erp-progress-cell');
+  assert.equal(await stages.count(),7);
+  for(let i=0;i<7;i++){
+   await stages.nth(i).click();
+   assert.ok(await stageRows.first().locator('.erp-progress-detail').isVisible());
+   assert.equal(await stages.nth(i).getAttribute('aria-expanded'),'true');
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  }
+  assert.match(await stages.nth(4).innerText(),/별도 확인/);
+  await page.screenshot({path:output+'/sales-progress-'+width+'.png',fullPage:true});
+ }
+ await page.setViewportSize({width:1440,height:1000});
+ const serviceRow=stageRows.filter({hasText:'용역'}).first();
+ await serviceRow.locator('.erp-progress-cell').nth(5).click();
+ await serviceRow.getByRole('button',{name:'수금 내역 보기'}).click();
+ await editorDialog.locator('#erp-sale-receipts .erp-total').first().waitFor({timeout:10000});
+ await closePopup();
+ await progressToggle.click();
+ await page.locator('.erp-sales-results').waitFor();
  const salesFilters=page.locator('.erp-body form');
  const currentDate=await page.evaluate(()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul'}).format(new Date()));
  const firstOfMonth=currentDate.slice(0,7)+'-01';
