@@ -277,3 +277,13 @@
  .mcd-dispatch-row{grid-template-columns:1fr;gap:5px;margin-top:14px}
  .mcd-dispatch-row .mcd-button{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:8px 10px;text-align:left;flex-wrap:wrap}
 }
+
+.mcd-report-progress{display:grid;min-width:0;gap:5px}
+.mcd-report-progress summary{cursor:pointer;font-size:.9rem;padding:5px}
+.mcd-report-progress details .mcd-button{width:100%;min-height:44px}
+.mcd-dispatch-row .mcd-button.is-partial{background:#fff4dc;border:1px solid #e5bd72;color:#774708}
+.mcd-grid .mcd-reports{grid-column:1/-1;display:grid;gap:12px;min-width:0}
+.mcd-reports section{display:grid;gap:10px;padding:14px;border:1px solid #cedae6;border-radius:8px;min-width:0}
+.mcd-reports section small{color:#425d74}
+.mcd-reports section .mcd-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
+.mcd-reports input[type=checkbox]{width:auto}
