@@ -22,7 +22,7 @@ try {
  const page=await browser.newPage({viewport:{width,height:900},timezoneId:'UTC'});
  // It is already October in Seoul, while the UTC runner is still in September.
  await page.clock.setFixedTime(new Date('2026-09-30T15:30:00Z'));
- await page.route('**/*',async route=>{const p=new URL(route.request().url()).pathname;if(p==='/')return route.fulfill({contentType:'text/html',body:fixture});if(p.startsWith('/app/assets/') || p==='/staff/assets/staff.css')return route.fulfill({contentType:p.endsWith('.css')?'text/css':'text/javascript',body:await fs.readFile(new URL('..'+p,import.meta.url))});return route.abort();});
+ await page.route('**/*',async route=>{const p=new URL(route.request().url()).pathname;if(p==='/')return route.fulfill({contentType:'text/html',body:fixture});if(/^\/assets\/fonts\/taejang-ui-(common|extra-[1-4])\.woff2$/.test(p))return route.fulfill({contentType:'font/woff2',body:await fs.readFile(new URL('..'+p,import.meta.url))});if(p.startsWith('/app/assets/') || p==='/staff/assets/staff.css')return route.fulfill({contentType:p.endsWith('.css')?'text/css':'text/javascript',body:await fs.readFile(new URL('..'+p,import.meta.url))});return route.abort();});
  await page.goto('http://localhost/');
  const btn=name=>page.getByRole('button',{name,exact:true});
  const tab=name=>page.getByRole('navigation').getByRole('button',{name,exact:true});
@@ -693,6 +693,14 @@ try {
    const draft=dialog.locator('.mcd-draft');
    // Wait for the frame to settle before opening the draft during automated preview.
    if(n!==3)await dialog.locator('iframe').waitFor({state:'visible',timeout:15000});
+   if(split&&n===2){
+     const face=await dialog.frameLocator('iframe').locator('td').first().evaluate(async cell=>{
+       const doc=cell.ownerDocument;
+       const loaded=await doc.fonts.load('400 10.5pt "Taejang UI"','용역');
+       return loaded.length>0&&loaded.every(f=>f.status==='loaded')&&doc.defaultView.getComputedStyle(cell).fontFamily.startsWith('"Taejang UI"');
+     });
+     assert.ok(face,'report table uses the bundled Pretendard face');
+   }
    await draft.locator('summary').press('Enter');
    const mail=draft.getByLabel('메일 본문');
    await mail.waitFor({timeout:10000}).catch(async error=>{throw Error(String(error)+' '+await dialog.locator('[role=status]').allTextContents());});
