@@ -95,3 +95,18 @@ test('Excel preserves the cutoff and separates planned attendance from unresolve
   assert.equal(ledger.rows[0][6],1215000);
   assert.deepEqual(attendance.rows[0].slice(2),['확인 필요','예정 근무 (240)']);
 });
+
+test('payroll board separates bank confirmation, staff issuance and draft revisions',()=>{
+ const row={employee_id:'one',name:'가상',tax_id:'1',days:[],gross:12,deduction:2};
+ const publication={id:'a',revision:1,issued:{one:'issued',other:'ignored'},slips:[row,{employee_id:'two'}]};
+ const latest={id:'a',revision:1,confirmed_at:'2026-12-31',draft:{rows:[row]},review:{reply:[row]}};
+ const args={latest,publication,month:'2026-12',selected:[row],loaded:true};
+ const steps=core.payrollProgress(args);
+ assert.equal(steps.length,6);
+ assert.equal(steps[4].status,'이체 별도 확인');
+ assert.equal(steps[5].status,'1/2명 교부');
+ const revised=core.payrollProgress({...args,latest:{...latest,id:'b',confirmed_at:null},review:{reply:[{...row,gross:22}]}});
+ assert.equal(revised[3].tone,'alert');
+ assert.equal(revised[4].tone,'wait');
+ assert.match(revised[5].status,/이전 v1/);
+});

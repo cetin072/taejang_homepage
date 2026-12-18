@@ -143,7 +143,7 @@ const appAutomation = `<script>
         link.click();
         await waitFor(() => document.querySelector('.payroll-month-end .pme-body h2')?.textContent === '세무사무실에 보낼 급여대장', 'inline payroll workspace');
         if (new URL(location.href).searchParams.get('view') !== 'payroll.manage') throw new Error('PAYROLL_ROUTE_NOT_REACHED');
-        if (document.querySelectorAll('.pme-steps button').length !== 3) throw new Error('PAYROLL_STEPS_MISSING');
+        if (document.querySelectorAll('.pme-steps button').length !== 6) throw new Error('PAYROLL_STEPS_MISSING');
         mark('pass', 'operations-manager-platform-to-month-end-payroll');
         return;
       }
@@ -354,6 +354,11 @@ const server = createServer(async (request, response) => {
     }
     if (request.method === 'POST' && url.pathname === '/rest/v1/rpc/payroll_month_end') {
       const payload = await requestJson(request);
+      if (payload.p_action === 'read' && payload.p_month === '2026-09-01') {
+        const rows = attendanceFixture.slice(0,2).map((r,i)=>({...r,tax_id:String(i+1),net:55000,gross:60000,deduction:5000}));
+        return json(response,200,{latest:{id:'final',revision:2,confirmed_at:'2026-09-30',draft:{cutoff:'2026-09-26',rows},review:{reply:rows}},
+          publication:{id:'final',revision:2,slips:rows,issued:{[rows[0].employee_id]:'2026-09-30T00:00:00Z'}}});
+      }
       if (payload.p_action === 'read' && payload.p_month === '2026-10-01') {
         return json(response, 200, {latest:{confirmed_at:'2026-10-31T10:00:00Z',
           draft:{rows:[{employee_id:'TJ-SYNTHETIC',name:'가상 직원',tax_id:'17'}]},
@@ -527,6 +532,20 @@ try {
   assert.match(downloaded.suggestedFilename(),/2026-11_초안_v1\.xlsx$/);
   assert.deepEqual(draftSaved.p_data.rows.map(row=>[row.employee_id,row.gross,row.deduction]),
     [['TJ-SYNTHETIC',1300000,36000],['TJ-SYNTHETIC-2',1200000,0]]);
+  const steps=payroll.locator('.pme-steps button');
+  await steps.nth(2).click();
+  await payroll.getByText('세무사 전달 자료',{exact:true}).waitFor();
+  await month.fill('2026-09');
+  await payroll.getByRole('button',{name:'조회',exact:true}).click();
+  await steps.nth(5).getByText('1/2명 교부').waitFor();
+  for(const width of [320,390,1440]){
+    await page.setViewportSize({width,height:900});
+    assert.ok(await payroll.locator('.pme-steps').evaluate(n=>n.scrollWidth<=n.clientWidth+1));
+  }
+  await steps.nth(4).click();
+  await payroll.getByText(/실지급 합계 110,000원/).waitFor();
+  await steps.nth(5).click();
+  assert.equal(await payroll.locator('.pme-issue-row').count(),2);
   if (errors.length) throw new Error('PAYROLL_PLATFORM_ENTRY_PAGE_ERRORS:'+errors.join('\n'));
 } finally {
   await browser.close();
