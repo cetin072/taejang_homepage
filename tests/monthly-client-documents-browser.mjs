@@ -586,6 +586,10 @@ try {
      Object.assign(record.payload.common,{activities,perfDates:activities.map(r=>r.date),workDescription:'활동별 용역',photoSets:['site']});
    }
    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.copied=value;}}});
+   if(split){
+     TaejangApp.getActualRoles=TaejangApp.getEffectiveRoles=()=>['operations_manager'];
+     document.addEventListener('taejang-open-service-sales',event=>window.billingSelection=event.detail);
+   }
    const prior=TaejangApp.rpc, files=new Map(), receipts=[];
    const canvas=document.createElement('canvas');
    canvas.width=canvas.height=32;
@@ -593,6 +597,10 @@ try {
    TaejangApp.getConfig=()=>({url:location.origin,publishableKey:'fixture'});
    TaejangApp.getSession=()=>({access_token:'fixture'});
    TaejangApp.rpc=async(name,args)=>{
+     if(name==='erp_sales_bootstrap')return {parties:[{id:'p',document_company_id:'beomhan'}],contracts:[{id:'c',party_id:'p'}]};
+     if(name==='erp_sales_service_month')return {c:{id:'sale',status:'confirmed'}};
+     if(name==='erp_sales_tracking')return {sale:{invoice_on:'2026-10-15'}};
+     if(name==='erp_sales_get_receipts')return {received:5000,balance:20000,entries:[]};
      if(name==='monthly_dispatch_status')return {receipts,parts};
      if(name==='monthly_client_documents_pdf_seal')return {webp:canvas.toDataURL('image/webp').split(',')[1]};
      if(name==='monthly_dispatch_complete'){
@@ -620,6 +628,17 @@ try {
  },split);
  const round=n=>page.locator('[data-dispatch="beomhan-'+n+'"]');
  await round(1).waitFor();
+ if(split){
+   const bill=n=>page.locator('[data-billing="beomhan-'+n+'"]');
+   await bill(5).getByText(/일부 입금/).waitFor();
+   assert.match(await bill(4).innerText(),/2026.10.15/);
+   assert.match(await bill(5).innerText(),/20,000원/);
+   assert.match(await page.locator('[data-billing="samhyeon-4"]').innerText(),/거래처 연결/);
+   for(const step of [4,5]){
+     await bill(step).click();
+     assert.deepEqual(await page.evaluate(()=>window.billingSelection),{companyId:'beomhan',month:'2026-10',step});
+   }
+ }else assert.equal(await page.locator('[data-billing]').count(),0);
  assert.equal(await round(2).isDisabled(),true);
  assert.ok(await page.locator('.mcd-dispatch').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
  let partial=false;
