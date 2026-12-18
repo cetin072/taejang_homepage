@@ -659,7 +659,9 @@ try {
      await dialog.getByLabel('산입 증빙 PDF').setInputFiles({name:'sample.pdf',mimeType:'application/pdf',buffer:Buffer.from(await proof.save())});
    }
    const draft=dialog.locator('.mcd-draft');
-   await draft.locator('summary').click();
+   // Wait for the frame to settle before opening the draft during automated preview.
+   if(n!==3)await dialog.locator('iframe').waitFor({state:'visible',timeout:15000});
+   await draft.locator('summary').press('Enter');
    const mail=draft.getByLabel('메일 본문');
    await mail.waitFor({timeout:10000}).catch(async error=>{throw Error(String(error)+' '+await dialog.locator('[role=status]').allTextContents());});
    assert.match(await mail.inputValue(),/김형철 전무이사.*고용산입 인원.*공급가액.*첨부/s);
