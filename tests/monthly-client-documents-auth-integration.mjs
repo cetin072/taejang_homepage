@@ -83,6 +83,47 @@ assert.ok(saveV2.ok,JSON.stringify(saveV2.data));assert.equal(saveV2.data.templa
 const confirmedV2=await rpc('monthly_client_documents_confirm',ops.token,{p_year:2098,p_month:12,p_expected_revision:saveV2.data.revision});
 assert.ok(confirmedV2.ok,JSON.stringify(confirmedV2.data));assert.equal(confirmedV2.data.calculationSnapshot[0].appliedHeadcount,7);
 const immutableV2=await rpc('monthly_client_documents_save',ops.token,{p_year:2098,p_month:12,p_payload:v2,p_expected_revision:confirmedV2.data.revision});assert.equal(immutableV2.ok,false);assert.match(JSON.stringify(immutableV2.data),/CONFIRMED_MONTH_IMMUTABLE/);
+// Use the real confirmed snapshot + dispatch functions inside a rolled-back local transaction.
+const split=structuredClone(v2);
+Object.assign(split.common,{year:2025,docDate:'2025-12-10',perfDate:'2025-12-14',
+  perfDates:['2025-12-14','2025-12-23'],activities:[
+    {date:'2025-12-14',title:'청소',place:'합성 공원',detail:'청소'},
+    {date:'2025-12-23',title:'봉사',place:'합성 시설',detail:'배식'}]});
+sql(`begin;
+set local request.jwt.claims='${JSON.stringify({sub:ops.id,role:'authenticated'})}';
+do $parts$
+declare rev integer; client text:='${split.companies[0].id}'; first_part jsonb:='[{"position":1,"date":"2025-12-14"}]'; snapshot jsonb;
+begin
+  rev:=(public.monthly_client_documents_save(2025,12,$data$${JSON.stringify(split)}$data$::jsonb,0)->>'revision')::integer;
+  rev:=(public.monthly_client_documents_confirm(2025,12,rev)->>'revision')::integer;
+  insert into storage.objects(bucket_id,name,metadata)
+    select 'monthly-client-documents','sent/2025-12/'||client||'/'||rev||'/'||least(i,2)||'/'||repeat(i::text,64)||'.pdf',
+      '{"mimetype":"application/pdf","size":1024}'::jsonb from generate_series(1,3) as t(i);
+  perform public.monthly_dispatch_complete(2025,12,rev,client,1,repeat('1',64));
+  perform public.monthly_dispatch_complete(2025,12,rev,client,2,repeat('2',64),first_part);
+  perform public.monthly_dispatch_complete(2025,12,rev,client,2,repeat('2',64),first_part);
+  snapshot:=public.monthly_dispatch_status(2025,12,rev,true);
+  if jsonb_array_length(snapshot->'parts') is distinct from 1 or jsonb_array_length(snapshot->'receipts') is distinct from 1
+    then raise exception 'PARTIAL_STATUS'; end if;
+  begin
+    perform public.monthly_dispatch_complete(2025,12,rev,client,3,repeat('4',64));
+    raise exception 'EARLY_THIRD';
+  exception when others then if sqlerrm<>'PREVIOUS_DISPATCH_REQUIRED' then raise; end if; end;
+  begin
+    perform public.monthly_dispatch_complete(2025,12,rev,client,2,repeat('3',64),first_part);
+    raise exception 'DUPLICATE_ACTIVITY';
+  exception when unique_violation then null; end;
+  begin
+    perform public.monthly_dispatch_complete(2025,12,rev,client,2,repeat('3',64),'[{"position":2,"date":"9999-12-31"}]');
+    raise exception 'FUTURE_ACTIVITY';
+  exception when others then if sqlerrm<>'INVALID_ACTIVITY' then raise; end if; end;
+  perform public.monthly_dispatch_complete(2025,12,rev,client,2,repeat('3',64),'[{"position":2,"date":"2025-12-23"}]');
+  perform public.monthly_dispatch_complete(2025,12,rev,client,3,repeat('4',64));
+  snapshot:=public.monthly_dispatch_status(2025,12,rev,true);
+  if jsonb_array_length(snapshot->'parts') is distinct from 2 or jsonb_array_length(snapshot->'receipts') is distinct from 3
+    then raise exception 'FINAL_STATUS'; end if;
+end $parts$; rollback;`);
+console.log('MONTHLY_REPORT_PARTS_PASS');
 // PostgREST retries SQLSTATE 40001 until its gateway timeout. Assert the exact
 // revision contract under the same authenticated actor in the isolated DB instead.
 sql(`begin; set local role authenticated; set local request.jwt.claims='${JSON.stringify({sub:ops.id,role:'authenticated'})}';

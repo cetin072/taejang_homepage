@@ -758,14 +758,14 @@
         label.append(check,activity.title+' · '+activity.place);
         const fields=el('div',undefined,'mcd-grid');
         function show(){
-          status.textContent=check.disabled?(dates[i]>today?'수행 예정':'이달 수행일 확인'):check.checked?'이번 보고에 포함':'미선택';
+          status.textContent=check.disabled?(dates[i]>today?'수행 예정':'수행일 확인'):check.checked?'이번 보고에 포함':'미선택';
           fields.hidden=!check.checked;
           fields.style.display=fields.hidden?'none':'';
           if(check.checked)selected.add(i);else selected.delete(i);
           syncSelection();
         }
         function update(){
-          check.disabled=!dates[i] || dates[i]>today || !dates[i].startsWith(sourceMonth+'-');
+          check.disabled=!dates[i] || dates[i]>today;
           check.checked=!check.disabled;
           show();
         }

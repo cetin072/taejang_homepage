@@ -75,7 +75,6 @@ begin
       performed:=(part->>'date')::date;
       if pos is null or pos not between 1 and total or performed is null or not isfinite(performed)
         or performed>(now() at time zone 'Asia/Seoul')::date
-        or date_trunc('month',performed::timestamp)::date<>make_date(p_year,p_month,1)
         then raise exception 'INVALID_ACTIVITY'; end if;
       insert into private.monthly_report_parts(set_id,revision,company_id,position,actual_date,digest,sent_by)
         values(s.id,s.revision,p_company,pos,performed,p_digest,auth.uid());

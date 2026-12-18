@@ -583,7 +583,7 @@ try {
        {date:'2026-10-14',place:'합성 공원',title:'공원 정비',detail:'보행로 청소'},
        {date:'2026-10-24',place:'합성 급식소',title:'급식 봉사',detail:'배식 보조'}
      ];
-     Object.assign(record.payload.common,{activities,perfDates:activities.map(r=>r.date),photoSets:['site']});
+     Object.assign(record.payload.common,{activities,perfDates:activities.map(r=>r.date),workDescription:'활동별 용역',photoSets:['site']});
    }
    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.copied=value;}}});
    const prior=TaejangApp.rpc, files=new Map(), receipts=[];
@@ -661,7 +661,7 @@ try {
    const draft=dialog.locator('.mcd-draft');
    await draft.locator('summary').click();
    const mail=draft.getByLabel('메일 본문');
-   await mail.waitFor({timeout:10000});
+   await mail.waitFor({timeout:10000}).catch(async error=>{throw Error(String(error)+' '+await dialog.locator('[role=status]').allTextContents());});
    assert.match(await mail.inputValue(),/김형철 전무이사.*고용산입 인원.*공급가액.*첨부/s);
    if(split && n===2){
      const preview=await dialog.frameLocator('iframe').locator('body').innerText();
