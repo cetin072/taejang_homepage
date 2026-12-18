@@ -634,7 +634,9 @@
     const done=step && record?.status==='confirmed' ? completion(company,step,dialog,available,feedback,options) : null;
     const draft=company && record?.status==='confirmed'?mailDraft(company,step,options):null;
     let pair=null,sequence=0;
-    function invalidate(){draft?.invalidate();done?.set(null);sequence++;pair=null;frame.hidden=true;word.disabled=print.disabled=pdf.disabled=true;feedback.textContent='';}
+    function invalidate(){draft?.invalidate();done?.set(null);sequence++;pair=null;frame.hidden=true;word.disabled=print.disabled=pdf.disabled=true;
+      feedback.textContent=split?'선택한 내용을 확인하고 미리보기를 누르면 PDF와 Word를 받을 수 있습니다.':'';
+    }
     let group=controls;
     function section(name){const details=el('details');details.append(el('summary',name));group=el('div',undefined,'mcd-grid');details.append(group);controls.append(details);}
     const add=(label,key,type,choices,afterChange)=>{
@@ -846,9 +848,16 @@
     };
     actualConfirm.onchange=()=>{options.confirmedActual=actualConfirm.checked?options.actual:'';invalidate();};
     syncActualConfirmation();
+    const photoGroup=split?el('div',undefined,'mcd-photos'):group;
+    if(split){
+      group.classList.add('mcd-report-options');
+      photoGroup.setAttribute('role','group');
+      photoGroup.setAttribute('aria-label','증빙사진');
+      group.append(photoGroup);
+    }
     for(const [key,label] of [['safety','안전교육 사진'],['site','현장 사진'],['group','단체사진']]){
       const wrap=el('label',undefined,'mcd-check'),cb=el('input');cb.type='checkbox';cb.checked=options.photos.includes(key);
-      cb.onchange=()=>{options.photos=options.photos.filter(x=>x!==key);if(cb.checked)options.photos.push(key);invalidate();};wrap.append(cb,label);group.append(wrap);
+      cb.onchange=()=>{options.photos=options.photos.filter(x=>x!==key);if(cb.checked)options.photos.push(key);invalidate();};wrap.append(cb,label);photoGroup.append(wrap);
     }
     controls.className='mcd-output-sections';
     const preview=button('미리보기',async()=>{
@@ -872,7 +881,7 @@
         }
         draft?.refresh();
         pair={blob,name};word.disabled=print.disabled=pdf.disabled=record?.status!=='confirmed';
-        feedback.textContent=word.disabled?'저장한 월을 확정하면 PDF·Word 다운로드와 인쇄를 사용할 수 있습니다.':'';
+        feedback.textContent=word.disabled?'저장한 월을 확정하면 PDF·Word 다운로드와 인쇄를 사용할 수 있습니다.':split?'직인 PDF를 받은 뒤 메일을 직접 보내고 발송 완료를 눌러 주세요.':'';
       }catch(error){
         if(!available()||request!==sequence)return;
         feedback.textContent=friendlyError(error);
@@ -934,6 +943,11 @@
     }
     actions.append(button('닫기',()=>dialog.close()));
     form.append(el('h3',company?company.name+(step?' · '+step+'차 '+rounds[step]:' 발송 서류'):'서류 공통 설정'),controls,actions,feedback,frame);
+    if(split){
+      actions.classList.add('mcd-report-actions');
+      actions.prepend(feedback);
+      if(done)done.save.classList.add('mcd-record');
+    }
     if(company && record?.status==='confirmed'){
       actions.after(el('p','PDF 다운로드 시 각 서류에 직인이 자동으로 들어갑니다. 미리보기·Word·인쇄에는 직인이 없습니다.','help'));
       if(!step)form.append(sentPdfPanel(company,sourceMonth,available));
