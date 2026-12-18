@@ -657,6 +657,9 @@ try {
      await btn('미리보기').click();
    }
    if(split && n===2){
+     const photos=dialog.getByRole('group',{name:'증빙사진'});
+     assert.equal(await photos.getByRole('checkbox').count(),3);
+     assert.ok(await photos.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
      const current=partial?2:1;
      assert.ok(await dialog.getByLabel('활동 '+current+' 선택').isChecked());
      if(!partial){
@@ -667,6 +670,16 @@ try {
      }
      await dialog.getByLabel(/수행일과 활동별/).check();
      await btn('미리보기').click();
+     await btn('직인 PDF 받기').waitFor();
+     if(!partial){
+       await dialog.locator('.mcd-report-actions button:enabled').filter({hasText:'직인 PDF 받기'}).waitFor();
+       const photo=photos.getByLabel('단체사진');
+       await photo.click();
+       assert.ok(await btn('직인 PDF 받기').isDisabled());
+       assert.match(await dialog.locator('.mcd-report-actions [role=status]').innerText(),/미리보기/);
+       await photo.click();
+       await btn('미리보기').click();
+     }
    }else if(n===2){
      await dialog.getByLabel('수행 내용 (줄마다 한 항목)').fill('합성 수행 완료');
      await dialog.getByLabel('실제 수행일 1',{exact:true}).fill('2026-10-15');

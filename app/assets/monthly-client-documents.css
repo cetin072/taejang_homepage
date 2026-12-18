@@ -294,3 +294,18 @@
 .mcd-reports section small{color:#425d74}
 .mcd-reports section .mcd-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
 .mcd-reports input[type=checkbox]{width:auto}
+
+.mcd-grid.mcd-report-options{grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:start}
+.mcd-report-options .mcd-photos{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 20px;padding:8px 12px;background:#f4f7fa;border-radius:8px}
+.mcd-photos .mcd-check{min-height:40px;margin:0;cursor:pointer}
+.mcd-email-dialog .mcd-report-actions{align-items:center;border-top:1px solid #d8e0ea;padding:10px 0}
+.mcd-report-actions [role=status]{flex:1 0 100%;margin:0;font-size:14px;line-height:1.5;color:#304b65}
+.mcd-email-dialog .mcd-report-actions .mcd-button:not(.primary){background:white;color:#244f80;border:1px solid #9cb4ca}
+.mcd-email-dialog .mcd-report-actions .mcd-button.mcd-record:enabled{background:#196448;color:white;border-color:#196448}
+.mcd-email-dialog .mcd-report-actions .mcd-button:disabled{opacity:1;background:#f2f4f7;color:#586675;border-color:#dce2e9}
+.mcd-report-actions button:last-child{margin-left:auto}
+@media(max-width:600px){
+  .mcd-grid.mcd-report-options{grid-template-columns:minmax(0,1fr)}
+  .mcd-report-options .mcd-photos{display:grid;gap:2px}
+  .mcd-email-dialog .mcd-report-actions .mcd-button{min-width:0;flex:1 1 44%;padding:8px 4px;min-height:44px}
+}
