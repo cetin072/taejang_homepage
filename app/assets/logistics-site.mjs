@@ -11,6 +11,10 @@ export function fromInquiry(C,settings,r){
   }
   if((line.key==='repack'&&r.repack)||(line.key==='individualLabel'&&r.label))line.quantity=r.qty;
  }
+ if(r.insert){
+  const [option,label,unitPrice,unit]=C.ADDONS.find(([key])=>key==='insert');
+  draft.lines.push({key:'extra-'+crypto.randomUUID(),stage:5,kind:'extra',quantity:r.qty,label:label+' ('+unit+')',unitPrice,option});
+ }
  if(r.height)draft.lines.push({key:'extra-'+crypto.randomUUID(),stage:5,label:'박스 높이 조절 재포장',kind:'extra',
   quantity:r.qty,unitPrice:C.optionalRate(settings,'boxHeightRepack'),option:'box-height-repack'});
  return draft;
@@ -40,7 +44,7 @@ export async function inbox(host,rpc,load,C){
   for(const row of rows){
    const r=row.request,box=node('article','');box.className='lg-card';
    box.append(node('strong',row.id),node('p',new Date(row.created_at).toLocaleString('ko-KR')+' · '+
-    [r.mode==='export'?'배대지 발송':'쇼핑몰 출고',r.qty+'건',C.BOXES[r.box],(r.ship+1)+'구간',r.repack&&'재포장',r.height&&'높이 조절',r.label&&'내부 서류·송장 추가 부착'].filter(Boolean).join(' · ')));
+    [r.mode==='export'?'배대지 발송':'쇼핑몰 출고',r.qty+'건',C.BOXES[r.box],(r.ship+1)+'구간',r.repack&&'재포장',r.height&&'높이 조절',r.label&&'내부 서류·송장 추가 부착',r.insert&&'유입물 추가 작업 (인쇄물 동봉)'].filter(Boolean).join(' · ')));
    action(box,'견적 초안 불러오기',()=>load(r));
    action(box,'처리 완료',async()=>{
     if(!confirm('이 문의를 미처리 목록에서 제외할까요?'))return;
