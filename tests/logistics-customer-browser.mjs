@@ -241,12 +241,15 @@ try{for(const width of [1440,390]){
  await p.getByLabel('계좌번호 (숫자만)').fill('123456789012');
  await p.getByLabel('예금주',{exact:true}).fill('테스트');
  await p.getByRole('button',{name:'입금계좌 저장'}).click();
- await expect(p.getByText('현재 입금계좌 · 신한은행 · 123456789012 · 테스트')).toBeVisible();
+ await p.getByText('입금계좌 설정',{exact:true}).click();
+ await expect(p.locator('.lg-topups details').getByText('신한은행 · 123456789012 · 테스트',{exact:true})).toBeVisible();
+ await p.getByText('입금계좌 설정',{exact:true}).click();
+ await expect(p.locator('.lg-topup-amounts strong')).toHaveText(['200,000원','3,000원','203,000원']);
  await p.getByLabel('실제 입금액 (원)').fill('203000');
- await p.getByRole('button',{name:'입금 확인 · 충전 승인'}).click();
+ await p.getByRole('button',{name:'충전 승인',exact:true}).click();
  await expect(p.getByText(/미처리 1건/)).toBeVisible();
  await p.getByLabel('실제 입금액 (원)').fill('200000');
- await p.getByRole('button',{name:'입금 확인 · 충전 승인'}).click();
+ await p.getByRole('button',{name:'충전 승인',exact:true}).click();
  await expect(p.getByText(/미처리 0건/)).toBeVisible();
  if(width===1440){
   await p.evaluate(()=>fail=true);
