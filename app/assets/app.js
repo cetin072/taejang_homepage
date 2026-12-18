@@ -490,7 +490,10 @@
     return true;
   }
 
-  async function verify() {
+  async function verify(event) {
+    // loadConfig starts the initial check. Only a restored document skips
+    // bootstrap and needs a new access check on pageshow.
+    if (event?.type === 'pageshow' && event.persisted === false) return;
     if (state.verifying) return;
     state.verifying = true;
 
@@ -551,11 +554,7 @@
     element('dashboard-main').hidden = false;
     for (const panelId of ['schedule-admin-panel', 'notice-admin-panel', 'guidance-admin-panel']) element(panelId).hidden = true;
   });
-  // A fresh document already verifies after loadConfig. Only a BFCache
-  // restore skips that bootstrap and needs another session check here.
-  window.addEventListener('pageshow', event => {
-    if (event.persisted) void verify();
-  });
+  window.addEventListener('pageshow', verify);
   window.addEventListener('popstate', event => {
     // Menu history reuses the authenticated context; every business RPC retains its server guard.
     if (state.route && event.state?.taejangMenuView) return;
