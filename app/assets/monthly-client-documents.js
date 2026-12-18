@@ -525,13 +525,56 @@
     dialog.append(actions);root.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();
   }
 
+  function canViewSales(){
+    const app=window.TaejangApp;
+    return app?.hasCapabilityContract?.() && app.can?.('erp_sales.read') &&
+      app.getActualRoles?.().includes('operations_manager') && app.getEffectiveRoles?.().includes('operations_manager') &&
+      !app.getAccessContext?.()?.role_simulation?.active && window.TaejangMenuAuthority?.allowed('erp_sales.manage',true)!==false;
+  }
+  // Use explicit links only. Missing sales and failed queries are not unpaid invoices.
+  async function settlementStatus(month,targets,valid){
+    const [masters,sales]=await Promise.all([rpc('erp_sales_bootstrap'),rpc('erp_sales_service_month',{p_month:month+'-01'})]);
+    if(!valid())return;
+    const linked=[];
+    for(const {id,display} of targets){
+      const party=masters.parties.find(p=>p.document_company_id===id);
+      if(!party){display('거래처 연결');continue;}
+      const contracts=masters.contracts.filter(c=>c.party_id===party.id);
+      const monthly=contracts.map(c=>sales[c.id]).filter(Boolean);
+      if(!monthly.length){
+        display(contracts.some(c=>c.status==='active'&&c.starts_on.slice(0,7)<=month&&c.ends_on.slice(0,7)>=month)?'월 매출 생성':'계약 확인');
+      }else if(monthly.length>1)display('매출 '+monthly.length+'건 확인');
+      else if(monthly[0].status!=='confirmed')display('매출 확정 대기');
+      else linked.push({sale:monthly[0].id,display});
+    }
+    if(!linked.length)return;
+    const tracking=await rpc('erp_sales_tracking',{p_ids:linked.map(x=>x.sale)}).catch(()=>null);
+    if(!valid())return;
+    await Promise.all(linked.map(async({sale,display})=>{
+      const info=tracking?.[sale];
+      const bill=info?.invoice_on?.replaceAll('-','.') || (info?.not_applicable?'해당 없음':tracking?'발행일 입력':'발행 기록 조회 실패');
+      const receipt=await rpc('erp_sales_get_receipts',{p_sale_id:sale}).catch(()=>null);
+      if(!valid())return;
+      const paid=Number(receipt?.net_received??receipt?.received??0),balance=receipt?.balance;
+      const reversed=new Set(receipt?.entries?.map(e=>e.reverses_id).filter(Boolean));
+      const last=receipt?.entries?.filter(e=>!e.reverses_id&&!reversed.has(e.id)).map(e=>e.recorded_on).sort().at(-1);
+      const amount=Number(balance).toLocaleString('ko-KR')+'원';
+      const payment=balance==null?'입금 조회 실패':receipt.overpaid?'초과 입금 확인':
+        balance===0?(info?.closed_on?'마감 '+info.closed_on:paid>0?'입금 완료 '+(last||''):'잔액 없음'):
+        (paid>0?'일부 입금 · 잔액 ':'미수 ')+amount;
+      display(bill,payment,info?.invoice_on||info?.not_applicable,balance===0&&!receipt?.overpaid,paid>0&&balance>0);
+    }));
+  }
+
   function dispatchBoard(locked){
     const board=el('section',undefined,'mcd-dispatch'),grid=el('div'),note=el('p',undefined,'help');
     const month=activeMonthKey,version=revision,owner=authoritySequence;
     const valid=()=>board.isConnected && month===activeMonthKey && revision===version && owner===authoritySequence && currentCapability();
-    board.append(el('h3','회사별 발송 현황'),note,grid);
+    const financial=canViewSales();
+    board.append(el('h3',financial?'회사별 발송·수금 현황':'회사별 발송 현황'),note,grid);
     note.setAttribute('role','status');
     function draw(rows,parts=[]){
+      const targets=[];
       grid.replaceChildren();
       for(const company of state.companies.filter(c=>c.enabled)){
         const row=el('div',undefined,'mcd-dispatch-row'),receipts={};
@@ -586,7 +629,37 @@
             column.append(history);row.append(column);
           }else row.append(action);
         }
+        if(financial){
+          row.classList.add('with-billing');
+          const current=()=>valid()&&row.isConnected&&canViewSales();
+          const steps=['세금계산서','입금 확인'].map((title,index)=>{
+            const step=index+4;
+            const action=button(step+'차 · '+title,()=>{
+              if(!current()||busy||!locked)return;
+              document.dispatchEvent(new CustomEvent('taejang-open-service-sales',{detail:{companyId:company.id,month,step}}));
+            });
+            action.dataset.billing=company.id+'-'+step;
+            action.disabled=!locked||busy;
+            action.append(el('small',locked?'조회 중':'월 확정 대기'));
+            row.append(action);
+            return action;
+          });
+          targets.push({id:company.id,display(bill,payment=bill,issued=false,paid=false,partial=false){
+            if(!current())return;
+            steps.forEach((action,i)=>{
+              action.querySelector('small').textContent=i?payment:bill;
+              action.classList.toggle('is-sent',!!(i?paid:issued));
+              action.classList.toggle('is-partial',!!i&&partial);
+            });
+          }});
+        }
         grid.append(row);
+      }
+      if(locked&&targets.length){
+        note.textContent+=' 4·5차는 연결된 계약의 월 매출을 기준으로 합니다. 세금계산서는 외부에서 발행한 날짜만 기록합니다.';
+        settlementStatus(month,targets,()=>valid()&&canViewSales()).catch(()=>{
+          for(const target of targets)target.display('조회 실패 · 매출 확인');
+        });
       }
       if(!grid.childElementCount)grid.append(el('p','회사 탭에서 이번 달 작성 대상을 선택하세요.'));
     }
