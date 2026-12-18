@@ -416,7 +416,7 @@
       refreshToday: loadTodayBoard,
       friendlyError
     };
-    const siteAccess = route.code !== 'general_worker' && !current.role_simulation?.active
+    const siteAccess = state.config.siteDashboardEnabled === true && route.code !== 'general_worker' && !current.role_simulation?.active
       ? Promise.race([rpc('site_dashboard_access').catch(() => false),
           new Promise(resolve => setTimeout(() => resolve(false), 2500))]) : false;
     const membership = rpc('can_view_employee_org_chart').catch(() => false);

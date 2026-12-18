@@ -72,7 +72,7 @@ async function boot(width,role='operations_manager'){
     const req=route.request(),url=new URL(req.url());
     assert.equal(url.origin,origin,'no hosted requests allowed');
     const send=(data,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
-    if(url.pathname==='/.netlify/functions/staff-config')return send({url:origin,publishableKey:'synthetic'});
+    if(url.pathname==='/.netlify/functions/staff-config')return send({url:origin,publishableKey:'synthetic',siteDashboardEnabled:true});
     if(url.pathname==='/staff/change-password.html')return route.fulfill({status:404,body:''});
     if(!url.pathname.startsWith('/rest/v1/rpc/'))return route.continue();
     const name=url.pathname.split('/').pop(),args=req.postDataJSON();calls.push({name,args});

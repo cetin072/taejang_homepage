@@ -61,3 +61,14 @@ test('DB denies unassigned, suspended and viewer writes; persists manual history
  assert.equal(await rpc(),null);
  }finally{await db.close()}
 });
+
+import {buildStaffConfig} from '../netlify/functions/staff-config.mjs';
+test('menu opt-in is separate from credentials and disabled before provisioning',async()=>{
+  const env={SUPABASE_URL:'https://example.test',SUPABASE_PUBLISHABLE_KEY:'public',SITE_OPS_READ_TOKEN:'never-leave-server'};
+  const config=async()=> (await buildStaffConfig({env,fetchImpl:async()=>Response.json([])})).json();
+  assert.equal((await config()).siteDashboardEnabled,undefined);
+  env.SITE_DASHBOARD_ENABLED='true';
+  const enabled=await config();
+  assert.equal(enabled.siteDashboardEnabled,true);
+  assert.ok(!JSON.stringify(enabled).includes('never-leave-server'));
+});
