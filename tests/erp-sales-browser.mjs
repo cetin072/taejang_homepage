@@ -445,11 +445,19 @@ try {
    assert.equal(await stages.nth(i).getAttribute('aria-expanded'),'true');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   }
-  assert.match(await stages.nth(4).innerText(),/별도 확인/);
+  assert.match(await stageRows.first().innerText(),/발행일 입력/);
+  const productStage=stageRows.filter({hasText:'합성 개인 브라우저'}).first();
+  assert.match(await productStage.innerText(),/공급처 지급/);
+  assert.match(await productStage.innerText(),/영업비/);
+  assert.match(await productStage.innerText(),/영업자 ·|직접 판매/);
   await page.screenshot({path:output+'/sales-progress-'+width+'.png',fullPage:true});
  }
  await page.setViewportSize({width:1440,height:1000});
- const serviceRow=stageRows.filter({hasText:'용역'}).first();
+ const serviceRow=stageRows.filter({hasText:'합성 기업 브라우저'}).first();
+ await serviceRow.locator('.erp-progress-cell').nth(4).click();
+ await serviceRow.locator('input[name=invoice_on]').fill('2025-01-10');
+ await serviceRow.getByRole('button',{name:'발행일 저장'}).click();
+ await serviceRow.getByText('2025-01-10',{exact:true}).waitFor({timeout:15000});
  await serviceRow.locator('.erp-progress-cell').nth(5).click();
  await serviceRow.getByRole('button',{name:'수금 내역 보기'}).click();
  await editorDialog.locator('#erp-sale-receipts .erp-total').first().waitFor({timeout:10000});

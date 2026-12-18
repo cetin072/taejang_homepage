@@ -46,6 +46,16 @@ try {
  reject(()=>db.rpc('erp_sales_save',{p_data:monthly,p_id:monthly.id,p_revision:stale}),/ERP_REVISION_CONFLICT/);
  monthly=db.rpc('erp_sales_confirm',{p_id:monthly.id,p_revision:monthly.revision});
  check(monthly.history[0].after_data.confirmed_at!==null&&monthly.history[0].after_data.confirmed_by===OPS&&monthly.history[0].after_data.revision===monthly.revision,'confirmation history records the actual final revision, actor and time');
+ const tracking=()=>db.rpc('erp_sales_tracking',{p_ids:[monthly.id]})[monthly.id];
+ const track=(action,revision='0',date=null,actor=OPS)=>db.rpc('erp_sales_track',
+  {p_sale_id:monthly.id,p_revision:revision,p_action:action,p_invoice_on:date},{actor});
+ reject(()=>db.rpc('erp_sales_tracking',{p_ids:[monthly.id]},{actor:WORKER}),/ERP_FORBIDDEN/);
+ reject(()=>track('invoice','0','2025-01-10',WORKER),/ERP_FORBIDDEN/);
+ reject(()=>track('invoice','0','9999-12-31'),/ERP_INVALID_INVOICE_DATE/);
+ reject(()=>track('close'),/ERP_INVOICE_REQUIRED/);
+ track('invoice','0','2025-01-10');
+ check(tracking().invoice_on==='2025-01-10','invoice date is separate from the locked sale');
+ reject(()=>track('not_applicable'),/ERP_REVISION_CONFLICT/);
  const receiptRead={p_sale_id:monthly.id};
  const receipt={...receiptRead,p_request_id:randomUUID(),p_recorded_on:'2026-01-10',p_amount:40000};
  let balance=db.rpc('erp_sales_get_receipts',receiptRead);
@@ -56,6 +66,7 @@ try {
  reject(()=>db.rpc('erp_sales_record_receipt',{...receipt,p_amount:30000}),/ERP_REQUEST_REUSE/);
  reject(()=>db.rpc('erp_sales_record_receipt',{...receipt,p_request_id:randomUUID(),p_amount:70001}),/ERP_RECEIPT_OVER_BALANCE/);
  reject(()=>db.rpc('erp_sales_record_receipt',{...receipt,p_request_id:randomUUID(),p_amount:0.5}),/ERP_RECEIPT_INVALID_INPUT/);
+ reject(()=>track('close',tracking().revision),/ERP_BALANCE_REMAINS/);
  const reversal={...receiptRead,p_request_id:randomUUID(),p_recorded_on:'2026-01-11',p_reverses_id:receipt.p_request_id,p_note:'Synthetic incorrect record'};
  reject(()=>db.rpc('erp_sales_record_receipt',{...reversal,p_note:' '}),/ERP_RECEIPT_INVALID_INPUT/);
  balance=db.rpc('erp_sales_record_receipt',reversal);
@@ -82,7 +93,17 @@ try {
  reject(()=>db.rpc('erp_sales_list_receivables',{p_due_from:'2099-02-01',p_due_to:'2099-01-01'}),/ERP_RECEIPT_INVALID_DUE_RANGE/);
  check(db.rpc('erp_sales_set_receipt_due_on',{...dueDate,p_due_on:null,p_expected_due_on:'2099-01-31'}).due_on===null,'removing the date keeps the unpaid sale');
  check(db.rpc('erp_sales_list_receivables').total===1&&db.rpc('erp_sales_list_receivables',{p_due_from:'2099-01-01'}).total===0,'undated unpaid sales appear without date filters');
- db.rpc('erp_sales_record_receipt',{...receipt,p_request_id:randomUUID(),p_amount:110000});
+ const fullReceipt={...receipt,p_request_id:randomUUID(),p_amount:110000};
+ db.rpc('erp_sales_record_receipt',fullReceipt);
+ track('close',tracking().revision);
+ check(!!tracking().closed_on,'settled sale leaves progress');
+ track('reopen',tracking().revision);
+ check(!tracking().closed_on,'manual reopen keeps the invoice record');
+ track('close',tracking().revision);
+ db.rpc('erp_sales_record_receipt',{...reversal,p_request_id:randomUUID(),p_reverses_id:fullReceipt.p_request_id});
+ check(tracking().reopened&&!tracking().closed_on,'receipt reversal restores actionable balance');
+ db.rpc('erp_sales_record_receipt',{...fullReceipt,p_request_id:randomUUID()});
+ check(!tracking().closed_on,'replacement receipt needs explicit closure again');
  check(db.rpc('erp_sales_list_receivables').total===0,'fully settled sales leave the receivables list');
  const duplicate=db.rpc('erp_sales_generate_month',{p_contract_id:contract.id,p_month:'2099-01-01'});
  check(duplicate.id===monthly.id&&duplicate.alreadyExists,'same contract/month returns original sale without duplication');
