@@ -39,6 +39,7 @@ try{
  await db.exec(readFileSync('supabase/migrations/20261213000300_logistics_topups.sql','utf8'));
  await db.exec(readFileSync('supabase/migrations/20261214000200_logistics_quote_print.sql','utf8'));
  await db.exec(readFileSync('supabase/migrations/20261214000100_logistics_approve_new.sql','utf8'));
+ await db.exec(readFileSync('supabase/migrations/20261218164000_logistics_inquiry_insert.sql','utf8'));
  const deposit=amount=>db.query("insert into logistics_private.entries(id,customer_id,type,source,amount,memo,created_by) values(gen_random_uuid(),$1,'deposit','deposit',$2,'test',$3)",[b,amount,staff]);
  await assert.rejects(deposit(99999),/logistics_minimum_deposit/);
  await deposit(100000);
@@ -54,7 +55,28 @@ try{
  const draft=fromInquiry(C,C.DEFAULTS,list[0].request);
  assert.equal(C.calculate(draft).total,10800);
  assert.equal(draft.customerId,'');
+ assert.equal(draft.lines.find(l=>l.key==='individualLabel').quantity,2);
+ assert.equal(draft.lines.some(l=>l.option==='insert'),false);
  await manage('close',ref);assert.deepEqual(await manage('list'),[]);
+ await db.exec('set role anon');
+ const insertRef=randomUUID();
+ const insertRequest={...request,height:false,label:false,insert:true};
+ const insertSubmit={action:'submit',id:insertRef,request:insertRequest};
+ assert.equal(await gateway({...insertSubmit,request:{...insertRequest,insert:"true"}}),null);
+ assert.equal(await gateway({...insertSubmit,request:{...insertRequest,price:300}}),null);
+ assert.equal((await gateway(insertSubmit)).id,insertRef);
+ assert.equal((await gateway(insertSubmit)).id,insertRef);
+ await db.exec('set role authenticated');
+ const insertList=await manage('list');
+ assert.equal(insertList.length,1);
+ assert.deepEqual(insertList[0].request,insertRequest);
+ const insertDraft=fromInquiry(C,C.DEFAULTS,insertList[0].request);
+ assert.equal(insertDraft.lines.find(l=>l.key==='individualLabel').quantity,0);
+ const insertLine=insertDraft.lines.find(l=>l.option==='insert');
+ assert.deepEqual({label:insertLine.label,quantity:insertLine.quantity,unitPrice:insertLine.unitPrice},
+  {label:'화주 제공 인쇄물 동봉 (건)',quantity:2,unitPrice:300});
+ assert.equal(C.calculate(insertDraft).total,7800);
+ await manage('close',insertRef);assert.deepEqual(await manage('list'),[]);
  await db.exec('reset role;update logistics_web.config set statement_enabled=true');
  const q=randomUUID();
  await db.query('insert into logistics_private.quotes(id,number,customer_id,snapshot,total,created_by) values($1,$2,$3,$4,10800,$5)',[q,'Q1',a,JSON.stringify({...draft,lines:C.calculate(draft).lines,customerName:'A'}),staff]);
