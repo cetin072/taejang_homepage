@@ -161,7 +161,26 @@ try {
  await page.getByRole('button',{name:'월 매출 생성',exact:true}).click();await editorDialog.getByRole('heading',{name:'월 매출 생성: 합성 1년 환경정비 계약',exact:true}).waitFor();await field('month').fill('2099-01');await saved('매출 생성·확인');
  await field('fee_kind').selectOption('rate');await field('fee_value').fill('2.5');await saved('매출 저장');await page.getByRole('button',{name:'매출 확정',exact:true}).click();await page.getByRole('heading',{name:'확정 매출 상세',exact:true}).waitFor();assert.equal(await field('party_id').isDisabled(),true);assert.match(await page.locator('.erp-total').textContent(),/55,000/);
  await closePopup();
+ // From the monthly board, explicitly link the existing corporate customer.
+ const openBilling=step=>page.evaluate(step=>document.dispatchEvent(new CustomEvent('taejang-open-service-sales',
+  {detail:{companyId:'beomhan',month:'2099-01',step}})),step);
+ await openBilling(4);
+ await page.locator('[name=link_party]').selectOption({label:'합성 기업 브라우저'});
+ await page.getByRole('button',{name:'연결 검토'}).click();
+ assert.equal(await field('document_company_id').inputValue(),'beomhan');
+ await saved('저장');
+ await page.locator('.erp-progress-detail [name=invoice_on]').waitFor();
+ await openBilling(5);
+ await page.locator('.erp-progress-detail').getByRole('button',{name:'수금 내역 보기'}).waitFor();
+ assert.equal(new URL(page.url()).searchParams.get('billingStep'),'5');
+ assert.equal(app.db.raw('select count(*) from public.erp_sales_transactions;'),'1');
+ await page.getByRole('button',{name:'회사별 현황으로 돌아가기'}).click();
+ await page.waitForFunction(()=>window.fixtureServiceDocument?.companyId==='common'&&window.fixtureServiceDocument?.month==='2099-01');
+ await openBilling(4);
+ await page.locator('.erp-progress-detail [name=invoice_on]').waitFor();
  await page.locator('#app-nav').getByRole('link',{name:'용역 계약·월 매출',exact:true}).click();
+ await page.locator('[name=contract_month]').waitFor();
+ assert.equal(new URL(page.url()).searchParams.has('billingStep'),false);
  await page.getByRole('button',{name:'월 매출 조회',exact:true}).click();
  await field('lookup_month').fill('2099-01');
  await page.getByRole('button',{name:'선택 월 조회',exact:true}).click();
