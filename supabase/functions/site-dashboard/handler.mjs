@@ -1,5 +1,36 @@
-const repo='https://api.github.com/repos/cetin072/site-ops/';
 const origins=['https://taejang.co.kr','https://qa-preview--taejang-homepage.netlify.app'];
+// No request or stored report may supply a destination for a server-side fetch.
+const homes={
+  barogyesan:'https://barogyesan.pages.dev/',
+  barodaebi:'https://barodaebi.pages.dev/',
+  baromulryu:'https://baromulryu.pages.dev/',
+  boothfig:'https://boothfig.pages.dev/',
+  tistory:'https://chocoff.tistory.com/'
+};
+
+async function health(url,request){
+  const start=Date.now();
+  try{
+    const r=await request(url,{redirect:'error',signal:AbortSignal.timeout(10000)});
+    if(r.status!==200){
+      await r.body?.cancel();
+      return {status:'실패',detail:'HTTP '+r.status,ms:Date.now()-start};
+    }
+    let bytes=0,html='';
+    const decoder=new TextDecoder();
+    for await(const chunk of r.body??[]){
+      bytes+=chunk.length;
+      if(bytes>4*1024*1024)throw Error('size');
+      html+=decoder.decode(chunk,{stream:true});
+    }
+    if(!/<title\b[^>]*>\s*[^<\s]/i.test(html))throw Error('html');
+    const ms=Date.now()-start;
+    return {ms,status:ms>5000?'지연':'정상',detail:'HTTP 200'};
+  }catch{
+    return {ms:Date.now()-start,status:'실패',detail:'연결 또는 HTML 확인 실패'};
+  }
+}
+
 export function handler(env, request=fetch) {
   return async req=>{
     const origin=req.headers.get('origin');
@@ -14,49 +45,31 @@ export function handler(env, request=fetch) {
     if(!authorization?.startsWith('Bearer '))return reply(401);
     const input=await req.json().catch(()=>null);
     if(!['read','history','refresh'].includes(input?.action))return reply(400);
-    const call=(url,options)=>request(url,{...options,redirect:'error',signal:AbortSignal.timeout(7000)});
     try{
-      const rpc=async action=>{
-        const r=await call(env('SUPABASE_URL')+'/rest/v1/rpc/site_dashboard_access',{
-          method:'POST',headers:{authorization,apikey:env('SUPABASE_ANON_KEY'),'Content-Type':'application/json'},
-          body:JSON.stringify({p_action:action})});
-        if(!r.ok)throw new Error(r.status===401||r.status===403?'denied':'db');
-        return r.json();
+      const rpc=async(name,args)=>{
+        const save=name==='site_dashboard_health';
+        const apikey=env(save?'SUPABASE_SERVICE_ROLE_KEY':'SUPABASE_ANON_KEY');
+        if(!apikey)throw Error('db');
+        const r=await request(env('SUPABASE_URL')+'/rest/v1/rpc/'+name,{
+          method:'POST',redirect:'error',signal:AbortSignal.timeout(5000),
+          headers:{authorization:save?'Bearer '+apikey:authorization,apikey,'Content-Type':'application/json'},
+          body:JSON.stringify(args)});
+        if(!r.ok)throw Error(!save && [401,403].includes(r.status)?'denied':'db');
+        return r.status===204?null:r.json();
       };
-      const scope=await rpc('read');
-      if(!scope || !Array.isArray(scope.sites))return reply(403);
-      const refresh=input.action==='refresh';
-      if(refresh && scope.owner!==true)return reply(403);
-      const token=env(refresh?'SITE_OPS_DISPATCH_TOKEN':'SITE_OPS_READ_TOKEN');
-      if(!token)return reply(503,{code:'unconfigured'});
-      const github=async(path,post=false)=>{
-        const r=await call(repo+path,{method:post?'POST':'GET',
-          headers:{Authorization:'Bearer '+token,'User-Agent':'Taejang-dashboard',
-            Accept:path.startsWith('contents/')?'application/vnd.github.raw+json':'application/vnd.github+json',
-            'Content-Type':'application/json'},
-          body:post?JSON.stringify({ref:'main'}):undefined});
-        if(!r.ok)throw new Error('github');
-        return post?null:r.json();
-      };
-      if(refresh){
-        if(await rpc('refresh')!==true)return reply(429);
-        await github('actions/workflows/dashboard.yml/dispatches',true);
-        return reply(202,{queued:true});
+      if(input.action!=='refresh'){
+        // The authenticated RPC restricts both reports and history to assigned sites.
+        const data=await rpc('site_dashboard_snapshot',{p_history:input.action==='history'});
+        if(!data)return reply(403);
+        if(input.action==='read'&&!data.checkedAt)return reply(503,{code:'pending'});
+        return reply(200,data);
       }
-      const snapshot=async ref=>{
-        const data=await github('contents/latest.json?ref='+ref);
-        if(!Number.isFinite(Date.parse(data.checkedAt))||!Array.isArray(data.sites)||!data.sites.length)throw Error('format');
-        return {checkedAt:data.checkedAt,sites:data.sites.filter(s=>scope.owner===true||scope.sites.includes(s.id))};
-      };
-      if(input.action==='history'){
-        const commits=await github('commits?sha=dashboard-results&path=latest.json&per_page=6');
-        const refs=commits.slice(1,6).map(c=>c.sha).filter(s=>/^[a-f0-9]{40}$/.test(s));
-        const results=await Promise.allSettled(refs.map(snapshot));
-        return reply(200,{history:results.filter(r=>r.status==='fulfilled').map(r=>r.value),
-          partial:results.some(r=>r.status==='rejected')});
-      }
-      return reply(200,{...await snapshot('dashboard-results'),owner:scope.owner===true,
-        reviews:scope.reviews,requestedAt:scope.requestedAt,canRefresh:scope.owner===true&&!!env('SITE_OPS_DISPATCH_TOKEN')});
+      const scope=await rpc('site_dashboard_access',{p_action:'read'});
+      if(scope?.owner!==true)return reply(403);
+      if(await rpc('site_dashboard_access',{p_action:'refresh'})!==true)return reply(429);
+      const pairs=await Promise.all(Object.entries(homes).map(async([id,url])=>[id,await health(url,request)]));
+      if(await rpc('site_dashboard_health',{p_health:Object.fromEntries(pairs)})===false)return reply(502);
+      return reply(200,{saved:true});
     }catch(e){return reply(e.message==='denied'?403:502)}
   };
 }
