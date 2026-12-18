@@ -267,6 +267,13 @@
 .mcd-dispatch{margin:16px 0 20px;border-block:1px solid var(--line,#d8dfdb);padding:16px 0}
 .mcd-dispatch .help{font-size:.9rem;line-height:1.5;color:var(--sub,#52635d)}
 .mcd-dispatch-row{display:grid;align-items:center;grid-template-columns:minmax(108px,.8fr) repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+@media(min-width:761px){
+ .mcd-dispatch-row.with-billing{grid-template-columns:minmax(108px,.88fr) repeat(5,minmax(0,1fr));align-items:start}
+ .mcd-dispatch-row.with-billing>strong{align-self:center}
+ .mcd-dispatch-row.with-billing .mcd-button{min-height:88px;font-size:clamp(13px,1.1vw,15px);padding:8px 4px;line-height:1.4}
+}
+.mcd-dispatch-row .mcd-button[data-billing]:not(.is-sent,.is-partial):enabled{background:#f2f6fc;border:1px solid #b3c7e2;color:#234c7a}
+.mcd-dispatch-row .mcd-button[data-billing]:hover:enabled{outline:2px solid #285894;outline-offset:1px}
 .mcd-dispatch-row .mcd-button{display:grid;gap:4px;min-height:64px;align-content:center;padding:9px 6px;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
 .mcd-dispatch-row .mcd-button small{font-size:.8rem;font-weight:500}
 .mcd-dispatch-row .mcd-button:disabled{opacity:1;background:#f1f4f6;color:#586675;border:1px solid #dae1e7}
