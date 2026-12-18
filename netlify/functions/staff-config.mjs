@@ -102,6 +102,7 @@ export async function buildStaffConfig({ env = process.env, fetchImpl = fetch } 
     publishableKey,
     environmentLabel,
     ...(truthy(env.GOOGLE_IDENTITY_ENABLED) ? {googleIdentityEnabled:true} : {}),
+    ...(truthy(env.SITE_DASHBOARD_ENABLED) ? {siteDashboardEnabled:true} : {}),
     mobileRelease: liveOptional ? { ...baseline, ...liveOptional } : baseline,
   }), { status: 200, headers: JSON_HEADERS });
 }

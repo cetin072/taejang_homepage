@@ -1,0 +1,27 @@
+name: Site dashboard
+on:
+  pull_request:
+    paths:
+      - 'app/assets/site-dashboard.*'
+      - 'app/assets/dashboard-shell.js'
+      - 'app/assets/platform-navigation-registry.js'
+      - 'supabase/functions/site-dashboard/**'
+      - 'supabase/migrations/*site_dashboard*.sql'
+      - 'tests/site-dashboard*'
+      - '.github/workflows/site-dashboard.yml'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: node --test tests/site-dashboard.test.mjs tests/app-role-navigation.test.js
+      - run: CHROME_PATH="$(command -v google-chrome)" node tests/site-dashboard-browser.mjs

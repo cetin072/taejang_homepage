@@ -14,6 +14,7 @@
 
   const ITEMS = Object.freeze([
     { key:'dashboard', label:'대시보드', section:null, locked:true },
+    { key:'strategy.sites', label:'자동화 사이트 현황', section:'전략·경영관리', capabilities:[] },
     { key:'strategy.reports', label:'내 전략보고', section:'전략·경영관리', capabilities:[], visibleRoles:['operations_manager'] },
 
     { key:'erp_sales.manage', label:'매출·정산', section:'매출·정산관리', capabilities:['erp_sales.read'], visibleRoles:['operations_manager'] },
@@ -152,6 +153,7 @@
 
   // Organization membership is required even when a personal grant is present.
   function availableToAccount(item, app) {
+    if (item?.key === 'strategy.sites') return app?.getContext?.()?.can_view_sites === true && !app.getContext().role_simulation?.active;
     return Boolean(item && (item.key !== 'employee.organization' || app?.getContext?.()?.can_view_org_chart === true));
   }
 

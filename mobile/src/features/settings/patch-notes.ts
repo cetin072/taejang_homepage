@@ -12,6 +12,12 @@ export type PatchNoteEntry = {
 // mobile/src/features/settings/patch-notes.ts. No runtime dependency on that app.
 export const MOBILE_PATCH_NOTES: readonly PatchNoteEntry[] = [
   {
+    id: '2026-12-18-site-status', date: '2026-12-18',
+    title: 'ERP 자동화 사이트 현황',
+    summary: '별도로 허용된 계정만 웹 ERP에서 등록 사이트의 점검 결과를 확인합니다.',
+    items: ['접속과 실제 공개, 예약 원고와 광고 설정을 나누어 표시합니다.'],
+  },
+  {
     id: '2026-12-17-team-deadlines', date: '2026-12-17',
     title: '내일 마감할 팀 업무 확인',
     summary: '내일 마감할 담당 업무를 기한 초과와 오늘 마감 업무 다음에 표시합니다.',

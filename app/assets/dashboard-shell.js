@@ -311,6 +311,14 @@
         run: () => openPanel('notice-admin-panel', 'manage')
       },
       {
+        key: 'strategy.sites',
+        label: '자동화 사이트 현황',
+        run: async () => {
+          const sites = await import('/app/assets/site-dashboard.mjs');
+          return sites.mount(el('dashboard-main'), window.TaejangApp);
+        }
+      },
+      {
         key: 'strategy.reports',
         label: '내 전략보고',
         run: async () => {
