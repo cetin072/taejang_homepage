@@ -175,6 +175,7 @@ try {
  await page.evaluate(()=>{
   window.actor='manager';
   const prior=TaejangApp.rpc;
+  document.addEventListener('taejang-open-service-documents',e=>window.backToBoard=e.detail);
   TaejangApp.rpc=async(name,args)=>{
    if(name==='erp_sales_bootstrap')return {...await prior(name,args),documentCompanies:[{id:'test-co',name:'합성기업'}],
     parties:[{id:'p',document_company_id:'test-co',name:'합성기업'}],
@@ -192,6 +193,8 @@ try {
   await panel.waitFor();
   assert.match(await panel.innerText(),step===4?/발행일 저장/:/수금 내역 보기/);
  }
- await page.getByRole('button',{name:'회사별 현황으로 돌아가기'}).waitFor();
+ await page.getByRole('button',{name:'회사별 현황으로 돌아가기'}).click();
+ assert.deepEqual(await page.evaluate(()=>window.backToBoard),{companyId:'common',month:'2026-10'});
+ assert.ok(!await page.evaluate(()=>window.salesCalls.some(c=>['erp_sales_track','erp_sales_generate_month','erp_sales_save_master'].includes(c.name))));
  assert.deepEqual(errors,[]);console.log('PASS: synthetic confirmed sale workflow order, keyboard focus, desktop/mobile bounds; no database writes');
 } finally {await browser.close();}
