@@ -499,11 +499,18 @@
   });
  }
  function monthEditor(contract){const parts=formStart('월 매출 생성: '+contract.title);if(!parts)return;const {f,grid}=parts;field(grid,'month','매출 월','month',contractMonth,[],true);f.append(el('p','기존 문서와 계산 결과는 변경하지 않습니다. 같은 계약·월 매출이 있으면 기존 거래를 엽니다.','help'));const save=el('button','매출 생성·확인','button primary');save.type='submit';f.append(save,btn('닫기',clearEditor));f.addEventListener('submit',e=>{e.preventDefault();if(!f.reportValidity())return;void run(async()=>{const sale=await rpc('erp_sales_generate_month',{p_contract_id:contract.id,p_month:f.elements.month.value+'-01'});f.dataset.dirty='false';if(tab==='contracts')draw();saleEditor(sale);report(sale.alreadyExists?'이미 생성된 월 매출을 불러왔습니다.':'월 매출을 생성했습니다. 내용을 확인 후 확정하세요.');});});}
- function saleReviewButton(id){
+ function saleReviewButton(id,target){
   const action=btn('상세',()=>void run(async()=>{
    const sale=await rpc('erp_sales_get',{p_id:id});
    if(!editorDialog.open)editorDialog.classList.toggle('erp-sale-review',sale?.status==='confirmed');
    saleEditor(sale);
+   if(target)requestAnimationFrame(()=>{
+    if(!editorDialog.open||!allowed())return;
+    const panel=editor.querySelector('#erp-sale-'+target);
+    if(!panel)return;
+    panel.tabIndex=-1;panel.focus();panel.scrollIntoView({block:'start'});
+    if(target==='receipts')panel.querySelector('[data-receipt-load]')?.click();
+   });
   }));
   action.dataset.saleReview=id;
   return action;
@@ -949,6 +956,121 @@
   }
   return refresh;
  }
+ // The list stays cheap. Only the visible five transactions load stage details.
+ function salesProgress(items,host){
+  const perPage=5;
+  const board=el('section','','erp-progress');
+  host.append(board);
+  function show(offset){
+   board.refresh=()=>show(offset);
+   const header=el('div','','erp-progress-head');
+   header.append(el('h3','매출 진행 현황'),el('span',`${offset+1}–${Math.min(offset+perPage,items.length)} / ${items.length}건`));
+   if(offset)header.append(btn('이전 거래',()=>show(offset-perPage)));
+   if(offset+perPage<items.length)header.append(btn('다음 거래',()=>show(offset+perPage)));
+   const rows=el('div');
+   board.replaceChildren(header,el('p','단계를 선택하면 확인 근거와 관련 업무가 열립니다. 용역 수행은 결과보고서 발송 기준입니다.','help'),rows);
+   const current=()=>rows.isConnected&&allowed()&&tab==='sales';
+   const months=new Map();
+   function once(key,load){
+    if(!months.has(key))months.set(key,load().catch(()=>null));
+    return months.get(key);
+   }
+   async function documents(month){
+    const [p_year,p_month]=month.split('-').map(Number);
+    const record=await rpc('monthly_client_documents_get_month',{p_year,p_month});
+    if(!record || record.status!=='confirmed')return null;
+    const status=await rpc('monthly_dispatch_status',{p_year,p_month,p_expected_revision:record.revision,p_with_parts:true});
+    if(!Array.isArray(status?.receipts))return null;
+    return {...status,companies:record.payload.companies,total:record.payload.common.activities?.length};
+   }
+   async function load(item,row){
+    const month=transactionMonth(item.sales_date);
+    const close=phase4&&month?once('close'+month,()=>rpc('erp_sales_get_month_close',{p_month:month+'-01'})):null;
+    const sale=await rpc('erp_sales_get',{p_id:item.id});
+    if(!current())return;
+    const contract=state.contracts?.find(c=>c.id===sale.contract_id);
+    const party=contract&&state.parties.find(p=>p.id===contract.party_id);
+    const company=party?.document_company_id&&state.documentCompanies?.find(c=>c.id===party.document_company_id);
+    const period=transactionMonth(sale.sales_month)||month;
+    const confirmed=sale.status==='confirmed';
+    const [receipt,closed,docs]=await Promise.all([
+     confirmed&&phase2?rpc('erp_sales_get_receipts',{p_sale_id:item.id}).catch(()=>null):null,
+     close,company&&period&&window.TaejangApp.can('monthly_client_documents.manage')?once('doc'+period,()=>documents(period)):null
+    ]);
+    if(!current())return;
+    const data={sale,contract,company,period,receipt,closed,docs:docs?.companies?.some(c=>c.enabled&&c.id===company.id)?docs:null};
+    renderSaleProgress(row,item,data);
+   }
+   for(const item of items.slice(offset,offset+perPage)){
+    const row=el('article','','erp-progress-row');
+    row.append(el('strong',item.party_name),el('span','단계 확인 중…'));
+    rows.append(row);
+    load(item,row).catch(()=>{
+     if(current())row.replaceChildren(el('strong',item.party_name),el('span','거래 조회 실패'),btn('다시 조회',()=>show(offset)));
+    });
+   }
+  }
+  show(0);
+ }
+ function renderSaleProgress(row,item,{sale,contract,company,period,receipt,closed,docs}){
+  const service=sale.kind==='service',confirmed=sale.status==='confirmed';
+  const info=el('div','','erp-progress-info');
+  info.append(el('strong',item.party_name),el('span',sale.sales_date+' · '+kinds[sale.kind]),
+   el('b',money(receipt?.effective_total??item.effective_total??item.total_amount)));
+  const grid=el('div','','erp-progress-grid'),detail=el('div','','erp-progress-detail');
+  detail.hidden=true;
+  row.replaceChildren(info,grid,detail);
+  function stage(title,label,tone,description,action){
+   const n=grid.childElementCount+1;
+   const cell=btn('',()=>{
+    const expand=cell.getAttribute('aria-expanded')!=='true';
+    for(const other of grid.children)other.setAttribute('aria-expanded','false');
+    cell.setAttribute('aria-expanded',String(expand));
+    detail.hidden=!expand;
+    if(!expand)return;
+    detail.replaceChildren(el('strong',title+' · '+label),el('span',description));
+    if(action)detail.append(action);
+   });
+   cell.className='erp-progress-cell '+tone;
+   cell.setAttribute('aria-expanded','false');
+   cell.append(el('span',n+' '+title),el('strong',label));grid.append(cell);
+  }
+  const review=(label,target)=>{
+   const link=saleReviewButton(item.id,target);link.textContent=label;return link;
+  };
+  const openDocs=contract&&period&&state.documentCompanies?.length?
+   ()=>btn('월간 서류 열기',()=>openContractDocuments(contract,period)):()=>null;
+  const sent=step=>docs?.receipts.find(r=>r.company===company?.id&&r.step===step);
+  const first=sent(1),second=sent(2);
+  const count=docs?.parts?.filter(p=>p.company===company?.id).length||0;
+  const unknown=company&&!docs?'확인 필요':'미연결';
+  stage('견적',first?'발송 완료':docs?'발송 대기':unknown,first?'done':'',
+   first?period+' 공문·견적서 발송 기록이 있습니다.':docs?'1차 발송 완료 기록이 없습니다.':'이 거래와 연결된 견적서 발송 기록을 확인할 수 없습니다.',openDocs());
+  stage('계약',contract?'연결됨':service?'확인 필요':'해당 없음',contract?'done':'',
+   contract?contract.title+' · '+contract.starts_on+' ~ '+contract.ends_on:service?'연결된 용역 계약을 찾지 못했습니다.':'상품 판매는 용역 계약 단계를 생략합니다.',
+   contract?btn('계약 열기',()=>masterEditor('contract',contract)):null);
+  if(service){
+   stage('수행',second?'보고 완료':count&&docs.total?count+'/'+docs.total+' 완료':docs?'보고 대기':unknown,second?'done':count?'partial':'',
+    docs?period+' 결과보고서 발송 기준입니다. 실제 수행 내역은 월간 서류에서 확인하세요.':'연결된 회사와 월간 서류 확정 여부를 확인하세요.',openDocs());
+  }else{
+   const shipping=sale.shippingCurrent||sale.shipping_status;
+   stage('배송',kinds[shipping]||'확인 필요',shipping==='delivered'?'done':shipping==='shipped'?'partial':'ready',
+    '이 상품 거래에 마지막으로 기록된 배송 상태입니다.',review('배송 내역 보기','shipping'));
+  }
+  stage('매출 확정',confirmed?'확정':'작성 중',confirmed?'done':'ready',
+   '원거래 금액 '+money(sale.total_amount)+' · '+sale.sales_date,review(confirmed?'매출 상세 보기':'매출 작성 열기'));
+  stage('계산서','별도 확인','','세금계산서 발행 내역이 연결되지 않았습니다. 발행처에서 거래일과 금액을 대조하세요.',review('거래 명세 보기'));
+  const balance=receipt?.balance,paid=receipt?.net_received??receipt?.received;
+  const overdue=balance>0&&receipt.due_on&&receipt.due_on<today();
+  const collection=!confirmed?'확정 대기':balance==null?'확인 필요':receipt.overpaid?'초과 수금':
+   balance===0?(paid>0?'수금 완료':'잔액 없음'):overdue?'기한 경과':paid>0?'일부 수금':'입금 대기';
+  stage('수금',collection,overdue||receipt?.overpaid?'late':balance===0?'done':paid>0?'partial':balance>0?'ready':'',
+   balance==null?confirmed?'수금 내역을 확인하세요.':'매출 확정 후 수금을 기록할 수 있습니다.':
+   '순수금 '+money(paid)+' · 미수금 '+money(balance)+(receipt.overpaid?' · 초과 '+money(receipt.overpaid):'')+' · 예정일 '+(receipt.due_on||'미지정'),
+   confirmed&&phase2?review('수금 내역 보기','receipts'):null);
+  stage('월 마감',closed?.closed===true?'마감 완료':closed?.closed===false?'열림':'확인 필요',closed?.closed?'done':'',
+   sale.sales_date.slice(0,7)+' 매출일 기준입니다. 입금은 실제 입금일이 속한 달에 반영됩니다.',monthCloseShortcut(sale.sales_date));
+ }
  async function loadSales(){
   const generation=epoch;
   try{await drawSales();if(generation===epoch)report('');}
@@ -958,7 +1080,7 @@
    if(!body.querySelector('form'))body.replaceChildren(btn('다시 조회',()=>void run(loadSales)));
   }
  }
- async function drawSales(){const list=await rpc('erp_sales_list',{p_from:filters.from,p_to:filters.to,p_party_id:filters.party||null,p_kind:filters.kind||null,p_status:filters.status||null,p_agent_id:filters.agent||null});if(tab!=='sales')return;body.replaceChildren();
+ async function drawSales(){const showProgress=!!body.querySelector('.erp-progress');const list=await rpc('erp_sales_list',{p_from:filters.from,p_to:filters.to,p_party_id:filters.party||null,p_kind:filters.kind||null,p_status:filters.status||null,p_agent_id:filters.agent||null});if(tab!=='sales')return;body.replaceChildren();
   const f=el('form','','app-authoring');const grid=el('div','','erp-fields erp-sales-filters');const inputs=[field(grid,'from','시작일','date',filters.from,[],true),field(grid,'to','종료일','date',filters.to,[],true),field(grid,'party','거래처','select',filters.party,[['','전체 거래처'],...state.parties.map(p=>[p.id,p.name])]),field(grid,'kind','상품·용역','select',filters.kind,[['','전체 유형'],['service','용역'],['product','상품']]),field(grid,'status','거래 상태','select',filters.status,[['','전체 상태'],['draft','작성 중'],['confirmed','확정']]),field(grid,'agent','영업자','select',filters.agent,[['','전체 영업자'],...state.agents.map(a=>[a.id,a.name])])];
   inputs.forEach(input=>input.addEventListener('change',()=>filters[input.name]=input.value));
   const [from,to]=inputs;
@@ -1011,7 +1133,17 @@
    }),true);
    results.classList.add('erp-sales-results','erp-review-results');
    enableSaleRowReview(results);
-   body.append(results);
+   const progress=el('div');
+   const toggle=btn('매출 진행 현황',()=>displayProgress(progress.hidden));
+   function displayProgress(active){
+    results.hidden=active;results.style.display=active?'none':'';
+    progress.hidden=!active;progress.replaceChildren();
+    toggle.setAttribute('aria-pressed',String(active));
+    if(active)salesProgress(list.items,progress);
+   }
+   toggle.setAttribute('aria-pressed','false');toggle.classList.add('erp-progress-toggle');
+   progress.hidden=true;actions.append(toggle);body.append(progress,results);
+   if(showProgress)displayProgress(true);
   }
  }
  async function drawPayoutQueue(){
@@ -1695,6 +1827,10 @@
    editorDialog.setAttribute('aria-labelledby','erp-editor-dialog-title');
    dialogStatus=el('p','','message');dialogStatus.setAttribute('role','status');dialogStatus.hidden=true;
    editorDialog.append(dialogStatus,editor);
+   editorDialog.addEventListener('close',event=>{
+    if(event.target===editorDialog&&tab==='sales'&&allowed()&&root.isConnected)
+     body.querySelector('.erp-progress')?.refresh();
+   });
    editorDialog.addEventListener('cancel',event=>{
     event.preventDefault();
     if(busy)return;

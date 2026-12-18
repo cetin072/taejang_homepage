@@ -143,3 +143,25 @@
   margin-top:12px;
   padding-top:12px;
 }
+
+/* Sales progress uses one expandable detail region per transaction. */
+.erp-sales .erp-progress-toggle[aria-pressed=true]{background:#174f87;color:white}
+.erp-progress-head,.erp-progress-detail:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.erp-progress-head h3{margin:0 auto 0 0}
+.erp-progress-row{display:grid;grid-template-columns:minmax(135px,1.4fr) minmax(0,7fr);gap:12px;padding:16px 0;border-top:1px solid #dce5df;align-items:center}
+.erp-progress-info{display:grid;gap:4px;overflow-wrap:anywhere}
+.erp-progress-info span,.erp-progress-head span{color:#526579;font-size:.87rem}
+.erp-progress-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.erp-sales .erp-progress-cell{display:grid;place-content:center;gap:6px;padding:10px 3px;min-width:0;min-height:74px;cursor:pointer;font:inherit;color:#536477;border:1px solid #dbe3eb;background:#f5f7fa;border-radius:9px;word-break:keep-all;overflow-wrap:anywhere}
+.erp-progress-cell span{font-size:.83rem}
+.erp-progress-cell strong{font-size:.92rem}
+.erp-progress-cell.done{background:#eaf7f0;color:#126144;border-color:#b8decc}
+.erp-progress-cell.partial{background:#fff5dc;color:#835006;border-color:#ead299}
+.erp-progress-cell.late{background:#fff0ef;color:#9b2829;border-color:#efc2be}
+.erp-progress-cell.ready{background:#edf5ff;color:#174f87;border-color:#bfd6ef}
+.erp-progress-cell:is(:hover,:focus-visible,[aria-expanded=true]){outline:2px solid #215994;outline-offset:1px}
+.erp-progress-detail:not([hidden]){grid-column:1/-1;padding:14px;background:#f2f6fa;border-radius:9px}
+.erp-progress-detail span{flex:1 1 230px;line-height:1.6}
+@media(max-width:1160px){.erp-progress-row{grid-template-columns:minmax(0,1fr)}.erp-progress-info{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.erp-progress-info b{margin-left:auto}}
+@media(max-width:800px){.erp-progress-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:490px){.erp-progress-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
