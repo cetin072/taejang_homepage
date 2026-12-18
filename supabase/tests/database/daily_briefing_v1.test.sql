@@ -171,12 +171,12 @@ select is((select assistant_id::text from private.employee_support_assignments w
 select throws_ok($$select public.save_employee_support_assignment('98010000-0000-4000-8000-000000000005',null,null)$$,'40001','SUPPORT_ASSIGNMENT_STALE','stale edits cannot overwrite');
 select throws_ok($$select public.save_employee_support_assignment('98010000-0000-4000-8000-000000000011','98010000-0000-4000-8000-000000000031',null)$$,'P0001','SUPPORT_ASSIGNMENT_INVALID','non-disabled target rejected');
 update public.employee_leave_requests set status='approved' where id='98010000-0000-4000-8000-000000000006';
-select like(private.employee_support_briefing('2099-11-23')::text,'%가상 근로지원인%가상 오전반 등록 연차%휴무 확인 필요%','all supported workers absent prompts review rather than creating leave');
+select ok(private.employee_support_briefing('2099-11-23')::text like '%가상 근로지원인%가상 오전반 등록 연차%휴무 확인 필요%','all supported workers absent prompts review rather than creating leave');
 select ok(not exists(select 1 from public.employee_leave_requests where employee_uuid='98010000-0000-4000-8000-000000000031'),'supporter leave stays unmodified');
 select public.save_employee_support_assignment('98010000-0000-4000-8000-000000000012','98010000-0000-4000-8000-000000000031',null);
-select like(private.daily_briefing_source('2099-11-23')#>>'{sections,staff}','%근로지원인 가상 근로지원인%담당 직원 1명 근무%', 'one-to-many remaining support work appears in the canonical briefing');
+select ok((private.daily_briefing_source('2099-11-23')#>>'{sections,staff}') like '%근로지원인 가상 근로지원인%담당 직원 1명 근무%', 'one-to-many remaining support work appears in the canonical briefing');
 update public.employee_leave_requests set portion='first_half',units=.5,leave_minutes=120 where id='98010000-0000-4000-8000-000000000006';
-select like(private.employee_support_briefing('2099-11-23')::text,'%반차%지원 일정 확인%', 'half day never implies full absence');
+select ok(private.employee_support_briefing('2099-11-23')::text like '%반차%지원 일정 확인%', 'half day never implies full absence');
 update public.employee_leave_requests set status='cancelled' where id='98010000-0000-4000-8000-000000000006';
 select is(private.employee_support_briefing('2099-11-23'),'[]'::jsonb,'cancelled leave does not produce a support alert');
 select public.save_employee_support_assignment('98010000-0000-4000-8000-000000000012',null,'98010000-0000-4000-8000-000000000031');
@@ -184,5 +184,13 @@ select ok(not exists(select 1 from private.employee_support_assignments where wo
 select is(public.get_daily_briefing_version('2099-11-23',1) #> '{source,sections,staff}',
  '["오전반 — 장애인 1명 · 연차 없음","오후반 — 장애인 1명 · 연차 없음"]'::jsonb,'confirmed past briefing is unchanged');
 
+-- Assign a third worker and reject a fourth without losing previous links.
+update private.employee_disability_info set is_disabled=true,degree='mild',disability_type='청각' where employee_uuid='98010000-0000-4000-8000-000000000011';
+insert into private.employee_disability_info(employee_uuid,degree,disability_type)
+values ('98010000-0000-4000-8000-000000000013','mild','청각');
+select public.save_employee_support_assignment('98010000-0000-4000-8000-000000000012','98010000-0000-4000-8000-000000000031',null);
+select public.save_employee_support_assignment('98010000-0000-4000-8000-000000000011','98010000-0000-4000-8000-000000000031',null);
+select throws_ok($$select public.save_employee_support_assignment('98010000-0000-4000-8000-000000000013','98010000-0000-4000-8000-000000000031',null)$$,'P0001','SUPPORT_ASSIGNMENT_LIMIT','fourth assignment rejected');
+select is((select count(*)::integer from private.employee_support_assignments where assistant_id='98010000-0000-4000-8000-000000000031' and effective_until is null),3,'existing three assignments preserved');
 select * from finish();
 rollback;
