@@ -526,6 +526,12 @@ try {
   assert.equal(await editor('가상 근무자 공제합계').inputValue(),'0');
   assert.equal(await editor('가상 직원 공제합계').inputValue(),'36000');
   await payroll.getByText('지급 대상 2/2명 선택 · 입력 확인 0명').waitFor();
+  const overview = payroll.locator('.pme-overview');
+  await overview.getByText('2,464,000원',{exact:true}).waitFor();
+  await overview.locator('summary').click();
+  await overview.getByText('48,000원',{exact:true}).waitFor();
+  await overview.getByText('당월만',{exact:true}).waitFor();
+  await overview.locator('summary').click();
   const downloadPending = page.waitForEvent('download');
   await payroll.getByRole('button',{name:'초안 저장·엑셀 다운로드'}).click();
   const downloaded = await downloadPending;
@@ -533,13 +539,17 @@ try {
   assert.deepEqual(draftSaved.p_data.rows.map(row=>[row.employee_id,row.gross,row.deduction]),
     [['TJ-SYNTHETIC',1300000,36000],['TJ-SYNTHETIC-2',1200000,0]]);
   const steps=payroll.locator('.pme-steps button');
+  await payroll.getByText('세무사 전달 자료',{exact:true}).waitFor();
   await steps.nth(2).click();
   await payroll.getByText('세무사 전달 자료',{exact:true}).waitFor();
   await month.fill('2026-09');
   await payroll.getByRole('button',{name:'조회',exact:true}).click();
+  await overview.getByText(/명세서 미교부 1명/).waitFor();
+  await overview.getByText('110,000원',{exact:true}).waitFor();
   await steps.nth(5).getByText('1/2명 교부').waitFor();
   for(const width of [320,390,1440]){
     await page.setViewportSize({width,height:900});
+    assert.ok(await overview.evaluate(n=>n.scrollWidth<=n.clientWidth+1));
     assert.ok(await payroll.locator('.pme-steps').evaluate(n=>n.scrollWidth<=n.clientWidth+1));
   }
   await steps.nth(4).click();

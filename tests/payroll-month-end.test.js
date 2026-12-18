@@ -110,3 +110,20 @@ test('payroll board separates bank confirmation, staff issuance and draft revisi
  assert.equal(revised[4].tone,'wait');
  assert.match(revised[5].status,/이전 v1/);
 });
+
+test('급여 요약은 잘못된 금액을 부분 합계로 표시하지 않는다',()=>{
+  const row={gross:'1,000',deduction:-20};
+  assert.deepEqual(core.payTotals([row]),{gross:1000,deduction:-20,net:1020,invalid:0});
+  for(const extra of [{deduction:''},{gross:'12,00'},{deduction:1001},{net:0}])
+    assert.deepEqual(core.payTotals([row,{...row,...extra}]),{invalid:1});
+  assert.equal(core.payTotals([]).net,undefined);
+});
+
+test('전월 대비는 사번으로 동명이인을 구분하고 실지급이 같은 지급·공제 변동도 표시한다',()=>{
+  const row={employee_id:'a',name:'가상',gross:100,deduction:10};
+  const old=[row,{...row,employee_id:'b'}];
+  const current=[{...row,gross:110,deduction:20},{...row,employee_id:'c'}];
+  assert.deepEqual(core.payChanges(current,old).map(r=>r.kind),['금액 변동','당월만','전월만']);
+  assert.deepEqual(core.payChanges(old,old),[]);
+  assert.equal(core.payChanges([row,row],old),null);
+});

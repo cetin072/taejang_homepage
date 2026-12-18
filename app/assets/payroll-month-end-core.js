@@ -216,6 +216,40 @@
 
   // Only server-confirmed records count as final. The published version can
   // remain available while a newer draft is being reconciled.
+  function payTotals(rows) {
+    let gross = 0, deduction = 0, invalid = 0;
+    for (const row of rows) {
+      try {
+        const g = won(row.gross), d = won(row.deduction);
+        if (g < 0 || g < d || (row.net != null && won(row.net) !== g-d)) {
+          invalid++;
+          continue;
+        }
+        gross += g;
+        deduction += d;
+      } catch { invalid++; }
+    }
+    return invalid || !rows.length ? {invalid} : {invalid,gross,deduction,net:gross-deduction};
+  }
+
+  // Only compare identified employees from ERP. An uploaded ledger may lack IDs.
+  function payChanges(current, previous) {
+    const before = new Map(previous.map(r => [r.employee_id,r]));
+    if (before.size !== previous.length || new Set(current.map(r=>r.employee_id)).size !== current.length ||
+        [...current,...previous].some(r=>!r.employee_id)) return null;
+    const changes = [];
+    for (const row of current) {
+      const old = before.get(row.employee_id);
+      before.delete(row.employee_id);
+      const now = payTotals([row]), prior = old && payTotals([old]);
+      if (!old || now.invalid || prior.invalid || now.gross !== prior.gross || now.deduction !== prior.deduction) {
+        changes.push({name:row.name,kind:!old?'당월만':now.invalid || prior.invalid?'금액 확인':'금액 변동',prior,now});
+      }
+    }
+    for (const row of before.values()) changes.push({name:row.name,kind:'전월만',prior:payTotals([row])});
+    return changes;
+  }
+
   function payrollProgress({latest,publication,month,selected,loaded,stale,editing,review,pendingFile,revisionStarted}) {
     const slips = publication?.slips || [];
     const issued = slips.filter(row => publication.issued?.[row.employee_id]).length;
@@ -252,7 +286,7 @@
     ];
   }
 
-  const api = { payrollProgress, parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
+  const api = { payTotals, payChanges, payrollProgress, parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
     draftFields, attendanceSummary, previousMonth, compare, monthEnd, won, compact, taxId, draftWorkbook };
   root.TaejangMonthEndPayrollCore = api;
   if (typeof module !== 'undefined') module.exports = api;

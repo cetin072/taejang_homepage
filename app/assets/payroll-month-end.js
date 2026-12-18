@@ -148,7 +148,7 @@
     let draftRows = [];
     let attendanceRows = null;
     let draftReference = null;
-    let checkedPreviousMonth = false;
+    let previousPay, showChanges = false;
     let review = null;
     let cutoff = '';
     let busy = false;
@@ -175,11 +175,14 @@
     notice.setAttribute('role','status');
     notice.hidden = true;
     const body = build('section', null, 'pme-body');
-    root.replaceChildren(heading,nav,notice,body);
+    const overview = build('section',null,'pme-overview');
+    overview.hidden = true;
+    root.replaceChildren(heading,...(manage ? [overview] : []),nav,notice,body);
     monthInput.addEventListener('input', () => {
       const requiresLoad = monthInput.value !== month;
       body.inert = requiresLoad;
       nav.inert = requiresLoad;
+      overview.hidden = requiresLoad || !nav.children.length;
       message(requiresLoad ? '선택한 급여월의 자료를 보려면 조회를 눌러 주세요.' : '');
     });
 
@@ -204,6 +207,8 @@
     }
     function clearSensitive() {
       if (activeRoot !== root) return;
+      previousPay = undefined;
+      overview.replaceChildren();
       data = {};
       draftRows = [];
       attendanceRows = null;
@@ -236,6 +241,7 @@
       if (dirty && !window.confirm('저장하지 않은 급여 입력을 버리고 조회할까요?')) {
         monthInput.value = month;
         body.inert = nav.inert = false;
+        overview.hidden = false;
         message('');
         return;
       }
@@ -244,13 +250,16 @@
         if (!root.isConnected) return;
         month = selected;
         editingDraft = false;
+        tab = manage ? 0 : 2;
+        stepIndex = 0;
         monthInput.value = month;
         data = response;
         cutoff = data.latest?.draft?.cutoff || (today() < core.monthEnd(month) && today().startsWith(month) ? today() : core.monthEnd(month));
         draftRows = savedDraftRows(data.latest?.draft?.rows || []);
         attendanceRows = null;
         draftReference = null;
-        checkedPreviousMonth = false;
+        previousPay = undefined;
+        showChanges = false;
         review = data.latest?.review || null;
         editComparison = false;
         correctionsDraft = null;
@@ -260,20 +269,91 @@
         attendanceReview = review?.attendance || null;
         loadedCutoff = data.latest?.draft?.cutoff || '';
         body.inert = nav.inert = false;
+        overview.hidden = false;
         dirty = false;
         message('');
         render();
       });
     }
 
-    async function loadPreviousReference() {
-      if (checkedPreviousMonth || draftReference) return;
+    async function readPrevious() {
+      if (previousPay) return previousPay;
       const previous = core.previousMonth(month);
       if (previous < '2020-01') return;
       const response = await rpc('payroll_month_end',{p_month:previous+'-01',p_action:'read',p_data:{}});
-      if (!root.isConnected) return;
-      checkedPreviousMonth = true;
-      draftReference = core.confirmedReference(previous,response.latest);
+      if (!root.isConnected || activeRoot !== root) return;
+      const ref = core.confirmedReference(previous,response.latest);
+      previousPay = ref && ref.rows.length === response.latest.review.reply.length ? ref : null;
+      return ref;
+    }
+
+    function updateOverview(steps) {
+      const {latest,publication} = data;
+      const confirmed = latest?.confirmed_at && revisionReason === null;
+      const rows = confirmed ? latest.review?.reply || [] : draftRows.filter(selectedDraftRow);
+      const stale = loadedCutoff && loadedCutoff !== cutoff;
+      const totals = core.payTotals(rows);
+      const missing = rows.filter(needsDraftInput).length;
+      const source = confirmed ? '확정 회신' : editingDraft ? '작성 중인 초안' : latest ? '저장 초안' : '초안';
+      const title = build('strong',monthText(month)+' · '+source);
+      const metrics = build('div',null,'pme-metrics');
+      for (const [label,value] of [['지급 대상',rows.length+'명'],['지급합계',totals.gross],['공제합계',totals.deduction],['실지급액',totals.net]]) {
+        const item = build('div');
+        item.append(build('span',label),build('strong',stale || value == null ? '—' : typeof value === 'number' ? money(value) : value));
+        metrics.append(item);
+      }
+      let next, hint;
+      if (confirmed) {
+        const slips = publication && publication.id === latest.id ? publication.slips || [] : [];
+        const remaining = slips.filter(s=>!publication.issued?.[s.employee_id]).length;
+        hint = '월 마감 확인 · '+(!slips.length ? '교부 대상 확인 필요' : remaining ? '명세서 미교부 '+remaining+'명' : '명세서 교부 완료')+
+          ' · 이체 여부는 은행에서 확인하세요.';
+        next = tab === 4 && remaining ? 5 : 4;
+      } else if (!loadedCutoff || stale || (steps[0].tone === 'alert' && (editingDraft || !latest))) {
+        next = 0;
+        hint = stale ? '근태 기준일이 변경되었습니다. 출근부를 다시 불러오세요.' :
+          !loadedCutoff ? '근태 기준일을 확인하고 출근부를 불러오세요.' : '근태 '+steps[0].status+' · 근태 열에서 날짜를 확인하세요.';
+      } else if (!latest || editingDraft || revisionReason !== null) {
+        next = 1;
+        hint = !rows.length ? '지급할 직원을 선택하세요.' : totals.invalid ? '금액 확인 '+totals.invalid+'명 · 합계 계산 보류' :
+          missing ? '입력 확인 '+missing+'명 · 사번, 금액, 산출 근거를 확인하세요.' : '지급 대상을 검토한 뒤 초안을 저장하세요.';
+      } else if (selectedFile || review?.reply?.length || tab === 3 || tab === 1) {
+        next = 3;
+        hint = steps[3].tone === 'alert' ? '세무 회신 '+steps[3].status : '세무 회신과 발송 이후 근태를 대조하세요.';
+      } else {
+        next = 2;
+        hint = '저장한 초안을 세무사에게 전달하고 발송 여부를 확인하세요.';
+      }
+      if (!confirmed && latest && !editingDraft && steps[0].tone === 'alert') hint += ' · 근태 '+steps[0].status;
+      const action = build('div',null,'pme-actions');
+      action.append(build('span',hint),button((next+1)+' '+steps[next].label+' 보기',()=>nav.children[next].click()));
+      overview.replaceChildren(title,metrics,action);
+      if (!rows.length || stale || month <= '2020-01') return;
+      const details = build('details');
+      details.open = showChanges;
+      details.append(build('summary','전월 확정본과 비교'));
+      details.addEventListener('toggle',()=>{
+        if (!details.isConnected) return;
+        showChanges = details.open;
+        if (!showChanges || previousPay !== undefined || busy) return;
+        update(async()=>{
+          await readPrevious();
+          if (root.isConnected && activeRoot === root) { refreshProgress(); message(''); }
+        });
+      });
+      if (previousPay !== undefined) {
+        const current = confirmed ? core.confirmedReference(month,latest)?.rows : rows;
+        const changes = previousPay && current?.length === rows.length ? core.payChanges(current,previousPay.rows) : null;
+        if (!previousPay || !changes) details.append(build('p','전월 확정본 또는 직원 연결 정보가 부족해 비교할 수 없습니다.'));
+        else {
+          const amounts = value => value && !value.invalid ? money(value.gross)+' / '+money(value.deduction) : '—';
+          details.append(build('p','지급 대상과 금액 기준 · 입사 및 퇴사 여부는 직원 관리에서 확인하세요.','pme-help'),
+            changes.length ? table(['직원','구분','전월 지급 / 공제','당월 지급 / 공제','실지급 증감'],changes.map(({name,kind,prior,now})=>
+              [name,kind,amounts(prior),amounts(now),prior?.net != null && now?.net != null ? money(now.net-prior.net) : '—']),'전월 급여 변동') :
+              build('p','지급 대상과 금액이 전월과 같습니다.'));
+        }
+      }
+      overview.append(details);
     }
 
     function progress() {
@@ -284,6 +364,7 @@
       });
     }
     function refreshProgress(steps = manage ? progress() : []) {
+      if (manage) updateOverview(steps);
       steps.forEach(({status,tone},i) => {
         const node = nav.children[i];
         node.dataset.tone = tone;
@@ -308,7 +389,7 @@
             const focus = i === 0 ? body.querySelector('input[type=date]') :
               i === 1 ? body.querySelector('.pme-draft') : null;
             (focus || nav.children[i]).focus({preventScroll:true});
-            if (focus) focus.scrollIntoView({block:'nearest'});
+            (focus || body).scrollIntoView({block:'nearest'});
           },true);
           step.append(build('span',(i+1)+' '+label),build('strong'));
           nav.append(step);
@@ -379,8 +460,8 @@
         const needsReference = response.rows.some(row => !core.isReviewAccount(row)
           && [row.tax_id, row.gross, row.deduction].some(value => value == null || value === ''));
         let referenceUnavailable = false;
-        if (needsReference) {
-          try { await loadPreviousReference(); }
+        if (needsReference && !draftReference) {
+          try { draftReference = previousPay ?? await readPrevious(); }
           catch { referenceUnavailable = true; }
         }
         if (!root.isConnected) return;
@@ -556,7 +637,7 @@
         revisionReason = null;
         dirty = false;
         downloadDraft(month,revision.draft,revision.revision);
-        openTab(1);
+        openTab(3);
         message(`초안 v${revision.revision}을 저장하고 엑셀로 내려받았습니다.`);
       }));
       saveDraft.disabled = loadedCutoff !== cutoff;
@@ -569,6 +650,10 @@
       const saved = data.latest;
       if (!saved) {
         body.append(build('p','급여대장 초안을 저장하면 회신 파일을 대조할 수 있습니다.','pme-empty'));
+        return;
+      }
+      if (editingDraft || revisionReason !== null) {
+        body.append(build('p','작성 중인 초안을 먼저 저장하세요.','pme-help'),button('초안으로 이동',()=>openTab(0)));
         return;
       }
       if (saved.confirmed_at) {
@@ -766,7 +851,7 @@
         reviewedDetails = review?.details_reviewed === true;
         attendanceReview = review?.attendance || null;
         dirty = false;
-        if (confirm) openTab(2);
+        if (confirm) openTab(4);
         render();
         message(confirm ? '확정했습니다. 직원 명세서를 교부할 수 있습니다.' : '회신 파일과 대조 내용을 저장했습니다.');
       });
