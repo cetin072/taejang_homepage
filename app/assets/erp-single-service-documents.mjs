@@ -31,7 +31,7 @@ function preview(frame, record, kind, ready) {
   const date = quote ? record.quote_on : record.performed_on;
   frame.title = heading + ' 미리보기';
   frame.hidden = false;
-  frame.onload = () => {
+  frame.onload = async () => {
     const doc = frame.contentDocument;
     if (!doc || frame.hidden) return;
     doc.body.append(el('h1', heading), el('p', '수신  ' + record.customer),
@@ -39,9 +39,11 @@ function preview(frame, record, kind, ready) {
       el('h3', quote ? '용역 범위' : '수행 내용'), el('p', quote ? record.quote_scope : record.report_body));
     if (quote) doc.body.append(el('p', '견적 금액  ' + money.format(record.quote_amount) + '원'));
     doc.body.append(el('p', '농업회사법인 태장 주식회사'));
+    await doc.fonts.ready;
+    if(frame.contentDocument!==doc || frame.hidden)return;
     ready(() => printErpPdf(record.customer, date, undefined, frame.contentWindow));
   };
-  frame.srcdoc = '<!doctype html><html lang="ko"><meta charset="utf-8"><style>@page{size:A4;margin:18mm}body{font:14px/1.65 system-ui,sans-serif;margin:18px;overflow-wrap:anywhere}h1{margin-top:0;border-bottom:2px solid #21483a;padding-bottom:10px;color:#21483a}p{white-space:pre-wrap}h2,h3{margin-bottom:6px}h3+p{margin-top:0}</style><body></body></html>';
+  frame.srcdoc = '<!doctype html><html lang="ko"><meta charset="utf-8"><link rel="stylesheet" href="/app/assets/taejang-ui.css"><style>@page{size:A4;margin:18mm}body{font:14px/1.65 "Taejang UI",system-ui,sans-serif;margin:18px;overflow-wrap:anywhere}h1{margin-top:0;border-bottom:2px solid #21483a;padding-bottom:10px;color:#21483a}p{white-space:pre-wrap}h2,h3{margin-bottom:6px}h3+p{margin-top:0}</style><body></body></html>';
 }
 function errorMessage(error) {
   const message = String(error?.message || error);
