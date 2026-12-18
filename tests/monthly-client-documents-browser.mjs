@@ -507,13 +507,19 @@ try {
    const ctx=canvas.getContext('2d');
    ctx.fillStyle='red';ctx.fillRect(0,0,32,32);
    window.sealDraws=0;window.sealWidths=[];
-   const draw=CanvasRenderingContext2D.prototype.drawImage;
-   CanvasRenderingContext2D.prototype.drawImage=function(image,...args){
-     if(image instanceof ImageBitmap && image.width===32){
-       window.sealDraws++;
-       window.sealWidths.push(args[2]*this.getTransform().a/this.canvas.width*210);
-     }
-     return draw.call(this,image,...args);
+   // PDF canvases use the preview document's own loaded font faces.
+   window.observeSeal=frame=>{
+     const prototype=frame.contentWindow.CanvasRenderingContext2D.prototype;
+     if(prototype.sealObserved)return;
+     prototype.sealObserved=true;
+     const draw=prototype.drawImage;
+     prototype.drawImage=function(image,...args){
+       if(image instanceof ImageBitmap && image.width===32){
+         window.sealDraws++;
+         window.sealWidths.push(args[2]*this.getTransform().a/this.canvas.width*210);
+       }
+       return draw.call(this,image,...args);
+     };
    };
    TaejangApp.rpc=async(name,args)=>{
      if(name!=='monthly_client_documents_pdf_seal')return previous(name,args);
@@ -543,6 +549,7 @@ try {
      assert.match(text[2],/23.*식탁 정리/s);
    }
    if(width===1440||stage==='resend'){
+     await dialog.locator('iframe').evaluate(frame=>window.observeSeal(frame));
      const before=await page.evaluate(()=>window.sealDraws);
      const fileEvent=page.waitForEvent('download',{timeout:15000});
      await btn('PDF 다운로드').click();
