@@ -302,3 +302,9 @@
 
 .org-home-dialog { box-sizing:border-box; width:min(1000px,calc(100% - 24px)); max-height:90dvh; overflow:auto; padding:clamp(12px,3vw,28px); border:1px solid var(--app-border); border-radius:8px; color:var(--app-text); background:var(--app-background,#fff); }
 .org-home-dialog::backdrop { background:#17233370; }
+
+.employee-support-dialog{width:min(860px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto}
+.employee-support-dialog .employee-support-list{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));}
+.employee-support-dialog .employee-support-row{display:grid;gap:8px;min-width:0}
+.employee-support-dialog .employee-support-row h4{margin:0}
+.employee-support-dialog .employee-support-row label,.employee-support-dialog select{min-width:0;width:100%;max-width:100%}
