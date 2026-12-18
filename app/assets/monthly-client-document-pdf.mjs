@@ -37,7 +37,7 @@ function paintSheet(sheet,seal){
   const doc=sheet.ownerDocument, view=doc.defaultView, page=sheet.getBoundingClientRect();
   if(!page.width || page.height>1124 || sheet.scrollWidth>sheet.clientWidth+1)
     throw new Error('A4 한 쪽에 맞게 내용을 줄인 후 다시 확인해 주세요.');
-  const canvas=document.createElement('canvas'), scale=3;
+  const canvas=doc.createElement('canvas'), scale=3;
   canvas.width=Math.ceil(page.width*scale);
   canvas.height=Math.ceil(page.height*scale);
   const ctx=canvas.getContext('2d',{alpha:false});
