@@ -77,6 +77,7 @@ async function boot(width,role='operations_manager'){
     if(!url.pathname.startsWith('/rest/v1/rpc/'))return route.continue();
     const name=url.pathname.split('/').pop(),args=req.postDataJSON();calls.push({name,args});
     if(name==='can_view_employee_org_chart')return send(true);
+    if(name==='site_dashboard_access' && Object.keys(args).length===0)return send(false);
     if(name==='get_my_access_context')return send({authenticated:true,account_status:'active',display_name:'합성 검수',roles:[{code:role,name:role}]});
     if(name==='get_my_today_board')return send({date:'2026-10-26',display_name:'합성 직원',work_hours:[],information:[],tasks:[{id:'retired',title:'삭제 대상 업무'}]});
     if(name==='get_today_board_admin_options')return send(control.removedDepartment?{...options,departments:options.departments.filter(d=>d.id!=='d2')}:options);
@@ -113,6 +114,7 @@ try{
       const {context,page,calls,errors}=await boot(width,role);
       if(role==='general_worker')await page.waitForFunction(()=>document.getElementById('today-date').textContent);
       assert.equal(await page.getByText('삭제 대상 업무',{exact:true}).count(),0);
+      assert.equal(await page.locator('[data-menu-key="strategy.sites"]').count(),0,'unassigned account cannot see the private dashboard');
       for(const id of ['today-admin-panel','task-form','information-form','guide-form','task-list']) assert.equal(await page.locator('#'+id).count(),0,role+' removed '+id);
       await page.evaluate(()=>document.dispatchEvent(new CustomEvent('taejang-open-app-panel',{detail:{id:'today-admin-panel'}})));
       assert.equal(await page.locator('#today-admin-panel').count(),0,'legacy open event cannot recreate removed page');
