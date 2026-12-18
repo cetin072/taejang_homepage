@@ -149,5 +149,40 @@ select public.record_daily_briefing_delivery('98010000-0000-4000-8000-0000000000
 select public.record_daily_briefing_delivery('98010000-0000-4000-8000-000000000007','2099-11-23',1,'share_requested');
 select is((select count(*)::integer from public.daily_briefing_deliveries where work_date='2099-11-23'),1,'delivery retry is idempotent');
 select is(public.get_daily_briefing_version('2099-11-23',1) #>> '{deliveries,0,action}','share_requested','share is recorded as request');
+
+-- Support matching is private and does not mutate leave or attendance.
+insert into public.people(id,full_name) values ('98010000-0000-4000-8000-000000000030','가상 근로지원인');
+insert into public.employees(id,person_id,employee_id,position_id,hired_on,attendance_required)
+select '98010000-0000-4000-8000-000000000031','98010000-0000-4000-8000-000000000030','TJ-980131',id,'2026-01-01',true
+from public.positions where code='work_assistant';
+insert into public.employee_work_terms(employee_uuid,effective_from,weekdays,starts_at,ends_at,location_id,reason,created_by)
+select '98010000-0000-4000-8000-000000000031','2026-01-01',array[1,2,3,4,5],'09:00','17:00',id,'테스트 근무조건','98010000-0000-4000-8000-000000000001'
+from public.attendance_locations where code='taejang_main';
+select ok(not has_table_privilege('authenticated','private.employee_support_assignments','SELECT'),'assignment data is RPC-only');
+select ok(not has_function_privilege('anon','public.get_employee_support_assignments()','EXECUTE'),'anonymous assignment read denied');
+select ok(not has_function_privilege('authenticated','private.employee_support_briefing(date)','EXECUTE'),'support narrative is not a public endpoint');
+select throws_ok($$select public.get_employee_support_assignments()$$,'42501','SUPPORT_ASSIGNMENT_FORBIDDEN','lead cannot read the full matching directory');
+select set_config('request.jwt.claim.sub','98010000-0000-4000-8000-000000000003',true);
+select throws_ok($$select public.save_employee_support_assignment('98010000-0000-4000-8000-000000000005','98010000-0000-4000-8000-000000000031',null)$$,'42501','SUPPORT_ASSIGNMENT_FORBIDDEN','worker cannot assign support');
+select set_config('request.jwt.claim.sub','98010000-0000-4000-8000-000000000001',true);
+select public.save_employee_support_assignment('98010000-0000-4000-8000-000000000005','98010000-0000-4000-8000-000000000031',null);
+select is((select assistant_id::text from private.employee_support_assignments where worker_id='98010000-0000-4000-8000-000000000005' and effective_until is null),
+ '98010000-0000-4000-8000-000000000031','one-to-one saved');
+select throws_ok($$select public.save_employee_support_assignment('98010000-0000-4000-8000-000000000005',null,null)$$,'40001','SUPPORT_ASSIGNMENT_STALE','stale edits cannot overwrite');
+select throws_ok($$select public.save_employee_support_assignment('98010000-0000-4000-8000-000000000011','98010000-0000-4000-8000-000000000031',null)$$,'P0001','SUPPORT_ASSIGNMENT_INVALID','non-disabled target rejected');
+update public.employee_leave_requests set status='approved' where id='98010000-0000-4000-8000-000000000006';
+select like(private.employee_support_briefing('2099-11-23')::text,'%가상 근로지원인%가상 오전반 등록 연차%휴무 확인 필요%','all supported workers absent prompts review rather than creating leave');
+select ok(not exists(select 1 from public.employee_leave_requests where employee_uuid='98010000-0000-4000-8000-000000000031'),'supporter leave stays unmodified');
+select public.save_employee_support_assignment('98010000-0000-4000-8000-000000000012','98010000-0000-4000-8000-000000000031',null);
+select like(private.daily_briefing_source('2099-11-23')#>>'{sections,staff}','%근로지원인 가상 근로지원인%담당 직원 1명 근무%', 'one-to-many remaining support work appears in the canonical briefing');
+update public.employee_leave_requests set portion='first_half',units=.5,leave_minutes=120 where id='98010000-0000-4000-8000-000000000006';
+select like(private.employee_support_briefing('2099-11-23')::text,'%반차%지원 일정 확인%', 'half day never implies full absence');
+update public.employee_leave_requests set status='cancelled' where id='98010000-0000-4000-8000-000000000006';
+select is(private.employee_support_briefing('2099-11-23'),'[]'::jsonb,'cancelled leave does not produce a support alert');
+select public.save_employee_support_assignment('98010000-0000-4000-8000-000000000012',null,'98010000-0000-4000-8000-000000000031');
+select ok(not exists(select 1 from private.employee_support_assignments where worker_id='98010000-0000-4000-8000-000000000012' and effective_until is null),'unassign current mapping');
+select is(public.get_daily_briefing_version('2099-11-23',1) #> '{source,sections,staff}',
+ '["오전반 — 장애인 1명 · 연차 없음","오후반 — 장애인 1명 · 연차 없음"]'::jsonb,'confirmed past briefing is unchanged');
+
 select * from finish();
 rollback;

@@ -40,7 +40,7 @@ try {
       const schedule={enabled:true,generate_at:'07:30:00',review_at:'08:30:00',share_at:'08:40:00',version:1,rules:[]};
       const row={work_date:'2026-11-30',version:1,source:{is_workday:true,issues:[],sections:{
         headlines:['**외부활동 참석 인원 확인 및 안전교육 준비**'],work:['09:00 조례 및 기본 업무','오후반 — 기본 업무 진행'],
-        staff:['오전반 — 장애인 6명 · 연차 1명 (가상 휴가자)','오후반 — 장애인 5명 · 연차 없음'],
+        staff:['오전반 — 장애인 6명 · 연차 1명 (가상 휴가자)','오후반 — 장애인 5명 · 연차 없음','근로지원인 가상 지원인 — 가상 휴가자 연차 · 담당 직원 휴무 · 지원인 휴무 확인 필요'],
         upcoming:['12/02 환경정비 활동','12/04 오후반 대청소'],rules:['출퇴근 기록','사원증 패용','인사','청결','건강관리']
       }},edits:{},hidden:[],note:'',created_at:'2026-11-29T22:30:00Z',updated_at:'2026-11-29T22:30:00Z',confirmed_at:null};
       const stored=[];
@@ -142,6 +142,7 @@ try {
     assert.equal(copied,await text.textContent(),'clipboard matches the live preview including line breaks');
     assert.ok(copied.includes(manualRules),'confirmed copy preserves edited work rules');
     assert.ok(copied.includes('연차 1명 (가상 휴가자)'),'the shared text includes the leave name');
+    assert.ok(copied.includes('근로지원인 가상 지원인 — 가상 휴가자 연차 · 담당 직원 휴무 · 지원인 휴무 확인 필요'),'linked staffing note is copied without changing leave totals');
     const paste=await page.evaluateHandle(()=>document.body.appendChild(document.createElement('textarea')));
     await paste.focus();
     await page.keyboard.press('Control+v');
