@@ -602,7 +602,12 @@ export function mountGeneralQuotation(host){
       catch{show('인쇄창을 열지 못했습니다. 다시 시도해 주세요.');}
     },true);
     print.disabled=true;
-    frame.addEventListener('load',()=>{print.disabled=!frame.contentDocument?.querySelector('table');});
+    frame.addEventListener('load',async()=>{
+      const doc=frame.contentDocument;
+      if(!doc?.querySelector('table'))return;
+      await doc.fonts.ready;
+      if(frame.contentDocument===doc)print.disabled=false;
+    });
     frame.srcdoc=quotationHtml(quote);
     const download=button('엑셀 다운로드',()=>excel(quote,download,show));
     actions.append(print,download,button('닫기',()=>modal.close()));
