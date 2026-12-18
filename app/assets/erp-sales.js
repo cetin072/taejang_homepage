@@ -11,6 +11,7 @@
  let productAutomation=false, settlementAutomation=false;
  let operationFocus,editorOpener,payoutBack;
  let root,status,body,editor,editorDialog,dialogStatus,state,phase2=false,phase3=false,phase4=false,payoutQueue=false,adjustmentQueue=false,adjustmentFollowups=false,amountAdjustments=false,contractMonthLookup=false,tab='sales',busy=false,epoch=0;
+ let billing=null;
  let contractMonth=today().slice(0,7), salesTab='sales';
  let contractPeriod='all',adjustmentKind='',adjustmentStage='approval',masterView='customer';
  const payoutFilters={kind:'',overdue:false};
@@ -272,6 +273,12 @@
    add('name','거래처명','text',row.name||'',[],true);const type=add('kind','개인·기업','select',row.kind||'company',[['company','기업'],['individual','개인']],true);
    const business=add('business_number','사업자등록번호 (기업 10자리)','text',row.business_number||'',[],true);const sync=()=>{business.closest('label').hidden=type.value==='individual';business.required=type.value==='company';};type.addEventListener('change',sync);sync();
    add('phone','연락처','tel');add('contact_name','거래 담당자');
+   if(state.documentCompanies?.length){
+    const link=add('document_company_id','월간 용역 서류 연결','select',row.document_company_id||'',
+     [['','연결 안 함'],...state.documentCompanies.map(c=>[c.id,c.name])]);
+    const syncLink=()=>{link.disabled=type.value!=='company';};
+    type.addEventListener('change',syncLink);syncLink();
+   }
    const relationships=el('fieldset','','erp-relationship-group');
    relationships.append(el('legend','거래 관계'));
    const relationshipOptions=el('div','','erp-relationship-options');
@@ -310,7 +317,11 @@
   const close=btn(onSaved?'상품 입력으로 돌아가기':'닫기',()=>{if(clearEditor(!!onSaved))onSaved?.(null);});
   close.dataset.erpEditorClose='';actions.append(close);f.append(actions);
   f.addEventListener('submit',event=>{event.preventDefault();if(!f.reportValidity())return;const d=Object.fromEntries(new FormData(f));
-   if(kind==='party'){d.relationships=new FormData(f).getAll('relationships');if(!d.relationships.length){report('고객·공급처·영업 관계 중 하나 이상 선택해 주세요.',true);return;}if(d.kind==='individual')d.business_number=null;}
+   if(kind==='party'){d.relationships=new FormData(f).getAll('relationships');if(!d.relationships.length){report('고객·공급처·영업 관계 중 하나 이상 선택해 주세요.',true);return;}if(d.kind==='individual')d.business_number=null;
+    if(row.document_company_id&&!f.elements.document_company_id){report('월간 용역 서류 연결 권한을 확인하세요.',true);return;}
+    if(d.document_company_id&&!d.relationships.includes('customer')){report('월간 용역 서류는 고객 거래처에 연결하세요.',true);return;}
+    if(row.id&&(row.document_company_id||'')!==(d.document_company_id||'')&&!window.confirm('이 거래처의 월간 용역 서류 연결을 변경할까요? 과거 월 조회에도 적용됩니다.'))return;
+   }
    if(kind!=='contract')d.active=f.elements.active.checked;if(kind==='item'){d.inventory_managed=f.elements.inventory_managed.checked;if(d.unit==='other')d.unit=String(d.unit_other||'').trim();delete d.unit_other;if(!d.unit){report('판매·계약 단위를 선택하거나 입력해 주세요.',true);return;}}
    f.readAutomation?.(d);
    void run(async()=>{const saved=await rpc('erp_sales_save_master',{p_kind:kind,p_data:d,p_id:row.id||null,p_revision:row.revision||0});state=await rpc('erp_sales_bootstrap');f.dataset.dirty='false';clearEditor(!!onSaved);if(onSaved)onSaved(saved);else draw();report('저장했습니다.');});
@@ -366,6 +377,31 @@
   }
  }
  function drawItems(){if(state.canWrite)body.append(btn('품목·서비스 등록',()=>masterEditor('item'),true));body.append(table(['코드','품목·서비스','유형','단위','기준 판매가격','재고 대상','상태',''],state.items.map(r=>[r.code,r.name,kinds[r.kind],r.unit,r.base_price===null?'—':money(r.base_price)+(r.pricing_basis==='inclusive'?' (VAT 포함)':' (VAT 별도)'),r.inventory_managed?'표시됨':'아니오',r.active?'사용':'중단',btn(state.canWrite?'수정':'보기',()=>masterEditor('item',r))])));}
+ function billingHeader(company,party){
+  const bar=el('div','','erp-actions');
+  bar.append(el('h3',company.name+' · '+contractMonth+' · '+(billing.step===4?'세금계산서':'입금 확인')),
+   btn('회사별 현황으로 돌아가기',()=>document.dispatchEvent(new CustomEvent('taejang-open-service-documents',
+    {detail:{companyId:'common',month:contractMonth}}))));
+  body.append(bar);
+  if(!state.canWrite)return;
+  if(!party){
+   const options=state.parties.filter(p=>p.active&&p.kind==='company'&&!p.document_company_id);
+   if(options.length){
+    const select=field(bar,'link_party','기존 거래처','select','',[['','거래처 선택'],...options.map(p=>[p.id,p.name])],true);
+    bar.append(btn('연결 검토',()=>{
+     if(!select.reportValidity())return;
+     masterEditor('party',options.find(p=>p.id===select.value));
+     const link=editor.querySelector('[name=document_company_id]');
+     if(link){link.value=company.id;link.dispatchEvent(new Event('input',{bubbles:true}));}
+    }));
+   }
+   bar.append(btn('거래처 등록',()=>masterEditor('party',{name:company.name,document_company_id:company.id}),true));
+   body.append(el('p','사업자등록번호와 거래처를 확인한 뒤 저장하세요. 이름만으로 매출을 연결하지 않습니다.','help'));
+  }else{
+   bar.append(btn('연결 거래처 확인',()=>masterEditor('party',party)));
+   if(!state.items.some(i=>i.active&&i.kind==='service'))bar.append(btn('용역 품목 등록',()=>masterEditor('item',{kind:'service',unit:'월'}),true));
+  }
+ }
  function drawContracts(){
   const asOf=today();
   const cutoff=new Date(asOf+'T00:00:00Z');
@@ -373,8 +409,14 @@
   const through=cutoff.toISOString().slice(0,10);
   const nearEnd=contract=>contract.status==='active'&&contract.ends_on>=asOf&&contract.ends_on<=through;
   const pastEnd=contract=>contract.status==='active'&&contract.ends_on<asOf;
-  const contracts=state.contracts.filter(contract=>contractPeriod==='all'||
-   (contractPeriod==='expiring'?nearEnd(contract):pastEnd(contract)));
+  const company=billing&&state.documentCompanies?.find(c=>c.id===billing.companyId);
+  const party=company&&state.parties.find(p=>p.document_company_id===company.id);
+  if(company){
+   billingHeader(company,party);
+   if(!party)return;
+  }
+  const contracts=state.contracts.filter(contract=>company?contract.party_id===party.id:
+   contractPeriod==='all'||(contractPeriod==='expiring'?nearEnd(contract):pastEnd(contract)));
   const controls=el('div','','erp-fields');
   const month=field(controls,'contract_month','기준월','month',contractMonth,[],true);
   month.addEventListener('change',()=>{
@@ -389,12 +431,14 @@
    body.replaceChildren();
    drawContracts();
   });
-  body.append(controls,el('p','계약 '+contracts.length+'건 · 종료 임박 '+state.contracts.filter(nearEnd).length+
+  if(!company)body.append(controls,el('p','계약 '+contracts.length+'건 · 종료 임박 '+state.contracts.filter(nearEnd).length+
    '건 · 기간 지난 진행중 계약 '+state.contracts.filter(pastEnd).length+'건','help'));
-  body.append(el('p','종료 임박은 진행중 계약 중 '+asOf+'부터 '+through+'까지 종료되는 계약입니다.','help'));
-  if(state.canWrite)body.append(btn('용역 계약 등록',()=>masterEditor('contract'),true));
+  if(!company)body.append(el('p','종료 임박은 진행중 계약 중 '+asOf+'부터 '+through+'까지 종료되는 계약입니다.','help'));
+  if(state.canWrite)body.append(btn('용역 계약 등록',()=>masterEditor('contract',party?{party_id:party.id}:{}),true));
   if(!contracts.length){body.append(el('p','조회 조건에 맞는 계약이 없습니다.','message'));return;}
   const monthlyCells=new Map();
+  const progress=el('div');
+  if(company)body.append(progress);
   const selectedMonth=contractMonth;
   body.append(table(['계약','거래처','기간','월 공급가 / 부가세','청구 기준','상태','기한 확인','월 매출',''],contracts.map(contract=>{
    const monthState=el('span','조회 중');
@@ -413,8 +457,14 @@
     pastEnd(contract)?'기간 지남':nearEnd(contract)?'30일 이내 종료':'—',monthState,actions];
   })));
   void rpc('erp_sales_service_month',{p_month:selectedMonth+'-01'}).then(monthly=>{
+   if(company&&progress.isConnected){
+    const items=contracts.flatMap(c=>monthly?.[c.id]?.id?[{...monthly[c.id],party_name:party.name,contract_id:c.id}]:[]);
+    if(items.length)salesProgress(items,progress,billing);
+    else progress.append(el('p','해당 월 매출이 없습니다. 계약 기간과 금액을 확인하고 월 매출을 생성하세요.','help'));
+   }
    for(const [id,cell] of monthlyCells)cell.textContent=kinds[monthly?.[id]?.status]||'미생성';
   }).catch(()=>{
+   if(company&&progress.isConnected)progress.append(el('p','매출을 불러오지 못했습니다.'),btn('다시 조회',draw));
    for(const cell of monthlyCells.values())cell.textContent='개별 조회';
   });
  }
@@ -958,7 +1008,8 @@
   return refresh;
  }
  // The list stays cheap. Only the visible five transactions load stage details.
- function salesProgress(allItems,host){
+ function salesProgress(allItems,host,focus=null){
+  const activeTab=focus?'contracts':'sales';
   const perPage=5;
   const board=el('section','','erp-progress');
   host.append(board);
@@ -968,12 +1019,12 @@
    board.replaceChildren(el('p','거래별 진행 기록을 확인하고 있습니다.'));
    try{lookup=await rpc('erp_sales_tracking',{p_ids:allItems.map(x=>x.id)});}
    catch{lookup=null;}
-   if(id===request&&board.isConnected&&allowed()&&tab==='sales')show(offset);
+   if(id===request&&board.isConnected&&allowed()&&tab===activeTab)show(offset);
   }
   function show(offset){
    const scoped=allItems.filter(item=>channel==='all'||(channel==='agent'?item.agent_id:!item.agent_id));
    const archived=scoped.filter(item=>lookup?.[item.id]?.closed_on);
-   const items=history?archived:scoped.filter(item=>!lookup?.[item.id]?.closed_on);
+   const items=focus?scoped:history?archived:scoped.filter(item=>!lookup?.[item.id]?.closed_on);
    if(offset>=items.length)offset=Math.max(0,offset-perPage);
    board.refresh=()=>refresh(offset);
    const header=el('div','','erp-progress-head');
@@ -996,9 +1047,13 @@
    if(offset)header.append(btn('이전 거래',()=>show(offset-perPage)));
    if(offset+perPage<items.length)header.append(btn('다음 거래',()=>show(offset+perPage)));
    const rows=el('div');
-   board.replaceChildren(header,el('p','위 조회 기간과 거래처 기준입니다. 수금 마감 후에도 공급처 지급과 영업비는 지급 대기에서 관리합니다.','help'),rows);
+   if(focus){
+    board.replaceChildren(rows);
+    if(!lookup)board.prepend(el('span','발행 기록을 확인하지 못했습니다.'),btn('다시 조회',()=>refresh(offset)));
+    if(items.length>perPage){header.replaceChildren(...[...header.children].filter(n=>['이전 거래','다음 거래'].includes(n.textContent)));board.prepend(header);}
+   }else board.replaceChildren(header,el('p','위 조회 기간과 거래처 기준입니다. 수금 마감 후에도 공급처 지급과 영업비는 지급 대기에서 관리합니다.','help'),rows);
    if(!items.length)rows.append(el('p',history?'마감한 거래가 없습니다.':'진행 중인 거래가 없습니다.','message'));
-   const current=()=>rows.isConnected&&allowed()&&tab==='sales';
+   const current=()=>rows.isConnected&&allowed()&&tab===activeTab;
    const months=new Map();
    function once(key,load){
     if(!months.has(key))months.set(key,load().catch(()=>null));
@@ -1021,6 +1076,11 @@
     const party=contract&&state.parties.find(p=>p.id===contract.party_id);
     const company=party?.document_company_id&&state.documentCompanies?.find(c=>c.id===party.document_company_id);
     const period=transactionMonth(sale.sales_month)||month;
+    if(focus){
+     if(company?.id!==focus.companyId||sale.contract_id!==item.contract_id||sale.party_id!==party?.id||
+        transactionMonth(sale.sales_month)!==contractMonth||sale.kind!=='service')throw Error('ERP_LINK_MISMATCH');
+     item={...item,...sale};
+    }
     const confirmed=sale.status==='confirmed';
     const [receipt,payouts,docs]=await Promise.all([
      confirmed&&phase2?rpc('erp_sales_get_receipts',{p_sale_id:item.id}).catch(()=>null):null,
@@ -1043,6 +1103,11 @@
     };
     const data={sale,contract,company,period,receipt,payouts,tracking,record,docs:docs?.companies?.some(c=>c.enabled&&c.id===company.id)?docs:null};
     renderSaleProgress(row,item,data);
+    if(focus){
+     const target=!confirmed?'매출 확정':focus.step===4?'계산서':'수금';
+     const cell=[...row.querySelectorAll('.erp-progress-cell')].find(c=>c.dataset.stage===target);
+     if(cell)cell.click();
+    }
    }
    for(const item of items.slice(offset,offset+perPage)){
     const row=el('article','','erp-progress-row');
@@ -1077,7 +1142,7 @@
     detail.replaceChildren(el('strong',title+' · '+label),el('span',description));
     if(action)detail.append(action);
    });
-   cell.className='erp-progress-cell '+tone;
+   cell.dataset.stage=title;cell.className='erp-progress-cell '+tone;
    cell.setAttribute('aria-expanded','false');
    cell.append(el('span',n+' '+title),el('strong',label));grid.append(cell);
   }
@@ -1897,6 +1962,14 @@
    if(!phase4&&tab==='close')tab='sales';
    if(!phase3&&['purchases','stock'].includes(tab))tab='sales';
    if(!phase2&&tab==='receivables')tab='sales';const tabs=el('div','','erp-tabs');tabs.setAttribute('role','tablist');body=el('div','','erp-body');body.id='erp-sales-panel';if(view!=='contracts'){body.setAttribute('role','tabpanel');body.setAttribute('aria-labelledby','erp-tab-'+tab);}editor=el('section','','erp-editor');
+   billing=null;
+   if(view==='contracts'){
+    const params=new URL(location.href).searchParams;
+    const companyId=params.get('serviceCompany'),month=params.get('serviceMonth'),step=Number(params.get('billingStep'));
+    if([4,5].includes(step)&&/^\d{4}-(0[1-9]|1[0-2])$/.test(month)&&state.documentCompanies?.some(c=>c.id===companyId)){
+     contractMonth=month;billing={companyId,step};
+    }
+   }
    const salesViews=[
     ['sales','매출·판매'],['receivables','미수금',phase2],['payouts','지급 대기',payoutQueue],
     ['purchases','구매·매입',phase3],['stock','재고',phase3],['adjustments','조정 대기',adjustmentQueue],
@@ -1915,7 +1988,7 @@
    dialogStatus=el('p','','message');dialogStatus.setAttribute('role','status');dialogStatus.hidden=true;
    editorDialog.append(dialogStatus,editor);
    editorDialog.addEventListener('close',event=>{
-    if(event.target===editorDialog&&tab==='sales'&&allowed()&&root.isConnected)
+    if(event.target===editorDialog&&(tab==='sales'||billing)&&allowed()&&root.isConnected)
      body.querySelector('.erp-progress')?.refresh();
    });
    editorDialog.addEventListener('cancel',event=>{
