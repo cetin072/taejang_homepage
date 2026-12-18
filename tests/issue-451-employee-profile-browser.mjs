@@ -46,6 +46,40 @@ try {
     const count = async(n)=>assert.equal(await page.locator('.employee-list-row').count(),n);
     const setFail = value=>page.evaluate(value=>{window.fail=value;},value);
     const file = ()=>page.locator('.employee-photo-actions input[type=file]').first().setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:image});
+    // Support management uses the same authorized employee roster entry.
+    await load();
+    await page.evaluate(()=>{
+      const original=TaejangApp.rpc;
+      const support={workers:[
+        {id:'w1',name:'가상 대상 1',shift:'오전반',assistant_id:null},
+        {id:'w2',name:'가상 대상 2',shift:'오후반',assistant_id:'a1'}
+      ],assistants:[{id:'a1',name:'가상 지원인',shift:'오전반',concurrent:true}]};
+      TaejangApp.rpc=async(name,args)=>{
+        if(name==='get_employee_support_assignments')return structuredClone(support);
+        if(name==='save_employee_support_assignment'){
+          const worker=support.workers.find(w=>w.id===args.p_worker_id);
+          if(worker.assistant_id!==args.p_expected_assistant_id)throw Error('SUPPORT_ASSIGNMENT_STALE');
+          worker.assistant_id=args.p_assistant_id;
+          return structuredClone(support);
+        }
+        return original(name,args);
+      };
+    });
+    await page.getByRole('button',{name:'근로지원인 매칭',exact:true}).click();
+    const supportDialog=page.getByRole('dialog',{name:'근로지원인 매칭'});
+    await supportDialog.getByLabel('가상 대상 1 담당 근로지원인').selectOption('a1');
+    await supportDialog.locator('.employee-support-row').first().getByRole('button',{name:'저장'}).click();
+    await supportDialog.getByText('가상 대상 1 담당 근로지원인을 저장했습니다.',{exact:true}).waitFor();
+    assert.match(await supportDialog.innerText(),/가상 지원인.*2\/3명/);
+    await fits();
+    await supportDialog.getByRole('button',{name:'닫기',exact:true}).click();
+    await page.getByRole('button',{name:'근로지원인 매칭',exact:true}).click();
+    assert.equal(await supportDialog.getByLabel('가상 대상 1 담당 근로지원인').inputValue(),'a1');
+    await supportDialog.getByLabel('가상 대상 1 담당 근로지원인').selectOption('');
+    await supportDialog.locator('.employee-support-row').first().getByRole('button',{name:'저장'}).click();
+    await supportDialog.getByText('가상 대상 1 담당 근로지원인을 저장했습니다.',{exact:true}).waitFor();
+    await supportDialog.getByRole('button',{name:'닫기',exact:true}).click();
+    console.log('EMPLOYEE_SUPPORT_ASSIGNMENTS_PASS:'+device);
     // Missing roster options must not silently substitute an active department or position.
     await load();
     await page.addScriptTag({url:(preview || 'http://127.0.0.1:'+server.address().port)+'/app/assets/issue-146-end-to-end.js'});

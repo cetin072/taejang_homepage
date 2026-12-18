@@ -161,7 +161,26 @@ try {
  await page.getByRole('button',{name:'월 매출 생성',exact:true}).click();await editorDialog.getByRole('heading',{name:'월 매출 생성: 합성 1년 환경정비 계약',exact:true}).waitFor();await field('month').fill('2099-01');await saved('매출 생성·확인');
  await field('fee_kind').selectOption('rate');await field('fee_value').fill('2.5');await saved('매출 저장');await page.getByRole('button',{name:'매출 확정',exact:true}).click();await page.getByRole('heading',{name:'확정 매출 상세',exact:true}).waitFor();assert.equal(await field('party_id').isDisabled(),true);assert.match(await page.locator('.erp-total').textContent(),/55,000/);
  await closePopup();
+ // From the monthly board, explicitly link the existing corporate customer.
+ const openBilling=step=>page.evaluate(step=>document.dispatchEvent(new CustomEvent('taejang-open-service-sales',
+  {detail:{companyId:'beomhan',month:'2099-01',step}})),step);
+ await openBilling(4);
+ await page.locator('[name=link_party]').selectOption({label:'합성 기업 브라우저'});
+ await page.getByRole('button',{name:'연결 검토'}).click();
+ assert.equal(await field('document_company_id').inputValue(),'beomhan');
+ await saved('저장');
+ await page.locator('.erp-progress-detail [name=invoice_on]').waitFor();
+ await openBilling(5);
+ await page.locator('.erp-progress-detail').getByRole('button',{name:'수금 내역 보기'}).waitFor();
+ assert.equal(new URL(page.url()).searchParams.get('billingStep'),'5');
+ assert.equal(app.db.raw('select count(*) from public.erp_sales_transactions;'),'1');
+ await page.getByRole('button',{name:'회사별 현황으로 돌아가기'}).click();
+ await page.waitForFunction(()=>window.fixtureServiceDocument?.companyId==='common'&&window.fixtureServiceDocument?.month==='2099-01');
+ await openBilling(4);
+ await page.locator('.erp-progress-detail [name=invoice_on]').waitFor();
  await page.locator('#app-nav').getByRole('link',{name:'용역 계약·월 매출',exact:true}).click();
+ await page.locator('[name=contract_month]').waitFor();
+ assert.equal(new URL(page.url()).searchParams.has('billingStep'),false);
  await page.getByRole('button',{name:'월 매출 조회',exact:true}).click();
  await field('lookup_month').fill('2099-01');
  await page.getByRole('button',{name:'선택 월 조회',exact:true}).click();
@@ -445,11 +464,19 @@ try {
    assert.equal(await stages.nth(i).getAttribute('aria-expanded'),'true');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   }
-  assert.match(await stages.nth(4).innerText(),/별도 확인/);
+  assert.match(await stageRows.first().innerText(),/발행일 입력/);
+  const productStage=stageRows.filter({hasText:'합성 개인 브라우저'}).first();
+  assert.match(await productStage.innerText(),/공급처 지급/);
+  assert.match(await productStage.innerText(),/영업비/);
+  assert.match(await productStage.innerText(),/영업자 ·|직접 판매/);
   await page.screenshot({path:output+'/sales-progress-'+width+'.png',fullPage:true});
  }
  await page.setViewportSize({width:1440,height:1000});
- const serviceRow=stageRows.filter({hasText:'용역'}).first();
+ const serviceRow=stageRows.filter({hasText:'합성 기업 브라우저'}).first();
+ await serviceRow.locator('.erp-progress-cell').nth(4).click();
+ await serviceRow.locator('input[name=invoice_on]').fill('2025-01-10');
+ await serviceRow.getByRole('button',{name:'발행일 저장'}).click();
+ await serviceRow.getByText('2025-01-10',{exact:true}).waitFor({timeout:15000});
  await serviceRow.locator('.erp-progress-cell').nth(5).click();
  await serviceRow.getByRole('button',{name:'수금 내역 보기'}).click();
  await editorDialog.locator('#erp-sale-receipts .erp-total').first().waitFor({timeout:10000});

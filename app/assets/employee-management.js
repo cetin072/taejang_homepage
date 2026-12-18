@@ -1472,6 +1472,104 @@
     (row || target.querySelector('.employee-filters input'))?.focus({ preventScroll:true });
   }
 
+  // This dialog uses the restricted, minimal assignment RPCs. It never reads
+  // disability grades or creates leave requests on a support worker's behalf.
+  function openSupportAssignments(context) {
+    if (context.access_level !== 'operations_manager' || route() !== 'operations_manager' || !allowedRoute('employee.manage')) return;
+    const target = main()?.querySelector('.employee-management');
+    if (!target || target.querySelector('.employee-support-dialog')) return;
+    const dialog = el('dialog', null, 'erp-record-review employee-support-dialog');
+    dialog.setAttribute('aria-label','근로지원인 매칭');
+    const card = el('div',null,'employee-profile app-authoring');
+    const title = el('h2','근로지원인 매칭');
+    const status = el('p','불러오는 중…','message');
+    status.setAttribute('role','status');
+    const content = el('div');
+    const drafts=new Map();
+    const mayClose=()=>!drafts.size||window.confirm('저장하지 않은 매칭 변경을 취소할까요?');
+    const close = button('닫기',()=>{if(mayClose())dialog.close();},true);
+    let saving = false;
+    const live=()=>dialog.isConnected && dialog.open && allowedRoute('employee.manage') && route()==='operations_manager';
+    dialog.addEventListener('cancel',event=>{if(saving||!mayClose())event.preventDefault();});
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    card.append(title,el('p','장애인 근로자별 담당 근로지원인을 지정합니다. 근로지원인 한 명당 최대 3명까지 연결할 수 있습니다. 변경은 오늘부터 적용됩니다.','help'),
+      status, content, close);
+    dialog.append(card);target.append(dialog);dialog.showModal();
+    const errors = {
+      SUPPORT_ASSIGNMENT_FORBIDDEN:'운영총괄 권한으로만 연결 정보를 관리할 수 있습니다.',
+      SUPPORT_ASSIGNMENT_LIMIT:'이미 3명이 연결된 근로지원인입니다.',
+      SUPPORT_ASSIGNMENT_STALE:'다른 관리자가 변경했습니다. 최신 연결 정보를 다시 불러와 주세요.',
+      SUPPORT_ASSIGNMENT_INVALID:'등록된 재직 직원과 근로지원인 직책·겸임 설정을 확인해 주세요.'
+    };
+    const showError=err=>{
+      if(live()){
+        status.textContent=errors[err?.message] || '연결 정보를 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+        status.className='message error';
+      }
+    };
+    function render(data, message = '') {
+      if (!live()) return;
+      const workers=arr(data.workers), assistants=arr(data.assistants);
+      status.className='message';status.textContent=message || '연결 '+workers.filter(w=>w.assistant_id && assistants.some(a=>a.id===w.assistant_id)).length+'명 / 대상 '+workers.length+'명';
+      const summary=el('section',null,'dashboard-section');
+      summary.append(el('h3','근로지원인별 담당 현황'));
+      if(!assistants.length)summary.append(el('p','재직 중인 근로지원인 또는 근로지원인 겸임 직원이 없습니다.','help'));
+      for(const a of assistants){
+        const assigned=workers.filter(w=>w.assistant_id===a.id);
+        summary.append(el('p',a.name+(a.concurrent?' (겸임)':'')+' · '+assigned.length+'/3명 — '+(assigned.map(w=>w.name+' ('+w.shift+')').join(', ')||'미배정')));
+      }
+      const search=input('search');search.placeholder='직원 이름 또는 근무반';
+      const list=el('div',null,'employee-support-list');
+      const renderRows=()=>{
+        list.replaceChildren();
+        const query=search.value.trim();
+        const filtered=workers.filter(w=>!query||(w.name+' '+w.shift).includes(query));
+        if(!filtered.length)list.append(el('p','표시할 대상 직원이 없습니다.','help'));
+        for(const w of filtered){
+          const items=[{id:'',name:'연결 없음'},...assistants.filter(a=>a.id!==w.id).map(a=>({
+            id:a.id,name:a.name+(a.concurrent?' (겸임)':'')+' · '+workers.filter(v=>v.assistant_id===a.id).length+'/3명'
+          }))];
+          if(w.assistant_id && !items.some(a=>a.id===w.assistant_id))
+            items.push({id:w.assistant_id,name:(w.assistant_name||'이전 담당자')+' (현재 배정 불가)'});
+          const picker=select(items,drafts.get(w.id)??w.assistant_id??'');
+          const row=el('section',null,'dashboard-section employee-support-row');
+          const save=button('저장',async()=>{
+            if(!live()||saving||picker.value===(w.assistant_id||''))return;
+            saving=true;close.disabled=true;search.disabled=true;
+            const controls=[...content.querySelectorAll('button,select')];controls.forEach(c=>c.disabled=true);
+            try{
+              const next=await app().rpc('save_employee_support_assignment',{
+                p_worker_id:w.id,p_assistant_id:picker.value||null,p_expected_assistant_id:w.assistant_id||null});
+              drafts.delete(w.id);
+              if(live())render(next,w.name+' 담당 근로지원인을 저장했습니다.');
+            }catch(err){showError(err);if(live()){controls.forEach(c=>c.disabled=false);for(const r of list.querySelectorAll('.employee-support-row'))r.querySelector('select').dispatchEvent(new Event('change'));}}
+            finally{saving=false;close.disabled=false;search.disabled=false;}
+          });
+          picker.addEventListener('change',()=>{
+            save.disabled=picker.value===(w.assistant_id||'');
+            if(save.disabled)drafts.delete(w.id);else drafts.set(w.id,picker.value);
+          });
+          save.disabled=picker.value===(w.assistant_id||'');
+          row.append(el('h4',w.name+' · '+w.shift),field(w.name+' 담당 근로지원인',picker),save);
+          list.append(row);
+        }
+      };
+      search.oninput=renderRows;
+      const actions=el('div',null,'quick-links');
+      actions.append(button('최신 정보 불러오기',()=>{if(mayClose()){drafts.clear();load();}},true));
+      content.replaceChildren(summary,actions,field('대상 직원 검색',search),list,
+        el('p','승인 연차·반차는 데일리 브리핑의 근무 현황에 연결됩니다. 지원인의 실제 휴무와 출근 여부는 따로 확인하며, 연차나 급여가 자동 변경되지는 않습니다.','help'));
+      renderRows();
+    }
+    async function load(){
+      if(saving||!live())return;
+      status.textContent='불러오는 중…';
+      try{render(await app().rpc('get_employee_support_assignments'));}
+      catch(error){showError(error);}
+    }
+    load();
+  }
+
   function getViews() {
     if (!window.TaejangEmployeeViews) throw new Error('직원관리 화면 파일을 불러오지 못했습니다. 새로고침해 주세요.');
     return window.TaejangEmployeeViews.create({
@@ -1562,6 +1660,7 @@
     }
     if (!context.registration_only && activeEmployeeView !== 'new') {
       intro.append(button('조직도 보기', () => changeView('organization'), true));
+      if(isOps && route()==='operations_manager')intro.append(button('근로지원인 매칭',()=>openSupportAssignments(context),true));
     }
     if (!context.registration_only) {
       intro.append(button(activeEmployeeView === 'new' ? '← 직원 목록' : '+ 직원 등록',

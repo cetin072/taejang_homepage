@@ -179,6 +179,9 @@
         return activityLetter(s,content.activities,{bundle,basis,section:pages.length>1?template.noticeSection:''});
       }
       let xml=template[page].replace(/<w:p\b(?:(?!<\/w:p>)[\s\S])*?<\/w:p>/g, paragraph=>{
+        // Keep the compact closing in the older, longer fixed safety form.
+        if(!rows && page==='Rlast' && paragraph.includes('수행하였음을 보고합니다.'))
+          return paragraph.replace('w:after="920"','w:after="340"');
         if(rows && page==='Rlast'){
           if(/이동 구간 전원|인솔 관리자|작업지시서 및 안전교육/.test(paragraph))return '';
           if(!common.safetySummary?.trim() && /안전관리 조치|{{R_SAFE}}/.test(paragraph))return '';

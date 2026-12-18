@@ -76,7 +76,7 @@ export function quotationSections(quote) {
 const PRINT_STYLE = `
 @page{size:A4;margin:0 15mm}
 *{box-sizing:border-box}
-body{margin:0;padding:22px;font:14px/1.5 "Malgun Gothic","Noto Sans CJK KR",system-ui,sans-serif;color:#172921;background:#fff}
+body{margin:0;padding:22px;font:14px/1.5 "Taejang UI","Malgun Gothic","Noto Sans CJK KR",system-ui,sans-serif;color:#172921;background:#fff}
 h1,h2,p,dl,dd{margin:0}
 .quote-sheet{margin:auto;max-width:820px}
 .quote-heading{display:flex;justify-content:space-between;align-items:baseline;gap:20px;padding-bottom:13px;border-bottom:2px solid #2f5a49}
@@ -138,7 +138,7 @@ export function quotationHtml(quote) {
     +'<td class="money">'+won.format(item.amount)+'</td><td>'+e(item.memo)+'</td></tr>').join('');
   const amounts=[['품목 합계',quote.subtotal],...(quote.discount?[['할인·절사',-quote.discount]]:[]),
     ['공급가액',quote.supply],['부가세',quote.vat]];
-  return '<!doctype html><html lang="ko"><meta charset="utf-8"><title>'+e(erpDocumentName(quote.customer,quote.date))+'</title><style>'+PRINT_STYLE+'</style><body>'
+  return '<!doctype html><html lang="ko"><meta charset="utf-8"><title>'+e(erpDocumentName(quote.customer,quote.date))+'</title><link rel="stylesheet" href="/app/assets/taejang-ui.css"><style>'+PRINT_STYLE+'</style><body>'
     +'<main class="quote-sheet"><header class="quote-heading"><h1>견적서</h1><p class="quote-date">견적일 <time>'+e(quote.date)+'</time></p></header>'
     +(quote.subject?'<p class="quote-subject">'+e(quote.subject)+'</p>':'')
     +'<div class="quote-parties">'

@@ -151,7 +151,7 @@
  @page tdInterview{size:A4 portrait;margin:15mm}
  body:has(>.td-interview-sheet)>:not(.td-interview-sheet),body:has(>.td-interview-sheet) dialog{display:none!important}
  body:has(>.td-interview-sheet){display:block!important;margin:0!important;padding:0!important;overflow:visible!important;height:auto!important;background:#fff}
- body>.td-interview-sheet{display:block!important;page:tdInterview;width:100%;color:#162631;font:11.5pt/1.46 "Malgun Gothic","Noto Sans KR",sans-serif;word-break:keep-all;overflow-wrap:anywhere;print-color-adjust:exact}
+ body>.td-interview-sheet{display:block!important;page:tdInterview;width:100%;color:#162631;font:11.5pt/1.46 "Taejang UI","Malgun Gothic","Noto Sans KR",sans-serif;word-break:keep-all;overflow-wrap:anywhere;print-color-adjust:exact}
  .td-interview-sheet :is(h1,h2,p){margin:0;padding:0;font:inherit;color:inherit}
  .td-interview-sheet .tis-head,.td-interview-sheet .tis-top{display:flex;align-items:center;justify-content:space-between;gap:5mm}
  .td-interview-sheet .tis-head{padding-bottom:2mm;border-bottom:2pt solid #165a58;font-size:10pt}

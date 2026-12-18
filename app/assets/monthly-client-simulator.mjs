@@ -678,9 +678,9 @@ function reportHtml(data){
       <aside>기존사는 추가 매입액, 신규사는 최초 참여금입니다. 주당 1,000원을 가정하며 구주 대금은 매도자에게 지급됩니다. 지분과 산입 결과는 계약 전 별도 확인이 필요합니다.
       ${m.shares.some(v=>v>bp(x.ceiling))?'<br><b>기업별 지분 상한 '+x.ceiling+'%를 초과하는 배정이 있습니다.</b>':''}</aside>`);
   }
-  return `<!doctype html><html lang="ko"><meta charset="utf-8"><style>
+  return `<!doctype html><html lang="ko"><meta charset="utf-8"><link rel="stylesheet" href="/app/assets/taejang-ui.css"><style>
     @page{size:A4 portrait;margin:14mm}
-    *{box-sizing:border-box}body{margin:0;background:#eef2f0;font:10pt/1.5 "Malgun Gothic","Noto Sans CJK KR",sans-serif;color:#162f2b;font-variant-numeric:tabular-nums}
+    *{box-sizing:border-box}body{margin:0;background:#eef2f0;font:10pt/1.5 "Taejang UI","Malgun Gothic","Noto Sans CJK KR",sans-serif;color:#162f2b;font-variant-numeric:tabular-nums}
     section{margin:12px auto;background:white;width:210mm;min-height:296mm;padding:14mm;display:flex;flex-direction:column}
     header,footer{display:flex;justify-content:space-between;color:#17533e;align-items:center}
     header{padding-bottom:3mm;border-bottom:2pt solid #17533e}header b{font-size:13pt}

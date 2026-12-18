@@ -12,8 +12,12 @@ export async function previewWord(frame, bytes, filename) {
   if (!body) throw new Error('문서 미리보기를 만들 수 없습니다.');
   const doc = frame.contentDocument;
   const style=doc.createElement('style');
-  style.textContent='@page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;background:#eee;font:10.5pt "Malgun Gothic","Noto Sans CJK KR",sans-serif;color:#191919}.sheet{width:210mm;min-height:297mm;padding:23mm 25mm;background:white;margin:0 auto 8px;break-after:page}.sheet:last-child{break-after:auto}table{width:100%;table-layout:fixed;border-collapse:collapse}td{padding:2pt 4pt;vertical-align:middle}p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}@media print{body{background:white}.sheet{margin:0}}';
-  doc.head.replaceChildren(style);
+  style.textContent='@page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;background:#eee;font:10.5pt "Taejang UI","Malgun Gothic","Noto Sans CJK KR",sans-serif;color:#191919}.sheet{width:210mm;min-height:297mm;padding:23mm 25mm;background:white;margin:0 auto 8px;break-after:page}.sheet:last-child{break-after:auto}table{width:100%;table-layout:fixed;border-collapse:collapse}td{padding:2pt 4pt;vertical-align:middle}p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}@media print{body{background:white}.sheet{margin:0}}';
+  const fonts=doc.createElement('link');
+  fonts.rel='stylesheet';
+  fonts.href='/app/assets/taejang-ui.css';
+  const loaded=new Promise(resolve=>{fonts.onload=fonts.onerror=()=>resolve();});
+  doc.head.replaceChildren(fonts,style);
   doc.title=filename;
   doc.body.replaceChildren();
   function paragraph(node) {
@@ -67,5 +71,10 @@ export async function previewWord(frame, bytes, filename) {
     sheet.append(block.localName==='tbl'?table(block):paragraph(block));
     if(child(child(block,'pPr'),'sectPr'))sheet=null;
   }
+  // The frame is hidden during preview preparation. Request its actual glyphs
+  // before measuring A4 height, including subsets missing from the parent UI.
+  await loaded;
+  if(!frame.isConnected || doc.head!==fonts.parentNode)return;
+  await doc.fonts.load('400 10.5pt "Taejang UI"',doc.body.textContent).catch(()=>[]);
   await doc.fonts.ready;
 }

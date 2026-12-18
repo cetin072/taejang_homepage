@@ -22,7 +22,7 @@ try {
  const page=await browser.newPage({viewport:{width,height:900},timezoneId:'UTC'});
  // It is already October in Seoul, while the UTC runner is still in September.
  await page.clock.setFixedTime(new Date('2026-09-30T15:30:00Z'));
- await page.route('**/*',async route=>{const p=new URL(route.request().url()).pathname;if(p==='/')return route.fulfill({contentType:'text/html',body:fixture});if(p.startsWith('/app/assets/') || p==='/staff/assets/staff.css')return route.fulfill({contentType:p.endsWith('.css')?'text/css':'text/javascript',body:await fs.readFile(new URL('..'+p,import.meta.url))});return route.abort();});
+ await page.route('**/*',async route=>{const p=new URL(route.request().url()).pathname;if(p==='/')return route.fulfill({contentType:'text/html',body:fixture});if(/^\/assets\/fonts\/taejang-ui-(common|extra-[1-4])\.woff2$/.test(p))return route.fulfill({contentType:'font/woff2',body:await fs.readFile(new URL('..'+p,import.meta.url))});if(p.startsWith('/app/assets/') || p==='/staff/assets/staff.css')return route.fulfill({contentType:p.endsWith('.css')?'text/css':'text/javascript',body:await fs.readFile(new URL('..'+p,import.meta.url))});return route.abort();});
  await page.goto('http://localhost/');
  const btn=name=>page.getByRole('button',{name,exact:true});
  const tab=name=>page.getByRole('navigation').getByRole('button',{name,exact:true});
@@ -507,13 +507,19 @@ try {
    const ctx=canvas.getContext('2d');
    ctx.fillStyle='red';ctx.fillRect(0,0,32,32);
    window.sealDraws=0;window.sealWidths=[];
-   const draw=CanvasRenderingContext2D.prototype.drawImage;
-   CanvasRenderingContext2D.prototype.drawImage=function(image,...args){
-     if(image instanceof ImageBitmap && image.width===32){
-       window.sealDraws++;
-       window.sealWidths.push(args[2]*this.getTransform().a/this.canvas.width*210);
-     }
-     return draw.call(this,image,...args);
+   // PDF canvases use the preview document's own loaded font faces.
+   window.observeSeal=frame=>{
+     const prototype=frame.contentWindow.CanvasRenderingContext2D.prototype;
+     if(prototype.sealObserved)return;
+     prototype.sealObserved=true;
+     const draw=prototype.drawImage;
+     prototype.drawImage=function(image,...args){
+       if(image instanceof ImageBitmap && image.width===32){
+         window.sealDraws++;
+         window.sealWidths.push(args[2]*this.getTransform().a/this.canvas.width*210);
+       }
+       return draw.call(this,image,...args);
+     };
    };
    TaejangApp.rpc=async(name,args)=>{
      if(name!=='monthly_client_documents_pdf_seal')return previous(name,args);
@@ -543,6 +549,7 @@ try {
      assert.match(text[2],/23.*식탁 정리/s);
    }
    if(width===1440||stage==='resend'){
+     await dialog.locator('iframe').evaluate(frame=>window.observeSeal(frame));
      const before=await page.evaluate(()=>window.sealDraws);
      const fileEvent=page.waitForEvent('download',{timeout:15000});
      await btn('PDF 다운로드').click();
@@ -586,6 +593,10 @@ try {
      Object.assign(record.payload.common,{activities,perfDates:activities.map(r=>r.date),workDescription:'활동별 용역',photoSets:['site']});
    }
    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.copied=value;}}});
+   if(split){
+     TaejangApp.getActualRoles=TaejangApp.getEffectiveRoles=()=>['operations_manager'];
+     document.addEventListener('taejang-open-service-sales',event=>window.billingSelection=event.detail);
+   }
    const prior=TaejangApp.rpc, files=new Map(), receipts=[];
    const canvas=document.createElement('canvas');
    canvas.width=canvas.height=32;
@@ -593,6 +604,10 @@ try {
    TaejangApp.getConfig=()=>({url:location.origin,publishableKey:'fixture'});
    TaejangApp.getSession=()=>({access_token:'fixture'});
    TaejangApp.rpc=async(name,args)=>{
+     if(name==='erp_sales_bootstrap')return {parties:[{id:'p',document_company_id:'beomhan'}],contracts:[{id:'c',party_id:'p'}]};
+     if(name==='erp_sales_service_month')return {c:{id:'sale',status:'confirmed'}};
+     if(name==='erp_sales_tracking')return {sale:{invoice_on:'2026-10-15'}};
+     if(name==='erp_sales_get_receipts')return {received:5000,balance:20000,entries:[]};
      if(name==='monthly_dispatch_status')return {receipts,parts};
      if(name==='monthly_client_documents_pdf_seal')return {webp:canvas.toDataURL('image/webp').split(',')[1]};
      if(name==='monthly_dispatch_complete'){
@@ -620,6 +635,17 @@ try {
  },split);
  const round=n=>page.locator('[data-dispatch="beomhan-'+n+'"]');
  await round(1).waitFor();
+ if(split){
+   const bill=n=>page.locator('[data-billing="beomhan-'+n+'"]');
+   await bill(5).getByText(/일부 입금/).waitFor();
+   assert.match(await bill(4).innerText(),/2026.10.15/);
+   assert.match(await bill(5).innerText(),/20,000원/);
+   assert.match(await page.locator('[data-billing="samhyeon-4"]').innerText(),/거래처 연결/);
+   for(const step of [4,5]){
+     await bill(step).click();
+     assert.deepEqual(await page.evaluate(()=>window.billingSelection),{companyId:'beomhan',month:'2026-10',step});
+   }
+ }else assert.equal(await page.locator('[data-billing]').count(),0);
  assert.equal(await round(2).isDisabled(),true);
  assert.ok(await page.locator('.mcd-dispatch').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
  let partial=false;
@@ -638,6 +664,9 @@ try {
      await btn('미리보기').click();
    }
    if(split && n===2){
+     const photos=dialog.getByRole('group',{name:'증빙사진'});
+     assert.equal(await photos.getByRole('checkbox').count(),3);
+     assert.ok(await photos.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
      const current=partial?2:1;
      assert.ok(await dialog.getByLabel('활동 '+current+' 선택').isChecked());
      if(!partial){
@@ -648,6 +677,16 @@ try {
      }
      await dialog.getByLabel(/수행일과 활동별/).check();
      await btn('미리보기').click();
+     await btn('직인 PDF 받기').waitFor();
+     if(!partial){
+       await dialog.locator('.mcd-report-actions button:enabled').filter({hasText:'직인 PDF 받기'}).waitFor();
+       const photo=photos.getByLabel('단체사진');
+       await photo.click();
+       assert.ok(await btn('직인 PDF 받기').isDisabled());
+       assert.match(await dialog.locator('.mcd-report-actions [role=status]').innerText(),/미리보기/);
+       await photo.click();
+       await btn('미리보기').click();
+     }
    }else if(n===2){
      await dialog.getByLabel('수행 내용 (줄마다 한 항목)').fill('합성 수행 완료');
      await dialog.getByLabel('실제 수행일 1',{exact:true}).fill('2026-10-15');
@@ -661,6 +700,14 @@ try {
    const draft=dialog.locator('.mcd-draft');
    // Wait for the frame to settle before opening the draft during automated preview.
    if(n!==3)await dialog.locator('iframe').waitFor({state:'visible',timeout:15000});
+   if(split&&n===2){
+     const face=await dialog.frameLocator('iframe').locator('td').first().evaluate(async cell=>{
+       const doc=cell.ownerDocument;
+       const loaded=await doc.fonts.load('400 10.5pt "Taejang UI"','용역');
+       return loaded.length>0&&loaded.every(f=>f.status==='loaded')&&doc.defaultView.getComputedStyle(cell).fontFamily.startsWith('"Taejang UI"');
+     });
+     assert.ok(face,'report table uses the bundled Pretendard face');
+   }
    await draft.locator('summary').press('Enter');
    const mail=draft.getByLabel('메일 본문');
    await mail.waitFor({timeout:10000}).catch(async error=>{throw Error(String(error)+' '+await dialog.locator('[role=status]').allTextContents());});
