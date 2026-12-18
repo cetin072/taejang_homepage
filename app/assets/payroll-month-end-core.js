@@ -214,7 +214,79 @@
     ]);
   }
 
-  const api = { parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
+  // Only server-confirmed records count as final. The published version can
+  // remain available while a newer draft is being reconciled.
+  function payTotals(rows) {
+    let gross = 0, deduction = 0, invalid = 0;
+    for (const row of rows) {
+      try {
+        const g = won(row.gross), d = won(row.deduction);
+        if (g < 0 || g < d || (row.net != null && won(row.net) !== g-d)) {
+          invalid++;
+          continue;
+        }
+        gross += g;
+        deduction += d;
+      } catch { invalid++; }
+    }
+    return invalid || !rows.length ? {invalid} : {invalid,gross,deduction,net:gross-deduction};
+  }
+
+  // Only compare identified employees from ERP. An uploaded ledger may lack IDs.
+  function payChanges(current, previous) {
+    const before = new Map(previous.map(r => [r.employee_id,r]));
+    if (before.size !== previous.length || new Set(current.map(r=>r.employee_id)).size !== current.length ||
+        [...current,...previous].some(r=>!r.employee_id)) return null;
+    const changes = [];
+    for (const row of current) {
+      const old = before.get(row.employee_id);
+      before.delete(row.employee_id);
+      const now = payTotals([row]), prior = old && payTotals([old]);
+      if (!old || now.invalid || prior.invalid || now.gross !== prior.gross || now.deduction !== prior.deduction) {
+        changes.push({name:row.name,kind:!old?'당월만':now.invalid || prior.invalid?'금액 확인':'금액 변동',prior,now});
+      }
+    }
+    for (const row of before.values()) changes.push({name:row.name,kind:'전월만',prior:payTotals([row])});
+    return changes;
+  }
+
+  function payrollProgress({latest,publication,month,selected,loaded,stale,editing,review,pendingFile,revisionStarted}) {
+    const slips = publication?.slips || [];
+    const issued = slips.filter(row => publication.issued?.[row.employee_id]).length;
+    const confirmed = Boolean(latest?.confirmed_at) && !revisionStarted;
+    const older = publication && (revisionStarted || latest?.id !== publication.id);
+    const pending = selected.filter(row => {
+      const days = attendanceSummary(row.days || [],month);
+      return days.pending || days.priorPending;
+    }).length;
+    const differences = !confirmed && latest && review?.reply && !revisionStarted
+      ? compare(latest.draft.rows.map(row => ({...row,...review.changes?.[row.employee_id]})),review.reply)
+        .filter(row => row.status !== '일치').length : 0;
+    const stage = (label,status,tone='wait') => ({label,status,tone});
+    return [
+      stale ? stage('근태 확인','다시 조회','alert') :
+        !loaded ? stage('근태 확인','출근부 조회','ready') :
+        pending ? stage('근태 확인',pending+'명 확인 필요','alert') :
+        stage('근태 확인',selected.length+'명 선택',selected.length?'done':'wait'),
+      editing || revisionStarted ? stage('급여 초안','작성 중','partial') :
+        latest ? stage('급여 초안','v'+latest.revision+' 저장','done') : stage('급여 초안','대기'),
+      !latest || revisionStarted ? stage('세무사 전달','저장 대기') :
+        latest.review?.reply?.length || confirmed ? stage('세무사 전달','회신 기록 있음','done') :
+        stage('세무사 전달','전달 확인','ready'),
+      confirmed ? stage('회신·확정','v'+latest.revision+' 확정','done') :
+        !latest || revisionStarted ? stage('회신·확정','초안 대기') :
+        pendingFile ? stage('회신·확정','파일 선택 중','partial') :
+        differences ? stage('회신·확정',differences+'건 확인 필요','alert') :
+        review ? stage('회신·확정','대조 중','partial') : stage('회신·확정','회신 대기','ready'),
+      confirmed ? stage('급여 지급','이체 별도 확인','ready') : stage('급여 지급','확정 대기'),
+      !publication ? stage('명세서 교부','확정 대기') :
+        stage('명세서 교부',(older?'이전 v'+publication.revision+' · ':'')+
+          (slips.length?issued+'/'+slips.length+'명 교부':'대상 없음'),
+          older?'partial':!slips.length?'wait':issued===slips.length?'done':issued?'partial':'ready')
+    ];
+  }
+
+  const api = { payTotals, payChanges, payrollProgress, parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
     draftFields, attendanceSummary, previousMonth, compare, monthEnd, won, compact, taxId, draftWorkbook };
   root.TaejangMonthEndPayrollCore = api;
   if (typeof module !== 'undefined') module.exports = api;

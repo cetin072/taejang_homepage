@@ -490,7 +490,10 @@
     return true;
   }
 
-  async function verify() {
+  async function verify(event) {
+    // loadConfig starts the initial check. Only a restored document skips
+    // bootstrap and needs a new access check on pageshow.
+    if (event?.type === 'pageshow' && event.persisted === false) return;
     if (state.verifying) return;
     state.verifying = true;
 

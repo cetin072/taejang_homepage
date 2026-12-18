@@ -95,3 +95,35 @@ test('Excel preserves the cutoff and separates planned attendance from unresolve
   assert.equal(ledger.rows[0][6],1215000);
   assert.deepEqual(attendance.rows[0].slice(2),['확인 필요','예정 근무 (240)']);
 });
+
+test('payroll board separates bank confirmation, staff issuance and draft revisions',()=>{
+ const row={employee_id:'one',name:'가상',tax_id:'1',days:[],gross:12,deduction:2};
+ const publication={id:'a',revision:1,issued:{one:'issued',other:'ignored'},slips:[row,{employee_id:'two'}]};
+ const latest={id:'a',revision:1,confirmed_at:'2026-12-31',draft:{rows:[row]},review:{reply:[row]}};
+ const args={latest,publication,month:'2026-12',selected:[row],loaded:true};
+ const steps=core.payrollProgress(args);
+ assert.equal(steps.length,6);
+ assert.equal(steps[4].status,'이체 별도 확인');
+ assert.equal(steps[5].status,'1/2명 교부');
+ const revised=core.payrollProgress({...args,latest:{...latest,id:'b',confirmed_at:null},review:{reply:[{...row,gross:22}]}});
+ assert.equal(revised[3].tone,'alert');
+ assert.equal(revised[4].tone,'wait');
+ assert.match(revised[5].status,/이전 v1/);
+});
+
+test('급여 요약은 잘못된 금액을 부분 합계로 표시하지 않는다',()=>{
+  const row={gross:'1,000',deduction:-20};
+  assert.deepEqual(core.payTotals([row]),{gross:1000,deduction:-20,net:1020,invalid:0});
+  for(const extra of [{deduction:''},{gross:'12,00'},{deduction:1001},{net:0}])
+    assert.deepEqual(core.payTotals([row,{...row,...extra}]),{invalid:1});
+  assert.equal(core.payTotals([]).net,undefined);
+});
+
+test('전월 대비는 사번으로 동명이인을 구분하고 실지급이 같은 지급·공제 변동도 표시한다',()=>{
+  const row={employee_id:'a',name:'가상',gross:100,deduction:10};
+  const old=[row,{...row,employee_id:'b'}];
+  const current=[{...row,gross:110,deduction:20},{...row,employee_id:'c'}];
+  assert.deepEqual(core.payChanges(current,old).map(r=>r.kind),['금액 변동','당월만','전월만']);
+  assert.deepEqual(core.payChanges(old,old),[]);
+  assert.equal(core.payChanges([row,row],old),null);
+});
