@@ -571,10 +571,20 @@ try {
    assert.equal(doc.getPageCount(),3);
  }
  await btn('닫기').click();
+ for(const split of [false,true]){
+ await page.clock.setFixedTime(new Date('2026-10-18T03:00:00Z'));
  // Exercise all three rounds using a synthetic company, seal and private store.
  await page.goto('http://localhost/?v2=1');
  await tab('공통 입력').waitFor();
- await page.evaluate(async()=>{
+ await page.evaluate(async split=>{
+   const parts=[];
+   if(split){
+     const activities=[
+       {date:'2026-10-14',place:'합성 공원',title:'공원 정비',detail:'보행로 청소'},
+       {date:'2026-10-24',place:'합성 급식소',title:'급식 봉사',detail:'배식 보조'}
+     ];
+     Object.assign(record.payload.common,{activities,perfDates:activities.map(r=>r.date),workDescription:'활동별 용역',photoSets:['site']});
+   }
    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.copied=value;}}});
    const prior=TaejangApp.rpc, files=new Map(), receipts=[];
    const canvas=document.createElement('canvas');
@@ -583,10 +593,15 @@ try {
    TaejangApp.getConfig=()=>({url:location.origin,publishableKey:'fixture'});
    TaejangApp.getSession=()=>({access_token:'fixture'});
    TaejangApp.rpc=async(name,args)=>{
-     if(name==='monthly_dispatch_status')return {receipts};
+     if(name==='monthly_dispatch_status')return {receipts,parts};
      if(name==='monthly_client_documents_pdf_seal')return {webp:canvas.toDataURL('image/webp').split(',')[1]};
      if(name==='monthly_dispatch_complete'){
        if(args.p_step!==receipts.length+1 || args.p_company!=='beomhan')throw Error('wrong dispatch');
+       if(split && args.p_step===2){
+         if(args.p_parts.length!==1 || args.p_parts[0].position!==parts.length+1)throw Error('wrong activity');
+         parts.push({...args.p_parts[0],company:args.p_company,digest:args.p_digest});
+         if(parts.length<2)return null;
+       }
        receipts.push({company:args.p_company,step:args.p_step,digest:args.p_digest,sent:new Date().toISOString()});
        return null;
      }
@@ -602,19 +617,38 @@ try {
    };
    window.roundCounts=()=>[files.size,receipts.length];
    await MonthlyClientDocuments.open();
- });
+ },split);
  const round=n=>page.locator('[data-dispatch="beomhan-'+n+'"]');
  await round(1).waitFor();
  assert.equal(await round(2).isDisabled(),true);
  assert.ok(await page.locator('.mcd-dispatch').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
- for(const n of [1,2,3]){
+ let partial=false;
+ for(const n of (split?[1,2,2,3]:[1,2,3])){
+   if(split && n===2 && partial){
+     assert.match(await round(2).innerText(),/1\/2 완료/);
+     assert.ok(await round(3).isDisabled());
+     await page.locator('.mcd-report-progress summary').first().click();
+     await Promise.all([page.waitForEvent('download'),btn('2026-10-14 PDF').click()]);
+     await page.clock.setFixedTime(new Date('2026-10-24T03:00:00Z'));
+   }
    console.log('DISPATCH_ROUND',width,n);
    await round(n).click();
-   if(n===1){
+   if(n===1 && !split){
      await dialog.getByLabel('수행 내용 (줄마다 한 항목)').fill('합성 작업 내용');
      await btn('미리보기').click();
    }
-   if(n===2){
+   if(split && n===2){
+     const current=partial?2:1;
+     assert.ok(await dialog.getByLabel('활동 '+current+' 선택').isChecked());
+     if(!partial){
+       assert.ok(await dialog.getByLabel('활동 2 선택').isDisabled());
+       await dialog.getByLabel('활동 1 선택').uncheck();
+       assert.ok(await dialog.getByLabel(/수행일과 활동별/).isDisabled());
+       await dialog.getByLabel('활동 1 선택').check();
+     }
+     await dialog.getByLabel(/수행일과 활동별/).check();
+     await btn('미리보기').click();
+   }else if(n===2){
      await dialog.getByLabel('수행 내용 (줄마다 한 항목)').fill('합성 수행 완료');
      await dialog.getByLabel('실제 수행일 1',{exact:true}).fill('2026-10-15');
      await dialog.getByLabel('입력한 날짜가 실제 수행일임을 확인').check();
@@ -625,11 +659,19 @@ try {
      await dialog.getByLabel('산입 증빙 PDF').setInputFiles({name:'sample.pdf',mimeType:'application/pdf',buffer:Buffer.from(await proof.save())});
    }
    const draft=dialog.locator('.mcd-draft');
-   await draft.locator('summary').click();
+   // Wait for the frame to settle before opening the draft during automated preview.
+   if(n!==3)await dialog.locator('iframe').waitFor({state:'visible',timeout:15000});
+   await draft.locator('summary').press('Enter');
    const mail=draft.getByLabel('메일 본문');
-   await mail.waitFor({timeout:10000});
+   await mail.waitFor({timeout:10000}).catch(async error=>{throw Error(String(error)+' '+await dialog.locator('[role=status]').allTextContents());});
    assert.match(await mail.inputValue(),/김형철 전무이사.*고용산입 인원.*공급가액.*첨부/s);
-   if(n===2){
+   if(split && n===2){
+     const preview=await dialog.frameLocator('iframe').locator('body').innerText();
+     for(const value of [preview,await mail.inputValue()]){
+       assert.match(value,partial?/배식 보조/:/보행로 청소/);
+       assert.doesNotMatch(value,partial?/공원 정비|보행로 청소/:/급식소|배식 보조/);
+     }
+   }else if(n===2){
      assert.match(await mail.inputValue(),/10월 15일.*합성 수행 완료/s);
      await draft.getByLabel(/현장 사진 압축파일/).check();
      assert.match(await mail.inputValue(),/ESG.*압축파일 1건/s);
@@ -647,17 +689,24 @@ try {
      btn(n===3?'증빙 포함 PDF 받기':'직인 PDF 받기').click({timeout:12000})
    ]).catch(async error=>{throw Error(String(error)+' '+await dialog.locator('[role=status]').first().textContent());});
    const downloaded=await PDFDocument.load(await fs.readFile(await download.path()));
-   assert.equal(downloaded.getPageCount(),[0,2,1,4][n]);
-   if(n===3)assert.equal(downloaded.getPage(3).getWidth(),444);
-   assert.deepEqual(await page.evaluate(()=>roundCounts()),[n-1,n-1]);
+   assert.equal(downloaded.getPageCount(),[0,2,1,split?5:4][n]);
+   if(n===3)assert.equal(downloaded.getPage(split?4:3).getWidth(),444);
+   if(!split)assert.deepEqual(await page.evaluate(()=>roundCounts()),[n-1,n-1]);
    page.once('dialog',d=>d.accept());
    await btn('발송 완료').click();
+   if(split && n===2 && !partial){
+     await page.getByText(/1\/2 완료/).first().waitFor();
+     partial=true;
+     await page.evaluate(()=>MonthlyClientDocuments.open());
+     continue;
+   }
    await page.locator('[data-dispatch="beomhan-'+n+'"].is-sent').waitFor({timeout:5000});
-   assert.deepEqual(await page.evaluate(()=>roundCounts()),[Math.min(n,2),n]);
+   if(!split)assert.deepEqual(await page.evaluate(()=>roundCounts()),[Math.min(n,2),n]);
    assert.equal(await page.locator('[data-dispatch="samhyeon-2"]').isDisabled(),true);
    if(n===2)await page.evaluate(()=>MonthlyClientDocuments.open());
  }
  console.log('MONTHLY_DISPATCH_THREE_ROUNDS_PASS width='+width);
+ }
  console.log('PERSONAL_MENU_MONTHLY_DOCUMENT_BROWSER_PASS width='+width);
  await page.close();
  }

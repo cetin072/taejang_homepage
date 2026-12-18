@@ -119,7 +119,7 @@ export async function previewPdf(frame,key,title,seal){
 // Reuse previously dispatched sheets, including scanned paper originals.
 // Do not regenerate their dates, content or stamp from the current month.
 export async function mergeSent(files,key,title,{quoteFirst=false,reportSecond=false,evidence=null}={}){
-  if(files.length!==2||files.some(f=>!f))throw new Error('1차와 2차 PDF를 모두 선택해 주세요.');
+  if(files.length<2 || files.length>5 || (files.length>2 && (!evidence || reportSecond))||files.some(f=>!f))throw new Error('1차와 2차 PDF를 모두 선택해 주세요.');
   if(evidence)files=[...files,evidence];
   if(files.some(f=>f.size>25*1024*1024))throw new Error('파일당 25MB 이내의 PDF를 선택해 주세요.');
   const pdf=await PDFDocument.create();
@@ -129,11 +129,12 @@ export async function mergeSent(files,key,title,{quoteFirst=false,reportSecond=f
     const subject=source.getSubject()||'';
     if(subject.startsWith('taejang-monthly/') && subject!=='taejang-monthly/'+key)
       throw new Error('선택한 회사나 기준 월이 다른 PDF입니다.');
-    if(i===2 && !source.getPageCount())throw new Error('증빙에 출력할 쪽이 없습니다.');
-    if(i<2 && source.getPageCount()!==(i===0 || reportSecond ? 2 : 1))
+    const proof=evidence && i===files.length-1;
+    if(proof && !source.getPageCount())throw new Error('증빙에 출력할 쪽이 없습니다.');
+    if(!proof && source.getPageCount()!==(i===0 || reportSecond ? 2 : 1))
       throw new Error('선택한 파일의 쪽수와 서류 구성이 맞지 않습니다. 1차 순서와 2차 구성을 확인해 주세요.');
     if(source.catalog.has(PDFName.of('AcroForm')))throw new Error('전자서명이나 양식이 있는 PDF는 원본을 따로 첨부해 주세요.');
-    const indexes=i===2 ? source.getPageIndices() : i===0 ? (quoteFirst?[1,0]:[0,1]) : [reportSecond?1:0];
+    const indexes=proof ? source.getPageIndices() : i===0 ? (quoteFirst?[1,0]:[0,1]) : [reportSecond?1:0];
     for(const index of indexes){
       const node=source.getPage(index).node, annotations=node.Annots();
       if(node.has(PDFName.of('AA')))throw new Error('동작이 있는 PDF는 인쇄용으로 저장한 뒤 선택해 주세요.');
