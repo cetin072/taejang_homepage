@@ -476,7 +476,9 @@
     }
   }
   async function navigateView({ key, historyMode, serviceDocument, address }) {
-    if (key === activeView && (!serviceDocument && historyMode !== 'pop' || address === activeViewAddress)) {
+    const leaveBilling = key==='erp_sales.contracts' && !serviceDocument && historyMode==='push'
+      && new URL(activeViewAddress||location.href,location.origin).searchParams.has('billingStep');
+    if (!leaveBilling && key === activeView && (!serviceDocument && historyMode !== 'pop' || address === activeViewAddress)) {
       closeSidebar();
       if (historyMode === 'push' && activeViewAddress && currentAddress() !== activeViewAddress) {
         history.pushState({taejangMenuView:true}, '', activeViewAddress);
