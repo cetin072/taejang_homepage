@@ -146,3 +146,31 @@
  #logistics-print .lg-shelf{grid-template-columns:repeat(4,minmax(0,1fr)) auto}
  #logistics-print .lg-card label{display:flex;justify-content:space-between;flex-direction:row}
 }
+
+.lg .lg-topups{display:grid;gap:16px;overflow-wrap:anywhere;container-type:inline-size}
+.lg .lg-topups>*{min-width:0}
+.lg .lg-topups :is(h3,h4,p,.lg-toolbar){margin:0}
+.lg .lg-topups h4{font-size:18px}
+.lg .lg-topups .lg-toolbar span{background:#edf3fb;color:#214d80;border-radius:6px;padding:4px 10px;font-weight:700}
+.lg .lg-topups small{color:#526678}
+.lg .lg-topups .lg-card{padding:clamp(14px,3vw,24px);border-radius:10px;margin:0}
+.lg .lg-topups small{display:block;margin:4px 0 12px}
+.lg .lg-topup-amounts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:16px;margin:18px 0;background:#f3f6fa;color:#506379;border-radius:8px;font-size:13px}
+.lg .lg-topup-amounts strong{display:block;color:#172f49;font-size:18px;font-variant-numeric:tabular-nums}
+.lg .lg-topup-amounts div:last-child strong{color:#235597}
+.lg .lg-topups label{gap:8px;font-size:14px}
+.lg .lg-topups input{min-width:0;width:100%;min-height:46px;font-size:16px}
+.lg .lg-topup-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:18px}
+.lg .lg-topups .lg-btn{min-height:44px}
+.lg .lg-topup-actions .lg-primary{background:#285794;border-color:#285794;color:white;min-width:138px}
+.lg .lg-topup-actions button:last-of-type{margin-left:auto;color:#963e36}
+.lg .lg-topups details{border-top:1px solid var(--lg-line);padding-top:12px}
+.lg .lg-topups summary{cursor:pointer;font-weight:700;padding:6px 0}
+.lg .lg-topups details>*+*{margin-top:14px}
+@container (max-width:480px){
+ .lg .lg-topup-amounts{grid-template-columns:1fr;gap:8px;padding:12px}
+ .lg .lg-topup-amounts div{display:flex;justify-content:space-between;align-items:center;gap:8px}
+ .lg .lg-topup-amounts strong{font-size:16px}
+ .lg .lg-topup-actions .lg-btn{flex:1 1 auto;padding:8px}
+ .lg .lg-topup-actions .lg-primary{flex-basis:100%}
+}
