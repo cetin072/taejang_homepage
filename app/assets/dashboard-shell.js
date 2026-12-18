@@ -394,7 +394,9 @@
     url.searchParams.set('view', key);
     url.searchParams.delete('serviceCompany');
     url.searchParams.delete('serviceMonth');
-    if (serviceDocument && key === 'monthly_client_documents.manage') {
+    url.searchParams.delete('billingStep');
+    if (serviceDocument && (key === 'monthly_client_documents.manage'||key === 'erp_sales.contracts')) {
+      if(key==='erp_sales.contracts')url.searchParams.set('billingStep',serviceDocument.step);
       url.searchParams.set('serviceCompany', serviceDocument.companyId);
       url.searchParams.set('serviceMonth', serviceDocument.month);
     }
@@ -474,7 +476,9 @@
     }
   }
   async function navigateView({ key, historyMode, serviceDocument, address }) {
-    if (key === activeView && (!serviceDocument && historyMode !== 'pop' || address === activeViewAddress)) {
+    const leaveBilling = key==='erp_sales.contracts' && !serviceDocument && historyMode==='push'
+      && new URL(activeViewAddress||location.href,location.origin).searchParams.has('billingStep');
+    if (!leaveBilling && key === activeView && (!serviceDocument && historyMode !== 'pop' || address === activeViewAddress)) {
       closeSidebar();
       if (historyMode === 'push' && activeViewAddress && currentAddress() !== activeViewAddress) {
         history.pushState({taejangMenuView:true}, '', activeViewAddress);
@@ -548,6 +552,12 @@
     if (activeView && (document.querySelector('.app-workspace') || el('dashboard-main'))?.contains(event.target)) viewDirty = true;
   });
   window.addEventListener('beforeunload', event => { if (currentViewDirty()) { event.preventDefault(); event.returnValue = ''; } });
+  document.addEventListener('taejang-open-service-sales', event => {
+    const {companyId,month,step}=event.detail||{};
+    if(![4,5].includes(step)||typeof companyId!=='string'||!/^[a-z0-9-]{1,80}$/.test(companyId)||
+      typeof month!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return;
+    void openView('erp_sales.contracts','push',{companyId,month,step});
+  });
   document.addEventListener('taejang-open-service-documents', event => {
     const { companyId, month } = event.detail || {};
     if (typeof companyId !== 'string' || !/^[a-z0-9-]{1,80}$/.test(companyId)

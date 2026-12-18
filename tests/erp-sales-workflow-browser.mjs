@@ -172,5 +172,29 @@ try {
  await page.evaluate(()=>{window.actor=undefined;});
  assert.equal(checks(await visit('contracts')),10,'no sharing with unknown user');
  assert.equal(checks(await visit('contracts')),10,'unknown user never reuses checks');
+ await page.evaluate(()=>{
+  window.actor='manager';
+  const prior=TaejangApp.rpc;
+  document.addEventListener('taejang-open-service-documents',e=>window.backToBoard=e.detail);
+  TaejangApp.rpc=async(name,args)=>{
+   if(name==='erp_sales_bootstrap')return {...await prior(name,args),documentCompanies:[{id:'test-co',name:'합성기업'}],
+    parties:[{id:'p',document_company_id:'test-co',name:'합성기업'}],
+    contracts:[{id:'contract',party_id:'p',status:'active',title:'합성 계약',starts_on:'2026-01-01',ends_on:'2026-12-31'}]};
+   if(name==='erp_sales_service_month')return args.p_month==='2026-10-01'?{contract:{id:'test-sale',status:'confirmed'}}:{};
+   if(name==='erp_sales_tracking')return {};
+   if(name==='erp_sales_get')return {id:'test-sale',party_id:'p',kind:'service',contract_id:'contract',status:'confirmed',sales_date:'2026-10-21',sales_month:'2026-10-01'};
+   if(name==='monthly_client_documents_get_month')return null;
+   return prior(name,args);
+  };
+ });
+ for(const step of [4,5]){
+  await page.evaluate(n=>{history.replaceState(null,'','?serviceCompany=test-co&serviceMonth=2026-10&billingStep='+n);return TaejangErpSales.open('contracts');},step);
+  const panel=page.locator('.erp-progress-detail');
+  await panel.waitFor();
+  assert.match(await panel.innerText(),step===4?/발행일 저장/:/수금 내역 보기/);
+ }
+ await page.getByRole('button',{name:'회사별 현황으로 돌아가기'}).click();
+ assert.deepEqual(await page.evaluate(()=>window.backToBoard),{companyId:'common',month:'2026-10'});
+ assert.ok(!await page.evaluate(()=>window.salesCalls.some(c=>['erp_sales_track','erp_sales_generate_month','erp_sales_save_master'].includes(c.name))));
  assert.deepEqual(errors,[]);console.log('PASS: synthetic confirmed sale workflow order, keyboard focus, desktop/mobile bounds; no database writes');
 } finally {await browser.close();}

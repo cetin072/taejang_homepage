@@ -165,3 +165,8 @@
 @media(max-width:1160px){.erp-progress-row{grid-template-columns:minmax(0,1fr)}.erp-progress-info{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.erp-progress-info b{margin-left:auto}}
 @media(max-width:800px){.erp-progress-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:490px){.erp-progress-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.erp-progress-head select,.erp-progress-detail input[type=date]{min-height:44px;max-width:100%;min-width:0;padding:8px;border-radius:8px;border:1px solid #b9cddd;background:white;color:#193952;font:inherit;box-sizing:border-box}
+.erp-progress-info .erp-progress-channel{color:#1a5686;font-weight:700}
+.erp-progress-detail .erp-actions{min-width:0;flex-wrap:wrap;align-items:end}
+.erp-progress-detail label{display:grid;gap:4px;min-width:0}
+.erp-progress-cell strong{overflow-wrap:anywhere}
