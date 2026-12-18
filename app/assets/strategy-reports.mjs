@@ -193,6 +193,11 @@ export async function mountStrategyReports(target) {
   });
   const detail = node('section', null, 'strategy-detail'); detail.setAttribute('aria-label', '보고 내용과 답변');
   page.append(header, toolbar, status, detail); target.replaceChildren(page);
+  if (app.getContext?.()?.can_view_sites === true) {
+    import('./site-dashboard.mjs').then(module => {
+      if (alive()) return module.summary(header, app);
+    }).catch(() => {}); // Optional status must never block a report.
+  }
   let data = { reports: [], replies: [] }, selected = null, pending = 0, loading = false, sending = false;
   let activeSearch = '';
   const controllers = new Set();

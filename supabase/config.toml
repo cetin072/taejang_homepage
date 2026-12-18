@@ -106,3 +106,7 @@ verify_jwt = false
 # Scheduled from Vault using the function's internal dispatch key.
 [functions.attendance-reminders]
 verify_jwt = false
+
+# Uses the caller's JWT for the active account + site allowlist RPC before GitHub access.
+[functions.site-dashboard]
+verify_jwt = false

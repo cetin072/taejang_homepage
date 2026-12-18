@@ -416,9 +416,13 @@
       refreshToday: loadTodayBoard,
       friendlyError
     };
+    const siteAccess = state.config.siteDashboardEnabled === true && route.code !== 'general_worker' && !current.role_simulation?.active
+      ? Promise.race([rpc('site_dashboard_access').catch(() => false),
+          new Promise(resolve => setTimeout(() => resolve(false), 2500))]) : false;
     const membership = rpc('can_view_employee_org_chart').catch(() => false);
     const capabilitiesResolved = await resolveCapabilityContext();
     await loadManagerModules();
+    current.can_view_sites = (await siteAccess) === true;
     current.can_view_org_chart = (await membership) === true;
     showManagerModuleStatus();
     document.dispatchEvent(new CustomEvent('taejang-app-ready', { detail: { route: route.code, label: route.label, capabilitiesResolved } }));
@@ -547,7 +551,11 @@
     element('dashboard-main').hidden = false;
     for (const panelId of ['schedule-admin-panel', 'notice-admin-panel', 'guidance-admin-panel']) element(panelId).hidden = true;
   });
-  window.addEventListener('pageshow', verify);
+  // A fresh document already verifies after loadConfig. Only a BFCache
+  // restore skips that bootstrap and needs another session check here.
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) void verify();
+  });
   window.addEventListener('popstate', event => {
     // Menu history reuses the authenticated context; every business RPC retains its server guard.
     if (state.route && event.state?.taejangMenuView) return;

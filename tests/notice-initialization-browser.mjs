@@ -48,7 +48,6 @@ async function boot(width, role, task, simulation = false) {
   const control = { fail: '', delay: 0, optionsFail: false, role, allowed: true, holdOptions: false, releaseOptions: null };
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(({ role, task, simulation }) => {
-    window.addEventListener('pageshow', event => { if (!window.TaejangApp) event.stopImmediatePropagation(); }, true);
     localStorage.setItem('taejang-staff-session-v1', JSON.stringify({ access_token: 'synthetic', user: { id: 'synthetic' } }));
     window.fixtureAccess = { role, allowed: true, task };
     window.TaejangAppUi = {
@@ -106,6 +105,8 @@ try {
       assert.equal(calls.filter(c => c.name === 'list_manageable_notices_page').length, 1, 'bootstrap/menu must share one in-flight query');
       await page.screenshot({ path: path.join(output, `${role}-${simulation}-${width}.png`), fullPage: true });
       control.delay = 100;
+      // A late first pageshow must not reset the panel after the user opens it.
+      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:false})));
       const before = calls.filter(c => c.name === 'list_manageable_notices_page').length;
       await page.evaluate(() => {
         for (let i = 0; i < 3; i++) document.dispatchEvent(new CustomEvent('taejang-open-notice-admin', { detail: { view: 'manage' } }));
@@ -113,6 +114,7 @@ try {
         document.dispatchEvent(new Event('taejang-app-ready'));
       });
       await page.waitForFunction(() => !document.getElementById('refresh-notice-admin').disabled);
+      assert.equal(calls.filter(c => c.name === 'get_my_access_context').length, 1, 'one initial context check');
       assert.equal(calls.filter(c => c.name === 'list_manageable_notices_page').length, before + 1, 'reentry and legacy event do not duplicate loading');
       control.optionsFail = true;
       await page.locator('#notice-list-search').fill('없음');
@@ -142,6 +144,13 @@ try {
       await page.waitForFunction(() => window.TaejangNoticeAdmin && window.TaejangApp?.hasCapabilityContract?.());
       await page.evaluate(() => document.dispatchEvent(new CustomEvent('taejang-open-app-panel', { detail: { id: 'notice-admin-panel' } })));
       await page.locator('[data-notice-id="published"]').waitFor();
+      const checks = calls.filter(c => c.name === 'get_my_access_context').length;
+      await page.evaluate(() => {
+        document.addEventListener('taejang-app-ready', () => { window.restoreReady = true; }, {once:true});
+        window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}));
+      });
+      await page.waitForFunction(() => window.restoreReady === true);
+      assert.equal(calls.filter(c => c.name === 'get_my_access_context').length, checks + 1, 'restore rechecks access');
       assert.deepEqual(errors, []);
       await context.close();
       console.log(`NOTICE_INDEPENDENT_INIT_PASS:${role}:task=${task}:simulation=${simulation}:${width}`);
