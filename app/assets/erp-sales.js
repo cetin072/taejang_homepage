@@ -273,9 +273,9 @@
    add('name','거래처명','text',row.name||'',[],true);const type=add('kind','개인·기업','select',row.kind||'company',[['company','기업'],['individual','개인']],true);
    const business=add('business_number','사업자등록번호 (기업 10자리)','text',row.business_number||'',[],true);const sync=()=>{business.closest('label').hidden=type.value==='individual';business.required=type.value==='company';};type.addEventListener('change',sync);sync();
    add('phone','연락처','tel');add('contact_name','거래 담당자');
-   if(state.documentCompanies?.length){
+   if(billing&&initialRole==='customer'&&state.documentCompanies?.length){
     const link=add('document_company_id','월간 용역 서류 연결','select',row.document_company_id||'',
-     [['','연결 안 함'],...state.documentCompanies.map(c=>[c.id,c.name])]);
+     [['','연결 안 함'],...state.documentCompanies.filter(c=>c.id===billing.companyId).map(c=>[c.id,c.name])]);
     const syncLink=()=>{link.disabled=type.value!=='company';};
     type.addEventListener('change',syncLink);syncLink();
    }
@@ -318,9 +318,8 @@
   close.dataset.erpEditorClose='';actions.append(close);f.append(actions);
   f.addEventListener('submit',event=>{event.preventDefault();if(!f.reportValidity())return;const d=Object.fromEntries(new FormData(f));
    if(kind==='party'){d.relationships=new FormData(f).getAll('relationships');if(!d.relationships.length){report('고객·공급처·영업 관계 중 하나 이상 선택해 주세요.',true);return;}if(d.kind==='individual')d.business_number=null;
-    if(row.document_company_id&&!f.elements.document_company_id){report('월간 용역 서류 연결 권한을 확인하세요.',true);return;}
     if(d.document_company_id&&!d.relationships.includes('customer')){report('월간 용역 서류는 고객 거래처에 연결하세요.',true);return;}
-    if(row.id&&(row.document_company_id||'')!==(d.document_company_id||'')&&!window.confirm('이 거래처의 월간 용역 서류 연결을 변경할까요? 과거 월 조회에도 적용됩니다.'))return;
+    if(f.elements.document_company_id&&row.id&&(row.document_company_id||'')!==(d.document_company_id||'')&&!window.confirm('이 거래처의 월간 용역 서류 연결을 변경할까요? 과거 월 조회에도 적용됩니다.'))return;
    }
    if(kind!=='contract')d.active=f.elements.active.checked;if(kind==='item'){d.inventory_managed=f.elements.inventory_managed.checked;if(d.unit==='other')d.unit=String(d.unit_other||'').trim();delete d.unit_other;if(!d.unit){report('판매·계약 단위를 선택하거나 입력해 주세요.',true);return;}}
    f.readAutomation?.(d);
