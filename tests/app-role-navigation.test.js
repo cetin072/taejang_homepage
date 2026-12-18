@@ -86,7 +86,7 @@ async function makeDashboard(route) {
   document.addEventListener('taejang-open-account-approval', () => { approvalOpens += 1; });
   const window = {
     addEventListener() {}, setTimeout, fetch: async () => { throw new Error('Unexpected fixture fetch'); },
-    TaejangApp: { hasCapabilityContract: () => true, can: () => true, getRoute: () => route, getContext: () => ({ display_name: 'QA 사용자', can_view_org_chart: route !== 'external_guide' }), rpc: async name => name === 'get_my_promotion_workspace' ? { review_items: [], my_items: [] } : [] },
+    TaejangApp: { hasCapabilityContract: () => true, can: () => true, getRoute: () => route, getContext: () => ({ display_name: 'QA 사용자', can_view_org_chart: route !== 'external_guide', can_view_sites: route === 'operations_manager' }), rpc: async name => name === 'get_my_promotion_workspace' ? { review_items: [], my_items: [] } : [] },
     TaejangPromotionWorkspaceV2Api: { openPromotion: mode => promotionModes.push(mode) },
     TaejangEmployeeOrganization: { open: () => employeeViews.push('organization') },
     TaejangEmployeeManagement: { openEmployeeManagement: view => employeeViews.push(view || 'existing') },
@@ -167,7 +167,7 @@ test('menu access follows the registry for each role with no capability or a sin
     const app = { getContext: () => ({ can_view_org_chart: true }), hasCapabilityContract: () => true, can: code => code === grant };
     for (const item of registry.items().filter(item => !item.public && item.key !== 'platform.settings')) {
       for (const role of roles) {
-        const expected = (!item.visibleRoles || item.visibleRoles.includes(role))
+        const expected = item.key !== 'strategy.sites' && (!item.visibleRoles || item.visibleRoles.includes(role))
           && (!item.capabilities?.length || item.capabilities.includes(grant));
         assert.equal(registry.roleAllows(item, role, app), expected, [item.key, role, grant].join(' / '));
       }
@@ -184,6 +184,8 @@ test('promotion sidebar visibility follows role work while retaining capabilitie
   const ceo = await makeDashboard('ceo');
 
   const visible = qa => new Set(menuLabels(qa.nav));
+  assert.ok(visible(operations).has('자동화 사이트 현황'));
+  for (const qa of [ceo, promotion, lead]) assert.ok(!visible(qa).has('자동화 사이트 현황'));
   for (const qa of [promotion, lead, operations, ceo]) {
     for (const node of qa.nav.children) {
       const item = qa.window.TaejangPlatformNavigationRegistry.byKey(node.dataset.menuKey);
@@ -295,14 +297,14 @@ test('central navigation derives one order and the seven work categories from th
     'leave.manage', 'payroll.manage', 'payslip.issue'
   ]);
   assert.deepEqual(inSection('work-schedule'), ['daily_work.manage', 'notice.manage', 'daily_briefing.manage']);
-  assert.deepEqual(inSection('strategy'), ['strategy.reports']);
+  assert.deepEqual(inSection('strategy'), ['strategy.sites', 'strategy.reports']);
   assert.deepEqual(inSection('crm'), [], 'planned CRM must not create unusable menu entries');
 });
 
 test('menu regrouping preserves every active canonical destination and restricted role contract', () => {
   const { registry, plain } = loadNavigationContract();
   const expectedKeys = [
-    'dashboard', 'daily_work.manage', 'strategy.reports', 'erp_sales.manage', 'erp_sales.quotation',
+    'dashboard', 'daily_work.manage', 'strategy.sites', 'strategy.reports', 'erp_sales.manage', 'erp_sales.quotation',
     'logistics.manage', 'erp_sales.contracts', 'monthly_client_documents.manage', 'employee.manage', 'employee.organization',
     'employee.new', 'account.approval', 'attendance.view', 'attendance.correct', 'leave.manage',
     'payroll.manage', 'payslip.issue', 'notice.manage', 'daily_briefing.manage', 'promotion.write',
