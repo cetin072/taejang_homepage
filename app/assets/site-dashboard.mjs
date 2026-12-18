@@ -11,6 +11,13 @@ export function overdue(at,now=Date.now()){
 }
 export function warnings(data,s){
   const issues=new Set(s.alerts);
+  if(s.health.status==='실패')issues.add('접속 실패');
+  else issues.delete('접속 실패');
+  if(s.repo){
+    const source=Date.parse(s.sourceAt);
+    if(!Number.isFinite(source))issues.add('발행 정보 미수신');
+    else if(Date.now()-source>13*3600000)issues.add('발행 정보 갱신 지연');
+  }
   if(s.health.status==='지연')issues.add('접속 지연');
   if(s.sitemap.status==='실패')issues.add('사이트맵 확인 실패');
   if(!s.latest)issues.add('최근 공개 글 미확인');
@@ -43,7 +50,7 @@ function link(title,url){
 async function api(app,action){
   const c=app.getConfig();
   const r=await fetch(c.url+'/functions/v1/site-dashboard',{
-    method:'POST',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(18000),
+    method:'POST',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(action==='refresh'?30000:18000),
     headers:{apikey:c.publishableKey,Authorization:'Bearer '+app.getSession().access_token,'Content-Type':'application/json'},
     body:JSON.stringify({action})
   });
@@ -115,27 +122,20 @@ export function mount(target,app){
     if(waiting)return;
     waiting=check.disabled=true;
     try{
+      notice.textContent='공개 사이트 접속 상태를 확인하고 있습니다.';
       await api(app,'refresh');
-      notice.textContent='점검을 요청했습니다. 결과가 도착하면 자동으로 갱신됩니다.';
-      const before=data.checkedAt;
-      for(let i=0;i<32;i++){
-        await new Promise(resolve=>setTimeout(resolve,15000));
-        if(!alive())return;
-        if(await read() && data.checkedAt!==before)return;
-        if(!data)return;
-        notice.textContent='점검 중 · 이전 결과 '+when(data.checkedAt)+' KST';
-      }
-      notice.textContent='새 결과를 기다리고 있습니다. 잠시 후 저장값을 다시 확인하세요.';
+      if(alive()&&await read())notice.textContent+=' · 접속 상태 갱신 완료';
     }catch(e){failure(e)}
     finally{waiting=false;check.disabled=!data?.canRefresh}
   });
   const reload=button('저장값 다시 보기',()=>read());
   check.hidden=true;
+  check.title='공개 사이트 접속 상태만 다시 확인합니다.';
   header.append(el('h2','자동화 사이트 현황'),reload,check);
   root.append(header,notice,body);target.replaceChildren(root);
   function failure(e){
     if([401,403].includes(e.status)){body.replaceChildren();data=null;check.hidden=true;notice.textContent='접근 권한 또는 로그인 상태를 확인하세요.';return}
-    notice.textContent=(e.status===429?'점검은 5분에 한 번 요청할 수 있습니다.':e.status===503?'점검 연결 설정이 필요합니다.':'조회 또는 요청에 실패했습니다.')+(data?' 이전 결과를 유지합니다.':'');
+    notice.textContent=(e.status===429?'점검은 5분에 한 번 요청할 수 있습니다.':e.status===503?'첫 정기 점검 결과를 기다리고 있습니다.':'조회 또는 요청에 실패했습니다.')+(data?' 이전 결과를 유지합니다.':'');
   }
   async function read(){
     reload.disabled=true;
@@ -151,7 +151,7 @@ export function mount(target,app){
     const items=d.sites.map(s=>[s,warnings(d,s)]).sort((a,b)=>b[1].length-a[1].length);
     const issues=items.reduce((n,[,w])=>n+w.length,Number(stale));
     check.hidden=!d.owner;check.disabled=waiting||!d.canRefresh;
-    notice.textContent='마지막 점검 '+when(d.checkedAt)+' KST · 매일 07시, 10시, 12시, 21시'+(stale?' · 점검 지연 — 최신 상태를 확인하세요.':'')+(d.owner&&!d.canRefresh?' · 수동 점검 미연동':'');
+    notice.textContent='최근 정기 점검 '+when(d.checkedAt)+' KST · 매일 07시, 10시, 12시, 21시'+(stale?' · 점검 지연 — 최신 상태를 확인하세요.':'')+(d.owner&&d.canRefresh?' · 지금 점검은 접속 상태만 갱신합니다.':'');
     notice.className=stale?'sw-warn':'';
     const metrics=el('div',null,'sw-metrics');
     metrics.append(cell('등록 사이트',items.length+'곳'),cell('접속 정상',items.filter(([s])=>s.health.status==='정상').length+'곳'),
@@ -168,7 +168,7 @@ export function mount(target,app){
       const row=el('details',null,'sw-row'),head=el('summary'),detail=el('div',null,'sw-detail');
       row.open=openId===s.id;
       const stock=s.stock==null?'미확인':s.stock+'편 · '+(s.stock>=4?'충분':s.stock>=2?'보충 예정':s.stock?'보충 필요':'소진');
-      const badge=cell('사이트',s.name,s.health.status+' · '+s.health.ms+'ms');
+      const badge=cell('사이트',s.name,s.health.status+' · '+s.health.ms+'ms'+(s.healthAt&&Date.parse(s.healthAt)!==Date.parse(d.checkedAt)?' · '+when(s.healthAt):''));
       badge.className=s.health.status==='정상'?'sw-good':'sw-warn';
       head.append(badge,cell('최근 공개',s.latest?.title||'확인 불가',when(s.latest?.at)),
         cell('자동화 실행',s.run.status,when(s.run.at)),cell('다음 예약',nextText(d,s),s.next?.title),
@@ -179,7 +179,9 @@ export function mount(target,app){
       if(s.latest)links.append(link('공개 글 ↗',s.latest.url));
       if(s.run.url)links.append(link('실행 기록 ↗',s.run.url));
       if(s.repo)links.append(link('발행 PR ↗','https://github.com/cetin072/'+s.repo+'/pulls'));
-      detail.append(links,el('p',s.publication.status+' · '+s.publication.detail),
+      detail.append(links);
+      if(s.repo)detail.append(el('small','발행 정보 수신 '+when(s.sourceAt)));
+      detail.append(el('p',s.publication.status+' · '+s.publication.detail),
         el('p','접속 '+s.health.detail+' · 사이트맵 '+s.sitemap.status+' · URL '+(s.sitemap.count??'미확인')),
         el('p','소유권 태그 '+status(s.ads.tag)+' · ads.txt '+s.ads.txt+' · 광고 스크립트 '+status(s.ads.script)+' · 설정 '+(s.ads.enabled==null?'미확인':s.ads.enabled?'ON':'OFF')),
         el('small','공개 코드만 확인합니다. 실제 광고 노출, 수익과 검색 색인은 별도입니다.'));

@@ -107,6 +107,10 @@ verify_jwt = false
 [functions.attendance-reminders]
 verify_jwt = false
 
-# Uses the caller's JWT for the active account + site allowlist RPC before GitHub access.
+# Uses the caller's JWT for the active account + site allowlist RPC before snapshot access.
 [functions.site-dashboard]
+verify_jwt = false
+
+# GitHub OIDC signature, repository, workflow, main ref and body digest verified inside.
+[functions.site-report]
 verify_jwt = false

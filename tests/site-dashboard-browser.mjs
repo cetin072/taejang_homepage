@@ -13,7 +13,7 @@ try{
   const now=new Date().toISOString();
   const data={checkedAt:now,owner:true,canRefresh:true,reviews:[],sites:names.map((name,i)=>({
     id:['barogyesan','barodaebi','baromulryu','boothfig','tistory'][i],name,home:'https://example.test/',
-    health:{status:'정상',ms:274,detail:'HTTP 200'},sitemap:{status:'정상',count:12},ads:{txt:'일치',tag:true,enabled:false,script:false},
+    repo:i<4?'fixture':null,sourceAt:i<4?now:null,health:{status:'정상',ms:274,detail:'HTTP 200'},sitemap:{status:'정상',count:12},ads:{txt:'일치',tag:true,enabled:false,script:false},
     run:{status:'완료',at:now},latest:{title:['여행 경비 정산 방법','정전 시 손전등 준비','쇼핑몰 포장비 계산','Craft fair inventory','휴일 택배 확인'][i],url:'https://example.test/guide/',at:now.slice(0,10)},
     next:i<3?{title:'예약 원고',at:now}:null,stock:i===4?null:4,
     alerts:i===2?['발행 지연']:[],publication:{status:i===2?'발행 지연':'완료',detail:'테스트 기록'}
@@ -23,6 +23,11 @@ try{
     if(p==='/')return r.fulfill({contentType:'text/html',body:'<!doctype html><html lang="ko"><meta charset="utf-8"><main></main></html>'});
     if(p==='/functions/v1/site-dashboard'){
       const action=r.request().postDataJSON().action;
+      if(action==='refresh'){
+        data.sites[0].health={status:'실패',ms:873,detail:'HTTP 503'};
+        data.sites[0].healthAt=new Date(Date.now()+60000).toISOString();
+        return r.fulfill({json:{saved:true}});
+      }
       return r.fulfill({json:action==='history'?{history:[data]}:data});
     }
     if(['/site-dashboard.mjs','/site-dashboard.css','/platform-navigation-registry.js'].includes(p))
@@ -44,6 +49,9 @@ try{
   assert.equal(await page.locator('.sw-row').count(),5);
   await btn('확인 필요만 보기').click();assert.equal(await page.locator('.sw-row').count(),2);
   await btn('전체 보기').click();
+  await btn('지금 점검').click();
+  await page.getByText(/접속 상태 갱신 완료/).waitFor();
+  await page.getByText(/실패 · 873ms · /).waitFor();
   await page.locator('.sw-row>summary').first().click();
   await page.locator('.sw-row[open] select').first().selectOption('승인');
   await page.locator('.sw-row[open] button').first().click();
