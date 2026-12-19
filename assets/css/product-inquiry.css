@@ -64,3 +64,8 @@
   .product-inquiry-form { padding: 20px 16px; }
   .product-inquiry-form-columns { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
+
+.product-routes { display:flex; flex-wrap:wrap; justify-content:center; gap:12px; padding-block:32px; }
+.product-routes a { display:flex; align-items:center; justify-content:center; min-height:48px; border:1px solid currentColor; border-radius:8px; padding:10px 16px; color:var(--green-deep); font-weight:700; }
+.product-routes a:hover { text-decoration:underline; }
+@media(max-width:760px){ .product-routes a { flex:1 0 42%; padding-inline:6px; } }

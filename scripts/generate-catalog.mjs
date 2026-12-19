@@ -39,6 +39,12 @@ function detail(template, x) {
   const description = name + ' · ' + price + '. ' + x.line + ' ' + x.info[0].join(' · ') +
     (service ? '. 희망 일정과 인원을 태장에 알려 주세요.' :
       x.id === 'craft' ? '. 도안과 크기에 따른 제작 견적을 문의하세요.' : '');
+  const art = ['art', 'group', 'flower', 'craft'].includes(x.id);
+  const guide = x.cat === '단체' ? '참여 인원, 희망 날짜와 장소를 함께 알려 주세요.'
+    : x.cat === '클래스' ? '참여 인원과 희망 날짜, 처음 배우는 분이 있는지 알려 주세요.'
+    : x.id === 'kit' ? '필요한 키트 수량과 사용할 날짜를 알려 주세요.'
+    : art ? '원하는 도안과 크기, 선물할 수량을 알려 주세요.'
+    : '놓을 공간의 가로·세로 길이와 원하는 수령 방법을 알려 주세요.';
   const inquiry = '/resources#' + (x.cat === '단체' ? 'teams/' : '') + x.id;
   const entity = {
     '@type': service || !x.price ? 'Service' : 'Product', name, url, image, description,
@@ -60,7 +66,8 @@ function detail(template, x) {
         <strong class="money">${esc(price)}</strong>
         <p>${esc(x.text)}</p>
         <dl>${x.info.map(([k,v]) => '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>').join('')}</dl>
-        <p>${service ? '희망 일정과 인원을 알려 주세요. 일정은 상담 후 확정됩니다.' : '제작·수령 가능일과 운송비는 주문 전에 확인해 주세요.'}</p>
+        <p>${service ? '일정은 상담 후 확정됩니다.' : '제작·수령 가능일과 운송비는 주문 전에 확인해 주세요.'}</p>
+        <p>${guide} <a href="${art ? '/minhwa-gallery' : '/terrarium#th-care'}">${art ? '민화 작품 보기' : '테라리움 관리 방법'} →</a></p>
         <div class="actions"><a class="solid" href="${inquiry}">${service ? '일정·비용 문의' : '주문 문의'}</a>
         <a class="ghost" href="mailto:taejang2025@naver.com?subject=${encodeURIComponent(name + ' 문의')}">이메일 문의</a></div>
       </article>
