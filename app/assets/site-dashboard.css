@@ -21,6 +21,7 @@
 .site-watch .sw-row>summary:hover,.site-watch .sw-row[open]>summary{background:#f5f9fa}
 .site-watch .sw-row>summary:focus-visible{outline-offset:-4px}
 .site-watch .sw-good strong{color:var(--accent)}
+.site-watch .sw-sources{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 20px;margin:0}
 .site-watch .sw-warn{grid-column:1/-1;color:#913d0e;background:#fff2df;padding:6px 10px;border-radius:7px;font-size:.93rem}
 .site-watch .sw-detail,.site-watch .sw-row>p{padding:16px 20px;border-top:1px solid var(--edge);margin:0}
 .site-watch .sw-detail section{border-top:1px solid var(--edge);padding-top:12px;margin-top:14px}

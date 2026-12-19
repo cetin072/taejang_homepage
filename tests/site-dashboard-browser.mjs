@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
 try{
- for(const width of [360,1280]){
+ for(const width of [320,360,1280]){
   const page=await browser.newPage({viewport:{width,height:850}});
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
@@ -47,6 +47,17 @@ try{
   });
   const btn=name=>page.getByRole('button',{name,exact:true});
   assert.equal(await page.locator('.sw-row').count(),5);
+  for(const [name,writer,publisher] of [
+    ['바로계산','확인 필요','GitHub Actions'],
+    ['바로대비','ChatGPT (물품 글)','GitHub Actions'],
+    ['바로물류','확인 필요','GitHub Actions'],
+    ['BoothFig','T3 Code','T3 Code'],
+    ['초코팡팡','확인 필요','티스토리 예약']
+  ]){
+    const source=page.locator('.sw-row>summary').filter({hasText:name}).locator('.sw-sources');
+    assert.equal(await source.isVisible(),true);
+    assert.deepEqual(await source.locator('span').allTextContents(),['원고 작성 '+writer,'발행 '+publisher]);
+  }
   await btn('확인 필요만 보기').click();assert.equal(await page.locator('.sw-row').count(),2);
   await btn('전체 보기').click();
   await btn('지금 점검').click();
