@@ -58,11 +58,15 @@ try {
       await route.fulfill({contentType: 'application/json', body: json});
     });
     await page.goto(base + '/index.html', {waitUntil: 'domcontentloaded', timeout: 10000});
-    await page.locator('[data-hero-video-next]').click();
-    assert.equal(await page.locator('[data-hero-video-indicator][aria-current="true"]').getAttribute('data-hero-video-indicator'), '1');
+    // A delayed news feed must not block interaction or reset the photo section.
+    assert.equal(await page.locator('.hero-article-link').isVisible(), true);
+    const photos = page.locator('details.photo-check');
+    await photos.locator('summary').click();
+    assert.equal(await photos.evaluate(node => node.open), true);
     deliver();
     const homeLink = page.locator('[data-home-preview="hub"] a').filter({hasText: '직원 블로그 소식'});
     await homeLink.waitFor();
+    assert.equal(await photos.evaluate(node => node.open), true);
     assert.equal(await homeLink.getAttribute('href'), source);
     await page.unroute('**/.netlify/functions/public-promotion-feed*');
     await page.goto(base + '/archive.html', { waitUntil: 'domcontentloaded' });
