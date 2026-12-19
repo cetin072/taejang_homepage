@@ -8,6 +8,8 @@
 
 ## 운영 연결
 
+- 2026-12-19 · 사이트별 요약에 원고 작성과 발행을 담당하는 도구를 구분해 표시한다. 확인한 도구 이름은 `app/assets/site-dashboard.mjs`에 기록하고, 근거가 없는 항목은 ‘확인 필요’로 표시한다. 실행 결과나 점검 작업으로 원고 작성 도구를 추정하지 않는다.
+
 - site-ops의 dashboard.yml이 공개 5곳을 점검한다. 각 발행 저장소는 erp-report.yml에서 자기 저장소만 읽는다. 두 종류 모두 main에서 GitHub OIDC로 site-report에 전송한다. 개인 액세스 토큰은 쓰지 않는다.
 - site-report는 발급자, 서명, 본문 해시를 포함하는 대상, 만료, 소유자 및 저장소 ID, 워크플로와 브랜치를 확인한다. 서비스 키는 서버 내부에서만 사용한다. source와 실행 번호·시도 번호가 같으면 한 번만 저장한다.
 - site_dashboard_reports 마이그레이션을 먼저 적용하고 site-report와 site-dashboard를 게시한다. site-dashboard는 사용자 JWT를 DB에 전달하고 site_dashboard_access로 제한한 범위에서만 최신 점검과 이전 5회 이력을 읽는다. SITE_DASHBOARD_ENABLED는 운영 함수에서만 사용한다.

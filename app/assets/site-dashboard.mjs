@@ -3,6 +3,13 @@ const when=v=>!v||!Number.isFinite(Date.parse(v))?'미확인':v.length===10?v:ks
 const day=v=>new Date(+v+32400000).toISOString().slice(0,10);
 const review=(d,s,kind)=>d.reviews.find(r=>r.site===s.id && r.kind===kind);
 const status=v=>v==null?'미확인':v?'있음':'없음';
+const automation={
+  barogyesan:{publish:'GitHub Actions'},
+  barodaebi:{write:'ChatGPT (물품 글)',publish:'GitHub Actions'},
+  baromulryu:{publish:'GitHub Actions'},
+  boothfig:{write:'T3 Code',publish:'T3 Code'},
+  tistory:{publish:'티스토리 예약'}
+};
 export function overdue(at,now=Date.now()){
   const slot=new Date(now-75*60000);
   slot.setUTCMinutes(0,0,0);
@@ -173,6 +180,10 @@ export function mount(target,app){
       head.append(badge,cell('최근 공개',s.latest?.title||'확인 불가',when(s.latest?.at)),
         cell('자동화 실행',s.run.status,when(s.run.at)),cell('다음 예약',nextText(d,s),s.next?.title),
         cell('대기 원고',stock),cell('애드센스',review(d,s,'ads')?.value||'미확인',review(d,s,'ads') && when(review(d,s,'ads').checked_at)));
+      const source=automation[s.id];
+      const sources=el('small',null,'sw-sources');
+      sources.append(el('span','원고 작성 '+(source?.write||'확인 필요')),el('span','발행 '+(source?.publish||'확인 필요')));
+      head.append(sources);
       if(w.length)head.append(el('span',w.join('  ·  '),'sw-warn'));
       const links=el('div',null,'sw-head');
       links.append(link('운영 사이트 ↗',s.home));
