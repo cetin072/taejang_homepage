@@ -128,7 +128,7 @@
         }
         if (name === 'get_promotion_link_source') return 'none';
         if (name === 'get_promotion_publication_admin') return { items: publicationItems };
-        if (name === 'list_public_content_change_requests') return [];
+        if (name === 'list_public_content_change_requests') return [{id:'test-request', status:'pending', current_title:'별도 요청 글'}];
         if (name === 'list_information_publication_requests') return informationRequests;
         if (name === 'save_information_publication_request') {
           if (failInformationSave) throw new Error('의도된 저장 실패');
@@ -250,6 +250,18 @@
         const opsOldCard = [...opsPublicationMain.querySelectorAll('.dashboard-card')]
           .find(card => card.textContent.includes('24시간 지난 공개글'));
         assert(opsOldCard, '운영총괄 게시글 카드 누락');
+        const search = opsPublicationMain.querySelector('input[type=search]');
+        const jump = buttonByText(opsPublicationMain, '수정 요청 1건 ↓');
+        search.value = '최근';
+        search.dispatchEvent(new Event('input'));
+        assert(opsOldCard.hidden && opsPublicationMain.querySelector('.publication-results article:not([hidden])')?.textContent.includes('최근 공개글'), '제목 필터 실패');
+        jump.click();
+        assert(document.activeElement.textContent === '수정 요청 1건', '요청 바로가기 실패');
+        buttonByText(opsPublicationMain, '제목 검색으로 돌아가기 ↑').click();
+        assert(document.activeElement === search && search.value === '최근', '검색 복귀 실패');
+        search.value = '';
+        search.dispatchEvent(new Event('input'));
+        assert(!opsOldCard.hidden, '검색 해제 실패');
         const opsArchiveButton = buttonByText(opsOldCard, '삭제');
         assert(opsArchiveButton, '운영총괄 게시된 글 삭제 버튼 누락');
         opsArchiveButton.click();

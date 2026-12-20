@@ -209,6 +209,12 @@
         state.review.minimum_review_stage = 'operations';
         await window.TaejangPromotionWorkspaceV2Api.openPromotion('review');
         const reviewId = state.review.content_id;
+        let confirmation = '';
+        window.confirm = message => { confirmation = message; return false; };
+        buttonByText('최종 승인·홈페이지 즉시 공개').click();
+        await wait(40);
+        assert(confirmation.includes(state.review.title) && state.reviewCalls.length === 0, '취소 시 승인 차단 또는 제목 확인 실패');
+        window.confirm = () => true;
         buttonByText('최종 승인·홈페이지 즉시 공개').click();
         await wait(80);
         assert(state.reviewCalls.length === 1 && state.reviewCalls[0].p_action === 'approve'

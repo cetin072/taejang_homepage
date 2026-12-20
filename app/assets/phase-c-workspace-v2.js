@@ -1518,7 +1518,10 @@
     } else if (workspace.role === 'operations_manager') {
       const requiredStage = detail.minimum_review_stage ?? item.required_stage;
       const approvalLabel = requiredStage === 'ceo' ? '승인·대표이사 검토' : '최종 승인·홈페이지 즉시 공개';
-      actions.append(button(approvalLabel, () => reviewAction(actions, detail, 'approve')));
+      actions.append(button(approvalLabel, () => {
+        if (requiredStage !== 'ceo' && !window.confirm(`“${detail.title || item.title || '제목 없음'}”\n\n이 글을 지금 홈페이지에 공개할까요?`)) return;
+        return reviewAction(actions, detail, 'approve');
+      }));
       actions.append(button('운영팀장에게 보완 요청', () => {
         const comment = window.prompt('운영팀장에게 내려보낼 보완 내용을 적어주세요.', '');
         if (!comment?.trim()) return;
