@@ -231,7 +231,8 @@
       || [...grid.children].some(node => cardKey(node) === 'homepage.content')) return;
     try {
       const requests = await app().rpc('get_homepage_change_requests');
-      const pending = (Array.isArray(requests) ? requests : []).filter(item => item.status === 'pending');
+      const pending = (Array.isArray(requests) ? requests : []).filter(item =>
+        item.status === 'pending' && item.page_key !== 'home' && !item.slot_key?.startsWith('home.'));
       if (!pending.length) { checkedHomepageCards.add(grid); return; }
       if (!canAddSummaryCard(currentRoute, grid, 'homepage.content')) return;
       grid.append(card('홈페이지 수정 승인', '운영팀장이 요청한 홈페이지 글·사진 변경을 확인하세요.', `${pending.length}건`, {

@@ -23,7 +23,6 @@ const accountApproval = fs.readFileSync(path.join(root, 'app/assets/phase-c-acco
 const signupRejection = fs.readFileSync(path.join(root, 'supabase/migrations/20260904121000_signup_rejection_soft_delete.sql'), 'utf8');
 const attendanceAdmin = fs.readFileSync(path.join(root, 'app/assets/attendance-admin.js'), 'utf8');
 const operationsWriter = fs.readFileSync(path.join(root, 'app/assets/operations-promotion-writer.js'), 'utf8');
-const operationsHomepage = fs.readFileSync(path.join(root, 'app/assets/operations-homepage-direct.js'), 'utf8');
 
 class Hub {
   constructor() { this.listeners = new Map(); }
@@ -309,7 +308,7 @@ test('menu regrouping preserves every active canonical destination and restricte
     'employee.new', 'account.approval', 'attendance.view', 'attendance.correct', 'leave.manage',
     'payroll.manage', 'payslip.issue', 'notice.manage', 'daily_briefing.manage', 'promotion.write',
     'promotion.review', 'promotion.revision', 'promotion.sent', 'promotion.publication', 'promotion.existing',
-    'homepage.content', 'homepage.direct',
+    'homepage.content',
     'platform.settings', 'public.homepage', 'public.blog', 'public.youtube', 'public.baromulryu'
   ];
   assert.deepEqual(plain(registry.items()).map(item => item.key).sort(), expectedKeys.sort());
@@ -420,18 +419,16 @@ test('checking business planning is clearly marked, remains last and keeps role 
   assert.match(navPriority, /CHECKING = new Set\(\['신규 사업 기획'\]\)/);
 });
 
-test('optional authoring and direct homepage editing are capability-driven but do not own sidebar DOM', () => {
+test('optional authoring remains capability-driven but do not own sidebar DOM', () => {
   assert.doesNotMatch(appUi, /operations-promotion-writer\.js/);
   assert.doesNotMatch(source, /TaejangOperationsPromotionWriter/);
   assert.match(operationsWriter, /hasCapabilityContract/);
   assert.match(operationsWriter, /promotion\.edit_any_unpublished/);
   assert.doesNotMatch(operationsWriter, /new MutationObserver\(addNavigation\)/);
-  assert.match(operationsHomepage, /hasCapabilityContract/);
-  assert.match(operationsHomepage, /homepage\.direct_edit/);
-  assert.doesNotMatch(operationsHomepage, /new MutationObserver/);
   const {registry,plain}=loadNavigationContract();
   assert.deepEqual(plain(registry.byKey('promotion.write').capabilities), ['promotion.write','promotion.edit_any_unpublished']);
-  assert.deepEqual(plain(registry.byKey('homepage.direct').capabilities), ['homepage.direct_edit']);
+  assert.ok(!registry.byKey('homepage.direct'));
+  assert.ok(registry.byKey('homepage.content'));
 });
 
 test('attendance navigation is capability-driven with legacy role fallback only', () => {

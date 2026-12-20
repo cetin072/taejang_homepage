@@ -48,7 +48,6 @@
     { key:'promotion.existing', label:'공개 글 관리', section:'홍보·홈페이지', capabilities:['promotion.manage_recent_public','promotion.archive','promotion.restore'], visibleRoles:['promotion_lead','operations_manager'] },
 
     { key:'homepage.content', label:'내용 수정 요청', section:'홍보·홈페이지', capabilities:['homepage.draft','homepage.review','homepage.approve_apply'] },
-    { key:'homepage.direct', label:'직접 편집', section:'홍보·홈페이지', capabilities:['homepage.direct_edit'] },
 
     { key:'platform.settings', label:'설정', section:null, capabilities:['platform.navigation.manage'], locked:true },
 
@@ -69,7 +68,6 @@
     '홍보 검토':'promotion.review',
     '공개 홍보글 관리':'promotion.existing',
     '홈페이지 내용 관리':'homepage.content',
-    '홈페이지 직접 수정':'homepage.direct',
     '팀 직원 관리':'employee.manage',
     '신규 직원 등록 요청':'employee.new',
     '계정 승인':'account.approval',

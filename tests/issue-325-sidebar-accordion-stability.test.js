@@ -34,10 +34,10 @@ test('Issue 325 orders canonical menus by actual work flow', () => {
     '용역 계약·월 매출', '월간 용역 서류', '직원 관리', '신규 직원 등록', '직원앱 가입 승인',
     '출근부', '근태 기록 보정', '연차 관리', '급여 관리', '급여명세서', '공지 관리',
     '홍보 글 작성', '승인 검토', '보완 요청받은 글', '보낸 글', '발행 관리', '공개 글 관리',
-    '내용 수정 요청', '직접 편집'
+    '내용 수정 요청'
   ];
   assert.deepEqual(order.filter(label => expected.includes(label)), expected);
-  for (const removed of ['지원사업 찾기', '내 지원사업', '기업 프로필']) assert.ok(!order.includes(removed));
+  for (const removed of ['직접 편집', '지원사업 찾기', '내 지원사업', '기업 프로필']) assert.ok(!order.includes(removed));
 });
 
 test('Issue 325 uses real clickable category headings instead of tiny pseudo labels', () => {

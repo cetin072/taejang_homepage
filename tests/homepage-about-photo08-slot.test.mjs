@@ -151,12 +151,26 @@ test('each active ERP field is anchored exactly once on its registered page, ind
   }
 });
 
-test('the direct editor and homepage agree on all text, link and responsive photo destinations', async () => {
-  const source = await readFile(new URL('../app/assets/operations-homepage-direct.js', import.meta.url), 'utf8');
+test('public homepage keeps all original text, link and responsive photo destinations', async () => {
+  const anchors = {
+    TEXT: [
+      'home.hero.title', 'home.hero.intro', 'home.about.title',
+      'home.about.intro', 'home.business.title', 'home.business.intro',
+      'home.workplace.title', 'home.workplace.intro', 'home.partnership.title',
+      'home.partnership.intro', 'home.contact.title', 'home.contact.intro',
+    ],
+    LINK: [
+      'home.hero.primary_link', 'home.hero.secondary_link', 'home.about.link',
+      'home.business.link', 'home.workplace.link', 'home.partnership.link',
+    ],
+    IMAGE: [
+      'home.photo.02', 'home.photo.03', 'home.photo.04',
+      'home.photo.05', 'home.photo.06',
+    ],
+  };
   const home = await readFile(new URL('../index.html', import.meta.url), 'utf8');
   for (const kind of ['TEXT', 'LINK', 'IMAGE']) {
-    const block = source.split('const ' + kind + '_SLOTS = [')[1].split('];')[0];
-    const keys = [...block.matchAll(/\['(home\.[\w.]+)'/g)].map(match => match[1]);
+    const keys = anchors[kind];
     assert.ok(keys.length);
     assert.equal(new Set(keys).size, keys.length);
     for (const key of keys) {

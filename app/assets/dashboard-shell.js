@@ -94,12 +94,6 @@
     if (typeof canonical === 'function') return canonical();
     window.TaejangFeatureHealth?.showFailure?.('홈페이지 내용 관리 기능');
   }
-  function openHomepageDirect() {
-    closeSidebar();
-    const api = window.TaejangOperationsHomepageDirect?.open;
-    if (typeof api === 'function') return api();
-    window.TaejangFeatureHealth?.showFailure?.('홈페이지 직접 수정 기능');
-  }
   function openAttendance() {
     closeSidebar();
     const api = window.TaejangAttendanceAdmin?.openAttendance;
@@ -299,11 +293,6 @@
         key: 'homepage.content',
         label: '홈페이지 내용 관리',
         run: openHomepageManagement
-      },
-      {
-        key: 'homepage.direct',
-        label: '홈페이지 직접 수정',
-        run: openHomepageDirect
       },
       {
         key: 'notice.manage',

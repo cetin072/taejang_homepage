@@ -7,7 +7,6 @@ const root = path.join(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 
 const appUi = read('app/assets/app-ui.js');
-const editor = read('app/assets/operations-homepage-direct.js');
 const writer = read('app/assets/operations-promotion-writer.js');
 const publicClient = read('assets/js/homepage-live-overrides.js');
 const photoSlots = read('assets/js/photo-slots.js');
@@ -15,23 +14,24 @@ const publicFunction = read('netlify/functions/public-homepage-overrides.mjs');
 const migration = read('supabase/migrations/20260904021000_operations_manager_direct_homepage_overrides.sql');
 const authoringMigration = read('supabase/migrations/20260904023000_operations_manager_optional_promotion_authoring.sql');
 
-test('operations optional tools keep one canonical promotion writer and the direct homepage editor', () => {
+test('operations optional tools keep one canonical promotion writer without the front page editor', () => {
   assert.doesNotMatch(appUi, /operations-promotion-writer\.js/);
   assert.match(appUi, /phase-c-workspace-v2\.js/);
-  assert.match(appUi, /operations-homepage-direct\.js/);
-  assert.doesNotThrow(() => new Function(editor));
+  assert.doesNotMatch(appUi, /operations-homepage-direct\.js/);
   assert.doesNotThrow(() => new Function(writer));
   assert.doesNotThrow(() => new Function(publicClient));
 });
 
-test('operations homepage editor remains a secondary sidebar tool', () => {
-  assert.match(editor, /route\(\) !== 'operations_manager'/);
-  assert.match(editor, /홈페이지 직접 수정/);
-  assert.match(editor, /메인 글 수정/);
-  assert.match(editor, /메인 링크 수정/);
-  assert.match(editor, /메인 사진 수정/);
-  assert.match(editor, /data-operations-homepage-direct/);
-  assert.doesNotMatch(editor, /dashboard-card[^\n]*홈페이지 직접 수정/);
+test('front page editing is retired without removing promotion or other page requests', () => {
+  assert.equal(fs.existsSync(path.join(root, 'app/assets/operations-homepage-direct.js')), false);
+  const shell = read('app/assets/dashboard-shell.js');
+  assert.doesNotMatch(shell, /openHomepageDirect|TaejangOperationsHomepageDirect|homepage[.]direct/);
+  assert.match(shell, /openHomepageManagement/);
+  assert.match(shell, /openExistingPromotion/);
+  const requests = read('app/assets/issue-146-end-to-end.js');
+  assert.match(requests, /slot.page_key !== 'home'/);
+  assert.match(requests, /request.page_key !== 'home'/);
+  assert.match(requests, /create_homepage_slot_change_request/);
 });
 
 test('operations can optionally author through the canonical writer and submission still enters lead review', () => {
@@ -108,10 +108,11 @@ test('public override Netlify function uses only publishable Supabase credential
   assert.match(publicFunction, /'Cache-Control': 'no-store, max-age=0'/);
 });
 
-test('editor requires confirmation and offers reset to coded defaults', () => {
-  assert.match(editor, /홈페이지에 바로 반영/);
-  assert.match(editor, /window\.confirm\('이 변경을 홈페이지에 바로 반영할까요\?'\)/);
-  assert.match(editor, /기본값으로 되돌리기/);
-  assert.match(editor, /delete_homepage_live_override/);
-  assert.match(editor, /사진 설명은 필수/);
+test('retirement preserves approved values and leaves shared page and promotion RPCs available', () => {
+  const retired = read('supabase/migrations/20261220113000_retire_erp_front_page_editor.sql');
+  assert.match(retired, /homepage_live_overrides where slot_key like 'home[.]%'/);
+  assert.match(retired, /status = 'pending'[\s\S]*raise exception/);
+  assert.match(retired, /set active = false[\s\S]*where page_key = 'home' and active/);
+  assert.match(retired, /revoke execute on function public[.]save_homepage_live_override/);
+  assert.doesNotMatch(retired, /delete from|drop table|public[.](get_public_homepage_overrides|save_homepage_slot_override|review_homepage_change_request|promotion_)/i);
 });

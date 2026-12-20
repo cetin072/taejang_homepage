@@ -10,7 +10,7 @@
   const main = () => document.getElementById('dashboard-main');
   const arr = value => Array.isArray(value) ? value : [];
   const PAGE_LABELS = {
-    home: '메인', about: '태장 소개', business: '하는 일', workplace: '우리의 일터',
+    about: '태장 소개', business: '하는 일', workplace: '우리의 일터',
     archive: '소식·기록', activities: '활동', partnership: '협력·문의', greeting: '대표 인사말',
     why_minhwa: '왜 민화인가', location: '오시는 길', community_esg: '지역사회공헌·ESG', resources: '자료 안내'
   };
@@ -702,7 +702,8 @@
       ]);
       // These sections no longer exist. Preserve their history without offering new edits.
       const retired = new Set(['business.development.title', 'community_esg.current.title', 'community_esg.current.body']);
-      const slotList = arr(slots).filter(slot => !retired.has(slot.slot_key));
+      const slotList = arr(slots).filter(slot =>
+        slot.page_key !== 'home' && !slot.slot_key.startsWith('home.') && !retired.has(slot.slot_key));
       const shell = el('section', null, 'issue146-shell');
       const intro = el('header', null, 'dashboard-intro');
       intro.append(
@@ -942,7 +943,8 @@
         if (request.public_path) {
           const link = document.createElement('a'); link.href = `../${request.public_path}`; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.className = 'button button-quiet'; link.textContent = '현재 공개 페이지'; actions.append(link);
         }
-        if (currentRoute === 'operations_manager' && request.status === 'pending') {
+        if (currentRoute === 'operations_manager' && request.status === 'pending'
+            && request.page_key !== 'home' && !request.slot_key?.startsWith('home.')) {
           actions.append(button('승인하고 공개 반영', async () => {
             if (!window.confirm('승인과 동시에 공개 홈페이지 슬롯에 반영됩니다. 진행하시겠습니까?')) return;
             try { await app().rpc('review_homepage_change_request', { p_request_id: request.id, p_action: 'approve', p_comment: null }); await openHomepageSlots(request.slot_key); }
