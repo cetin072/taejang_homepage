@@ -271,8 +271,8 @@ textarea:focus-visible {
   min-height: 44px;
   align-items: center;
   margin: 0;
-  color: rgba(255, 255, 255, .58);
-  font-size: 12px;
+  color: #e2ede6;
+  font-size: 13px;
   line-height: 1.4;
   white-space: nowrap;
 }

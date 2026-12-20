@@ -40,13 +40,13 @@
 .partnership-note { margin: 24px 0 0; color: var(--ink-soft); font-size: 15px; }
 .partner-company-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, .65fr); gap: 40px; align-items: start; }
 .partner-company-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; list-style: none; margin: 0; padding: 0; }
-.partner-company-list li { display: grid; place-items: center; min-height: 72px; padding: 12px 8px; border-bottom: 1px solid var(--line); color: var(--green-deep); text-align: center; font: 800 22px/1.5 var(--myeongjo); overflow-wrap: anywhere; }
+.partner-company-list li { display: grid; place-items: center; min-height: 72px; padding: 12px 8px; border-bottom: 1px solid var(--line); color: var(--green-deep); text-align: center; font: 700 22px/1.5 var(--myeongjo); overflow-wrap: anywhere; }
 .partner-company-record { margin-top: 18px; }
 .partner-company-evidence { max-width: 340px; justify-self: center; }
 .partner-company-evidence img { border: 1px solid var(--line); }
 .partnership-case { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 40px; align-items: start; }
 .partnership-case > figure img { border-radius: 16px; }
-.partnership-case h3 { font: 800 26px/1.5 var(--myeongjo); margin: 8px 0 12px; }
+.partnership-case h3 { font: 700 26px/1.5 var(--myeongjo); margin: 8px 0 12px; }
 .case-steps { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 .case-steps li { padding: 14px 0; border-bottom: 1px solid var(--line); }
 .case-steps strong { color: var(--green-deep); }

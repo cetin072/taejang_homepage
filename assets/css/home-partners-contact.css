@@ -92,7 +92,7 @@
 /* Photo-led homepage. Scope overrides to the public home, including the unbundled fallback. */
 .home-photo main { color:#163f35; word-break:keep-all; }
 .home-photo main .container { width:min(84%,1240px); max-width:none; margin-inline:auto; }
-.home-photo main :is(h1,h2,h3) { font-family:'Taejang Serif',serif; letter-spacing:-.045em; color:#153f34; line-height:1.34; text-wrap:balance; margin:0; }
+.home-photo main :is(h1,h2,h3) { font-family:var(--myeongjo); font-weight:700; letter-spacing:-.045em; color:#153f34; line-height:1.34; text-wrap:balance; margin:0; }
 .home-photo main h2 { font-size:clamp(30px,3vw,46px); }
 .home-photo main .btn { min-height:48px; border-radius:8px; font-weight:700; }
 .home-photo .hero.hero--neutral { background:#faf9f4; padding:60px 0; min-height:0; display:block; }
@@ -121,7 +121,7 @@
 .photo-stats dd { margin:0; font-weight:700; font-size:32px; line-height:1.4; }
 .home-photo .home-partners { padding:18px 0 36px; text-align:center; }
 .home-photo .home-partners h2 { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-.home-photo .home-partner-group h3 { font:700 17px 'Taejang UI',sans-serif; }
+.home-photo .home-partner-group h3 { font:700 17px var(--gothic); }
 .home-photo .home-partner-grid li { border:none; min-height:0; padding:4px; }
 .home-photo .home-partner-group { padding:6px 0 14px; }
 .home-photo .home-partners .container>.text-link,.home-photo #business .section-head a,.home-photo .partnership-overview-cta a { display:inline-flex; align-items:center; justify-content:center; margin:0; min-height:48px; padding:10px 17px; border:1px solid #174b38; background:white; font-weight:700; color:var(--green); border-radius:8px; }

@@ -113,7 +113,7 @@
 .employee-app-note-meta { display: flex; align-items: flex-start; flex-direction: column; gap: 12px; padding-top: 4px; }
 .employee-app-note-meta time { color: var(--green-deep); font-size: 17px; font-weight: 800; }
 .employee-app-note-content { min-width: 0; }
-.employee-app-note h3 { margin: 0 0 24px; color: var(--green-deep); font: 800 25px/1.5 var(--myeongjo); }
+.employee-app-note h3 { margin: 0 0 24px; color: var(--green-deep); font: 700 25px/1.5 var(--myeongjo); }
 .employee-app-note:hover h3, .employee-app-note:focus-within h3 { color: var(--green); }
 .employee-app-guide-inner { display: flex; align-items: center; justify-content: space-between; gap: 40px; }
 .employee-app-guide-inner > div { max-width: 680px; }
