@@ -119,7 +119,7 @@ test('published activity and workplace stories are crawlable without JS', () => 
     assert.ok(snapshot.some(item => item.detailUrl === 'activities/environment-cleanup-third'), 'older approved stories remain available to archive search and pagination');
     assert.equal((archive.match(/data-static-fallback-card/g) || []).length, 12);
     const community = readFileSync(path.join(dist, 'community-esg.html'), 'utf8');
-    assert.match(community, /href="\/activities\/environment-cleanup-third"/);
+    assert.match(community, /href="\/activities\/environment-cleanup-sixth"/);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

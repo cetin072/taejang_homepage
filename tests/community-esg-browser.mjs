@@ -22,7 +22,7 @@ const server = http.createServer(async (req, res) => {
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : process.env.CI ? { channel: 'chrome' } : {}) });
-const order = ['fifth', 'fourth', 'third', 'second', 'first'];
+const order = ['sixth', 'fifth', 'fourth', 'third', 'second', 'first'];
 try {
   for (const width of [320, 390, 1440]) {
     for (const mode of ['runtime', 'no-js', 'missing-data']) {
@@ -68,7 +68,7 @@ try {
   await page.goto(`${origin}/community-esg.html`);
   await page.getByRole('link', { name: '환경정화 활동 더보기', exact: false }).first().click();
   assert.match(page.url(), /community-esg-records$/);
-  for (const word of ['fifth', 'fourth']) {
+  for (const word of ['sixth', 'fifth', 'fourth']) {
     await page.locator(`.community-esg-record a[href$="activities/environment-cleanup-${word}"]`).click();
     const image = page.locator('.article-representative-media img');
     await image.evaluate(img => img.decode());
