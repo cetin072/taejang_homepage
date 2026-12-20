@@ -10,7 +10,7 @@ export async function preparePublicInquiry(outputRoot, preview) {
   const partnership = path.join(outputRoot, 'partnership.html');
   const config = JSON.parse(await readFile(path.join(outputRoot, 'assets/data/home-spotlight.json'), 'utf8'));
   const index = await readFile(home, 'utf8');
-  // The participation section already provides both investment links.
+  // The home page has dedicated participation and application links.
   const choices = (preview ? Object.entries(config.variants) : [[config.active, config.variants[config.active]]])
     .filter(([key]) => key !== 'a' || !index.includes('id="notice-a"'));
   const banner = config.enabled && choices.length ? `<section class="home-spotlight" aria-label="안내">${choices.map(([key, item]) =>

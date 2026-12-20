@@ -160,11 +160,14 @@ assert.match(index, /class="photo-stats"[\s\S]*?4개사[\s\S]*?제1호[\s\S]*?�
 assert.match(index, /class="btn hero-primary" href="partnership\.html#partnership-structure"/);
 assert.match(index, /class="btn hero-secondary" href="\/partnership#inquiry"/);
 assert.match(index, /id="quick-links"[\s\S]*?about\.html[\s\S]*?\/resources[\s\S]*?workplace\.html[\s\S]*?archive\.html/);
-assert.match(index, /인증과 공동출자기업 소개 보기[\s\S]*?공동출자 상담하기[\s\S]*?joint-investment-consultation/);
+const participation = index.match(/<section class="photo-invest"[\s\S]*?<\/section>/)[0];
+assert.equal((participation.match(/<a /g) || []).length, 1);
+assert.match(participation, /href="partnership\.html#partnership-structure">공동출자 자세히 보기/);
+assert.match(index, /인증과 공동출자기업 소개 보기[\s\S]*?id="contact"[\s\S]*?joint-investment-consultation/);
 assert.match(index, /태장이 하는 일[\s\S]*?태장 민화[\s\S]*?태장 테라리움[\s\S]*?기업 물품 포장·검수[\s\S]*?지역 환경정화/);
 assert.match(index, /href="workplace\/packing-care\.html"/);
 assert.doesNotMatch(index, /BUSINESS IN DEVELOPMENT|개발 중인 사업/);
-assert.match(index, /assets\/images\/terrarium\/styling-console\.webp/);
+assert.match(index, /assets\/images\/terrarium\/styling-02-a\.webp/);
 assert.match(business, /class="business-workflow"[\s\S]*기업 협력은 이렇게 진행합니다[\s\S]*필요 확인[\s\S]*범위 협의[\s\S]*작업 방식 결정[\s\S]*작업·납품/);
 assert.doesNotMatch(business, /태장의 사업과 활동/);
 assert.match(business, /<h2>기업·기관용 문화 굿즈<\/h2>/);

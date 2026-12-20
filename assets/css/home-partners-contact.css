@@ -125,7 +125,7 @@
 .home-photo .home-partner-grid li { border:none; min-height:0; padding:4px; }
 .home-photo .home-partner-group { padding:6px 0 14px; }
 .home-photo .home-partners .container>.text-link,.home-photo #business .section-head a,.home-photo .partnership-overview-cta a { display:inline-flex; align-items:center; justify-content:center; margin:0; min-height:48px; padding:10px 17px; border:1px solid #174b38; background:white; font-weight:700; color:var(--green); border-radius:8px; }
-.home-photo .photo-pair { grid-template-columns:1fr 1fr; padding:74px 0; }
+.home-photo .photo-pair { grid-template-columns:1fr 1fr; padding:48px 0; }
 .photo-invest { background:#f0f4ef; }
 .photo-pair figure { margin:0; }
 .photo-pair img { display:block; width:100%; height:auto; border-radius:14px; }
@@ -137,14 +137,14 @@
 .photo-check[open] summary:before { content:'−'; }
 .photo-about,.home-photo #business { background:#faf9f4; }
 .photo-about .photo-pair>div { order:1; }
-.home-photo #business { padding:0 0 88px; }
-.home-photo #business>.container { border-top:1px solid #d9dfdb; padding-top:80px; }
+.home-photo #business { padding:0 0 44px; }
+.home-photo #business>.container { border-top:1px solid #d9dfdb; padding-top:44px; }
 .home-photo #business .section-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:20px; margin-bottom:38px; }
-.home-photo #business .business-cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:54px 32px; }
+.home-photo #business .business-cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:34px 32px; }
 .home-photo #business .business-card,.home-photo #business .business-card-link { display:block; background:none; box-shadow:none; border:none; padding:0; border-radius:0; overflow:visible; }
 .home-photo #business .business-card-media,.home-photo .photo-story .photo-slot { width:100%; height:auto; aspect-ratio:1.5; border-radius:12px; overflow:hidden; min-height:0; }
 .home-photo #business .business-card-media>img,.home-photo .photo-story .photo-slot img { width:100%; height:100%; object-fit:cover; }
-.home-photo #business .business-card-body { display:block; padding:22px 0 0; }
+.home-photo #business .business-card-body { display:block; min-height:0; padding:16px 0 0; }
 .home-photo #business h3 { font-size:28px; }
 .home-photo #business .business-card-body p { font-size:18px; line-height:1.75; color:#35574d; margin:10px 0; min-height:0; }
 .photo-pieces { display:grid; grid-template-columns:1fr 1fr; margin-top:10px; gap:10px; }
@@ -152,12 +152,12 @@
 .photo-pieces>img { width:100%; height:clamp(142px,13vw,200px); display:block; object-fit:cover; border-radius:10px; }
 .business-card:first-child .photo-pieces img { object-fit:contain; background:#f1eee6; }
 .home-photo .photo-story .photo-slot { aspect-ratio:1.36; }
-.home-photo .partnership-overview { padding:80px 0; background:#e8f1eb; }
+.home-photo .partnership-overview { padding:48px 0; background:#e8f1eb; }
 .home-photo .home-collaboration-grid { gap:18px; margin:36px 0 26px; }
 .home-photo .home-collaboration-grid a { border-radius:12px; }
 .home-photo .home-collaboration-grid a>span { font-size:17px; }
 .home-photo .partnership-overview-cta { justify-content:flex-start; margin:0; }
-.home-photo .home-contact { background:#f8f5ec; padding:80px 0; }
+.home-photo .home-contact { background:#f8f5ec; padding:48px 0; }
 .home-photo .home-contact-cta { grid-area:auto; align-items:flex-start; gap:22px; }
 .home-photo .home-contact .contact-actions { grid-area:auto; }
 .home-photo .home-contact .contact-action { background:white; border-radius:12px; padding:22px; }
@@ -174,7 +174,7 @@
 @media(max-width:760px){
  .home-photo main .container { width:calc(100% - 40px); }
  .home-photo .hero.hero--neutral { padding:30px 0 22px; }
- .home-photo .hero-layout,.home-photo .photo-pair { display:flex; flex-direction:column; align-items:stretch; gap:30px; }
+ .home-photo .hero-layout,.home-photo .photo-pair { display:flex; flex-direction:column; align-items:stretch; gap:22px; }
  .home-photo .hero-content h1 { font-size:clamp(28px,7.65vw,39px); }
  .home-photo main h2 { font-size:clamp(26px,7.5vw,34px); }
  .photo-kicker { font-size:13px; margin-bottom:12px; }
@@ -192,17 +192,17 @@
  .home-photo .home-partner-group { display:block; padding-bottom:22px; }
  .home-photo .home-partner-grid { grid-template-columns:1fr 1fr; margin-top:10px; gap:8px 18px; }
  .home-photo .home-partner-logo,.home-photo .home-partner-logo img { height:38px; }
- .home-photo .photo-pair { padding:76px 0; }
+ .home-photo .photo-pair { padding:32px 0; }
  .photo-about .photo-pair>div { order:0; }
  .photo-invest figure img { aspect-ratio:auto; }
- .home-photo #business .business-cards { grid-template-columns:1fr; gap:56px; }
- .home-photo #business .section-head { align-items:flex-start; margin-bottom:30px; }
+ .home-photo #business .business-cards { grid-template-columns:1fr; gap:24px; }
+ .home-photo #business .section-head { align-items:flex-start; margin-bottom:20px; }
  .home-photo #business .photo-links { gap:8px; }
  .home-photo #business .section-head a { font-size:clamp(13px,3.8vw,16px); padding:8px; }
  .home-photo #business h3 { font-size:24px; }
  .home-photo #business .business-card-body p { font-size:17px; }
  .home-photo #business .business-card-media { aspect-ratio:4/3; }
- .home-photo #business .staged-photo { aspect-ratio:1.5; }
+ .home-photo #business .terrarium-cover { aspect-ratio:1.5; }
  .photo-pieces>img { height:min(42vw,240px); }
  .home-photo .home-collaboration-grid { gap:16px 12px; margin:26px 0; }
  .home-photo .home-collaboration-grid img { aspect-ratio:1.1; object-fit:cover; }
@@ -222,8 +222,18 @@
  .home-photo .photo-links { gap:10px; }
  .home-photo .photo-links .btn { padding-inline:12px; font-size:15px; }
  .home-photo .photo-links a { font-size:15px; }
- .home-photo .photo-pair { padding-block:66px; }
- .home-photo #business { padding-bottom:70px; }
- .home-photo #business>.container { padding-top:68px; }
+ .home-photo .partnership-overview,.home-photo .home-contact { padding:32px 0; }
+ .home-photo #business { padding-bottom:30px; }
+ .home-photo #business>.container { padding-top:30px; }
  .home-photo .photo-story .photo-slot { grid-column:auto; grid-row:auto; }
+}
+
+.home-photo .photo-story .photo-pair { padding-bottom:20px; }
+.home-photo .recent-activities { padding:24px 0 48px; }
+.home-photo .application-link { display:inline-flex; align-items:center; min-height:44px; font-weight:700; color:var(--green); }
+@media(max-width:760px){
+ .home-photo .photo-story .photo-pair { padding-bottom:12px; }
+ .home-photo .recent-activities { padding:16px 0 32px; }
+ .home-photo #business .business-card-body p { margin:6px 0; }
+ .home-photo .home-contact-cta { gap:14px; }
 }

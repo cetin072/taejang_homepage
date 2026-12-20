@@ -38,13 +38,20 @@ for (const relativePath of [
 ]) assert.ok(fs.existsSync(path.join(root, relativePath)), `${relativePath} 공개용 최적화 사진이 존재합니다`);
 assert.match(business, /assets\/images\/minhwa\/minhwa-goods-concept-800\.webp[\s\S]*?class="staged-photo-label">연출<\/span>[\s\S]*?<figcaption>민화 굿즈 활용 예시<\/figcaption>/);
 for (const [file, expected] of Object.entries({
-  'terrarium.html': 40, 'minhwa-gallery.html': 1, 'business.html': 1, 'farm.html': 1, 'index.html': 1
+  'terrarium.html': 40, 'minhwa-gallery.html': 1, 'business.html': 1, 'farm.html': 1, 'index.html': 0
 })) {
   const html = read(file);
   const badges = file === 'terrarium.html'
     ? html.match(/class="staged-photo-label">강사 작품<\/span>/g) || []
     : html.match(/class="staged-photo-label">연출<\/(?:span|figcaption)>/g) || [];
   assert.equal(badges.length, expected, file + ' labels each staged image');
+}
+const homeGallery = read('index.html').match(/<a class="business-card-link" href="terrarium.html">[\s\S]*?<\/a>/)[0];
+assert.match(homeGallery, /강사 작품/);
+assert.doesNotMatch(homeGallery, /staged-photo-label|styling-console/);
+for (const id of ['02', '03', '04']) {
+  const asset = 'assets/images/terrarium/styling-' + id + '-a.webp';
+  assert.ok(homeGallery.includes(asset) && fs.existsSync(path.join(root, asset)), asset);
 }
 assert.match(business, /images\/homepage\/photo-05\.webp/);
 assert.match(communityEsg, /assets\/images\/business\/environment-cleanup-group\.webp|assets\/js\/community-esg\.js/);
