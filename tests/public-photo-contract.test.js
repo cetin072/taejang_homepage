@@ -16,7 +16,7 @@ const photoSlots = read('assets/js/photo-slots.js');
 const guide = read('docs/PUBLIC_HOMEPAGE_PHOTO_SLOTS.md');
 const folderGuide = read('images/homepage/README.md');
 
-assert.match(index, /data-hero-video-slider/, '현재 메인 Hero는 공식 영상 슬라이더를 유지합니다');
+assert.match(index, /class="hero-article-image"[^>]+gonggam-taejang-team\.webp/);
 assert.doesNotMatch(index, /data-photo-slot="01"/, 'PHOTO 01을 현재 메인 Hero 슬롯으로 되살리지 않습니다');
 assert.ok(exists('images/homepage/photo-01.webp'), 'PHOTO 01 과거 자산은 승인 없이 삭제하지 않습니다');
 

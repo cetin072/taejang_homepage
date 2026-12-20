@@ -456,7 +456,7 @@
   display:block;
 }
 .workplace-work-visual figcaption strong{
-  font:800 17px/1.45 var(--myeongjo);
+  font:700 17px/1.45 var(--myeongjo);
 }
 .workplace-work-visual figcaption span{
   margin-top:2px;
@@ -503,7 +503,7 @@
 .workplace-principle-list h3{
   margin:0 0 2px;
   color:var(--green-deep);
-  font:800 18px/1.45 var(--myeongjo);
+  font:700 18px/1.45 var(--myeongjo);
 }
 .workplace-principle-list p{
   margin:0;
@@ -612,7 +612,7 @@
 .contact-form-card h3{
   margin:0 0 8px;
   color:var(--green-deep);
-  font:800 24px/1.4 var(--myeongjo);
+  font:700 24px/1.4 var(--myeongjo);
 }
 .contact-form-intro{
   margin:0 0 24px;

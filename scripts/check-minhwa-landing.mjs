@@ -1,3 +1,5 @@
+import catalog from '../assets/js/resources-catalog.js';
+const productRoutes = new Set(catalog.products.map(catalog.productPath));
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
@@ -11,6 +13,10 @@ for (const m of html.matchAll(/href="#([^"]+)"/g)) assert.ok(ids.includes(m[1]),
 for (const m of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
   const ref = m[1];
   if (/^(?:https?:|mailto:|#)/.test(ref)) continue;
+  if (ref.startsWith("/products/")) {
+    assert.ok(productRoutes.has(ref), "Missing generated product: " + ref);
+    continue;
+  }
   const target = path.join(root, ref.split(/[?#]/, 1)[0]);
   assert.ok(existsSync(target) || (!path.extname(target) && existsSync(target + '.html')), 'Missing local reference: ' + ref);
 }
@@ -61,7 +67,7 @@ assert.match(card, /갤러리·활동 보기/);
 const home = read('index.html');
 const homeCard = home.match(/<a class="business-card-link" href="minhwa-gallery\.html">[\s\S]*?<\/a>/)?.[0];
 assert.ok(homeCard, 'The entire home card links to the gallery');
-assert.match(homeCard, /태장 민화 알아보기/);
+assert.match(homeCard, /<h3>태장 민화<\/h3>[\s\S]*?작품 보기 →/);
 assert.match(html, /href="why-minhwa.html"/);
 assert.match(read('scripts/build-netlify-publish.mjs'), /'minhwa-gallery\.html'/);
 console.log('PASS minhwa landing: local references, anchors, compressed images, identity, safe concept labels and gallery copy');

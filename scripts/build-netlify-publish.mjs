@@ -1,3 +1,4 @@
+import { embedPublicFonts } from './embed-public-fonts.mjs';
 import { prepareMonthlyPdf } from './build-monthly-pdf.mjs';
 import './build-promotion-editor.mjs';
 import { generateCatalog } from './generate-catalog.mjs';
@@ -129,6 +130,7 @@ await renderPublicLibrary(outputRoot);
 const generated = await generatePublicArticles({ repoRoot, outputRoot });
 const navigationPages = await inlinePublicNavigation(outputRoot);
 await bundleHomeStyles(outputRoot);
+await embedPublicFonts(outputRoot);
 await preparePublicInquiry(outputRoot, ['deploy-preview', 'branch-deploy'].includes(process.env.CONTEXT));
 await localizeOfficialThumbnails({ outputRoot });
 const archive = await generateArchiveSnapshot({ outputRoot });

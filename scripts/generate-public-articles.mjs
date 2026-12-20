@@ -130,6 +130,8 @@ function renderPackingLanding(item) {
       <div><h2 class="title" id="packing-process">포장 작업은 이렇게 이어집니다</h2>
         <p class="lead">포장 작업은 자재를 준비하는 일에서 시작해, 완성된 포장 상태를 확인하는 일로 이어집니다.</p>
         <ol class="workplace-steps" role="list">${flow}</ol>
+        <p>품목과 수량, 희망 납기를 알려 주세요. 별도 포장 기준이 있다면 함께 남겨 주세요.</p>
+        <a class="btn page-link" href="/partnership#inquiry">포장·검수 견적 문의 <span aria-hidden="true">→</span></a>
       </div>
       <figure class="workplace-illustration">
         <img src="assets/images/workplace/workplace-packing-watercolor.webp" alt="상자를 테이프로 포장하는 작업 수채화 일러스트" width="1200" height="900" loading="lazy" decoding="async">

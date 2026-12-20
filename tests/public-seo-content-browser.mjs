@@ -265,7 +265,7 @@ try {
       const ctaBox = await contact.locator('.home-contact-cta').boundingBox();
       const illustrationBox = await contact.locator('.home-contact-illustration').boundingBox();
       if (width > 760) {
-        assert.ok(buttonBox.x >= leftBox.x + leftBox.width, 'inquiry button is to the right of the original contact block');
+        assert.ok(buttonBox.x + buttonBox.width <= leftBox.x, 'B layout places the main inquiry action on the left');
         assert.ok(Math.abs((ctaBox.y + ctaBox.height / 2) - (leftBox.y + leftBox.height / 2)) < 2, 'inquiry button and illustration form a centered group beside the cards');
       } else {
         assert.ok(buttonBox.y + buttonBox.height <= leftBox.y, 'mobile inquiry button precedes secondary links');

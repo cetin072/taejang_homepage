@@ -95,7 +95,7 @@
   padding: clamp(32px, 5vw, 72px) 24px clamp(32px, 5vw, 72px) max(24px, calc((100vw - 1200px) / 2));
 }
 .mh-hero h1 {
-  font: 800 clamp(38px, 5.2vw, 74px)/1.2 var(--myeongjo);
+  font: 700 clamp(38px, 5.2vw, 74px)/1.2 var(--myeongjo);
   letter-spacing: -.065em;
   color: #fffaf0;
 }
@@ -158,7 +158,7 @@
   color: #9c4c39;
   font: 700 15px/1.25 var(--myeongjo, serif);
 }
-.mh-nameplate h2 { margin-top: 13px; font: 800 clamp(40px, 5vw, 70px)/1.22 var(--myeongjo, serif); }
+.mh-nameplate h2 { margin-top: 13px; font: 700 clamp(40px, 5vw, 70px)/1.22 var(--myeongjo, serif); }
 .mh-nameplate h2 span { display: block; font-size: .52em; margin-bottom: 4px; }
 .mh-copy p.mh-artist-lead { font-size: clamp(25px, 3vw, 38px); line-height: 1.4; color: var(--mh-green); font-weight: 800; letter-spacing: -.055em; }
 
@@ -202,7 +202,7 @@
 .mh-exhibition-view figcaption { margin-top: 12px; }
 .mh-exhibition-view figcaption p { color: var(--mh-muted); font-size: 14px; }
 .mh-artwork figcaption { margin-top: 12px; }
-.mh-artwork h3 { font: 800 clamp(19px, 2vw, 26px)/1.45 var(--myeongjo, serif); word-break: keep-all; }
+.mh-artwork h3 { font: 700 clamp(19px, 2vw, 26px)/1.45 var(--myeongjo, serif); word-break: keep-all; }
 .mh-artwork figcaption p { margin: 4px 0; color: var(--mh-muted); font-size: 14px; line-height: 1.65; word-break: keep-all; }
 .mh-artwork-label { color: var(--mh-muted); font-size: 12px; }
 .mh-custom-concept {
@@ -214,7 +214,7 @@
   padding-top: 32px;
   margin-top: 32px;
 }
-.mh-custom-concept h3 { font: 800 clamp(24px, 2.75vw, 36px)/1.4 var(--myeongjo, serif); word-break: keep-all; }
+.mh-custom-concept h3 { font: 700 clamp(24px, 2.75vw, 36px)/1.4 var(--myeongjo, serif); word-break: keep-all; }
 .mh-figure-note { margin-top: 10px; color: var(--mh-muted); font-size: 12px; }
 
 .mh-story { background: #eaf0e7; }

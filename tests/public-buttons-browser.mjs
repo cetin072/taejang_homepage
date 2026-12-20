@@ -136,10 +136,14 @@ try {
           }));
           await page.waitForTimeout(250);
           const firstPaint = await textFonts();
-          assert.ok(firstPaint.every(fonts => fonts.length && fonts.every(font => !font.isCustomFont)));
+          const expected = ['Taejang UI', 'Taejang Serif', 'Taejang Serif', 'Taejang UI'];
+          firstPaint.forEach((fonts, i) => assert.ok(fonts.length && fonts.every(font =>
+            font.isCustomFont && font.familyName === expected[i]), file + ' ' + selectors[i] + ': web font on first paint'));
+          // Exercise the external path even when every visible glyph is embedded.
+          const probe = page.evaluate(() => document.fonts.load('400 16px "Taejang UI"', '갇'));
           const lateFont = page.waitForResponse(response => response.url().endsWith('.woff2') && response.ok());
           releaseFonts();
-          await lateFont;
+          await Promise.all([lateFont, probe]);
           await page.evaluate(() => document.fonts.ready);
           assert.deepEqual(await textFonts(), firstPaint, `${file} ${width}px: text keeps its first-paint fonts`);
         } finally {
