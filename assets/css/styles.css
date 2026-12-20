@@ -1,3 +1,11 @@
+/* Match Noto's wider Hangul advance to Pretendard while embedded faces decode. */
+@font-face {
+  font-family:'Taejang UI Fallback';
+  src:local('Noto Sans CJK KR'),local('Noto Sans KR');
+  size-adjust:90%;
+  unicode-range:U+AC00-D7A3;
+  font-display:swap;
+}
 /* Public WOFF2 ranges are disjoint. The publish step embeds first-paint faces
    in this shared sheet. Extra ranges remain available for new content. */
 @font-face {
@@ -194,7 +202,7 @@
   --danger:#9A3E32;
   --shadow:0 14px 38px rgba(27,67,50,.10);
   --myeongjo:'Taejang Serif','Noto Serif KR','Noto Serif CJK KR',serif;
-  --gothic:'Taejang UI','Noto Sans KR','Noto Sans CJK KR',sans-serif;
+  --gothic:'Taejang UI','Taejang UI Fallback','Noto Sans KR','Noto Sans CJK KR',sans-serif;
   --container:1140px;
   --section:92px;
 }
@@ -510,7 +518,7 @@ button{cursor:pointer}
 .footer h3{font:700 16px/1.45 var(--myeongjo);color:#fff;margin:0 0 8px}
 .footer a,.footer p{display:block;margin:7px 0}
 .footer-return{display:flex;flex-wrap:wrap;gap:0 24px}
-.footer-return a{display:inline-flex;align-items:center;min-height:44px;text-decoration:underline;text-underline-offset:4px}
+.footer .footer-return a{display:inline-flex;align-items:center;min-height:44px;text-decoration:underline;text-underline-offset:4px}
 .footer-bottom{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:18px;font-size:13px;line-height:1.75;color:#d1dfd6}
 
 /* Listing pages */
