@@ -640,6 +640,75 @@
     return card;
   }
 
+  // Keep only this session's list position, never post bodies or search history.
+  let listState;
+  function mountPostList(target, items, role, requestLabel, requestTarget, state) {
+    const operations = role === 'operations_manager';
+    const section = el('section', '', 'dashboard-section');
+    const title = el('h2', (operations ? '플랫폼 홍보글 ' : '플랫폼 작성 공개글 ') + items.length + '건');
+    const tools = el('div', '', 'publication-tools');
+    const search = el('input');
+    search.type = 'search';
+    search.placeholder = '제목으로 검색';
+    search.setAttribute('aria-label', '공개 글 제목 검색');
+    search.value = state.query;
+    tools.append(search);
+    const jump = (node) => {
+      node.tabIndex = -1;
+      node.focus({ preventScroll: true });
+      node.scrollIntoView({ block: 'center' });
+    };
+    tools.append(button(requestLabel + ' ↓',
+      () => jump(requestTarget.querySelector('h2') || requestTarget), true));
+    if (operations) tools.append(button('휴지통·영구삭제', openArchiveManager, true));
+    const status = el('p', '', 'help');
+    status.setAttribute('role', 'status');
+    const grid = el('div', '', 'phase-c-v2-grid publication-results');
+    const cards = items.map(item => itemCard(item, role, items));
+    grid.append(...cards);
+    const normalize = value => value.normalize('NFC').trim().toLowerCase();
+    const titles = items.map(item => normalize(item.title || '제목 없음'));
+    function filter() {
+      state.query = search.value;
+      const term = normalize(search.value);
+      let count = 0;
+      cards.forEach((card, index) => {
+        card.hidden = !titles[index].includes(term);
+        if (!card.hidden) count++;
+      });
+      status.hidden = !term && items.length > 0;
+      status.textContent = !items.length ? '현재 관리할 홍보글이 없습니다.'
+        : !count ? '검색 결과가 없습니다. 다른 제목으로 검색해 주세요.'
+        : '검색 결과 ' + count + '건 / 전체 ' + items.length + '건';
+    }
+    search.addEventListener('input', filter);
+    filter();
+    section.append(title, tools, status, grid);
+    target.append(section);
+    const workspace = target.closest('.app-workspace');
+    const scroller = workspace && getComputedStyle(workspace).overflowY === 'auto'
+      ? workspace : document.scrollingElement;
+    grid.addEventListener('click', event => {
+      const card = event.target.closest('article');
+      if (!card || !event.target.closest('button')) return;
+      state.anchor = items[cards.indexOf(card)]?.content_id;
+      state.offset = card.getBoundingClientRect().top;
+      state.top = scroller.scrollTop;
+    }, true);
+    if (state.anchor) {
+      const card = cards[items.findIndex(item => item.content_id === state.anchor)];
+      const offset = state.offset;
+      const top = state.top;
+      state.anchor = null;
+      requestAnimationFrame(() => {
+        if (!section.isConnected || main()?.hidden) return;
+        scroller.scrollTop = card && !card.hidden
+          ? scroller.scrollTop + card.getBoundingClientRect().top - offset : top;
+      });
+    }
+    requestTarget.append(button('제목 검색으로 돌아가기 ↑', () => jump(search), true));
+  }
+
   async function openPublicationAdmin() {
     const currentRoute = route();
     if (!ELIGIBLE_ROLES.has(currentRoute)) return;
@@ -661,50 +730,26 @@
       const publication = results[0].status === 'fulfilled' ? results[0].value : {};
       if (results[0].status === 'rejected') throw results[0].reason;
       const requests = results[1].status === 'fulfilled' ? arr(results[1].value) : [];
+      const failed = results[1].status === 'rejected';
       const items = arr(publication?.items);
       loading.remove();
 
-      if (isOperations) {
-        const tools = document.createElement('div');
-        tools.className = 'quick-links';
-        tools.append(button('휴지통·영구삭제', openArchiveManager, true));
-        target.append(tools);
-
-        const contentSection = document.createElement('section');
-        contentSection.className = 'dashboard-section';
-        contentSection.append(el('h2', `플랫폼 홍보글 ${items.length}건`));
-        const contentGrid = document.createElement('div'); contentGrid.className = 'phase-c-v2-grid';
-        if (!items.length) contentGrid.append(el('p', '현재 관리할 홍보글이 없습니다.', 'empty'));
-        items.forEach(item => contentGrid.append(itemCard(item, currentRoute, items)));
-        contentSection.append(contentGrid);
-        target.append(contentSection);
-
-        const requestSection = document.createElement('section');
-        requestSection.className = 'dashboard-section';
-        requestSection.append(el('h2', `수정 요청 ${requests.filter(item => item.status === 'pending').length}건`));
-        const grid = document.createElement('div'); grid.className = 'phase-c-v2-grid';
-        if (!requests.length) grid.append(el('p', '현재 기존 글 수정 요청이 없습니다.', 'empty'));
-        requests.forEach(request => grid.append(requestCard(request, true)));
-        requestSection.append(grid);
-        target.append(requestSection);
-      } else {
-        const section = document.createElement('section');
-        section.className = 'dashboard-section';
-        section.append(el('h2', `플랫폼 작성 공개글 ${items.length}건`));
-        const grid = document.createElement('div'); grid.className = 'phase-c-v2-grid';
-        if (!items.length) grid.append(el('p', '현재 플랫폼에서 관리할 공개글이 없습니다.', 'empty'));
-        items.forEach(item => grid.append(itemCard(item, currentRoute)));
-        section.append(grid);
-        target.append(section, manualArchiveRequestForm());
-
-        if (requests.length) {
-          const my = document.createElement('section'); my.className = 'dashboard-section';
-          my.append(el('h2', '내 수정 요청'));
-          const requestGrid = document.createElement('div'); requestGrid.className = 'phase-c-v2-grid';
-          requests.forEach(request => requestGrid.append(requestCard(request, false)));
-          my.append(requestGrid); target.append(my);
-        }
+      const user = app().getSession?.()?.user?.id;
+      if (!listState || listState.role !== currentRoute || listState.user !== user || listState.client !== app()) {
+        listState = { role: currentRoute, user, client: app(), query: '' };
       }
+      const requestSection = el('section', '', 'dashboard-section');
+      const pending = requests.filter(item => item.status === 'pending').length;
+      const requestLabel = (isOperations ? '수정 요청' : '내 수정 요청') + (failed ? ' 조회 실패' : ' ' + pending + '건');
+      requestSection.append(el('h2', requestLabel));
+      const grid = el('div', '', 'phase-c-v2-grid');
+      if (failed) grid.append(button('수정 요청 다시 불러오기', openPublicationAdmin, true));
+      else if (!requests.length) grid.append(el('p', '현재 기존 글 수정 요청이 없습니다.', 'empty'));
+      requests.forEach(request => grid.append(requestCard(request, isOperations)));
+      requestSection.append(grid);
+      mountPostList(target, items, currentRoute, requestLabel, requestSection, listState);
+      if (!isOperations) target.append(manualArchiveRequestForm());
+      target.append(requestSection);
     } catch (error) {
       loading.textContent = friendly(error, '공개 홍보글을 불러오지 못했습니다.');
       loading.classList.add('error');

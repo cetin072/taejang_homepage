@@ -731,3 +731,12 @@
 }
 
 .employee-calendar .td-month-toggle { display:none; }
+
+.publication-tools { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:14px; }
+.publication-tools input[type="search"] { flex:1 1 220px; min-width:0; width:100%; min-height:44px; padding:10px 12px; border:1px solid var(--app-border); border-radius:6px; color:var(--app-text); background:white; font:inherit; }
+.publication-tools .button { min-height:44px; }
+.publication-results > [hidden] { display:none !important; }
+@media (max-width:620px) {
+  .publication-tools input[type="search"] { flex-basis:100%; font-size:16px; }
+  .publication-tools .button { flex:1 1 auto; }
+}
