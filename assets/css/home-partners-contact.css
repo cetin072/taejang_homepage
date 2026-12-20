@@ -106,7 +106,7 @@
 .home-photo .hero .hero-actions .btn { width:auto; min-height:56px; padding:12px 18px; font-size:17px; border-radius:8px; }
 .home-photo .hero .hero-primary,.home-photo .photo-links .btn,.home-photo .home-inquiry-trigger { background:#154b39; color:white; border:1px solid #154b39; }
 .home-photo .hero .hero-secondary { border:1px solid #154b39; color:#154b39; background:white; }
-.home-photo .hero-article-link { position:relative; overflow:hidden; border-radius:14px; display:block; }
+.home-photo .hero-article-link { position:relative; overflow:hidden; border-radius:12px; display:block; }
 .home-photo .hero-article-link .hero-article-image { width:100%; height:auto; display:block; border:0; }
 .home-photo .hero-article-link figcaption { position:absolute; inset:auto auto 16px 16px; background:#0b3029e8; border-radius:7px; color:white; padding:10px 14px; max-width:90%; }
 .home-photo .hero-article-link figcaption strong { color:white; font-size:16px; line-height:1.5; }
@@ -128,12 +128,12 @@
 .home-photo .photo-pair { grid-template-columns:1fr 1fr; padding:48px 0; }
 .photo-invest { background:#f0f4ef; }
 .photo-pair figure { margin:0; }
-.photo-pair img { display:block; width:100%; height:auto; border-radius:14px; }
+.photo-pair img { display:block; width:100%; height:auto; border-radius:12px; }
 .photo-invest figure img { aspect-ratio:1.45; object-fit:cover; object-position:center 62%; }
 .photo-invest figcaption { font-size:14px; margin-top:10px; }
 .photo-links a,.home-photo .photo-more,.photo-check summary { display:inline-flex; align-items:center; min-height:44px; font-weight:700; color:#174b38; }
 .photo-check summary { cursor:pointer; font-size:15px; }
-.photo-check summary:before { content:'＋'; margin-right:6px; }
+.photo-check summary:before { content:'＋'; }
 .photo-check[open] summary:before { content:'−'; }
 .photo-about,.home-photo #business { background:#faf9f4; }
 .photo-about .photo-pair>div { order:1; }
@@ -149,7 +149,7 @@
 .home-photo #business .business-card-body p { font-size:18px; line-height:1.75; color:#35574d; margin:10px 0; min-height:0; }
 .photo-pieces { display:grid; grid-template-columns:1fr 1fr; margin-top:10px; gap:10px; }
 .business-card:first-child .photo-pieces { grid-template-columns:1fr 2.1fr; }
-.photo-pieces>img { width:100%; height:clamp(142px,13vw,200px); display:block; object-fit:cover; border-radius:10px; }
+.photo-pieces>img { width:100%; height:clamp(142px,13vw,200px); display:block; object-fit:cover; border-radius:12px; }
 .business-card:first-child .photo-pieces img { object-fit:contain; background:#f1eee6; }
 .home-photo .photo-story .photo-slot { aspect-ratio:1.36; }
 .home-photo .partnership-overview { padding:48px 0; background:#e8f1eb; }
@@ -201,8 +201,7 @@
  .home-photo #business .section-head a { font-size:clamp(13px,3.8vw,16px); padding:8px; }
  .home-photo #business h3 { font-size:24px; }
  .home-photo #business .business-card-body p { font-size:17px; }
- .home-photo #business .business-card-media { aspect-ratio:4/3; }
- .home-photo #business .terrarium-cover { aspect-ratio:1.5; }
+
  .photo-pieces>img { height:min(42vw,240px); }
  .home-photo .home-collaboration-grid { gap:16px 12px; margin:26px 0; }
  .home-photo .home-collaboration-grid img { aspect-ratio:1.1; object-fit:cover; }
@@ -216,7 +215,13 @@
 .home-photo .home-contact-cta .home-inquiry-trigger { display:flex; justify-content:center; }
 .home-photo .home-contact-cta .title { margin:0; }
 .home-photo #business .business-card-body .photo-more { margin:0; }
-.home-photo .photo-check { margin-top:4px; }
+.home-photo .photo-check { margin-top:4px; border-top:1px solid #d9dfdb; }
+.home-photo .photo-check summary { display:flex; width:100%; justify-content:space-between; min-height:48px; }
+.home-photo .photo-check summary:before { order:1; font-size:18px; }
+.home-photo .photo-check .photo-links { margin-top:12px; justify-content:space-between; }
+.home-photo .recent-activities-grid .card { border-radius:12px; overflow:hidden; }
+.home-photo #business .business-card-body .photo-more,.home-photo .photo-pair .photo-more { font-size:16px; }
+.home-photo #business .photo-pieces .photo-slot { border-radius:12px; overflow:hidden; }
 .home-photo .home-collaboration-grid a>span { gap:8px; }
 @media(max-width:760px){
  .home-photo .photo-links { gap:10px; }
