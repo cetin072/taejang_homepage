@@ -9,9 +9,16 @@ export function overdue(at,now=Date.now()){
   while(![22,1,3,12].includes(slot.getUTCHours()))slot.setUTCHours(slot.getUTCHours()-1);
   return !Number.isFinite(Date.parse(at))||Date.parse(at)<+slot||Date.parse(at)>now;
 }
+function pendingReview(s){
+  return s.id==='barodaebi' && s.stock===0 && !s.next && s.publication.status==='확인 필요'
+    && /^물품 원고 [1-9]\d*편 승인 대기(?:$| · )/.test(s.publication.detail);
+}
 export function warnings(data,s){
   const issues=new Set(s.alerts);
-  if(s.repo && s.stock===0)issues.add('원고 소진');
+  if(pendingReview(s)){
+    issues.delete('원고 소진');
+    issues.add('승인 대기');
+  }else if(s.repo && s.stock===0)issues.add('원고 소진');
   if(s.run.status==='실패')issues.add('자동화 실패');
   if(s.publication.status==='발행 지연')issues.add('발행 지연');
   if(s.health.status==='실패')issues.add('접속 실패');
@@ -24,7 +31,7 @@ export function warnings(data,s){
   if(s.health.status==='지연')issues.add('접속 지연');
   if(s.sitemap.status==='실패')issues.add('사이트맵 확인 실패');
   if(!s.latest)issues.add('최근 공개 글 미확인');
-  if(['미확정','확인 필요','확인 실패','미연동'].includes(s.publication.status))issues.add('발행 '+s.publication.status);
+  if(!pendingReview(s)&&['미확정','확인 필요','확인 실패','미연동'].includes(s.publication.status))issues.add('발행 '+s.publication.status);
   if(s.run.status==='확인 실패')issues.add('실행 확인 실패');
   if(s.ads.txt==='불일치')issues.add('판매자 ID 불일치');
   if(review(data,s,'ads')?.value==='조치 필요')issues.add('심사 조치 필요');
@@ -34,10 +41,12 @@ export function warnings(data,s){
 }
 export function followUp(s,issues){
   const has=pattern=>issues.some(w=>pattern.test(w));
+  if(s.id==='tistory'&&has(/예약 재확인/))return has(/사이트맵 확인 실패/)?'사이트맵과 티스토리 글 관리를 각각 확인하세요.':'티스토리 글 관리에서 예약을 확인하고 결과를 기록하세요.';
   if(has(/접속 실패|사이트맵 확인 실패/))return '접속과 사이트맵을 다시 확인하세요.';
   if(has(/미수신|갱신 지연|실행 확인 실패/))return '발행 기록의 수신 시각과 최근 실행을 대조하세요.';
   if(has(/자동화 실패|발행 지연/))return '운영 글과 실행 이력을 대조한 뒤 누락 단계만 복구하세요.';
   if(has(/승인 대기|검수 대기/))return '대기 중인 버전의 검수 결과를 확인하세요.';
+  if(has(/원고 1편 남음/))return '마지막 예약분 발행 전에 다음 원고를 준비하세요.';
   if(has(/원고 소진|원고 부족/))return '검수한 원고를 보충하고 다음 발행일을 확인하세요.';
   if(has(/판매자|심사/))return '판매자 정보와 광고 심사 기록을 확인하세요.';
   return '사이트 상세에서 확인 항목과 다음 예약을 대조하세요.';
@@ -81,9 +90,11 @@ export async function summary(header,app){
   }
 }
 function nextText(d,s){
+  if(pendingReview(s))return '승인 전 · 예약 없음';
   if(s.next)return when(s.next.at);
   const v=review(d,s,'schedule')?.value;
   if(!v)return s.id==='tistory'?'수동 확인 필요':s.publication.status==='완료'?'미확정':s.publication.status;
+  if(v.includes('T')&&Date.parse(v)<=Date.now())return '지난 예약 · 재확인 필요';
   return '수동 · '+(v.includes('T')?when(v):v);
 }
 function cell(label,value,note){
@@ -131,7 +142,7 @@ export function mount(target,app){
   const actor=app.getSession().user.id;
   const alive=()=>root.isConnected&&window.TaejangApp===app&&app.getSession()?.user?.id===actor;
   let data,waiting=false,only=false;
-  const check=button('지금 점검',async()=>{
+  const check=button('접속 상태 점검',async()=>{
     if(waiting)return;
     waiting=check.disabled=true;
     try{
@@ -164,7 +175,7 @@ export function mount(target,app){
     const items=d.sites.map(s=>[s,warnings(d,s)]).sort((a,b)=>b[1].length-a[1].length);
     const issues=items.reduce((n,[,w])=>n+w.length,Number(stale));
     check.hidden=!d.owner;check.disabled=waiting||!d.canRefresh;
-    notice.textContent='최근 정기 점검 '+when(d.checkedAt)+' KST · 매일 07시, 10시, 12시, 21시'+(stale?' · 점검 지연 — 최신 상태를 확인하세요.':'')+(d.owner&&d.canRefresh?' · 지금 점검은 접속 상태만 갱신합니다.':'');
+    notice.textContent='최근 정기 점검 '+when(d.checkedAt)+' KST · 매일 07시, 10시, 12시, 21시'+(stale?' · 점검 지연 — 최신 상태를 확인하세요.':'')+(d.owner&&d.canRefresh?' · 접속 점검은 원고·예약·사이트맵을 갱신하지 않습니다.':'');
     notice.className=stale?'sw-warn':'';
     const metrics=el('div',null,'sw-metrics');
     metrics.append(cell('등록 사이트',items.length+'곳'),cell('접속 정상',items.filter(([s])=>s.health.status==='정상').length+'곳'),
@@ -173,6 +184,7 @@ export function mount(target,app){
     const actions=el('div',null,'sw-head');
     const filter=button(only?'전체 보기':'확인 필요만 보기',()=>{only=!only;draw()});
     actions.append(filter,link('애드센스 ↗','https://www.google.com/adsense/'),link('검색 실적 ↗','https://search.google.com/search-console'));
+    if(d.owner)actions.append(link('정기 점검 실행 내역 ↗','https://github.com/cetin072/site-ops/actions/workflows/dashboard.yml'));
     body.replaceChildren(metrics,actions);
     const pending=items.filter(([,w])=>w.length);
     if(pending.length||stale){
@@ -196,18 +208,30 @@ export function mount(target,app){
       if(only&&!w.length)continue;
       const row=el('details',null,'sw-row'),head=el('summary'),detail=el('div',null,'sw-detail');
       row.dataset.site=s.id;row.open=openId===s.id;
-      const stock=s.stock==null?'미확인':s.stock+'편 · '+(s.stock>=4?'충분':s.stock>=2?'보충 예정':s.stock?'보충 필요':'소진');
+      const stock=pendingReview(s)?s.publication.detail.split(' · ')[0]:s.stock==null?'미확인':s.stock+'편 · '+(s.stock>=4?'충분':s.stock>=2?'보충 예정':s.stock?'보충 필요':'소진');
       const badge=cell('사이트',s.name,s.health.status+' · '+s.health.ms+'ms'+(s.healthAt&&Date.parse(s.healthAt)!==Date.parse(d.checkedAt)?' · '+when(s.healthAt):''));
       badge.className=s.health.status==='정상'?'sw-good':'sw-warn';
       head.append(badge,cell('최근 공개',s.latest?.title||'확인 불가',when(s.latest?.at)),
         cell('자동화 실행',s.run.status,when(s.run.at)),cell('다음 예약',nextText(d,s),s.next?.title),
-        cell('대기 원고',stock),cell('애드센스',review(d,s,'ads')?.value||'미확인',review(d,s,'ads') && when(review(d,s,'ads').checked_at)));
+        cell(s.id==='boothfig'?'검수 원고':pendingReview(s)?'검수 대기':'예약 원고',stock),cell('애드센스',review(d,s,'ads')?.value||'미확인',review(d,s,'ads') && when(review(d,s,'ads').checked_at)));
       if(w.length)head.append(el('span',w.join('  ·  '),'sw-warn'));
       const links=el('div',null,'sw-head');
       links.append(link('운영 사이트 ↗',s.home));
       if(s.latest)links.append(link('공개 글 ↗',s.latest.url));
       if(s.run.url)links.append(link('실행 기록 ↗',s.run.url));
       if(s.repo)links.append(link('발행 PR ↗','https://github.com/cetin072/'+s.repo+'/pulls'));
+      if(d.owner){
+        if(s.id==='tistory'){
+          links.append(link('티스토리 글 관리 ↗','https://chocoff.tistory.com/manage/posts/'));
+          detail.append(el('p','RSS에는 공개 글만 표시됩니다. 아래 기록은 티스토리의 예약을 변경하지 않습니다.'));
+        }
+        if(s.sitemap.status==='실패')links.append(link('사이트맵 열기 ↗',s.home+'sitemap.xml'));
+        if(['barogyesan','barodaebi','baromulryu'].includes(s.id)){
+          const workflow=s.id==='barodaebi'?'barodaebi-scheduled-publish':'scheduled-publish';
+          links.append(link('예약 실행 내역 ↗','https://github.com/cetin072/'+s.repo+'/actions/workflows/'+workflow+'.yml'));
+          if(s.id==='barodaebi')links.append(link('물품 원고 검수함 ↗','https://knowledge-drafts.barodaebi.pages.dev/drafts/'));
+        }
+      }
       detail.append(links);
       if(s.repo)detail.append(el('small','발행 정보 수신 '+when(s.sourceAt)));
       detail.append(el('p',s.publication.status+' · '+s.publication.detail),

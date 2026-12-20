@@ -152,3 +152,13 @@ test('A successful run cannot hide zero stock, delayed publication or missing so
  site.sourceAt=null;
  assert.match(followUp(site,list()),/수신/);
 });
+
+test('물품 검수 대기는 발행 예약과 구분하고 실패 경고를 유지한다',()=>{
+ const s={id:'barodaebi',repo:'survival-interactive-series',alerts:['원고 소진'],stock:0,sourceAt:new Date().toISOString(),
+   health:{},sitemap:{},run:{status:'실패'},publication:{status:'확인 필요',detail:'물품 원고 1편 승인 대기 · 자동 발행 예약 없음'},ads:{},latest:{}};
+ assert.deepEqual(warnings({reviews:[]},s),['승인 대기','자동화 실패']);
+ s.publication.detail='물품 원고 0편 승인 대기';
+ assert.ok(warnings({reviews:[]},s).includes('원고 소진'));
+ s.id='barogyesan';s.publication.detail='물품 원고 1편 승인 대기';
+ assert.ok(warnings({reviews:[]},s).includes('원고 소진'));
+});
