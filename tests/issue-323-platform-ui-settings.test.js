@@ -15,7 +15,6 @@ const gates = read('app/assets/capability-ui-gates.js');
 const settings = read('app/assets/platform-ui-settings.js');
 const dashboard = read('app/assets/dashboard-priority-cards.js');
 const css = read('app/assets/dashboard-shell.css');
-const support = read('app/assets/support-radar.js');
 const appUi = read('app/assets/app-ui.js');
 const migration = read('supabase/migrations/20260921235500_issue_323_platform_ui_settings.sql');
 const patch = read('supabase/migrations/20260921235900_issue_323_platform_ui_settings_patch.sql');
@@ -25,17 +24,18 @@ test('Issue 323 gives every canonical menu a stable unique key', () => {
   assert.ok(keys.length >= 25, 'canonical registry contains the full desktop menu set');
   assert.equal(new Set(keys).size, keys.length, 'canonical menu keys are unique');
   assert.match(registry, /key:'platform\.settings', label:'설정'/);
-  assert.match(registry, /key:'support\.radar', label:'지원사업 레이더'/);
-  assert.match(registry, /key:'support\.profile', label:'기업 프로필'/);
 });
 
-test('master sidebar marks menu keys and support routes while operations Settings lives in the topbar', () => {
+test('retired support menus have no loaders, entry points or distributable assets', () => {
+  assert.deepEqual(fs.readdirSync(path.join(root,'app/assets')).filter(file=>file.startsWith('support-radar')), []);
+  for (const source of [appUi, registry, shell, gates, settings, dashboard, priority, css]) {
+    assert.doesNotMatch(source, /support-radar|supportRadar|SupportRadar|support\.(profile|radar|mywork)|지원사업 관리/);
+  }
+});
+
+test('master sidebar marks menu keys while operations Settings lives in the topbar', () => {
   assert.match(shell, /node\.dataset\.menuKey = menuKey/);
   assert.match(shell, /node\.dataset\.masterMenuItem = '1'/);
-  assert.match(shell, /function openSupport\(view\)/);
-  assert.match(shell, /label: '지원사업 레이더'[\s\S]*openSupport\('radar'\)/);
-  assert.match(shell, /label: '기업 프로필'[\s\S]*openSupport\('profile'\)/);
-  assert.match(shell, /label: '내 지원사업'[\s\S]*openSupport\('mywork'\)/);
   assert.doesNotMatch(shell.slice(shell.indexOf('function masterMenuItems'), shell.indexOf('function menu')), /label: '설정'/);
   assert.match(shell, /function ensureSettingsAction\(\)/);
   assert.match(shell, /platform\.navigation\.manage/);
@@ -57,7 +57,7 @@ test('role menu visibility is display-only and composes with capability hiding',
   assert.match(settings, /get_my_navigation_visibility/);
   assert.match(settings, /save_role_navigation_visibility/);
   assert.match(settings, /reset_role_navigation_visibility/);
-  assert.match(settings, /메뉴 표시 설정은 기능 권한을 추가하지 않습니다/);
+  assert.match(settings, /업무 권한이 있는 메뉴에 표시 설정이 적용됩니다/);
 });
 
 test('operations manager can see the canonical promotion writer when capability permits', () => {
@@ -67,9 +67,9 @@ test('operations manager can see the canonical promotion writer when capability 
 });
 
 test('role menu checklist follows visibleRoles and role-specific navigation labels', () => {
-  assert.match(settings, /filter\(item=>navigation\.visibleForRole\?\.\(item,select\.value\)!==false\)/);
+  assert.match(settings, /if\(isRole && navigation\.visibleForRole\?\.\(item,target\.id\)===false\) continue/);
   assert.match(settings, /item\.roleLabels\?\.\[roleCode\] \|\| item\.label/);
-  assert.match(settings, /settingsCheckbox\(item,overrides\.has\(item\.key\)\?overrides\.get\(item\.key\):true,select\.value\)/);
+  assert.match(settings, /settingsCheckbox\(item,roleVisibility\.get\(item\.key\) \?\? true,target\.id\)/);
   assert.match(shell, /visibleForRole\?\.\(registryItem, _route\) === false/);
 });
 
@@ -103,15 +103,6 @@ test('dashboard editor supports drag ordering, save and reset', () => {
   assert.match(dashboard, /grid\.dataset\.layoutEditing === '1'/);
 });
 
-test('support radar keeps deep-link recovery but sidebar actions stay in the current platform', () => {
-  const setup = support.slice(support.indexOf('function setup()'), support.indexOf("document.addEventListener('taejang-app-ready'"));
-  assert.match(setup, /requestedView\(\)/);
-  assert.doesNotMatch(setup, /injectNavigation\(\)/);
-  assert.match(shell, /openSupport\('radar'\)/);
-  assert.match(shell, /openSupport\('profile'\)/);
-  assert.doesNotMatch(shell, /href: 'index\.html\?support=/);
-  assert.doesNotMatch(support, /window\.open\('index\.html\?support=/);
-});
 
 test('sidebar personal editing is operations-only and archive access lives under settings', () => {
   assert.match(settings, /function canEditSidebar\(\)/);

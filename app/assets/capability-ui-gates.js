@@ -20,13 +20,9 @@
     '홍보 글 작성': ['promotion.write', 'promotion.edit_any_unpublished'],
     '보완 요청받은 글': ['promotion.edit_own', 'promotion.edit_any_unpublished'],
     '공개 홍보글 관리': ['promotion.manage_recent_public', 'promotion.archive', 'promotion.restore'],
-    '홈페이지 내용 관리': ['homepage.draft', 'homepage.review', 'homepage.approve_apply'],
-    '홈페이지 직접 수정': ['homepage.direct_edit'],
     '근태·급여관리': ['payroll.manage'],
     '출근부': ['attendance.admin_view'],
-    '근태 보정': ['attendance.correct'],
-    '지원사업 레이더': ['support_radar.management_view', 'support_radar.assigned_work'],
-    '기업 프로필': ['support_radar.management_view', 'support_radar.management_edit']
+    '근태 보정': ['attendance.correct']
   });
 
   const EMPLOYEE_ENTRY_CAPABILITIES = Object.freeze([
@@ -81,7 +77,8 @@
     if (!nav) return;
 
     [...nav.querySelectorAll('button, a')].forEach(node => {
-      const menuKey = node.dataset?.menuKey;
+      const key = node.dataset?.menuKey;
+      const menuKey = window.TaejangPlatformNavigationRegistry?.byKey?.(key)?.authorityKey || key;
       const authority = window.TaejangMenuAuthority;
       if (menuKey && authority?.decision(menuKey) !== undefined) {
         applyNavigationState(node, authority.allowed(menuKey, false), menuKey);

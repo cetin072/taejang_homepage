@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Animated, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Animated, AppState, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
   loadMyAttendanceToday,
@@ -9,16 +9,19 @@ import {
   validateAttendanceQa,
   type AttendanceEvent,
   type AttendanceEventType,
+  type AttendanceResult,
   type AttendanceToday,
 } from './attendance-api';
 import {
   AttendanceLocationError,
+  getAttendanceLocationBlocker,
   getBestAttendancePosition,
   type AttendancePosition,
 } from './attendance-location';
 import { usePlatform } from '@/src/providers/platform-provider';
 import { buildQaPreviewDay, type QaDayScenario } from '@/src/features/qa/qa-preview-state';
 
+import { syncAttendanceDiagnostics } from './attendance-diagnostics';
 import { useAttendanceFeedback } from './attendance-feedback';
 
 type ExceptionFailureCode = 'POSITION_UNAVAILABLE' | 'TIMEOUT' | 'LOCATION_UNCERTAIN';
@@ -36,6 +39,10 @@ function formatTime(value: string | null | undefined) {
 
 function completed(event: AttendanceEvent | null) {
   return Boolean(event && ['recorded', 'exception_approved', 'corrected'].includes(event.status));
+}
+
+function needsAttendanceLocation(day: AttendanceToday, eventType: AttendanceEventType) {
+  return day.remote_work !== true && day.field_work?.[eventType] !== true;
 }
 
 function attendanceLine(event: AttendanceEvent | null) {
@@ -77,6 +84,8 @@ export function AttendanceCard({
   const [busy, setBusy] = useState<AttendanceEventType | null>(null);
   const [message, setMessage] = useState('');
   const [messageError, setMessageError] = useState(false);
+  const [locationSettings, setLocationSettings] = useState<AttendanceLocationError['settings']>();
+  const [clockInLocationBlocker, setClockInLocationBlocker] = useState<AttendanceLocationError | null>();
   const [exceptionTarget, setExceptionTarget] = useState<{
     eventType: AttendanceEventType;
     failureCode: ExceptionFailureCode;
@@ -84,10 +93,28 @@ export function AttendanceCard({
   } | null>(null);
   const attempts = useRef<Record<AttendanceEventType, number>>({ clock_in: 0, clock_out: 0 });
   const readSequence = useRef(0);
+  const hasConfirmationMessage = useRef(false);
   const operation = useRef(false);
   const confirmationOpen = useRef(false);
   const feedback = useAttendanceFeedback();
   const previewMode = mode === 'preview';
+
+  const diagnostics = useCallback((action?: AttendanceEventType | 'lookup', reason?: string) => {
+    if (mode === 'record' && client && session?.user?.id) {
+      void syncAttendanceDiagnostics(client, session.user.id, action, reason);
+    }
+  }, [mode, client, session]);
+
+  const markReadFailed = useCallback(() => {
+    // A stale day must not offer a write, a location fix or a previous exception request.
+    setToday(null);
+    setClockInLocationBlocker(undefined);
+    setLocationSettings(undefined);
+    setExceptionTarget(null);
+    hasConfirmationMessage.current = true;
+    setMessage('출퇴근 정보를 불러오지 못했습니다. 연결 상태를 확인해 주세요.');
+    setMessageError(true);
+  }, []);
 
   const refresh = useCallback(async () => {
     const requestId = ++readSequence.current;
@@ -121,7 +148,23 @@ export function AttendanceCard({
       } else {
         next = await loadMyAttendanceToday(client);
       }
+      const checkLocation = mode === 'record' && next.attendance_required !== false && next.is_workday !== false
+        && next.clock_in_available !== false && (!next.clock_in || next.clock_in.status === 'exception_rejected')
+        && needsAttendanceLocation(next, 'clock_in');
       if (requestId !== readSequence.current) return null;
+      const blocker = checkLocation ? await getAttendanceLocationBlocker() : null;
+      if (requestId !== readSequence.current) return null;
+      diagnostics();
+      setClockInLocationBlocker(blocker);
+      if (hasConfirmationMessage.current) {
+        hasConfirmationMessage.current = false;
+        setMessage('');
+      }
+      if (blocker) {
+        attempts.current.clock_in = 0;
+        setExceptionTarget(current => current?.eventType === 'clock_in' ? null : current);
+        setMessage('');
+      }
       if (mode === 'preview') {
         // Simulated attendance must survive background → foreground on the
         // same simulated workday, just as a real employee's saved clock does.
@@ -138,8 +181,10 @@ export function AttendanceCard({
       return next;
     } catch {
       if (requestId !== readSequence.current) return null;
-      // Keep the existing Production/QA-server error behavior. Only preview
-      // must drop stale simulated day data when its calendar read fails.
+      if (mode === 'record') {
+        markReadFailed();
+        return null;
+      }
       if (mode === 'preview') setToday(null);
       setMessage(mode === 'preview'
         ? '서버 근무일 상태를 확인하지 못했습니다. 잠시 후 다시 시도해주세요.'
@@ -149,7 +194,7 @@ export function AttendanceCard({
     } finally {
       if (requestId === readSequence.current) setLoading(false);
     }
-  }, [client, session, mode, previewScenario]);
+  }, [client, session, mode, previewScenario, markReadFailed, diagnostics]);
 
   useEffect(() => {
     // A new QA scenario never inherits the previous scenario's simulated clock.
@@ -157,6 +202,7 @@ export function AttendanceCard({
     setQaClockInAt(null);
     setQaClockOutAt(null);
     setExceptionTarget(null);
+    setLocationSettings(undefined);
     attempts.current = { clock_in: 0, clock_out: 0 };
     if (mode === 'preview') {
       setToday(null);
@@ -171,11 +217,26 @@ export function AttendanceCard({
   }, [client, session, refresh]);
 
   useEffect(() => {
+    let blurredWhileActive = false;
     const subscription = AppState.addEventListener('change', nextState => {
+      blurredWhileActive = false;
       if (nextState === 'active') void refresh();
     });
-    return () => subscription.remove();
-  }, [refresh]);
+    // Android's notification shade can change location without leaving the active state.
+    const blur = mode === 'record' && Platform.OS === 'android'
+      ? AppState.addEventListener('blur', () => { blurredWhileActive = AppState.currentState === 'active'; })
+      : null;
+    const focus = blur && AppState.addEventListener('focus', () => {
+      if (!blurredWhileActive) return;
+      blurredWhileActive = false;
+      void refresh();
+    });
+    return () => {
+      subscription.remove();
+      blur?.remove();
+      focus?.remove();
+    };
+  }, [mode, refresh]);
 
   useEffect(() => {
     if (
@@ -204,7 +265,8 @@ export function AttendanceCard({
     today?.server_time,
   ]);
 
-  function show(text: string, error = false) {
+  function show(text: string, error = false, untilRefresh = false) {
+    hasConfirmationMessage.current = untilRefresh;
     setMessage(text);
     setMessageError(error);
   }
@@ -243,11 +305,19 @@ export function AttendanceCard({
     operation.current = true;
     setBusy(eventType);
     setExceptionTarget(null);
+    setLocationSettings(undefined);
     attempts.current[eventType] += 1;
     let position: AttendancePosition | null = null;
 
     try {
-      const latest = await loadMyAttendanceToday(client);
+      const latest = await loadMyAttendanceToday(client).catch(() => null);
+      if (!latest) {
+        diagnostics(eventType, 'READ_FAILED');
+        attempts.current[eventType] = Math.max(0, attempts.current[eventType] - 1);
+        if (mode === 'record') markReadFailed();
+        else show('검수 서버와 연결하지 못했습니다. 네트워크를 확인한 뒤 다시 시도해주세요.', true);
+        return;
+      }
       setToday(latest);
 
       const qaAttempt = mode === 'qa' && latest.attendance_required === false;
@@ -270,13 +340,21 @@ export function AttendanceCard({
         return;
       }
 
-      if (!qaAttempt && eventType === 'clock_in' && latest.clock_in_available === false) {
-        attempts.current[eventType] = Math.max(0, attempts.current[eventType] - 1);
-        show('오전 6시부터 출근할 수 있습니다.', true);
+      const label = eventType === 'clock_in' ? '출근' : '퇴근';
+      if (!qaAttempt && completed(latest[eventType])) {
+        attempts.current[eventType] = 0;
+        show(`이미 ${label} 기록이 있습니다. 기록 시간을 확인해 주세요.`, false, true);
         return;
       }
 
-      position = await getBestAttendancePosition({
+      if (!qaAttempt && eventType === 'clock_in' && latest.clock_in_available === false) {
+        attempts.current[eventType] = Math.max(0, attempts.current[eventType] - 1);
+        show(latest.field_work?.clock_in ? formatTime(latest.clock_in_available_at) + '부터 현장 출근할 수 있습니다.' : '오전 6시부터 출근할 수 있습니다.', true);
+        return;
+      }
+
+      position = !qaAttempt && !needsAttendanceLocation(latest, eventType) ? null : await getBestAttendancePosition({
+        requestPermission: mode !== 'record' || eventType !== 'clock_in',
         onStage: stage => {
           show(stage === 'improving'
             ? '위치 정확도를 확인하고 있습니다.'
@@ -288,11 +366,14 @@ export function AttendanceCard({
         ? '검수 서버에서 GPS·근무일·출입 위치를 확인하고 있습니다.'
         : '출퇴근 기록을 확인하고 있습니다.');
 
-      const result = qaAttempt
-        ? await validateAttendanceQa(client, eventType, position, Boolean(qaClockInAt))
-        : await recordAttendanceEvent(client, eventType, position);
+      // A lost response can follow a committed write. Read once, never replay the write.
+      const result: AttendanceResult = qaAttempt
+        ? await validateAttendanceQa(client, eventType, position!, Boolean(qaClockInAt))
+        : await recordAttendanceEvent(client, eventType, position).catch(() => ({}));
 
-      if (result.ok || (!qaAttempt && ['ALREADY_RECORDED', 'EXCEPTION_APPROVED'].includes(result.code || ''))) {
+      const existing = ['ALREADY_RECORDED', 'EXCEPTION_APPROVED'].includes(result.code || '');
+      const missingResponse = result.ok == null && !result.code;
+      if (result.ok || (!qaAttempt && (existing || missingResponse))) {
         attempts.current[eventType] = 0;
 
         if (qaAttempt) {
@@ -311,24 +392,39 @@ export function AttendanceCard({
           return;
         }
 
-        show(eventType === 'clock_in' ? '✓ 출근 완료 · 기록되었습니다.' : '✓ 퇴근 완료 · 기록되었습니다.');
         const confirmed = await refresh();
-        if (result.ok && !['ALREADY_RECORDED', 'EXCEPTION_APPROVED'].includes(result.code || '')
-          && completed(confirmed?.[eventType] || null)) feedback.success(eventType, { title, subtitle });
+        if (!latest.work_date || confirmed?.work_date !== latest.work_date
+          || (result.work_date && result.work_date !== latest.work_date)
+          || (latest.employee_uuid && latest.employee_uuid !== confirmed.employee_uuid)
+          || !completed(confirmed[eventType])) {
+          diagnostics(eventType, 'UNCONFIRMED');
+          if (confirmed && !confirmed[eventType]) markReadFailed();
+          const hint = confirmed?.[eventType] ? '현재 기록 상태를 확인해 주세요.' : '‘다시 확인’을 눌러 주세요.';
+          show(`${label} 기록을 확인하지 못했습니다. ${hint}`, true, true);
+          return;
+        }
+        show(`✓ ${label} 기록을 확인했습니다.`, false, true);
+        if (result.ok && !existing) feedback.success(eventType, { title, subtitle });
         return;
       }
 
-      if (result.code === 'LOCATION_UNCERTAIN') {
+      diagnostics(eventType, result.code);
+      if (result.code === 'FIELD_WORK_OUTSIDE_WINDOW') {
+        show('현장 기록 가능 시간이 아닙니다. 담당자에게 확인해주세요.', true);
+      } else if (result.code === 'INVALID_LOCATION') {
+        attempts.current[eventType] = Math.max(0, attempts.current[eventType] - 1);
+        show('위치 정보를 확인할 수 없습니다. 위치 설정을 확인한 뒤 다시 시도해 주세요.', true);
+      } else if (result.code === 'LOCATION_UNCERTAIN') {
         show(
           attempts.current[eventType] < 2
-            ? '위치가 정확하지 않습니다. 잠시 후 다시 눌러주세요.'
-            : '위치를 두 번 확인했지만 정확하지 않습니다.',
+            ? '위치가 정확하지 않습니다. 창가나 건물 입구에서 다시 눌러주세요.'
+            : '위치를 두 번 확인했지만 정확하지 않습니다. 필요하면 관리자에게 확인을 요청하세요.',
           true,
         );
         allowException(eventType, 'LOCATION_UNCERTAIN', position);
       } else if (result.code === 'OUTSIDE_GEOFENCE') {
         attempts.current[eventType] = Math.max(0, attempts.current[eventType] - 1);
-        show('회사 출근 장소 안에서만 출퇴근할 수 있습니다.', true);
+        show('등록된 근무지에서만 출퇴근할 수 있습니다.', true);
       } else if (result.code === 'CLOCK_IN_REQUIRED') {
         attempts.current[eventType] = Math.max(0, attempts.current[eventType] - 1);
         show(qaAttempt ? '먼저 검수 출근을 완료해주세요.' : '먼저 출근 처리가 완료되어야 합니다.', true);
@@ -361,14 +457,17 @@ export function AttendanceCard({
       }
     } catch (error) {
       if (error instanceof AttendanceLocationError) {
-        if (error.code === 'PERMISSION_DENIED') {
+        diagnostics(eventType, error.settings === 'device' ? 'LOCATION_DISABLED' : error.code);
+        if (mode === 'record' && eventType === 'clock_in' && (error.settings || error.code === 'PERMISSION_DENIED')) {
+          blockClockIn(error);
+        } else if (error.code === 'PERMISSION_DENIED') {
+          setLocationSettings(error.settings);
           attempts.current[eventType] = Math.max(0, attempts.current[eventType] - 1);
-          show('출퇴근을 위해 휴대폰의 위치 권한을 허용해주세요.', true);
+          show(error.message, true);
         } else {
+          setLocationSettings(error.settings);
           show(
-            attempts.current[eventType] < 2
-              ? '위치를 확인하지 못했습니다. 다시 한 번 눌러주세요.'
-              : '위치를 두 번 확인하지 못했습니다.',
+            error.settings ? error.message : `${error.message} 창가나 건물 입구에서 다시 눌러주세요.`,
             true,
           );
           allowException(eventType, error.code, position);
@@ -377,6 +476,7 @@ export function AttendanceCard({
         show('안전 검수 조건을 확인하지 못해 중단했습니다. 실제 근태 저장은 실행하지 않았습니다.', true);
       } else {
         attempts.current[eventType] = Math.max(0, attempts.current[eventType] - 1);
+        diagnostics(eventType, 'OTHER');
         show(
           mode === 'qa'
             ? '검수 서버와 연결하지 못했습니다. 네트워크를 확인한 뒤 다시 시도해주세요.'
@@ -390,11 +490,46 @@ export function AttendanceCard({
     }
   }
 
+  function blockClockIn(blocker: AttendanceLocationError) {
+    setClockInLocationBlocker(blocker);
+    setExceptionTarget(null);
+    attempts.current.clock_in = 0;
+    show('');
+  }
+
+  async function openLocationSettings() {
+    if (operation.current) return;
+    operation.current = true;
+    try {
+      if (clockInNeedsLocation && clockInLocationBlocker?.canRequestPermission) {
+        await getAttendanceLocationBlocker(true);
+        await refresh();
+      } else if (activeLocationSettings === 'device' && Platform.OS === 'android') {
+        await Linking.sendIntent('android.settings.LOCATION_SOURCE_SETTINGS');
+      } else if (activeLocationSettings === 'app') {
+        await Linking.openSettings();
+      } else {
+        await refresh();
+      }
+    } catch {
+      show('휴대폰 설정에서 위치가 켜져 있고 앱이 정확한 위치를 사용할 수 있는지 확인해주세요.', true);
+    } finally {
+      operation.current = false;
+    }
+  }
+
   async function requestException() {
-    if (mode !== 'record' || !client || !exceptionTarget || busy || operation.current) return;
+    if (mode !== 'record' || !client || !exceptionTarget || busy || loading || clockInLocationBlocked || operation.current) return;
     operation.current = true;
     setBusy(exceptionTarget.eventType);
     try {
+      if (exceptionTarget.eventType === 'clock_in') {
+        const blocker = await getAttendanceLocationBlocker();
+        if (blocker) {
+          blockClockIn(blocker);
+          return;
+        }
+      }
       const result = await requestAttendanceException(
         client,
         exceptionTarget.eventType,
@@ -405,10 +540,12 @@ export function AttendanceCard({
         throw new Error(result.code || 'REQUEST_FAILED');
       }
       show('관리자에게 확인을 요청했습니다.');
+      setLocationSettings(undefined);
       attempts.current[exceptionTarget.eventType] = 0;
       setExceptionTarget(null);
       await refresh();
     } catch {
+      diagnostics(exceptionTarget.eventType, 'EXCEPTION_FAILED');
       show('관리자 확인 요청을 처리하지 못했습니다.', true);
     } finally {
       operation.current = false;
@@ -431,7 +568,12 @@ export function AttendanceCard({
   let title = '출근하기';
   let subtitle = '회사에서 눌러주세요.';
 
-  if (previewMode && !today) {
+  const retryRead = mode === 'record' && !today;
+  if (retryRead) {
+    action = null;
+    title = '다시 확인';
+    subtitle = loading ? '' : '오늘 기록만 조회합니다';
+  } else if (previewMode && !today) {
     action = null;
     title = '근무일 상태 확인 중';
     subtitle = '근무일 정보를 확인할 수 있을 때 체험할 수 있습니다';
@@ -487,13 +629,40 @@ export function AttendanceCard({
   } else if (today?.clock_in_available === false) {
     action = null;
     title = '출근 전입니다';
-    subtitle = '오전 6시부터 출근할 수 있습니다';
+    subtitle = today.field_work?.clock_in ? formatTime(today.clock_in_available_at) + '부터 현장 출근할 수 있습니다' : '오전 6시부터 출근할 수 있습니다';
+  } else if (today?.remote_work) {
+    subtitle = '재택근무 출근을 기록해 주세요.';
   } else if (today?.holiday_work_assigned) {
     subtitle = '휴일근무일입니다 · 회사에서 눌러주세요';
   }
 
+  if (!qaMode && action && today?.field_work?.[action]) {
+    subtitle = `현장근무 · ${today.field_work.site}`;
+  }
+
+  const clockInNeedsLocation = mode === 'record' && action === 'clock_in'
+    && (!today || needsAttendanceLocation(today, 'clock_in'));
+  const clockInLocationBlocked = clockInNeedsLocation && clockInLocationBlocker !== null;
+  const activeLocationSettings = clockInNeedsLocation ? clockInLocationBlocker?.settings : locationSettings;
+  const showLocationAction = action && !loading && (
+    clockInLocationBlocked || activeLocationSettings === 'app'
+      || (activeLocationSettings === 'device' && Platform.OS === 'android')
+  );
+  const actionDisabled = loading || Boolean(busy) || feedback.turning || (!action && !retryRead) || clockInLocationBlocked;
+  if (clockInLocationBlocked) {
+    subtitle = clockInLocationBlocker?.message ?? '위치 설정을 다시 확인해 주세요.';
+  }
+
   function handleAction() {
-    if (!action || busy || loading || operation.current || feedback.locked.current || confirmationOpen.current) return;
+    if (actionDisabled || operation.current || feedback.locked.current || confirmationOpen.current) return;
+    if (retryRead) {
+      operation.current = true;
+      void refresh().then(day => {
+        if (!day) diagnostics('lookup', 'READ_FAILED');
+      }).finally(() => { operation.current = false; });
+      return;
+    }
+    if (!action) return;
     if (action === 'clock_out') {
       confirmationOpen.current = true;
       Alert.alert(
@@ -544,16 +713,16 @@ export function AttendanceCard({
       <Animated.View style={{ transform: [{ perspective: 1000 }, { rotateY: feedback.angle.interpolate({ inputRange: [-90, 90], outputRange: ['-90deg', '90deg'] }) }] }}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={loading ? '출퇴근 확인 중' : busy ? '확인 중' : feedback.face?.title || title}
-          accessibilityState={{ disabled: loading || Boolean(busy) || feedback.turning || !action, busy: Boolean(busy) || feedback.turning }}
-          accessibilityHint={action === 'clock_out' ? '퇴근 확인창을 엽니다' : undefined}
-          disabled={loading || Boolean(busy) || feedback.turning || !action}
+          accessibilityLabel={loading ? '출퇴근 확인 중' : busy ? '확인 중' : retryRead ? '기록 다시 확인' : feedback.face?.title || title}
+          accessibilityState={{ disabled: actionDisabled, busy: loading || Boolean(busy) || feedback.turning }}
+          accessibilityHint={retryRead || clockInLocationBlocked ? subtitle : action === 'clock_out' ? '퇴근 확인창을 엽니다' : undefined}
+          disabled={actionDisabled}
           onPress={handleAction}
           style={({ pressed }) => [
             styles.action,
             { minHeight },
-            (!action || loading) ? styles.actionInactive : null,
-            pressed && action ? styles.actionPressed : null,
+            ((!action && !retryRead) || loading || clockInLocationBlocked) ? styles.actionInactive : null,
+            pressed && !actionDisabled ? styles.actionPressed : null,
           ]}
         >
           <Text style={styles.actionTitle}>
@@ -589,6 +758,17 @@ export function AttendanceCard({
 
       {message ? <Text accessibilityLiveRegion="polite" style={messageError ? styles.error : styles.message}>{message}</Text> : null}
 
+      {showLocationAction ? (
+        <Pressable accessibilityRole="button" disabled={Boolean(busy)} onPress={() => void openLocationSettings()}
+          style={styles.qaResetButton}>
+          <Text style={styles.qaResetText}>
+            {clockInNeedsLocation && clockInLocationBlocker?.canRequestPermission ? '위치 권한 허용'
+              : activeLocationSettings === 'app' ? '앱 위치 권한 열기'
+                : activeLocationSettings === 'device' && Platform.OS === 'android' ? '휴대폰 위치 설정 열기' : '위치 설정 다시 확인'}
+          </Text>
+        </Pressable>
+      ) : null}
+
       {previewMode && clockedOut ? (
         <Pressable
           accessibilityRole="button"
@@ -612,7 +792,7 @@ export function AttendanceCard({
         </Pressable>
       ) : null}
 
-      {!qaMode && exceptionTarget ? (
+      {!qaMode && exceptionTarget && !clockInLocationBlocked && !loading ? (
         <Pressable
           accessibilityRole="button"
           disabled={Boolean(busy)}
@@ -629,7 +809,7 @@ export function AttendanceCard({
 const styles = StyleSheet.create({
   wrap: { gap: 9 },
   todaySummary: { gap: 7 },
-  todaySummaryTitle: { color: '#52685d', fontSize: 13, fontWeight: '600' },
+  todaySummaryTitle: { color: '#52685d', fontSize: 15, fontWeight: '600' },
   todaySummaryChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   recordChip: {
     maxWidth: '100%',
@@ -643,7 +823,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#f1f4f0',
   },
   recordChipText: { color: '#52685d', fontSize: 15, fontWeight: '600', flexShrink: 1 },
-  recordChipStatus: { color: '#52685d', fontSize: 13, flexShrink: 1 },
+  recordChipStatus: { color: '#52685d', fontSize: 15, flexShrink: 1 },
   qaBadge: {
     alignSelf: 'center',
     paddingHorizontal: 12,
@@ -651,7 +831,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: '#fff4d8',
     color: '#795b12',
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: '900',
     textAlign: 'center',
   },
@@ -703,5 +883,5 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: '#eef1ec',
   },
-  exceptionText: { color: '#173f31', fontSize: 16, fontWeight: '800' },
+  exceptionText: { textAlign: 'center', color: '#173f31', fontSize: 16, fontWeight: '800' },
 });

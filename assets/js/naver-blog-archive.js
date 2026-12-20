@@ -56,7 +56,7 @@
     thumbnail: `assets/images/archive/naver-blog-${logNo}.webp`,
     thumbnailAlt: logNo === '224367547159'
       ? '태장 작업장에서 직원들이 민화와 작업 활동을 진행하는 모습'
-      : `${summaryTitle(title)} 관련 태장 공식 블로그 대표사진`,
+      : `${summaryTitle(title)} 대표사진`,
     publishedAt: archiveDate,
     sourcePublishedAt,
     archiveDateBasis: hasExplicitActivityDate ? 'explicit-activity-date' : 'source-publication-date',

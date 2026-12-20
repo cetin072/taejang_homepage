@@ -11,7 +11,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const file = path.resolve(root, '.' + new URL(req.url, 'http://localhost').pathname);
     assert.ok(file.startsWith(root + path.sep));
-    const body = file === path.join(root, 'index.html') ? '<div data-photo-slot="04"><img alt="test"></div>' : await readFile(file);
+    const body = await readFile(file);
     res.setHeader('Content-Type', /\.m?js$/.test(file) ? 'application/javascript' : /\.css$/.test(file) ? 'text/css' : /\.webp$/.test(file) ? 'image/webp' : 'text/html');
     res.end(body);
   } catch { res.writeHead(404); res.end(); }
@@ -156,10 +156,10 @@ try {
     await writeFile(path.join(output, `results-${width}.json`), JSON.stringify(report, null, 2));
     await page.waitForFunction(() => [...document.querySelectorAll('#dashboard-main img')].every(image => image.complete && image.naturalWidth > 0));
     await page.screenshot({ path: path.join(output, `comparison-${width}.png`), fullPage: true });
-    // Actual notice upload and both homepage UI upload adapters use the same preparation.
+    // Keep the shared promotion and notice photo paths under test.
     await page.addScriptTag({ url: origin + '/app/assets/notice-media.js' });
     await page.addScriptTag({ url: origin + '/app/assets/issue-146-end-to-end.js' });
-    await page.addScriptTag({ url: origin + '/app/assets/operations-homepage-direct.js' });
+    assert.equal(await page.evaluate(() => typeof TaejangIssue146.openHomepageSlots), 'undefined');
     await page.evaluate(async () => {
       window.captured = [];
       const nativeFetch = window.fetch;
@@ -173,22 +173,7 @@ try {
       const check = (v, m) => { if (!v) throw Error(m); };
       const prepared = await photoModule.optimizeForUpload(largePhoto);
       check(captured.at(-1).options.body === prepared && uploaded.uploaded_size === prepared.size, 'notice optimized actual upload');
-      TaejangApp.getRoute = () => 'operations_manager'; TaejangApp.can = () => true;
-      TaejangApp.rpc = async name => name === 'get_homepage_content_slots' ? [{ slot_key: 'home.photo.04', page_key: 'home', slot_kind: 'image', public_path: 'index.html', selector: '[data-photo-slot="04"] > img' }] : [];
-      await TaejangIssue146.openHomepageSlots();
-      const input = document.querySelector('.issue146-form input[type=file]');
-      const data = new DataTransfer(); data.items.add(largePhoto); input.files = data.files; input.dispatchEvent(new Event('change'));
     });
-    await page.waitForFunction(() => !document.querySelector('.issue146-form input[type=file]').disabled);
-    assert.match(await page.locator('.issue146-form').innerText(), /사진 업로드 완료/);
-    assert.equal(await page.evaluate(async () => captured.at(-1).options.body === await photoModule.optimizeForUpload(largePhoto)), true);
-    await page.evaluate(async () => {
-      await TaejangOperationsHomepageDirect.openEditor('image');
-      const input = document.querySelector('.operations-homepage-form input[type=file]');
-      const data = new DataTransfer(); data.items.add(largePhoto); input.files = data.files; input.dispatchEvent(new Event('change'));
-    });
-    await page.waitForFunction(() => document.querySelector('.operations-homepage-form')?.textContent.includes('업로드 완료'));
-    assert.equal(await page.evaluate(async () => captured.at(-1).options.body === await photoModule.optimizeForUpload(largePhoto)), true);
     console.log('PHOTO_OPTIMIZER_BROWSER_PASS:' + width + ':' + JSON.stringify(report));
     await context.close();
   }

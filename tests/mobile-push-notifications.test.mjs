@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { createRequire } from 'node:module';
+import vm from 'node:vm';
 
 async function text(path) {
   return readFile(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -48,4 +50,125 @@ test('push infrastructure remains available without a technical setup card on th
   const native = await text('mobile/src/notifications/native-notifications.ts');
   assert.doesNotMatch(home, /registerCurrentPushDevice|중요공지 알림 준비|알림 권한 준비/);
   assert.match(native, /remotePushTokenRegistrationImplemented:\s*true/);
+});
+
+test('attendance prompt requests permission only in context and respects a device-wide seven-day cooldown', async () => {
+  const { attendanceNotificationAction } = await loadTs('mobile/src/notifications/attendance-notification-policy.ts');
+  const now = Date.UTC(2026, 10, 30);
+  const week = 7 * 24 * 60 * 60 * 1000;
+  const defaultInput = { granted: false, canAskAgain: true, channelBlocked: false, lastPromptAt: null, now };
+  assert.equal(attendanceNotificationAction(defaultInput), 'request');
+  assert.equal(attendanceNotificationAction({ ...defaultInput, canAskAgain: false }), 'settings');
+  assert.equal(attendanceNotificationAction({ ...defaultInput, granted: true }), null);
+  assert.equal(attendanceNotificationAction({ ...defaultInput, granted: true, channelBlocked: true }), 'settings');
+  assert.equal(attendanceNotificationAction({ ...defaultInput, lastPromptAt: String(now - week + 1) }), null);
+  assert.equal(attendanceNotificationAction({ ...defaultInput, lastPromptAt: String(now - week) }), 'request');
+  assert.equal(attendanceNotificationAction({ ...defaultInput, lastPromptAt: 'invalid' }), 'request');
+
+  const home = await text('mobile/app/index.tsx');
+  const prompt = await text('mobile/src/notifications/attendance-notification-prompt.tsx');
+  assert.ok(home.indexOf('<AttendanceNotificationPrompt') > home.indexOf("account_status !== 'active'"));
+  assert.match(home, /!isQaApp \? <AttendanceNotificationPrompt/);
+  assert.match(prompt, /useFocusEffect/);
+  assert.match(prompt, /pushDeviceConfiguration\(\).status !== 'ready'/);
+  assert.match(prompt, /getNotificationChannelAsync/);
+  assert.match(prompt, /text: '나중에', style: 'cancel'/);
+  assert.match(prompt, /Linking.openSettings\(\)/);
+  assert.match(prompt, /requestPermission: false/);
+});
+
+const ts = createRequire(new URL('../mobile/package.json', import.meta.url))('typescript');
+async function loadTs(path, modules = {}, globals = {}) {
+  const exports = {};
+  const code = ts.transpileModule(await text(path), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  vm.runInNewContext(code, { ...globals, exports, require: name => {
+    assert.ok(name in modules, `Unexpected dependency: ${name}`);
+    return modules[name];
+  } });
+  return exports;
+}
+
+async function simulateAttendanceHome({ granted = false, canAskAgain = true, blocked = false, last = null } = {}) {
+  const alerts = [];
+  const registration = [];
+  const appState = { currentState: 'active', addEventListener: (_event, listener) => {
+    appState.listener = listener;
+    return { remove() {} };
+  } };
+  const session = { user: { id: 'qa-account' } };
+  let launch;
+  let settingsOpened = 0;
+  const { AttendanceNotificationPrompt } = await loadTs('mobile/src/notifications/attendance-notification-prompt.tsx', {
+    'expo-router': { useFocusEffect: run => run() },
+    'expo-notifications': {
+      getPermissionsAsync: async () => ({ granted, canAskAgain }),
+      getNotificationChannelAsync: async () => ({ importance: blocked ? 0 : 4 }),
+      AndroidImportance: { NONE: 0 },
+    },
+    react: { useCallback: fn => fn, useRef: current => ({ current }) },
+    'react-native': {
+      Alert: { alert: (...args) => alerts.push(args) },
+      AppState: appState,
+      Linking: { openSettings: async () => { settingsOpened++; } },
+      Platform: { OS: 'android' },
+    },
+    '@/src/platform/secure-storage': { secureSessionStorage: {
+      getItem: async () => last, setItem: async (_key, value) => { last = value; },
+    } },
+    '@/src/providers/platform-provider': { usePlatform: () => ({
+      session, client: { auth: { getSession: async () => ({ data: { session } }) } },
+    }) },
+    './attendance-notification-policy': await loadTs('mobile/src/notifications/attendance-notification-policy.ts'),
+    './native-notifications': { nativeNotificationFoundation: { channelId: 'test' } },
+    './push-registration': {
+      pushDeviceConfiguration: () => ({ status: 'ready' }),
+      registerCurrentPushDevice: async (_client, { requestPermission }) => {
+        registration.push(requestPermission);
+        return { status: requestPermission ? 'permission_required' : 'registered' };
+      },
+    },
+  }, { setTimeout: run => { launch = run; }, clearTimeout() {} });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  AttendanceNotificationPrompt();
+  launch();
+  await settle();
+  return { alerts, registration, appState, settle, settingsOpened: () => settingsOpened, allow: () => {
+    granted = true;
+    blocked = false;
+  } };
+}
+
+test('attendance home does not request Android permission until the user taps enable', async () => {
+  const sim = await simulateAttendanceHome();
+  assert.equal(sim.alerts.length, 1);
+  assert.deepEqual(sim.registration, []);
+  sim.alerts[0][2][1].onPress();
+  await sim.settle();
+  assert.deepEqual(sim.registration, [true]);
+  sim.appState.listener('active');
+  await sim.settle();
+  assert.equal(sim.alerts.length, 1);
+});
+
+test('attendance home opens Settings for a blocked channel and registers after returning with permission', async () => {
+  const sim = await simulateAttendanceHome({ granted: true, blocked: true });
+  sim.alerts[0][2][1].onPress();
+  await sim.settle();
+  assert.equal(sim.settingsOpened(), 1);
+  assert.deepEqual(sim.registration, []);
+  sim.allow();
+  sim.appState.listener('active');
+  await sim.settle();
+  assert.deepEqual(sim.registration, [false]);
+  assert.equal(sim.alerts.length, 1);
+});
+
+test('attendance home keeps the dialog closed if already enabled or recently dismissed', async () => {
+  for (const options of [{ granted: true }, { last: String(Date.now() - 60_000) }]) {
+    const sim = await simulateAttendanceHome(options);
+    assert.equal(sim.alerts.length, 0);
+    assert.deepEqual(sim.registration, []);
+  }
 });

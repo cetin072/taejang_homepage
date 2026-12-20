@@ -59,8 +59,10 @@ let mine=await rpc('get_my_leave_context',worker);check(mine.ok,'app reads share
 check(!(await rpc('get_my_leave_context',outsider)).ok,'unlinked account cannot impersonate employee');
 check(!(await rpc('get_employee_leave_admin_context',worker)).ok,'worker cannot read all staff leave');
 check(!(await rpc('get_my_leave_context',null)).ok,'anonymous blocked');
+const firstEligible=(await rpc('get_my_leave_context',worker)).data.earliest_date;
+const firstEligibleOffset=Math.round((Date.parse(firstEligible)-Date.parse(today))/86400000);
 const early=await rpc('submit_my_leave_request',worker,{p_id:crypto.randomUUID(),p_days:[{date:add(2),portion:'full'}]});check(!early.ok&&String(early.data.message).includes('LEAVE_THREE_DAYS_REQUIRED'),'server rejects +2 days');
-const d=add(3),d2=add(4),d3=add(5),d4=add(6),d5=add(7);const calendarDays=[d,d2,d3,d4,d5].map(x=>`'${x}'`).join(',');const oldOverrides=db(`select coalesce(json_agg(c),'[]') from public.attendance_calendar_overrides c where work_date in (${calendarDays})`);
+const [d,d2,d3,d4,d5]=Array.from({length:5},(_,i)=>add(firstEligibleOffset+i));const calendarDays=[d,d2,d3,d4,d5].map(x=>`'${x}'`).join(',');const oldOverrides=db(`select coalesce(json_agg(c),'[]') from public.attendance_calendar_overrides c where work_date in (${calendarDays})`);
 db(`insert into public.attendance_calendar_overrides(work_date,is_workday,reason) values ${[d,d2,d3,d4,d5].map(x=>`('${x}',true,'Synthetic leave test')`).join(',')} on conflict(work_date) do update set is_workday=true;`);
 // Operations may review their own leave; a lead keeps the self-review guard.
 for (const [actor,tag] of [[ops,'ops'],[lead,'lead']]) {
@@ -110,11 +112,11 @@ for(const blockedPosition of [leadPosition,opsPosition]) {
 db(`update public.employees set position_id='${pos}' where id='${employee}'`);
 check((await rpc('cancel_my_leave_request',worker,{p_request_id:boundaryRequest})).ok,'boundary fixture preserves pending request for cancellation');
 const id=crypto.randomUUID(),payload=[{date:d,portion:'first_half'}];
-check((await rpc('submit_my_leave_request',worker,{p_id:id,p_days:payload})).ok,'+3 calendar days accepted');
+check((await rpc('submit_my_leave_request',worker,{p_id:id,p_days:payload})).ok,'first eligible business date accepted');
 equal((await rpc('get_my_leave_context',worker)).data.remaining,6.5,'pending request reserves 0.5');
 check((await rpc('submit_my_leave_request',worker,{p_id:id,p_days:payload})).ok,'identical retry idempotent');
 check(!(await rpc('submit_my_leave_request',worker,{p_id:id,p_days:[{date:d2,portion:'full'}]})).ok,'same ID cannot submit changed payload');
-let admin=await rpc('get_employee_leave_admin_context',lead,{p_employee_uuid:employee});check(admin.ok,'operations lead sees same request queue');equal(admin.data.requests.find(r=>r.id===id).units,.5,'same request and units on web');
+let admin=await rpc('get_employee_leave_admin_context',lead,{p_employee_uuid:employee});check(admin.ok,'operations lead sees same request queue');equal(admin.data.earliest_date,firstEligible,'admin and employee share the same cutoff');equal(admin.data.requests.find(r=>r.id===id).units,.5,'same request and units on web');
 check(!(await rpc('review_employee_leave',worker,{p_request_id:id,p_decision:'approved',p_note:'Unauthorized'})).ok,'worker cannot approve');
 check((await rpc('review_employee_leave',lead,{p_request_id:id,p_decision:'approved',p_note:'Synthetic approved'})).ok,'operations lead approves through narrow server permission');
 check((await rpc('review_employee_leave',lead,{p_request_id:id,p_decision:'approved',p_note:'Repeated approval'})).ok,'repeated approval does not double charge');
@@ -145,45 +147,109 @@ const repeatedId=crypto.randomUUID(),repeatPayload={p_id:repeatedId,p_days:[{dat
 const repeated=await Promise.all([rpc('submit_my_leave_request',worker,repeatPayload),rpc('submit_my_leave_request',worker,repeatPayload)]);
 check(repeated.every(r=>r.ok),'simultaneous identical retry returns one accepted request');
 equal((await rpc('get_my_leave_context',worker)).data.remaining,0,'identical retry does not reserve twice');await rpc('cancel_my_leave_request',worker,{p_request_id:repeatedId});
-const overrideDay=add(8);const override=await rpc('save_employee_work_override',ops,{p_employee_uuid:employee,p_values:{effective_from:overrideDay,starts_at:'10:00',ends_at:'13:00',location_id:location,reason:'Synthetic date override'}});check(override.ok,'date-specific work time RPC saves');
+const overrideDay=d4; // Its calendar override is active and all fixture requests above were cancelled.
+const override=await rpc('save_employee_work_override',ops,{p_employee_uuid:employee,p_values:{effective_from:overrideDay,starts_at:'10:00',ends_at:'13:00',location_id:location,reason:'Synthetic date override'}});check(override.ok,'date-specific work time RPC saves');
 equal(JSON.parse(db(`select public.private_employee_schedule('${employee}','${overrideDay}')`)).scheduled_minutes,180,'date exception shared projection uses 3 hours');
 check((await rpc('revoke_employee_work_override',ops,{p_id:override.data.id,p_reason:'Synthetic override revoke'})).ok,'date exception revoke keeps history');
 for(const table of ['employee_leave_accounts','employee_work_terms','employee_leave_requests','employee_leave_ledger']){
  const r=await fetchApi('/rest/v1/'+table+'?select=*',{token:worker.token});check(!r.ok||r.data.length===0,'raw '+table+' inaccessible');
 }
 check(!(await rpc('private_reconcile_leave_monthly',worker)).ok,'worker cannot control monthly batch');
-// Real SQL evaluation of the approved first reminder, inside a rollback-only fixture.
+// Real SQL evaluation of the employee reminders, inside a rollback-only fixture.
 db(`begin;
-update public.employee_reminder_policy set enabled=true,delay_minutes=5 where singleton;
+update public.employee_reminder_policy set enabled=true where singleton;
 insert into public.attendance_calendar_overrides(work_date,is_workday,reason) values('${today}',true,'Synthetic reminder day') on conflict(work_date) do update set is_workday=true;
 create function pg_temp.expect_reminder(p_expected boolean,p_kind text,p_time text,p_message text) returns void language plpgsql as $reminder$
 begin
  if public.private_attendance_reminder_due('${employee}','${today}',p_kind,('${today} '||p_time||'+09')::timestamptz) is distinct from p_expected then raise exception '%',p_message; end if;
 end $reminder$;
-select pg_temp.expect_reminder(false,'attendance.clock_in_missing','09:04:59','no early clock-in prompt');
-select pg_temp.expect_reminder(true,'attendance.clock_in_missing','09:05:00','clock-in due at five minutes');
-select pg_temp.expect_reminder(false,'attendance.clock_out_missing','13:05:00','no clock-out prompt without clock-in');
-insert into public.attendance_events(profile_id,work_date,event_type,status,event_at) values('${worker.id}','${today}','clock_in','recorded',('${today} 09:00+09')::timestamptz);
-select pg_temp.expect_reminder(false,'attendance.clock_in_missing','09:05:00','recorded clock-in suppresses prompt');
-select pg_temp.expect_reminder(false,'attendance.clock_out_missing','13:04:59','clock-out not before five minutes');
-select pg_temp.expect_reminder(true,'attendance.clock_out_missing','13:05:00','clock-out due exactly five minutes');
+select pg_temp.expect_reminder(false,'attendance.clock_in_missing','09:01:59','no early clock-in prompt');
+select pg_temp.expect_reminder(true,'attendance.clock_in_missing','09:02:00','clock-in due at two minutes');
+insert into public.attendance_events(profile_id,work_date,event_type,status,event_at) values('${worker.id}','${today}','clock_in','recorded',('${today} 09:02+09')::timestamptz);
+select pg_temp.expect_reminder(false,'attendance.clock_in_missing','09:02:00','recorded clock-in suppresses prompt at the exact boundary');
+select pg_temp.expect_reminder(false,'attendance.clock_out_missing','13:02:00','clock-out suppressed by default even after a recorded clock-in');
+savepoint recorded_clock_in;
+delete from public.attendance_events where profile_id='${worker.id}' and work_date='${today}' and event_type='clock_in';
+update public.employee_reminder_policy set clock_out_enabled=true where singleton;
+select pg_temp.expect_reminder(false,'attendance.clock_out_missing','13:02:00','opt-in still requires a recorded clock-in');
+rollback to savepoint recorded_clock_in;
+update public.employee_reminder_policy set clock_out_enabled=true where singleton;
+select pg_temp.expect_reminder(false,'attendance.clock_out_missing','13:01:59','no early clock-out prompt');
+select pg_temp.expect_reminder(true,'attendance.clock_out_missing','13:02:00','clock-out due at two minutes');
 select pg_temp.expect_reminder(true,'attendance.clock_out_missing','13:10:00','late scheduler can still claim');
 insert into public.attendance_events(profile_id,work_date,event_type,status,event_at) values('${worker.id}','${today}','clock_out','exception_pending',null);
 select pg_temp.expect_reminder(false,'attendance.clock_out_missing','13:05:00','pending exception suppresses prompt');
-update public.attendance_events set status='recorded',event_at=('${today} 13:00+09')::timestamptz where profile_id='${worker.id}' and work_date='${today}' and event_type='clock_out';
-select pg_temp.expect_reminder(false,'attendance.clock_out_missing','13:05:00','recorded clock-out suppresses prompt');
+update public.attendance_events set status='recorded',event_at=('${today} 13:02+09')::timestamptz where profile_id='${worker.id}' and work_date='${today}' and event_type='clock_out';
+select pg_temp.expect_reminder(false,'attendance.clock_out_missing','13:02:00','recorded clock-out suppresses prompt at the exact boundary');
 delete from public.attendance_events where profile_id='${worker.id}' and work_date='${today}' and event_type='clock_out';
 update public.employees set attendance_required=false where id='${employee}';
 select pg_temp.expect_reminder(false,'attendance.clock_out_missing','13:05:00','exempt employee suppressed');
-update public.employees set attendance_required=true where id='${employee}';
+update public.employees set attendance_required=true,position_id='${opsPosition}' where id='${employee}';
+select pg_temp.expect_reminder(false,'attendance.clock_out_missing','13:05:00','canonical attendance-exempt position suppressed');
+update public.employees set position_id='${pos}' where id='${employee}';
 insert into public.employee_days_off(employee_uuid,work_date,reason,created_by) values('${employee}','${today}','Synthetic holiday','${ops.id}');
 select pg_temp.expect_reminder(false,'attendance.clock_out_missing','13:05:00','holiday suppressed');
+delete from public.employee_days_off where employee_uuid='${employee}' and work_date='${today}' and reason='Synthetic holiday';
+insert into private.attendance_field_assignments(employee_uuid,work_date,site,starts_at,ends_at,field_clock_in)
+values('${employee}','${today}','Synthetic remote field office','10:00','16:00',true);
+select pg_temp.expect_reminder(false,'attendance.clock_out_missing','13:05:00','base end does not trigger when field end is later');
+select pg_temp.expect_reminder(false,'attendance.clock_out_missing','16:01:59','field ends at its scheduled time plus grace');
+select pg_temp.expect_reminder(true,'attendance.clock_out_missing','16:02:00','field clock-out uses assignment end');
+select pg_temp.expect_reminder(false,'attendance.clock_out_missing','17:01:00','no prompt after field clock-out window');
+delete from public.attendance_events where profile_id='${worker.id}' and work_date='${today}' and event_type='clock_in';
+select pg_temp.expect_reminder(false,'attendance.clock_in_missing','09:02:00','base start does not trigger field clock-in');
+select pg_temp.expect_reminder(true,'attendance.clock_in_missing','10:02:00','field clock-in uses assignment start');
+update private.attendance_field_assignments set field_clock_in=false where employee_uuid='${employee}' and work_date='${today}';
+select pg_temp.expect_reminder(true,'attendance.clock_in_missing','09:02:00','checkout-only field assignment preserves base clock-in');
+savepoint earlier_office_shift;
+update private.attendance_field_assignments set starts_at='07:00',ends_at='08:30' where employee_uuid='${employee}' and work_date='${today}';
+select pg_temp.expect_reminder(false,'attendance.clock_in_missing','07:01:59','no early reminder before temporary office shift');
+select pg_temp.expect_reminder(true,'attendance.clock_in_missing','07:02:00','earlier office start uses assigned time');
+select pg_temp.expect_reminder(false,'attendance.clock_in_missing','09:02:00','no duplicate reminder after early shift ends');
+rollback to savepoint earlier_office_shift;
+update public.employee_reminder_policy set enabled=false where singleton;
+select pg_temp.expect_reminder(false,'attendance.clock_in_missing','09:02:00','disabled policy never sends');
+update public.employee_reminder_policy set enabled=true where singleton;
+delete from private.attendance_field_assignments where employee_uuid='${employee}' and work_date='${today}';
+insert into public.employee_leave_requests(id,employee_uuid,work_date,portion,units,term_id,leave_minutes,status,submitted_by)
+select gen_random_uuid(),'${employee}','${today}','full',1,id,180,'approved','${worker.id}' from public.employee_work_terms
+where employee_uuid='${employee}' and effective_from='${today}';
+select pg_temp.expect_reminder(false,'attendance.clock_in_missing','09:02:00','approved full leave suppresses reminders');
+delete from public.employee_leave_requests where employee_uuid='${employee}' and work_date='${today}' and status='approved';
+do $claim$
+declare picked jsonb; claimed_id uuid; claim uuid:=gen_random_uuid(); take_two uuid:=gen_random_uuid();
+begin
+ -- Actual scheduler claims use the DB wall clock. Only the two-minute midnight guard cannot be widened.
+ if (now() at time zone 'Asia/Seoul')::time not between '00:02:00' and '23:58:59' then return; end if;
+ update public.employee_work_terms set starts_at='00:00',ends_at='23:59:59'
+ where employee_uuid='${employee}' and effective_from='${today}';
+ perform public.private_claim_attendance_reminders(claim,100);
+ if exists(select 1 from public.notification_deliveries where profile_id='${worker.id}') then raise exception 'no registered device must mean no delivery'; end if;
+ insert into public.notification_devices(profile_id,installation_id,provider,platform,push_token,last_seen_at)
+ values ('${worker.id}',gen_random_uuid(),'expo','android','ExpoPushToken[synthetic_old_worker_0001]',now()-interval '1 minute'),
+ ('${worker.id}',gen_random_uuid(),'expo','android','ExpoPushToken[synthetic_new_worker_0001]',now()),
+ ('${outsider.id}',gen_random_uuid(),'expo','android','ExpoPushToken[synthetic_other_0001]',now());
+ picked:=public.private_claim_attendance_reminders(claim,100);
+ if jsonb_array_length(picked)<>1 or picked->0->>'expo_push_token'<>'ExpoPushToken[synthetic_new_worker_0001]'
+  or picked->0->>'body'<>'출근을 눌러주세요.' then raise exception 'one own most recent device and short message required'; end if;
+ claimed_id:=(picked->0->>'delivery_id')::uuid;
+ update public.notification_devices set last_seen_at=now()+interval '1 minute'
+ where push_token='ExpoPushToken[synthetic_old_worker_0001]';
+ picked:=public.private_claim_attendance_reminders(take_two,100);
+ if jsonb_array_length(picked)<>0 then raise exception 'a retry must not send to a second device'; end if;
+ if exists(select 1 from public.attendance_events where profile_id='${worker.id}' and work_date='${today}') then
+  raise exception 'reminders must not record attendance';
+ end if;
+ insert into public.attendance_events(profile_id,work_date,event_type,status,event_at) values('${worker.id}','${today}','clock_in','recorded',now());
+ if public.private_validate_attendance_reminder(claimed_id,claim) then raise exception 'clock after claim must cancel push'; end if;
+end $claim$;
 rollback;`);
-check(true,'real clock-in/out reminder boundary and exclusion checks pass');
+check(true,'real reminder boundary, exclusion, device and outbox checks pass');
+check(!(await rpc('private_claim_attendance_reminders',worker,{p_claim:crypto.randomUUID(),p_limit:1})).ok,'employee cannot invoke reminder dispatcher');
 
 // Approved future leave appears immediately and changes remain manager-reviewed.
 check(!(await rpc('get_management_attention_cards',worker)).ok,'worker cannot read manager attention list');
-const futureDays=[10,11,12,13].map(add);for(const date of futureDays)db(`insert into public.attendance_calendar_overrides(work_date,is_workday,reason) values('${date}',true,'Leave change fixture') on conflict(work_date) do update set is_workday=true;`);
+const futureDays=[7,8,9,10].map(offset=>add(firstEligibleOffset+offset));for(const date of futureDays)db(`insert into public.attendance_calendar_overrides(work_date,is_workday,reason) values('${date}',true,'Leave change fixture') on conflict(work_date) do update set is_workday=true;`);
 db(`update public.employee_leave_accounts set initial_remaining=20 where employee_uuid='${employee}';`);
 const [f1,f2,f3,f4]=futureDays;const baseId=crypto.randomUUID();
 check((await rpc('submit_my_leave_request',worker,{p_id:baseId,p_days:[{date:f1,portion:'full'}]})).ok,'app submits future full leave');
@@ -202,6 +268,14 @@ check(!missingAt(f4+'T13:04:59+09:00'),'afternoon worker not due before five min
 const roster=await rpc('get_attendance_admin_today',ops,{p_work_date:f1});equal(roster.data.rows.find(r=>r.employee_uuid===employee).attendance_status.leave_portion,'full','future attendance already shows approved leave');
 equal(roster.data.rows.find(r=>r.employee_uuid===employee).attendance_status.status,'paid_leave','future attendance uses paid leave before the date');
 const projected=monthly.buildMonth({month:f1.slice(0,7),daily:{[f1]:roster.data},ledger:{rows:[]},employees:roster.data.rows,queriedAt:today+'T00:00:00+09:00'});equal(projected.rows.find(r=>r.employee_uuid===employee).cells[Number(f1.slice(8))-1].label,'연차(승인)','actual monthly attendance renderer shows server approval before use date');
+// Use the isolated DB's real month-end projection without saving a payroll draft.
+function payrollDay(date) {
+  return JSON.parse(db(`select d from public.employees e
+    cross join jsonb_array_elements(public.private_month_end_attendance('${date.slice(0,7)}-01','${today}')) r
+    cross join lateral jsonb_array_elements(r->'days') d
+    where e.id='${employee}' and r->>'employee_id'=e.employee_id and d->>'date'='${date}'`));
+}
+equal(payrollDay(f1).label,'예정 연차','approved full leave reaches the draft');
 const remainingBefore=(await rpc('get_my_leave_context',worker)).data.remaining;const change=crypto.randomUUID();const changeArgs={p_id:change,p_request_id:pendingId,p_action:'amend',p_new_work_date:f2,p_new_portion:'first_half',p_reason:''};
 const changeTooSoon=await rpc('request_my_leave_change',worker,{...changeArgs,p_id:crypto.randomUUID(),p_new_work_date:add(2)});check(!changeTooSoon.ok&&String(changeTooSoon.data.message).includes('LEAVE_THREE_DAYS_REQUIRED'),'approved amendment validates three-day cutoff on server');equal(db(`select modification_count from public.employee_leave_requests where id='${pendingId}'`),'0','invalid request does not consume modification quota');
 check(!(await rpc('request_my_leave_change',outsider,changeArgs)).ok,'other employee cannot change leave');
@@ -221,6 +295,8 @@ await rpc('cancel_my_leave_request',worker,{p_request_id:conflicting});
 const reviews=await Promise.all([rpc('review_employee_leave_change',lead,{p_change_id:change,p_decision:'approved',p_note:'Approve modification'}),rpc('review_employee_leave_change',lead,{p_change_id:change,p_decision:'approved',p_note:'Retry modification'})]);check(reviews.every(x=>x.ok),'duplicate change approval idempotent');
 equal(JSON.parse(db(`select public.private_attendance_effective_status('${employee}','${f1}')`)).status,'work','old date restored immediately');
 equal(JSON.parse(db(`select public.private_attendance_effective_status('${employee}','${f2}')`)).leave_portion,'first_half','new date carries half leave');
+equal(payrollDay(f1).label,'예정 근무','amending restores the original work day in payroll');
+assert.deepEqual(payrollDay(f2),{date:f2,label:'확인 필요'},'a half day has no invented payroll duration');
 equal((await rpc('get_my_leave_context',worker)).data.remaining,remainingBefore+.5,'full-to-half change refunds exactly half');
 equal(db(`select modification_count from public.employee_leave_requests where id='${change}'`),'1','replacement inherits used quota');
 const quotaRaceBase=crypto.randomUUID();await rpc('submit_my_leave_request',worker,{p_id:quotaRaceBase,p_days:[{date:f4,portion:'full'}]});await rpc('review_employee_leave',ops,{p_request_id:quotaRaceBase,p_decision:'approved',p_note:'Quota concurrency fixture'});
@@ -242,6 +318,7 @@ check((await rpc('review_employee_leave_change',ops,{p_change_id:cancelAgain,p_d
 check((await rpc('review_employee_leave_change',ops,{p_change_id:cancelAgain,p_decision:'approved',p_note:'Repeated cancellation'})).ok,'cancellation review retry idempotent');
 equal((await rpc('get_my_leave_context',worker)).data.remaining,remainingBefore+1,'approved cancellation restores final half exactly once');
 check(!JSON.parse(db(`select public.private_attendance_effective_status('${employee}','${f2}')`)).leave_request_id,'cancelled leave no longer appears on attendance');
+equal(payrollDay(f2).label,'예정 근무','cancellation restores the work day in payroll');
 const cancelledRoster=await rpc('get_attendance_admin_today',ops,{p_work_date:f2});const cancelledMonth=monthly.buildMonth({month:f2.slice(0,7),daily:{[f2]:cancelledRoster.data},ledger:{rows:[]},employees:cancelledRoster.data.rows,queriedAt:today+'T00:00:00+09:00'});equal(cancelledMonth.rows.find(r=>r.employee_uuid===employee).cells[Number(f2.slice(8))-1].label,'근무 예정','manager approved cancellation removes leave in actual monthly renderer');
 // A fresh application never resets the employee's monthly usage.
 const rejectionBase=crypto.randomUUID();await rpc('submit_my_leave_request',worker,{p_id:rejectionBase,p_days:[{date:f3,portion:'full'}]});await rpc('review_employee_leave',ops,{p_request_id:rejectionBase,p_decision:'approved',p_note:'Quota fixture approved'});
@@ -298,4 +375,54 @@ const raceEmployee=makeBaselineEmployee();const raceArgs={...zeroArgs,p_employee
 const races=await Promise.all([rpc('initialize_employee_leave',lead,raceArgs),rpc('initialize_employee_leave',ops,{...raceArgs,p_accrued:9,p_remaining:6})]);
 equal(races.filter(r=>r.ok).length,1,'concurrent first registrations have one winner');
 const saved=JSON.parse(db(`select public.private_employee_leave_balance('${raceEmployee}')`));equal(saved.remaining,races[0].ok?5:6,'losing registration never overwrites winning baseline');
+// Admin-only short-notice registration uses the same approval and attendance rules.
+const urgentDay=add(2), urgentAmendDay=add(91);
+const urgentDays=[today,urgentDay,urgentAmendDay].map(day=>`'${day}'`).join(',');
+const priorUrgentOverrides=JSON.parse(db(`select coalesce(json_agg(c),'[]') from public.attendance_calendar_overrides c where work_date in (${urgentDays})`));
+db(`insert into public.attendance_calendar_overrides(work_date,is_workday,reason)
+ select d,true,'Synthetic urgent leave' from unnest(array[${urgentDays}]::date[]) d
+ on conflict(work_date) do update set is_workday=true`);
+const urgentId=crypto.randomUUID();
+const urgentArgs={p_id:urgentId,p_employee_uuid:employee,p_work_date:urgentDay,p_note:'Synthetic short notice'};
+const register=(actor,args=urgentArgs)=>rpc('admin_register_urgent_employee_leave',actor,args);
+for(const actor of [worker,null])check(!(await register(actor)).ok,'only leave managers may register on behalf');
+const firstSelfServiceDay=(await rpc('get_my_leave_context',worker)).data.earliest_date;
+for(const day of [add(-1),firstSelfServiceDay]){
+ const denied=await register(ops,{...urgentArgs,p_work_date:day});
+ check(!denied.ok&&denied.data.message==='URGENT_LEAVE_DATE_REQUIRED','admin cannot register a past day or a day open to employee self-service');
+}
+const retiredUrgent=await register(ops,{...urgentArgs,p_employee_uuid:retiredEmployee});
+check(!retiredUrgent.ok&&retiredUrgent.data.message==='EMPLOYEE_NOT_ACTIVE','departed employee denied');
+const zeroUrgent=await register(ops,{...urgentArgs,p_employee_uuid:zeroEmployee});
+check(!zeroUrgent.ok&&zeroUrgent.data.message==='NOT_SCHEDULED_WORKDAY','unscheduled employee denied');
+check((await rpc('save_employee_work_terms',ops,{p_employee_uuid:zeroEmployee,p_values:terms})).ok,'zero balance employee schedule configured');
+const noBalance=await register(ops,{...urgentArgs,p_employee_uuid:zeroEmployee});
+check(!noBalance.ok&&noBalance.data.message==='INSUFFICIENT_LEAVE','zero balance prevents urgent leave');
+db(`update public.employees set position_id='${leadPosition}' where id='${employee}'`);
+const peer=await register(lead);
+check(!peer.ok&&peer.data.message==='PROTECTED_EMPLOYEE_REVIEW_REQUIRED','lead cannot register leave for a peer');
+db(`update public.employees set position_id='${pos}' where id='${employee}'`);
+const beforeUrgent=(await rpc('get_my_leave_context',worker)).data.remaining;
+check(beforeUrgent>=1,'urgent fixture has enough leave');
+db(`insert into public.attendance_events(profile_id,work_date,event_type,status,event_at)
+ values('${worker.id}','${today}','clock_in','recorded',('${today} 09:02+09')::timestamptz)`);
+const clockConflict=await register(ops,{...urgentArgs,p_work_date:today});
+check(!clockConflict.ok&&clockConflict.data.message==='ATTENDANCE_CONFLICT','same-day registration cannot replace an existing punch');
+db(`delete from public.attendance_events where profile_id='${worker.id}' and work_date='${today}' and event_type='clock_in'`);
+equal(db(`select count(*) from public.employee_leave_requests where id='${urgentId}'`),'0','failed approval leaves no partial request');
+const urgentRetries=await Promise.all([register(lead),register(lead)]);
+check(urgentRetries.every(r=>r.ok&&r.data.status==='approved'),'lead registers subordinate and identical concurrent retry succeeds');
+equal((await rpc('get_my_leave_context',worker)).data.remaining,beforeUrgent-1,'urgent registration charges exactly once');
+equal(JSON.parse(db(`select public.private_attendance_effective_status('${employee}','${urgentDay}')`)).status,'paid_leave','urgent registration updates paid attendance');
+const duplicate=await register(ops,{...urgentArgs,p_id:crypto.randomUUID()});
+check(!duplicate.ok&&duplicate.data.message==='LEAVE_SCHEDULE_CONFLICT','another ID cannot duplicate approved leave');
+check(!(await register(lead,{...urgentArgs,p_note:'Changed request'})).ok,'same ID cannot change registration details');
+const urgentMove=crypto.randomUUID();
+check((await rpc('admin_change_employee_leave',lead,{p_id:urgentMove,p_request_id:urgentId,p_action:'amend',p_new_work_date:urgentAmendDay,p_note:'Move registered leave'})).ok,'registering lead can later amend subordinate leave');
+equal(db(`select admin_registration_note from public.employee_leave_requests where id='${urgentMove}'`),urgentArgs.p_note,'replacement preserves original registration reason');
+equal((await rpc('get_my_leave_context',worker)).data.remaining,beforeUrgent-1,'amendment retains one day charged');
+const sameDay=await register(ops,{...urgentArgs,p_id:crypto.randomUUID(),p_work_date:today});
+check(sameDay.ok,'operations manager can register today after punch conflict is resolved');
+db(`delete from public.attendance_calendar_overrides where work_date in (${urgentDays})`);
+for(const row of priorUrgentOverrides)db(`insert into public.attendance_calendar_overrides(work_date,is_workday,reason,updated_by,updated_at) values('${row.work_date}',${row.is_workday},'Restored fixture',${row.updated_by?"'"+row.updated_by+"'":'null'},'${row.updated_at}')`);
 console.log(`LEAVE_AUTH_INTEGRATION_PASS ${assertions} assertions`);

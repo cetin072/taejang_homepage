@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { loadNavigationContract } = require('./helpers/navigation-contract');
 
 const root = path.resolve(__dirname,'..');
 const read = file => fs.readFileSync(path.join(root,file),'utf8');
@@ -19,7 +20,6 @@ const issue207 = read('app/assets/issue-207-promotion-information-ux.js');
 const workflowNavigation = read('app/assets/phase-c-workflow-navigation.js');
 const employeeManagement = read('app/assets/employee-management.js');
 const dashboardPriority = read('app/assets/dashboard-priority-cards.js');
-const supportRadar = read('app/assets/support-radar.js');
 const attendance = read('app/assets/attendance-admin.js');
 const accountApproval = read('app/assets/phase-c-account-approval.js');
 
@@ -37,7 +37,8 @@ test('Goal 327 keeps regular navigation and cards non-draggable until Settings e
 
 test('Issue 463 master notice-first sidebar and connected drag/drop', () => {
   assert.doesNotMatch(registry, /task\.manage/);
-  assert.match(priority, /label: '업무 운영', items: \['공지 관리'\]/);
+  const { registry: menuRegistry } = loadNavigationContract();
+  assert.equal(menuRegistry.sectionForItem(menuRegistry.byKey('notice.manage')).key, 'work-schedule');
   assert.doesNotMatch(shell, /업무 배정/);
   assert.match(settings,/state\.editingSidebar=true;\s*bindSidebarDropTargets\(\);\s*decorateEditableSidebar\(\)/);
 });
@@ -73,7 +74,7 @@ test('Goal 327 removes dead and information/schedule navigation while preserving
   assert.match(priority, /RETIRED_NAVIGATION/);
   assert.match(registry, /key:'notice\.manage', label:'공지 관리'/);
   assert.match(shell, /label: '공지 관리'[\s\S]*notice-admin-panel/);
-  assert.match(shell, /newTab: true/);
+  assert.doesNotMatch(shell, /payroll\/live\.html/);
   assert.match(shell, /node\.target = '_blank'/);
   assert.match(shell, /node\.rel = 'noopener noreferrer'/);
 });
@@ -94,7 +95,7 @@ test('Goal 327 prevents feature modules from re-owning canonical sidebar entries
   assert.doesNotMatch(issue207, /nav\.append\(|insertBefore\(/);
   assert.doesNotMatch(workflowNavigation, /navButton\('일정 캘린더'/);
   assert.match(shell, /key: 'notice\.manage'[\s\S]*공지 관리/);
-  assert.match(shell, /key: 'homepage\.content'[\s\S]*홈페이지 내용 관리/);
+  assert.doesNotMatch(shell, /key: 'homepage\.content'[\s\S]*홈페이지 내용 관리/);
   assert.match(shell, /key: 'attendance\.view'[\s\S]*출근부/);
 });
 
@@ -104,14 +105,10 @@ test('Goal 327 CSS remains balanced and hover/focus affordances avoid geometry m
   assert.doesNotMatch(hoverBlock, /\b(?:margin|padding|width|height|min-height|max-height|font-size|font-weight|transform)\s*:/);
 });
 
-test('Goal 327 uses stable dashboard keys and keeps payroll external while support stays in-platform', () => {
+test('Goal 327 uses stable dashboard keys and keeps payroll in-platform', () => {
   assert.match(dashboardPriority, /DEFAULT_CARD_KEY_ORDER/);
   assert.match(dashboardPriority, /mergeSavedOrder/);
-  assert.match(dashboardPriority, /window\.open\('payroll\/live\.html', '_blank', 'noopener,noreferrer'\)/);
-  assert.match(supportRadar, /dashboardCardKey = 'support\.radar'/);
-  assert.match(supportRadar, /button\('레이더 열기', \(\) => open\('dashboard'\)\)/);
-  assert.match(supportRadar, /button\('기업 프로필', renderProfile, true\)/);
-  assert.doesNotMatch(supportRadar, /window\.open\('index\.html\?support=/);
+  assert.match(dashboardPriority, /CustomEvent\('taejang-open-payroll'\)/);
   assert.match(attendance, /dashboardCardKey = 'attendance\.today'/);
   assert.match(accountApproval, /dashboardCardKey = 'account\.signup-requests'/);
 });

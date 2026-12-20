@@ -22,6 +22,8 @@ export async function operationsPublicTextEditChecks({apiUrl,rpc,sql,signUp,admi
  });
  for(const fields of [{p_title:'Updated title'},{p_public_body:'Updated body'},{p_summary:'Updated summary'}]) {
   const loaded=await rpc('get_operations_public_promotion_edit',admin.token,{p_content_id:own.content_id});check(loaded.ok,'authorized full original loads');equal(loaded.data.revision_id,current,'loaded optimistic revision');
+  equal(loaded.data.public_media[0].alt,'QA image','approved attachment context loads with the current revision');
+  equal(loaded.data.hero_image_url,loaded.data.public_media[0].url,'the loaded cover retains its approved URL');
   const prior=current;
   const payload={p_title:loaded.data.title,p_summary:loaded.data.summary,p_public_body:loaded.data.public_body,...fields};
   const result=await edit(own,admin,payload);check(result.ok,'title/body/summary correction allowed after 24h');current=result.data.revision_id;

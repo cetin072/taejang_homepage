@@ -19,9 +19,9 @@ test('issue 181 promotion hardening is loaded after the live workspace and targe
   assert.match(workspace, /phase-c-v2-grid/);
   assert.match(workspace, /phase-c-v2-card/);
   assert.match(workspace, /quick-links/);
-  assert.match(live, /:scope > \.phase-c-v2-grid/);
-  assert.match(live, /\.phase-c-v2-card/);
-  assert.match(live, /\.quick-links/);
+  assert.match(workspace, /attachReviewDelete\?\.\(actions, item, handoff\)/);
+  assert.match(live, /function attachReviewDelete\(actions, item, handoff\)/);
+  assert.doesNotMatch(live, /get_my_promotion_workspace|get_promotion_review_handoff|cards\[index\]/);
   assert.doesNotMatch(live, /data-pilot-review-section|pilot-review-card|pilot-review-actions/);
 });
 
@@ -43,8 +43,8 @@ test('canonical review renderer keeps approval separate from publication managem
   assert.match(workspace, /승인·운영총괄 검토/);
   assert.match(workspace, /승인·대표이사 검토/);
   assert.match(workspace, /detail\.required_stage === 'lead'[\s\S]*운영총괄 상신/);
-  assert.match(workspace, /detail\.required_stage !== 'ceo'[\s\S]*대표이사 상신/);
-  assert.match(live, /공개와 예약은 별도 발행 관리/);
+  assert.match(workspace, /requiredStage !== 'ceo'[\s\S]*대표이사 상신/);
+  assert.match(workspace, /공개와 예약은 별도 발행 관리/);
   assert.doesNotMatch(live, /승인·공개|승인·예약|홈페이지에 즉시 공개/);
 });
 
@@ -100,15 +100,16 @@ test('public feed labels official homepage blog youtube and external links disti
   assert.match(feed, /link_source_type/);
 });
 
-test('homepage major-section publication boundary remains operations-manager final', () => {
+test('page editing is retired while published post requests retain their distinct path', () => {
   const homepage = read('app/assets/issue-146-end-to-end.js');
   const capability = read('supabase/migrations/20260910110300_issue_148_homepage_capability_wrappers.sql');
   assert.match(capability, /private_actor_can\('homepage\.draft'\)/);
   assert.match(capability, /private_actor_can\('homepage\.review'\)/);
   assert.match(capability, /private_actor_can\('homepage\.approve_apply'\)/);
-  assert.match(homepage, /currentRoute === 'operations_manager'/);
-  assert.match(homepage, /운영총괄에게 상신/);
-  assert.match(homepage, /승인하고 공개 반영/);
+  assert.doesNotMatch(homepage, /openHomepageSlots|review_homepage_change_request/);
+  const publication = read('app/assets/phase-c-publication-admin.js');
+  assert.match(publication, /list_public_content_change_requests/);
+  assert.match(publication, /reviewChangeRequest/);
 });
 
 test('published promotion deletion policy remains outside the direct unpublished delete UX', () => {

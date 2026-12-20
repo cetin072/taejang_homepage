@@ -10,6 +10,61 @@ const photo = name => origin + '/storage/v1/object/public/promotion-media/' + na
 const id = '11111111-1111-4111-8111-111111111111';
 const row = { content_id: id, title: '공개 소식', content_type: 'homepage_article', public_body: '보존할 본문', public_media: [] };
 
+test('archive browser media returns fresh approved records without any blocking image probes', async () => {
+  const previous = { fetch: globalThis.fetch, Netlify: globalThis.Netlify };
+  const calls = [];
+  let published = true;
+  globalThis.Netlify = { env: { get: name => name === 'SUPABASE_URL' ? origin : 'public-anon-key' } };
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url: String(url), method: options.method });
+    assert.equal(options.method, 'POST', 'archive data must never wait on image HEAD requests');
+    return Response.json(published ? [{ ...row, editorial_slot: 1, public_media: [
+      { url: photo('broken'), alt: '승인된 대표 사진' }, { url: photo('backup') },
+      { url: 'https://foreign.supabase.co/storage/v1/object/public/promotion-media/a.jpg' },
+      { url: photo('private') + '?token=secret' }
+    ] }] : []);
+  };
+  try {
+    const request = () => feed(new Request('https://preview.example/.netlify/functions/public-promotion-feed?format=json&media=browser'));
+    const response = await request();
+    assert.match(response.headers.get('cache-control'), /no-store/);
+    const { items } = await response.json();
+    assert.equal(items[0].editorialSlot, 1);
+    assert.equal(items[0].thumbnail, photo('broken'));
+    assert.deepEqual(items[0].thumbnailCandidates, [photo('broken'), photo('backup'), policy.DEFAULT_IMAGE]);
+    let onError;
+    const image = { src: items[0].thumbnail, getAttribute() { return this.src; }, addEventListener(name, fn) { onError = fn; } };
+    policy.bind(image, items[0].thumbnailCandidates);
+    onError(); assert.equal(image.src, photo('backup'));
+    onError(); assert.equal(image.src, policy.DEFAULT_IMAGE);
+    const preview = { ...image, ownerDocument: { location: { origin: 'https://preview.example' } } };
+    preview.naturalWidth = 1200;
+    policy.bind(preview, [policy.DEFAULT_IMAGE]);
+    onError(); assert.equal(preview.src, policy.DEFAULT_IMAGE);
+    preview.naturalWidth = 0;
+    onError(); assert.equal(preview.src, '/images/og-taejang.png');
+    onError(); assert.equal(preview.src, '/images/og-taejang.png');
+    published = false;
+    assert.deepEqual((await (await request()).json()).items, [], 'a subsequent hidden record must not reappear from cached publication state');
+    assert.equal(calls.length, 2, 'one current approval query per visit, no photo probes');
+  } finally { Object.assign(globalThis, previous); }
+});
+
+test('public adapter carries editorial order and explicit unpin without promoting external links', async () => {
+  const previous={fetch:globalThis.fetch,Netlify:globalThis.Netlify};let current;
+  globalThis.Netlify={env:{get:name=>name==='SUPABASE_URL'?origin:'public-anon-key'}};
+  globalThis.fetch=async()=>Response.json([current]);
+  const read=async()=>(await(await feed(new Request('https://preview.example/.netlify/functions/public-promotion-feed?format=json'))).json()).items[0];
+  try {
+    current={...row,editorial_slot:3};assert.equal((await read()).editorialSlot,3);
+    current={...row,editorial_slot:null};assert.equal((await read()).editorialSlot,null);
+    current={...row,editorial_slot:5};assert.equal((await read()).editorialSlot,null);
+    current={...row,editorial_slot:1,external_url:'https://blog.naver.com/taejang-official/123456789'};
+    assert.equal((await read()).editorialSlot,null);
+    current={...row};assert.equal(Object.hasOwn(await read(),'editorialSlot'),false,'old database remains compatible until migration');
+  } finally {Object.assign(globalThis,previous);}
+});
+
 test('staff-written Naver blog cards open the source independently of article type or legacy source label', async () => {
   const previous = { fetch: globalThis.fetch, Netlify: globalThis.Netlify };
   let current;
@@ -49,7 +104,7 @@ test('staff-written Naver blog cards open the source independently of article ty
       current = { ...row, external_url, link_source_type: 'taejang_blog' };
       const item = await list();
       assert.equal(item.type, 'internal', String(external_url));
-      assert.equal(item.detailUrl, 'promotion.html?id=' + id);
+      assert.equal(item.detailUrl, 'promotion?id=' + id);
     }
     current = { ...row, content_type: 'external_content', external_url: 'https://example.org/article', link_source_type: 'external' };
     assert.equal((await list()).externalUrl, current.external_url, 'existing external cards remain direct');
@@ -137,7 +192,7 @@ test('feed, SSR body and crawler metadata agree on broken/photo-free/external ca
       assert.equal(list.items[0].thumbnail,expected);
       const detail=await (await feed(new Request('https://preview.example/.netlify/functions/public-promotion-feed?id='+id))).json();
       assert.equal(detail.item.public_image.url,expected);
-      const response=await edge(new Request('https://preview.example/promotion.html?id='+id),{next:async()=>new Response(readFileSync('promotion.html','utf8'))});
+      const response=await edge(new Request('https://preview.example/promotion?id='+id),{next:async()=>new Response(readFileSync('promotion.html','utf8'))});
       assert.equal(response.status,200);
       const html=await response.text();
       assert.ok(html.includes('<meta property="og:image" content="'+expected+'">'));

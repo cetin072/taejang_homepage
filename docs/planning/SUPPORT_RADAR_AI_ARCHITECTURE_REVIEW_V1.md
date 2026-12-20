@@ -1,5 +1,7 @@
 # Support Radar AI Architecture Review v1
 
+> **2026-12-15 변경**  ERP에서 지원사업 찾기, 내 지원사업, 기업 프로필과 전용 화면을 제거한다. 공고와 신청·배정 이력, 기존 서버 접근 권한은 보존한다. 외부 조사 예약은 별도로 관리한다. 아래는 변경 전 기록이다.
+
 > 최신 중앙 기준: `cetin072/ai-development-system/main/docs/AI_INTEGRATION_ARCHITECTURE_STANDARD_V1.md`
 > 중앙 문서 상태 표기: `v1 Draft`
 > 이력: architecture-candidate Issue #21은 Pilot A/B 검증 후 목적 완료로 닫혔고, 후속 PR #23을 통해 위 v1 문서가 main에 병합됨.

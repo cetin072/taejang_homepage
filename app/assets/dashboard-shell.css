@@ -146,6 +146,22 @@
 .dashboard-section h2 { margin: 0 0 14px; font-size: 1.25rem; }
 .quick-links { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .quick-links .button { min-height: 44px; }
+/* Keep record deletion distinct even when a touch device retains :hover. */
+.quick-links > .button-danger:is([data-ops-delete-employee], [data-issue181-review-delete]) {
+  margin-inline-start: auto;
+  background: #fff;
+  color: var(--app-danger);
+  border: 1px solid currentColor;
+  min-width: 88px;
+  width: auto;
+}
+.quick-links > .button-danger:is([data-ops-delete-employee], [data-issue181-review-delete]):is(:hover, :focus-visible) {
+  background: var(--app-danger);
+  color: #fff;
+}
+@media (max-width: 400px) {
+  .quick-links > .button-danger:is([data-ops-delete-employee], [data-issue181-review-delete]) { margin-top: 10px; }
+}
 
 .promotion-composer { padding: 22px; border: 1px solid var(--app-border); border-radius: var(--app-radius); background: var(--app-card); }
 .promotion-form { display: grid; gap: 14px; }
@@ -192,9 +208,7 @@
    Remove inherited 16px staff-page label margins without redesigning editors. */
 #desktop-app-shell .dashboard-main :is(
   .phase-c-board-form,
-  .operations-homepage-form form,
-  .operations-writer form,
-  .support-radar-form
+  .operations-writer form
 ) label {
   min-width: 0;
   margin: 0;
@@ -212,10 +226,10 @@
 #desktop-app-shell .app-compact-fields > :is(.app-check-field,.phase-c-signup-check) { align-self:end; }
 #desktop-app-shell .dashboard-main :is(.check-label,.phase-c-signup-check) { margin:0; min-height:44px; align-items:center; line-height:1.5; }
 #desktop-app-shell .dashboard-main :is(.check-label,.phase-c-signup-check) input[type="checkbox"] { flex:0 0 22px; width:22px; height:22px; min-height:22px; margin:0; padding:0; accent-color:var(--app-brand); }
-#desktop-app-shell .dashboard-main :is(.employee-form,.promotion-form,.phase-c-board-form,.operations-homepage-form form,.operations-writer form,.phase-c-signup-approval-form) :is(input,select,textarea) { color:var(--app-text); }
-#desktop-app-shell .dashboard-main :is(.employee-form,.promotion-form,.phase-c-board-form,.operations-homepage-form form,.operations-writer form,.phase-c-signup-approval-form) :is(input,select,textarea):focus-visible { outline:3px solid var(--focus,#e2a700); outline-offset:2px; }
-#desktop-app-shell .dashboard-main :is(.phase-c-board-form,.operations-homepage-form form,.operations-writer form,.phase-c-signup-approval-form) label { line-height:1.5; }
-#desktop-app-shell .dashboard-main :is(.promotion-form,.phase-c-board-form,.operations-homepage-form form,.operations-writer form,.phase-c-signup-approval-card) .quick-links { padding-top:12px; border-top:1px solid var(--app-border); }
+#desktop-app-shell .dashboard-main :is(.employee-form,.promotion-form,.phase-c-board-form,.operations-writer form,.phase-c-signup-approval-form) :is(input,select,textarea) { color:var(--app-text); }
+#desktop-app-shell .dashboard-main :is(.employee-form,.promotion-form,.phase-c-board-form,.operations-writer form,.phase-c-signup-approval-form) :is(input,select,textarea):focus-visible { outline:3px solid var(--focus,#e2a700); outline-offset:2px; }
+#desktop-app-shell .dashboard-main :is(.phase-c-board-form,.operations-writer form,.phase-c-signup-approval-form) label { line-height:1.5; }
+#desktop-app-shell .dashboard-main :is(.promotion-form,.phase-c-board-form,.operations-writer form,.phase-c-signup-approval-card) .quick-links { padding-top:12px; border-top:1px solid var(--app-border); }
 #desktop-app-shell .dashboard-main .quick-links > .button { white-space:normal; overflow-wrap:anywhere; line-height:1.45; }
 @media (max-width:760px) {
   #desktop-app-shell .app-summary-list { grid-template-columns:minmax(0,1fr); }
@@ -381,6 +395,25 @@
   padding:0 6px;
   font-weight:900;
 }
+.menu-authority-panel p { margin:0; }
+.menu-authority-account { width:min(100%,26rem); }
+.menu-authority-account select { width:100%;min-width:0; }
+.menu-authority-grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));
+  align-items:stretch;
+  gap:14px;
+}
+.menu-authority-grid:empty { display:none; }
+.menu-authority-menu {
+  display:grid;
+  align-content:start;
+  gap:10px;
+  background:var(--erp-surface-soft,#f5f7fa);
+}
+.menu-authority-menu > :is(p,input) { min-width:0;overflow-wrap:anywhere; }
+.menu-authority-menu > .status-label { max-width:100%; }
+.menu-authority-menu .form-actions { justify-content:flex-end; }
 .platform-settings-check {
   display:flex;
   align-items:flex-start;
@@ -400,6 +433,14 @@
 .platform-settings-check small {
   color:var(--app-muted);
   font-size:.78rem;
+}
+.platform-settings-visibility-choice {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(6.5rem,8rem);
+  align-items:center;
+  gap:8px;
+  padding:4px 0;
+  overflow-wrap:anywhere;
 }
 .platform-settings-toggle {
   display:flex;
@@ -613,3 +654,89 @@
 @media(max-width:600px) { .personal-worklog { padding:12px; margin:16px 0; } .worklog-date-button { height:96px; padding:3px; } .worklog-event { font-size:11px; padding:1px 2px; line-height:16px; } .worklog-day-dialog { padding:16px; } }
 
 .management-attention-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px;margin:16px 0}.management-attention-cards[hidden]{display:none}.management-attention-cards ul{padding-left:20px;line-height:1.8}.management-attention-cards .dashboard-card{grid-column:auto;min-width:0;box-sizing:border-box;border-left:4px solid #315d49;overflow-wrap:anywhere}
+
+/* Same calendar grid for every employee; source text remains visible without color. */
+.employee-calendar header > h3 { flex:1 1 auto; }
+.calendar-source-company { background:#e4f1e7; }
+.employee-calendar-form { display:grid;gap:14px; }
+.employee-calendar-form label { display:grid;gap:6px;min-width:0; }
+.employee-calendar-form :is(input,textarea) { width:100%;box-sizing:border-box;min-height:44px;padding:10px;border:1px solid #b7c7bf;border-radius:8px;font:inherit; }
+.employee-calendar-form textarea { min-height:80px; }
+.employee-calendar-form details > label { margin-block:12px; }
+.employee-calendar .worklog-day-event { padding-block:12px;border-bottom:1px solid #dce3ea; }
+.employee-calendar .worklog-day-event button { margin:6px 6px 0 0; }
+.calendar-description { white-space:pre-wrap;overflow-wrap:anywhere; }
+.employee-calendar[aria-busy] .worklog-controls button { pointer-events:none;opacity:.6; }
+
+/* Internal employee/quote record review. A native modal keeps the list inert
+   while retaining its DOM, controls and scroll position. */
+@media screen {
+  dialog.erp-record-review {
+    box-sizing:border-box;position:fixed;inset:0 0 0 auto;margin:0;
+    width:min(100%,var(--erp-review-width,720px));max-width:none;
+    height:100dvh;max-height:none;overflow:auto;overscroll-behavior:contain;
+    background:var(--app-card,#fff);color:var(--app-text,#192437);
+    border:0;border-inline-start:1px solid var(--app-border,#d8e0ea);
+    border-radius:0;padding:18px clamp(12px,3vw,28px);box-shadow:-10px 0 28px #19243725;
+  }
+  dialog.erp-record-review::backdrop { background:#1c283a30; }
+  dialog.erp-quote-review { --erp-review-width:900px; }
+  @media(max-width:700px) {
+    dialog.erp-record-review { width:100%;border:0; }
+  }
+}
+
+/* Keep navigation controls separate from the sortable links. */
+#sidebar-close { display:none; }
+.menu-search { position:sticky; top:-24px; z-index:2; background:var(--sidebar-bg); padding:8px 0; }
+#menu-search {
+  width:100%; min-width:0; min-height:44px; padding:8px 12px; border:1px solid var(--sidebar-muted);
+  background:var(--sidebar-hover-bg); color:var(--sidebar-text); font:inherit; border-radius:6px;
+  color-scheme:dark;
+}
+#menu-search::placeholder { color:var(--sidebar-text); }
+#menu-search:focus-visible, #sidebar-close:focus-visible { outline:2px solid white; outline-offset:2px; }
+#menu-search-status:not(:empty) { display:block; margin-top:8px; font-size:.875rem; }
+#app-nav > .menu-filtered { display:none !important; }
+#app-nav > * { scroll-margin-top:96px; }
+#desktop-app-shell .app-user-actions [aria-current="page"] { background:var(--sidebar-active-bg); color:var(--sidebar-active-text); }
+@media (max-width:900px) {
+  .desktop-app-shell:not(.sidebar-open) .app-sidebar { visibility:hidden; box-shadow:none; }
+  .desktop-app-shell.sidebar-open::before { content:""; position:fixed; inset:0; z-index:29; background:rgba(15,23,42,.4); }
+  #sidebar-close {
+    display:block; position:absolute; top:24px; right:16px; min-height:44px; padding:0 12px;
+    background:transparent; color:inherit; border:1px solid var(--sidebar-muted); border-radius:6px; font:inherit;
+  }
+  #desktop-app-shell .app-topbar { flex-wrap:wrap; gap:8px; padding:10px 14px; }
+  #desktop-app-shell .app-topbar h1 { margin:0; word-break:keep-all; }
+  #sidebar-toggle { flex:0 0 44px; }
+  #desktop-app-shell .app-user-actions { flex-wrap:wrap; justify-content:flex-end; }
+  #desktop-app-shell .app-user-actions .button { white-space:nowrap; min-height:44px; padding:8px 12px; }
+}
+@media (max-width:620px) {
+  #desktop-app-shell .app-user-actions { width:100%; }
+  #desktop-app-shell .app-topbar h1 { font-size:1.2rem; }
+}
+
+/* A confirmed write may be followed by an unavailable list. */
+:is(#schedule-admin-message, #guidance-admin-message):has(button) {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  word-break: keep-all;
+}
+:is(#refresh-schedule-admin, #refresh-guidance-admin) { white-space: nowrap; }
+@media (max-width: 480px) {
+  :is(#schedule-admin-panel, #guidance-admin-panel) > .section-heading { flex-wrap: wrap; }
+}
+
+.employee-calendar .td-month-toggle { display:none; }
+
+.publication-tools { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:14px; }
+.publication-tools input[type="search"] { flex:1 1 220px; min-width:0; width:100%; min-height:44px; padding:10px 12px; border:1px solid var(--app-border); border-radius:6px; color:var(--app-text); background:white; font:inherit; }
+.publication-tools .button { min-height:44px; }
+.publication-results > [hidden] { display:none !important; }
+@media (max-width:620px) {
+  .publication-tools input[type="search"] { flex-basis:100%; font-size:16px; }
+  .publication-tools .button { flex:1 1 auto; }
+}

@@ -10,37 +10,28 @@ const ROOT = path.resolve(__dirname, '..');
 const routing = require(path.join(ROOT, 'staff/assets/auth-routing.js'));
 const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
-test('public homepage shows the staff entry only through the approved field pilot gate', () => {
-  const site = read('assets/js/site.js');
-  assert.match(site, /const SHOW_EMPLOYEE_ENTRY = false/);
-  assert.match(site, /const SHOW_EMPLOYEE_ENTRY_FOR_FIELD_PILOT = true/);
-  assert.match(site, /return SHOW_EMPLOYEE_ENTRY \|\| SHOW_EMPLOYEE_ENTRY_FOR_FIELD_PILOT/);
-  assert.match(site, /function syncEmployeeEntry\(\)/);
-  assert.match(site, /link\.hidden = !employeeEntryEnabled\(\)/);
-  assert.match(site, /staffLogin\.textContent = '임직원'/);
-  assert.doesNotMatch(site, /employeeIcon/);
+test('public pages reserve the employee login link for the footer', () => {
+  const publicNavPattern = /<nav class="(?:desktop|mobile)-nav"[^>]*>[\s\S]*?<\/nav>/g;
+  for (const file of fs.readdirSync(ROOT).filter(name => name.endsWith('.html'))) {
+    const html = read(file);
+    const menus = [...html.matchAll(publicNavPattern)];
+    if (!menus.length) continue;
+    for (const [menu] of menus) {
+      assert.doesNotMatch(menu, /href="(?:\.\/|\/)?staff(?:\/|")|임직원 로그인/, file);
+    }
+    const footer = html.match(/<footer class="footer">[\s\S]*?<\/footer>/)?.[0];
+    if (footer) {
+      const login = /<a href="staff\/" data-footer-staff-login aria-label="임직원">임직원<\/a>/g;
+      assert.equal([...footer.matchAll(login)].length, 1, file);
+    }
+  }
 });
 
-test('HTML owns staff/app order and pilot visibility never reorders or rebuilds navigation', () => {
-  const site = read('assets/js/site.js');
+test('public navigation and footer preserve their touch targets', () => {
   const polish = read('assets/css/site-polish.css');
-  const visual = read('assets/css/visual-hierarchy.css');
   const mobile = read('assets/css/mobile-layout-fixes.css');
 
-  assert.match(site, /function normalizedHref\(link\)/);
-  assert.match(site, /function markCurrentNavigation\(\)/);
-  assert.match(site, /function syncEmployeeEntry\(\)/);
-  const owner = site.match(/function syncEmployeeEntry\(\) \{([\s\S]*?)\n  \}/)?.[1] || '';
-  assert.match(owner, /link\.hidden = !employeeEntryEnabled\(\)/);
-  assert.doesNotMatch(owner, /insertBefore|appendChild|createElement|textContent|\.remove\(/);
-  assert.doesNotMatch(site, /PUBLIC_NAV_LINKS/);
-  assert.doesNotMatch(site, /nav\.replaceChildren\(\)/);
-  assert.doesNotMatch(site, /employeeIcon/);
-  assert.doesNotMatch(polish, /\.desktop-nav \.staff-nav|\.mobile-nav \.staff-nav/);
   assert.match(mobile, /\.mobile-nav a[\s\S]*?min-height:\s*54px/);
-  assert.doesNotMatch(visual, /\.desktop-nav.*staff-nav|\.mobile-nav.*staff-nav/, 'no fake/non-clickable staff entry or competing styles');
-  assert.match(read('assets/css/styles.css'), /\.desktop-nav \.staff-nav\{[^}]*min-height:44px/);
-
   assert.match(polish, /\.footer-bottom > div:last-child[\s\S]*?font-size:\s*0/);
   assert.match(polish, /\.footer-bottom > div:last-child a[\s\S]*?min-height:\s*44px/);
   assert.match(polish, /a \+ a::before[\s\S]*?content:\s*"·"/);
@@ -59,17 +50,12 @@ test('staff entry keeps login and sign-up as separate chosen actions', () => {
   assert.doesNotMatch(html, /설치 안내는 준비 중입니다/);
 });
 
-test('staff sign-in provides an informational employee-app guide below account actions', () => {
+test('staff sign-in places the Google option between password sign-in and account links', () => {
   const html = read('staff/index.html');
-  const css = read('staff/assets/login.css');
   const login = html.match(/<section id="login-panel"[\s\S]*?<\/section>/)?.[0] || '';
-  assert.ok(login.includes('id="login-form"'));
-  assert.match(login, /id="show-recovery"[\s\S]*?class="staff-app-guide"/, 'guide follows login and account recovery actions');
-  assert.match(login, /<aside class="staff-app-guide" aria-labelledby="staff-app-guide-title">/);
-  assert.match(login, /href="\.\.\/employee-app\.html">직원앱 소개·이용 안내 보기/);
-  assert.match(css, /\.staff-app-guide-link\{[\s\S]*?min-height:44px/);
-  assert.doesNotMatch(login, /play\.google\.com|\.apk|앱 설치하기/);
-  assert.equal((html.match(/class="staff-app-guide"/g) || []).length, 1, 'only login panel contains app guide');
+  assert.match(login, /<\/form>\s*<div id="google-signin" hidden>[\s\S]*?href="google-link\.html\?mode=signin"[\s\S]*?id="show-signup"/);
+  assert.match(login, /src="assets\/google-g\.png"[^>]*alt=""/);
+  assert.doesNotMatch(login, /staff-app-guide|employee-app\.html|play\.google\.com|\.apk/);
 });
 
 test('staff entry shows an immediate loading message before its connection check completes', () => {

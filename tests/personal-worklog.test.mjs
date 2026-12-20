@@ -29,7 +29,13 @@ function fixture(options={}){
    assert.equal(u.searchParams.get('status'),'in.(confirmed,tentative)');assert.ok(u.searchParams.get('or').includes('ends_at.gt.'));
    return Response.json([{id:'schedule',title:'합성 일정',starts_at:'2026-11-02T01:00:00Z',ends_at:null,status:'confirmed',all_day:false}]);
   }
-  assert.equal(u.pathname,'/rest/v1/work_records');assert.equal(u.searchParams.get('or'),'(action_kind.is.null,action_kind.eq.task)');assert.equal(u.searchParams.get('status'),'in.(in_progress,waiting,needs_review)');
+  assert.equal(u.pathname,'/rest/v1/work_records');
+  // The Worklog journal excludes schedule-classified source records from Task.
+  // Both OR branches are required: old rows without actionEngine.kind remain visible.
+  assert.equal(u.searchParams.get('and'),'(or(action_kind.is.null,action_kind.eq.task),or(metadata->actionEngine->>kind.is.null,metadata->actionEngine->>kind.neq.schedule))');
+  assert.equal(u.searchParams.get('or'),null,'never broaden the owner-scoped record filter');
+  assert.equal(u.searchParams.get('status'),'in.(in_progress,waiting,needs_review)');
+  if (options.records) return Response.json(options.records);
   return Response.json(options.many?Array.from({length:501},(_,i)=>({id:String(i),title:'합성 업무',status:'needs_review'})):[{id:'task',title:'합성 업무',status:'needs_review'}]);
  };
  const handler=createHandler({env:options.disabled?{...env,WORKLOG_UNIFIED_READ_ENABLED:undefined}:env,fetchImpl,now:()=>new Date('2026-11-01T16:00:00Z')});
@@ -50,3 +56,64 @@ test('old connection endpoint cannot return former project keys',async()=>{const
 test('upstream errors contain no private details',async()=>{const r=await fixture({network:true}).run();assert.equal(r.status,502);assert.deepEqual(await r.json(),{code:'WORKLOG_UNAVAILABLE'});});
 test('bounded result explicitly marks truncation',async()=>{const b=await (await fixture({many:true}).run()).json();assert.equal(b.tasks.length,500);assert.equal(b.limited,true);});
 test('missing config fails closed',async()=>{const h=createHandler({env:{}});assert.equal((await h(new Request('https://erp.test/',{headers:{Authorization:'Bearer x'}}))).status,503);});
+
+test('Task read uses owner-scoped, server-side JSON classification filters without fetching original text',async()=>{
+  const f=fixture();
+  const response=await f.run();
+  assert.equal(response.status,200);
+  const requests=f.calls.filter(c=>c.u.pathname==='/rest/v1/work_records');
+  assert.equal(requests.length,1);
+  const q=requests[0].u.searchParams;
+  assert.equal(q.get('workspace_id'),`eq.${space}`);
+  assert.equal(q.get('created_by_user_id'),`eq.${actor}`);
+  assert.equal(q.get('select'),'id,title,status,due_at,next_attention_at','originalText, metadata and private notes must not be returned');
+  assert.match(q.get('and'),/action_kind\.is\.null,action_kind\.eq\.task/);
+  assert.match(q.get('and'),/metadata->actionEngine->>kind\.is\.null,metadata->actionEngine->>kind\.neq\.schedule/);
+  assert.equal(q.get('limit'),'501');
+  assert.equal(q.get('order'),'updated_at.desc,id.asc');
+});
+
+test('titles view reads only unfinished owner titles, without calendars, notes or identifiers',async()=>{
+  const f=fixture();
+  const response=await f.run('view=titles');
+  assert.equal(response.status,200);
+  assert.match(response.headers.get('cache-control'),/private, no-store/);
+  assert.deepEqual(await response.json(),{connected:true,titles:['합성 업무'],limited:false});
+  assert.equal(f.calls.length,5);
+  assert.ok(!f.calls.some(c=>c.u.pathname.endsWith('/schedules')));
+  const {u}=f.calls.at(-1);
+  assert.equal(u.pathname,'/rest/v1/work_records');
+  assert.equal(u.searchParams.get('select'),'title');
+  assert.equal(u.searchParams.get('order'),'updated_at.desc,id.asc');
+  assert.equal(u.searchParams.get('limit'),'51');
+});
+
+test('titles view bounds recent items and rejects unexpected data without echoing private values',async()=>{
+  for(const count of [0,50,51]){
+    const records=Array.from({length:count},(_,i)=>({title:'업무 '+i,metadata:'private'}));
+    const r=await fixture({records}).run('view=titles');
+    assert.deepEqual(await r.json(),{connected:true,titles:records.slice(0,50).map(t=>t.title),limited:count>50});
+  }
+  const r=await fixture({records:[{title:{note:'private'}}]}).run('view=titles');
+  assert.equal(r.status,502);
+  assert.deepEqual(await r.json(),{code:'WORKLOG_READ_FAILED'});
+});
+
+test('titles are never queried when identity, workspace ownership or the read switch fails',async()=>{
+  for(const [reason,status] of Object.entries({inactive:403,wrongContext:403,anonymous:401,expired:401,
+    simulation:403,noSpace:403,shared:403,foreignOwner:403,member:403,disabled:503,schemaMissing:502})){
+    const f=fixture({[reason]:true});
+    assert.equal((await f.run('view=titles')).status,status,reason);
+    assert.ok(!f.calls.some(c=>/\/(work_records|schedules)$/.test(c.u.pathname)),reason);
+  }
+});
+
+test('titles view accepts no additional or repeated arguments and remains read-only',async()=>{
+  const f=fixture();
+  assert.equal((await f.run('view=titles',{})).status,401);
+  assert.equal((await f.run('view=titles',undefined,'POST')).status,405);
+  for(const query of ['view=titles&month=2026-12','view=titles&view=titles','view=titles&workspace_id='+space,'view=other']){
+    assert.equal((await f.run(query)).status,400);
+  }
+  assert.ok(!f.calls.some(c=>c.init.headers['Accept-Profile']));
+});

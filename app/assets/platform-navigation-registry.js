@@ -2,51 +2,70 @@
   'use strict';
 
   const SECTIONS = Object.freeze([
-    { key:'employee-account', label:'직원·계정' },
-    { key:'promotion', label:'홍보' },
-    { key:'homepage', label:'홈페이지' },
-    { key:'operations', label:'업무 운영' },
-    { key:'sales', label:'영업·매출' },
-    { key:'payroll', label:'근태·급여' },
-    { key:'support', label:'지원사업' },
+    { key:'strategy', label:'전략·경영관리', legacyKeys:['work-reports'] },
+    { key:'crm', label:'고객·영업관리' },
+    { key:'sales-settlement', label:'매출·정산관리', legacyKeys:['sales','logistics'] },
+    { key:'services', label:'용역 관리' },
+    { key:'people-attendance', label:'인사·근태관리', legacyKeys:['employee-account','payroll'] },
+    { key:'work-schedule', label:'업무·일정관리', legacyKeys:['work-reports','operations'] },
+    { key:'promotion-homepage', label:'홍보·홈페이지', legacyKeys:['promotion','homepage'] },
     { key:'official_channels', label:'공식 채널' }
   ]);
 
   const ITEMS = Object.freeze([
     { key:'dashboard', label:'대시보드', section:null, locked:true },
+    { key:'strategy.sites', label:'자동화 사이트 현황', section:'전략·경영관리', capabilities:[] },
+    { key:'strategy.reports', label:'내 전략보고', section:'전략·경영관리', capabilities:[], visibleRoles:['operations_manager'] },
 
-    { key:'employee.manage', label:'직원 관리', section:'직원·계정', capabilities:['employee.view_all','employee.view_scoped'] },
-    { key:'employee.new', label:'신규 직원 등록', section:'직원·계정', capabilities:['employee.create','employee.request_change'] },
-    { key:'account.approval', label:'가입 승인', section:'직원·계정', capabilities:['employee.onboard','account.approve','account.reject'] },
-    { key:'promotion.write', label:'홍보 글 작성', section:'홍보', capabilities:['promotion.write','promotion.edit_any_unpublished'], visibleRoles:['promotion_staff','promotion_lead','operations_manager'] },
-    { key:'promotion.revision', label:'보완 요청받은 글', section:'홍보', capabilities:['promotion.edit_own','promotion.edit_any_unpublished'], visibleRoles:['promotion_staff'] },
-    { key:'promotion.sent', label:'보낸 글', section:'홍보', capabilities:['promotion.write'], visibleRoles:['promotion_staff','promotion_lead','operations_manager'] },
-    { key:'promotion.review', label:'홍보 검토', roleLabels:{ operations_manager:'홍보 승인 검토' }, section:'홍보', capabilities:['promotion.review_lead','promotion.review_operations','promotion.review_ceo'], visibleRoles:['promotion_lead','operations_manager','ceo'] },
-    { key:'promotion.publication', label:'발행 관리', roleLabels:{ operations_manager:'발행 현황' }, section:'홍보', capabilities:[], visibleRoles:['promotion_lead','operations_manager'] },
-    { key:'promotion.existing', label:'공개 홍보글 관리', section:'홍보', capabilities:['promotion.manage_recent_public','promotion.archive','promotion.restore'], visibleRoles:['promotion_lead','operations_manager'] },
-    { key:'homepage.content', label:'홈페이지 내용 관리', section:'홈페이지', capabilities:['homepage.draft','homepage.review','homepage.approve_apply'] },
-    { key:'homepage.direct', label:'홈페이지 직접 수정', section:'홈페이지', capabilities:['homepage.direct_edit'] },
+    { key:'erp_sales.manage', label:'매출·정산', section:'매출·정산관리', capabilities:['erp_sales.read'], visibleRoles:['operations_manager'] },
+    { key:'erp_sales.quotation', authorityKey:'erp_sales.manage', label:'공용 견적서', section:'매출·정산관리', capabilities:['erp_sales.read'], visibleRoles:['operations_manager'] },
 
-    { key:'notice.manage', label:'공지 관리', section:'업무 운영', capabilities:['notice.manage'] },
-    { key:'erp_sales.manage', label:'기준정보·매출 관리', section:'영업·매출', capabilities:['erp_sales.read'], visibleRoles:['operations_manager'] },
-    { key:'monthly_client_documents.manage', label:'거래처 문서 관리', section:'영업·매출', capabilities:['monthly_client_documents.manage'], visibleRoles:['operations_manager'] },
-    { key:'leave.manage', label:'연차 관리', section:'근태·급여', capabilities:['leave.manage'], visibleRoles:['operations_manager','promotion_lead'] },
-    { key:'attendance.view', label:'출근부', section:'근태·급여', capabilities:['attendance.admin_view'] },
-    { key:'attendance.correct', label:'근태 보정', section:'근태·급여', capabilities:['attendance.correct'] },
-    { key:'payroll.manage', label:'근태·급여관리', section:'근태·급여', capabilities:['payroll.manage'], visibleRoles:['operations_manager'] },
+    { key:'logistics.manage', label:'물류 견적·거래', section:'매출·정산관리', capabilities:[], visibleRoles:['department_lead','promotion_lead','operations_manager','ceo'] },
 
-    { key:'support.profile', label:'기업 프로필', section:'지원사업', capabilities:['support_radar.management_view','support_radar.management_edit'] },
-    { key:'support.radar', label:'지원사업 레이더', section:'지원사업', capabilities:['support_radar.management_view'] },
-    { key:'support.mywork', label:'내 지원사업', section:'지원사업', capabilities:['support_radar.assigned_work'] },
+    { key:'erp_sales.contracts', authorityKey:'erp_sales.manage', label:'용역 계약·월 매출', section:'용역 관리', capabilities:['erp_sales.read'], visibleRoles:['operations_manager'] },
+    { key:'monthly_client_documents.manage', label:'월간 용역 서류', section:'용역 관리', capabilities:['monthly_client_documents.manage'], visibleRoles:['operations_manager'] },
+
+    { key:'employee.manage', label:'직원 관리', section:'인사·근태관리', capabilities:['employee.view_all','employee.view_scoped'] },
+    { key:'employee.organization', label:'조직도', section:'인사·근태관리', locked:true },
+    { key:'employee.new', label:'신규 직원 등록', section:'인사·근태관리', capabilities:['employee.create','employee.request_change'] },
+    { key:'account.approval', label:'직원앱 가입 승인', section:'인사·근태관리', capabilities:['employee.onboard','account.approve','account.reject'] },
+
+    { key:'attendance.view', label:'출근부', section:'인사·근태관리', capabilities:['attendance.admin_view'] },
+    { key:'attendance.correct', label:'근태 기록 보정', section:'인사·근태관리', capabilities:['attendance.correct'] },
+    { key:'leave.manage', label:'연차 관리', section:'인사·근태관리', capabilities:['leave.manage'], visibleRoles:['operations_manager','promotion_lead'] },
+    { key:'payroll.manage', label:'급여 관리', section:'인사·근태관리', capabilities:['payroll.manage'], visibleRoles:['operations_manager'] },
+    { key:'payslip.issue', label:'급여명세서', section:'인사·근태관리', capabilities:['payslip.issue'], visibleRoles:['promotion_lead'] },
+
+    { key:'daily_work.manage', label:'일일 업무일지', section:'업무·일정관리', capabilities:[], visibleRoles:['department_lead','promotion_lead','operations_manager','ceo'] },
+    { key:'notice.manage', label:'공지 관리', section:'업무·일정관리', capabilities:['notice.manage'] },
+    { key:'daily_briefing.manage', label:'일일 브리핑', section:'업무·일정관리', capabilities:['daily_briefing.manage'], visibleRoles:['operations_manager','promotion_lead'] },
+
+    { key:'promotion.write', label:'홍보 글 작성', section:'홍보·홈페이지', capabilities:['promotion.write','promotion.edit_any_unpublished'], visibleRoles:['promotion_staff','promotion_lead','operations_manager'] },
+    { key:'promotion.review', label:'승인 검토', section:'홍보·홈페이지', capabilities:['promotion.review_lead','promotion.review_operations','promotion.review_ceo'], visibleRoles:['promotion_lead','operations_manager','ceo'] },
+    { key:'promotion.revision', label:'보완 요청받은 글', section:'홍보·홈페이지', capabilities:['promotion.edit_own','promotion.edit_any_unpublished'], visibleRoles:['promotion_staff'] },
+    { key:'promotion.sent', label:'보낸 글', section:'홍보·홈페이지', capabilities:['promotion.write'], visibleRoles:['promotion_staff','promotion_lead','operations_manager'] },
+    { key:'promotion.publication', label:'발행 관리', roleLabels:{ operations_manager:'발행 현황' }, section:'홍보·홈페이지', capabilities:[], visibleRoles:['promotion_lead','operations_manager'] },
+    { key:'promotion.existing', label:'공개 글 관리', section:'홍보·홈페이지', capabilities:['promotion.manage_recent_public','promotion.archive','promotion.restore'], visibleRoles:['promotion_lead','operations_manager'] },
+
 
     { key:'platform.settings', label:'설정', section:null, capabilities:['platform.navigation.manage'], locked:true },
 
     { key:'public.homepage', label:'홈페이지', section:'공식 채널', public:true, locked:true },
     { key:'public.blog', label:'공식 블로그', section:'공식 채널', public:true, locked:true },
-    { key:'public.youtube', label:'공식 유튜브', section:'공식 채널', public:true, locked:true }
+    { key:'public.youtube', label:'공식 유튜브', section:'공식 채널', public:true, locked:true },
+    { key:'public.baromulryu', label:'바로물류', section:'공식 채널', public:true, locked:true }
   ]);
 
   const ALIASES = Object.freeze({
+    '기준정보·매출 관리':'erp_sales.manage',
+    '물류 관리':'logistics.manage',
+    '계약·월 매출':'erp_sales.contracts',
+    '용역 서류':'monthly_client_documents.manage',
+    '가입 승인':'account.approval',
+    '근태 보정':'attendance.correct',
+    '근태·급여관리':'payroll.manage',
+    '홍보 검토':'promotion.review',
+    '공개 홍보글 관리':'promotion.existing',
     '팀 직원 관리':'employee.manage',
     '신규 직원 등록 요청':'employee.new',
     '계정 승인':'account.approval',
@@ -71,6 +90,22 @@
   const byLabel = new Map(ITEMS.filter(item => !item.public).map(item => [item.label,item]));
   const sectionByLabel = new Map(SECTIONS.map(section => [section.label,section]));
   const sectionByKey = new Map(SECTIONS.map(section => [section.key,section]));
+
+  // Distinct keys for merged groups keep legacy and current preferences
+  // unambiguous without rewriting stored preferences or adding a migration.
+  function normalizeSectionOrder(value) {
+    const keys = Array.isArray(value) ? value : [];
+    return [...new Set(keys.flatMap(key => sectionByKey.has(key) ? [key]
+      : SECTIONS.filter(section => section.legacyKeys?.includes(key)).map(section => section.key)))];
+  }
+
+  function normalizeCollapsedSections(value) {
+    const saved = new Set(Array.isArray(value) ? value : []);
+    // A merged group stays open if any of its former groups was open. An
+    // explicitly saved current key takes precedence on subsequent visits.
+    return SECTIONS.filter(section => saved.has(section.key)
+      || section.legacyKeys?.every(key => saved.has(key))).map(section => section.key);
+  }
 
   function cleanLabel(value) {
     return String(value || '').replace(/\s*·\s*점검중\s*$/,'').replace(/\s*⋮⋮\s*$/,'').trim();
@@ -112,6 +147,20 @@
     return !item?.visibleRoles || item.visibleRoles.includes(role);
   }
 
+  // Organization membership is required even when a personal grant is present.
+  function availableToAccount(item, app) {
+    if (item?.key === 'strategy.sites') return app?.getContext?.()?.can_view_sites === true && !app.getContext().role_simulation?.active;
+    return Boolean(item && (item.key !== 'employee.organization' || app?.getContext?.()?.can_view_org_chart === true));
+  }
+
+  // Role and capability checks are shared by direct links and dashboard shortcuts.
+  // Personal grants/denials are applied separately by the menu authority contract.
+  function roleAllows(item, role, app) {
+    if (!availableToAccount(item, app) || !visibleForRole(item, role)) return false;
+    return !item.capabilities?.length || Boolean(app?.hasCapabilityContract?.()
+      && item.capabilities.some(code => app.can?.(code) === true));
+  }
+
   window.TaejangPlatformNavigationRegistry = {
     ITEMS,
     SECTIONS,
@@ -122,10 +171,14 @@
     sectionByKey: key => sectionByKey.get(key) || null,
     sectionKeyForLabel,
     sectionForItem,
+    normalizeSectionOrder,
+    normalizeCollapsedSections,
     itemForLabel,
     keyForNode,
     itemForNode,
     visibleForRole,
+    availableToAccount,
+    roleAllows,
     orderIndex,
     cleanLabel
   };

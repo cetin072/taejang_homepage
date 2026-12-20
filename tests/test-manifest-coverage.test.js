@@ -11,13 +11,20 @@ const manifestPath = path.join(root, 'scripts', 'test-manifest.mjs');
 const workflowsDir = path.join(root, '.github', 'workflows');
 // Imported helpers execute through a registered runner; verify every import edge.
 const IMPORTED_HELPERS = new Map([
+  ['tests/org-roster-browser.mjs', 'tests/issue-451-employee-profile-browser.mjs'],
+  ['tests/team-desk.mjs', 'tests/daily-work-report-browser.mjs'],
+  ['tests/helpers/team-push.mjs', 'tests/team-desk.mjs'],
+  ['tests/helpers/staff-record-browser.mjs', 'tests/backend-stability-browser.mjs'],
+  ['tests/helpers/navigation-contract.js', 'tests/app-role-navigation.test.js'],
   ['tests/helpers/erp-sales-isolated-db.mjs', 'tests/erp-sales-isolated.mjs'],
   ['tests/helpers/erp-sales-browser-server.mjs', 'tests/erp-sales-browser.mjs'],
   ['tests/helpers/photo-safe-browser.mjs', 'tests/promotion-blog-card-browser.mjs'],
+  ['tests/promotion-official-blog-publication-auth.mjs', 'tests/phase1a-auth-integration.mjs'],
   ['tests/helpers/personal-menu-employee-auth.mjs', 'tests/employee-password-reset-auth-integration.mjs'],
   ['tests/helpers/menu-employee-adapter-test.mjs', 'tests/menu-authority-isolated.mjs'],
   ['tests/helpers/migration-function-catalog.mjs', 'tests/helpers/menu-employee-adapter-test.mjs'],
   ['tests/helpers/today-board-browser-flow.mjs', 'tests/today-board-auth-integration.mjs'],
+  ['tests/helpers/employee-calendar-browser-flow.mjs', 'tests/employee-calendar-auth-integration.mjs'],
   ['tests/helpers/notice-browser-flow.mjs', 'tests/notice-review-media-auth-integration.mjs'],
   ['tests/helpers/public-header-checks.mjs', 'tests/employee-app-browser.mjs'],
   ['tests/helpers/employee-app-motion-checks.mjs', 'tests/employee-app-browser.mjs'],
@@ -94,7 +101,7 @@ function importedHelperCovered(file, workflows, seen = new Set()) {
   const relative = './' + posix(path.relative(path.dirname(importer), file));
   const source = fs.readFileSync(path.join(root, importer), 'utf8');
   return (source.includes("'" + relative + "'") || source.includes('"' + relative + '"'))
-    && (workflowCovers(importer, workflows) || importedHelperCovered(importer, workflows, seen));
+    && (manifestFiles().has(importer) || workflowCovers(importer, workflows) || importedHelperCovered(importer, workflows, seen));
 }
 
 test('workflow test globs count as explicit execution paths', () => {

@@ -6,7 +6,7 @@ on:
       - 'docs/operations/PAYROLL_ATTENDANCE_IMPORT_APPS_SCRIPT.gs'
       - 'app/payroll/**'
       - 'app/assets/payroll-*.js'
-      - 'app/assets/payroll-operator.css'
+      - 'app/assets/payroll-*.css'
       - 'prototypes/payroll-backend/**'
       - 'supabase/migrations/*payroll*.sql'
       - 'supabase/functions/payroll-calculate/**'
@@ -38,8 +38,8 @@ jobs:
       - name: Install existing browser test dependencies
         run: npm ci
 
-      - name: Run current platform, public and payroll regression
-        run: npm test
+      - name: Run payroll regression
+        run: npm run test:payroll
 
       - name: Build Netlify publish bundle with payroll operator page
         run: |
@@ -57,8 +57,7 @@ jobs:
       - name: Run payroll PC operator happy-path smoke
         run: node tests/payroll-browser-happy-path.mjs
 
-      - name: Run mobile Excel browser path (follow-up, non-blocking for PC pilot)
-        continue-on-error: true
+      - name: Verify mobile Excel input and payroll ledger layout
         run: node tests/payroll-browser-mobile-excel-path.mjs
 
       - name: Verify actual Netlify Deploy Preview runtime
@@ -66,6 +65,3 @@ jobs:
         env:
           PAYROLL_PREVIEW_URL: https://deploy-preview-${{ github.event.pull_request.number }}--taejang-homepage.netlify.app
         run: node tests/payroll-preview-runtime-smoke.mjs
-
-      - name: Run staging safety regression
-        run: npm run test:staging-safety

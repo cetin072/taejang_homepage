@@ -37,6 +37,16 @@ test('position order reuses DB-ranked options, moves general_worker last and gro
   const numeric=[{id:'lead',sort_order:40},{id:'ops',sort_order:20}];
   assert.deepEqual(views.sortEmployees(orderedEmployees.slice(1,4),numeric).map(e=>e.id),['o','l1','l2']);
 });
+test('group shifts within each position and sort by numeric employee ID',()=>{
+ const workers=[
+   {id:'afternoon',employee_id:'TJ-1',position_id:'staff',work_shift:'오후반'},
+   {id:'morning-10',employee_id:'TJ-10',position_id:'worker',work_shift:'오전반'},
+   {id:'morning-2',employee_id:'TJ-2',position_id:'staff',work_shift:'오전반'},
+   {id:'unassigned',employee_id:'TJ-0',position_id:'worker'}
+ ];
+ assert.deepEqual(views.sortEmployees([...workers,orderedEmployees[1]],positions).map(e=>e.id),
+   ['l2','morning-2','afternoon','morning-10','unassigned']);
+});
 test('all six sort modes compose with filters and retain retired employees at the bottom',()=>{
  const rows=orderedEmployees.slice(0,5),ids=sort=>views.sortEmployees(rows,positions,sort).map(e=>e.id);
  assert.deepEqual(ids('employee_asc'),['w','l1','o','s','l2']);
@@ -60,6 +70,11 @@ test('linked, unlinked, inactive and unknown profile states remain separate from
   assert.equal(views.accountState(rows[1],ids).label, '앱 미연결');
   assert.equal(views.accountState(rows[2],ids).label, '계정 비활성');
   assert.equal(views.accountState(rows[3],ids).review, true);
+  const exception = {...rows[2],employment_status:'departed',linked_profile:{account_status:'active'}};
+  assert.deepEqual(views.accountState(exception,ids), { linked:true, review:true, label:'퇴사 · 계정 활성' });
+  assert.deepEqual(views.filterEmployees([exception],{search:'',employment:'departed',account:'review'},ids),[exception]);
+  assert.deepEqual(views.accountState({...rows[2],linked_profile:{account_status:'departed'}},ids),
+    { linked:true, review:false, label:'퇴사 · 접근 차단' });
 });
 test('search and combined employment, account and photo filters keep null-safe context semantics', () => {
   const ids=views.connectionReviewIds(rows), base={search:'',employment:'',account:'',photo:''};
@@ -79,7 +94,32 @@ test('new view asset parses, is loaded, and optional recovery tools target the s
   assert.doesNotThrow(()=>new vm.Script(read('app/assets/employee-management-views.js')));
   assert.match(read('app/assets/app-ui.js'), /assets\/employee-management-views\.js/);
   const controls=read('app/assets/operations-delete-controls.js');
-  assert.match(controls, /querySelectorAll\('\[data-employee-profile\]'\)/);
+  assert.match(read('app/assets/employee-management-views.js'), /decorateEmployeeCard\?\.\(employee, card, actions\)/);
+  assert.doesNotMatch(controls, /querySelectorAll\('\[data-employee-profile\]'\)/);
+  assert.match(controls, /confirmEmployeeDelete\(id, card\)/);
   assert.match(controls, /card\.dataset\.employeeProfile/);
   assert.doesNotMatch(controls, /\.employee-grid \.employee-card/);
+});
+
+test('근로지원인 검색은 전담과 겸임을 한 번씩 포함하고 원래 직책을 유지한다', () => {
+  const lead = { ...rows[0], position_name:'팀장', position_id:'lead', concurrent_work_assistant:true };
+  const primary = { ...rows[2], position_name:'근로지원인' };
+  const roster = [lead, primary, rows[4]];
+  const search = value => views.filterEmployees(roster, {search:value}, new Set());
+  assert.deepEqual(search('근로지원인'), [lead, primary]);
+  assert.deepEqual(search('팀장'), [lead]);
+  assert.equal(lead.position_id, 'lead');
+  lead.concurrent_work_assistant = false;
+  assert.deepEqual(search('근로지원인'), [primary]);
+});
+
+test('registration default does not change the display order of HR titles', () => {
+  const codes = ['chairperson','ceo','executive_director','outside_director','operations_manager',
+    'department_lead','field_support_lead','promotion_lead','logistics_lead','staff',
+    'general_worker','intern','work_assistant','external_guide'];
+  const options = ['general_worker', ...codes.filter(c => c !== 'general_worker')].map(code => ({code,id:code}));
+  const employees = options.map(p => ({position_id:p.id, concurrent_work_assistant:p.code==='field_support_lead'}));
+  assert.deepEqual(views.orderedPositions(options).map(p => p.code), codes);
+  assert.deepEqual(views.sortEmployees(employees, options).map(e => e.position_id), codes);
+  assert.equal(options[0].code, 'general_worker');
 });

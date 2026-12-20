@@ -1,0 +1,6 @@
+.guide-copy { max-width: 48rem; line-height: 1.8; }
+.guide-copy h2:not(:first-child) { margin-top: 2em; }
+.guide-copy p, .guide-copy ul { margin-block: .85em 1.2em; }
+.guide-copy details { padding-block: 1em; border-bottom: 1px solid #b9cbc1; }
+.guide-copy summary { cursor: pointer; font-weight: 700; }
+.guide-copy ul a { text-decoration: underline; text-underline-offset: .18em; }

@@ -21,7 +21,7 @@ try{
   await page.addInitScript(()=>{
    window.erpAudit=JSON.parse(sessionStorage.getItem('erpAuditCounters')||'{"clicks":0,"edits":0}');
    const record=key=>{window.erpAudit[key]++;sessionStorage.setItem('erpAuditCounters',JSON.stringify(window.erpAudit));};
-   document.addEventListener('click',e=>{if(e.target.closest('button,summary'))record('clicks');},true);
+   document.addEventListener('click',e=>{if(e.target.closest('button,summary,#app-nav a'))record('clicks');},true);
    document.addEventListener('input',()=>record('edits'),true);
   });
   if(variant==='baseline')await page.route('**/app/assets/erp-sales.js',r=>r.fulfill({contentType:'text/javascript',body:baseline}));
@@ -33,30 +33,45 @@ try{
   const field=name=>page.locator('.erp-editor').locator(`[name="${name}"]`);
   const fill=(name,value)=>field(name).fill(String(value));
   const select=(name,label)=>field(name).selectOption({label});
-  const tab=async(name)=>{await page.getByRole('tab',{name,exact:true}).click();await idle();};
+  const dismissEditor=async()=>{
+   const popup=page.locator('dialog.erp-editor-dialog[open]');
+   if(await popup.count()){if(await page.getByRole('button',{name:'상세로 돌아가기',exact:true}).isVisible())await button('상세로 돌아가기');await page.keyboard.press('Escape');await popup.waitFor({state:'hidden'});}
+  };
+  const tab=async(name)=>{
+   await dismissEditor();
+   await page.getByRole('tab',{name,exact:true}).click();await idle();};
+  const openContracts=async()=>{
+   if(variant==='baseline'){await tab('용역 계약');return;}
+   await dismissEditor();
+   await page.locator('#app-nav').getByRole('link',{name:'용역 계약·월 매출',exact:true}).click();
+   await page.getByRole('button',{name:'용역 계약 등록',exact:true}).waitFor();
+  };
   const saleId=kind=>app.db.raw(`select id from public.erp_sales_transactions where kind='${kind}' order by created_at desc,id desc limit 1;`);
   const receipts=id=>app.db.rpc('erp_sales_get_receipts',{p_sale_id:id});
   const payoutBlock=kind=>page.locator('.erp-editor section').filter({has:page.getByRole('heading',{name:kind+' · 가상 담당 영업자',exact:true})}).last();
   let serviceId,firstProduct,secondProduct;
   const capture=async(name)=>{await page.locator('.erp-editor').evaluate(n=>n.scrollIntoView({block:'start'}));await page.screenshot({path:`${output}/${variant}-${name}.png`,animations:'disabled'});};
   try{
-   await page.goto(app.url);await button('거래처 등록');await button('닫기',page.locator('.erp-editor'));
+   await page.goto(app.url);if(variant==='candidate')await tab('거래처·영업자');await button(variant==='baseline'?'거래처 등록':'고객 등록');await button('닫기',page.locator('.erp-editor'));
    const today=await page.evaluate(()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul'}).format(new Date()));
    const month=today.slice(0,7);
    await stage('최초 설정: 거래처·공급처·영업자·품목·계약',async()=>{
     for(const [name,number,supplier] of [['가상 모회사','1111111111',false],['가상 상품 고객','2222222222',false],['가상 직배송 공급처','3333333333',true]]){
-     await button('거래처 등록');await fill('name',name);await fill('business_number',number);
+     if(variant==='candidate')await button(supplier?'공급처·매입처':'고객·판매처');
+     await button(variant==='baseline'?'거래처 등록':supplier?'공급처 등록':'고객 등록');await fill('name',name);await fill('business_number',number);
      if(supplier)await page.locator('.erp-editor input[value="supplier"]').check();await button('저장',page.locator('.erp-editor'));
     }
+    if(variant==='candidate')await button('영업자·영업 관계');
     await button('영업자 등록');await fill('name','가상 담당 영업자');await button('저장',page.locator('.erp-editor'));
     await button('영업 관계 연결');await select('party_id','가상 상품 고객');await select('agent_id','가상 담당 영업자');
     await fill('starts_on',today.slice(0,4)+'-01-01');await fill('reason','가상 상품 고객 담당');await button('관계 저장');
     await tab('품목·서비스');
     for(const [code,name,kind,unit] of [['SIM-SVC','가상 환경정비','service','월'],['SIM-SALT','가상 소금','product','포'],['SIM-PACK','가상 포장봉투','packaging','장']]){
-     await button('품목·서비스 등록');await fill('code',code);await fill('name',name);await field('kind').selectOption(kind);await fill('unit',unit);
+     await button('품목·서비스 등록');await fill('code',code);await fill('name',name);await field('kind').selectOption(kind);if(variant==='baseline')await fill('unit',unit);else if(unit==='장'){await field('unit').selectOption('other');await fill('unit_other',unit);}else await field('unit').selectOption(unit);
+     if(variant==='candidate')await field('tax_class').selectOption('taxable');
      if(kind==='packaging')await field('inventory_managed').check();await button('저장',page.locator('.erp-editor'));
     }
-    await tab('용역 계약');await button('용역 계약 등록');await fill('title','가상 연간 환경정비 계약');await select('party_id','가상 모회사');await select('item_id','SIM-SVC · 가상 환경정비');
+    await openContracts();await button('용역 계약 등록');await fill('title','가상 연간 환경정비 계약');await select('party_id','가상 모회사');await select('item_id','SIM-SVC · 가상 환경정비');
     await fill('starts_on',today.slice(0,4)+'-01-01');await fill('ends_on',today.slice(0,4)+'-12-31');await fill('monthly_supply','50000');await fill('monthly_tax','5000');
     await fill('billing_basis','매월 말일 청구');await field('status').selectOption('active');await button('저장',page.locator('.erp-editor'));
     await button('수금 기준');await field('receipt_month').selectOption('0');await fill('receipt_day','31');await button('수금 기준 저장');
@@ -80,15 +95,19 @@ try{
     await fill('receipt_amount','30000');await button('입금 기록 저장');assert.equal(receipts(serviceId).balance,0);
    });
    await stage('용역: 같은 월 재조회·중복 생성 방지',async()=>{
-    await tab('용역 계약');await button('월 매출 생성');await button('매출 생성·확인');assert.equal(saleId('service'),serviceId);
+    await openContracts();await button('월 매출 생성');await button('매출 생성·확인');assert.equal(saleId('service'),serviceId);
     assert.equal(app.db.raw("select count(*) from public.erp_sales_transactions where kind='service';"),'1');
    });
    await stage('상품: 10포 주문·영업비 조건·확정',async()=>{
-    await tab('매출·판매');await button('소금·상품 판매 등록');await select('party_id','가상 상품 고객');await select('supplier_id','가상 직배송 공급처');
+    if(variant==='candidate'){
+     await dismissEditor();
+     await page.locator('#app-nav').getByRole('link',{name:'매출·정산',exact:true}).click();
+    }
+    await tab('매출·판매');await button(variant==='baseline'?'소금·상품 판매 등록':'상품 판매 등록');await select('party_id','가상 상품 고객');await select('supplier_id','가상 직배송 공급처');
     report.agentAutofill=Boolean(await field('agent_id').inputValue());
     if(variant==='candidate')assert.equal(report.agentAutofill,true,'existing customer manager must be selected');
     else if(!report.agentAutofill)await select('agent_id','가상 담당 영업자');
-    await select('item_id_1','SIM-SALT · 가상 소금');await fill('quantity_1','10');await fill('unit_price_1','10000');await fill('tax_amount_1','10000');
+    await select('item_id_1','SIM-SALT · 가상 소금');await fill('quantity_1','10');await fill('unit_price_1','10000');if(variant==='baseline')await fill('tax_amount_1','10000');else assert.equal(await field('tax_amount_1').inputValue(),'10000');
     await field('fee_kind').selectOption('fixed');await fill('fee_value','10000');await field('settlement_rule').selectOption('proportional');
     await button('매출 저장');await button('매출 확정');firstProduct=saleId('product');
     assert.equal(app.db.rpc('erp_sales_get',{p_id:firstProduct}).total_amount,110000);
@@ -96,19 +115,23 @@ try{
    await stage('상품: 반액 입금·영업비 일부 승인·잔금 입금',async()=>{
     await button('수금 내역 조회');await fill('receipt_amount','55000');await button('입금 기록 저장');await button('지급 내역 조회');await button('영업비 승인');
     if(await field('payout_basis').count())await fill('payout_basis','10000');await fill('payout_amount','5000');await fill('payout_evidence','합의 영업비 1만원·절반 수금 확인');await button('지급 승인 저장');
+    if(variant==='candidate')await button('상세로 돌아가기');
     await fill('receipt_amount','55000');await button('입금 기록 저장');
+    if(variant==='candidate')await button('지급 내역 조회');
     const expected=app.db.rpc('erp_sales_get_payouts',{p_sale_id:firstProduct}).commission;
     assert.equal(expected.allowed-expected.paid-expected.pending,5000);
     report.payoutRefresh={expected:5000,visibleCorrect:await payoutBlock('영업비').getByText('추가 승인 가능액 5,000원',{exact:true}).count()===1};
-    if(variant==='candidate')assert.equal(report.payoutRefresh.visibleCorrect,true,'receipt save must refresh the already open payout balance');
+    if(variant==='candidate')assert.equal(report.payoutRefresh.visibleCorrect,true,'returning to payouts must load the latest receipt balance');
     else{assert.equal(report.payoutRefresh.visibleCorrect,false,'baseline reproduces stale payout information');await button('지급 내역 조회');}
    });
-   await stage('오입금 정정 중 작성하던 지급 입력 보존',async()=>{
+   await stage('지급 입력 취소·오입금 정정 후 지급액 재조회',async()=>{
     await button('영업비 승인');await fill('payout_amount','4321');await fill('payout_evidence','아직 검토 중인 지급 입력');
+    if(variant==='candidate'){await button('닫기',page.locator('form').filter({has:page.locator('[name=payout_amount]')}));await button('상세로 돌아가기');}
     await page.getByRole('button',{name:'오입금 취소',exact:true}).last().click();await idle();await fill('receipt_note','가상 중복 입금 기록 정정');await button('취소 기록 저장');
-    assert.equal(receipts(firstProduct).balance,55000);assert.equal(await field('payout_amount').inputValue(),'4321');
-    await fill('receipt_amount','55000');await button('입금 기록 저장');assert.equal(await field('payout_amount').inputValue(),'4321');
-    const draft=page.locator('form').filter({has:page.locator('[name=payout_amount]')});await button('닫기',draft);await button('지급 내역 조회');
+    assert.equal(receipts(firstProduct).balance,55000);if(variant==='baseline')assert.equal(await field('payout_amount').inputValue(),'4321');
+    await fill('receipt_amount','55000');await button('입금 기록 저장');if(variant==='baseline')assert.equal(await field('payout_amount').inputValue(),'4321');
+    if(variant==='baseline'){const draft=page.locator('form').filter({has:page.locator('[name=payout_amount]')});await button('닫기',draft);}
+    await button('지급 내역 조회');
     assert.equal(app.db.rpc('erp_sales_get_payouts',{p_sale_id:firstProduct}).commission.entries.length,1,'input preservation never creates an approval');
    });
    const finish=async()=>{await button('지급 완료 기록');await fill('payout_evidence','가상 이체 완료 확인');await button('실제 지급 저장');};
@@ -116,6 +139,7 @@ try{
    await stage('상품: 영업비 1만원·공급처 8만원 지급 완료',async()=>{
     await finish();await button('영업비 승인');await fill('payout_amount','5000');await fill('payout_evidence','잔금 수금 확인');await button('지급 승인 저장');await finish();await approveSupplier();
     assert.equal(app.db.rpc('erp_sales_get_payouts',{p_sale_id:firstProduct}).commission.cash_paid,10000);
+    if(variant==='candidate')await button('상세로 돌아가기');
     await field('next_shipping').selectOption('delivered');await button('배송 상태 저장');
    });
    await stage('상품: 1포 반품→승인→1만1천원 환불·회수 기록',async()=>{
@@ -139,6 +163,7 @@ try{
     if(await field('payout_basis').count())await fill('payout_basis','10000');await fill('payout_amount','10000');await fill('payout_evidence','재주문 수금·기존 상계 확인');await button('지급 승인 저장');
     await page.getByText('10,000원 · 상계 1,000원 · 실제 지급액 9,000원',{exact:true}).waitFor();await finish();await approveSupplier();
     assert.equal(app.db.rpc('erp_sales_get_payouts',{p_sale_id:secondProduct}).commission.cash_paid,9000);
+    if(variant==='candidate')await button('상세로 돌아가기');
     await field('next_shipping').selectOption('delivered');await button('배송 상태 저장');
    });
    await stage('일반 구매: 공급처·품목 새 등록 없이 비용 기록',async()=>{
@@ -160,7 +185,7 @@ try{
     assert.equal(app.db.rpc('erp_sales_get_month_close',{p_month:month+'-01'}).closed,true);
    });
    await stage('재조회: 새로고침 후 저장값 보존',async()=>{
-    await page.reload();await page.getByRole('button',{name:'거래처 등록',exact:true}).waitFor();await tab('매출·판매');
+    await page.reload();await page.getByRole('button',{name:variant==='baseline'?'거래처 등록':'상품 판매 등록',exact:true}).waitFor();if(variant==='baseline')await tab('매출·판매');
     report.monthlyVisibleByDefault=await page.getByText('총 3건',{exact:true}).count()===1;
     if(variant==='candidate')assert.equal(report.monthlyVisibleByDefault,true,'this month includes generated month-end sales');
     else if(!report.monthlyVisibleByDefault){

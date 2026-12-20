@@ -36,7 +36,9 @@ try {
    button.textContent='대시보드 편집';actions.append(button);e.append(actions);
   });
   const editBox=await intro.getByRole('button',{name:'대시보드 편집',exact:true}).boundingBox();
-  const headingBox=await intro.locator('h2').boundingBox();
+  const heading=intro.locator(':scope > p:not(.eyebrow)');
+  assert.ok(await heading.isVisible(),'dashboard task heading remains visible');
+  const headingBox=await heading.boundingBox();
   if(width>=760){
    assert.ok(editBox.x>=headingBox.x+headingBox.width,'header action uses right column');
    assert.ok(editBox.y<headingBox.y+headingBox.height,'action does not add a bottom row');

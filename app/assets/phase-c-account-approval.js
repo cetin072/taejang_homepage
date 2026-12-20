@@ -99,13 +99,15 @@
           p_identity_mismatch_confirmed: controls.identityConfirmed.checked,
           p_reason_summary: controls.reason.value.trim() || '기존 직원 신원 확인 후 앱 계정 연결'
         })
-        : await app().rpc('approve_employee_signup_request', {
+        : await app().rpc(controls.worksite ? 'approve_signup_at_worksite' : 'approve_employee_signup_request', {
           p_target_profile_id: profile.id,
           p_department_id: controls.department.value,
           p_position_id: controls.position.value,
           p_role_code: controls.role.value,
           p_attendance_required: controls.attendance.checked,
-          p_reason_summary: controls.reason.value.trim() || '신규 채용 확인 후 직원 생성 및 계정 승인'
+          p_reason_summary: controls.reason.value.trim() || '신규 채용 확인 후 직원 생성 및 계정 승인',
+          ...(controls.assistant?.checked ? { p_concurrent_work_assistant: true } : {}),
+          ...(controls.worksite ? {p_worksite_id: controls.worksite.value || null} : {})
         });
       if (!result?.ok) throw new Error(result?.code || 'APPROVAL_FAILED');
       await openAccountApproval();
@@ -202,7 +204,15 @@
       identityField
     );
 
-    const department = selectControl(options?.departments, '부서 선택');
+    const departments = (options?.departments || []).filter(dept =>
+      !/테스트|시험|test/i.test(dept.name || '') && !/(^|_)test(_|$)/i.test(dept.code || ''));
+    const department = selectControl(departments, '부서 선택');
+    const sites = options?.worksites;
+    const worksite = sites?.length ? selectControl(sites, '미배정') : null;
+    if (worksite) {
+      worksite.required = false;
+      worksite.value = sites.find(site => site.name === '창원 본사')?.id || '';
+    }
     const position = selectControl(options?.positions, '직책 선택');
     const attendance = document.createElement('input');
     attendance.type = 'checkbox';
@@ -211,6 +221,21 @@
     attendanceField.append(attendance, el('span', '근태 기록 대상'));
     const newFields = el('div', null, 'app-compact-fields');
     newFields.append(field('부서', department), field('직책', position), attendanceField);
+    if (worksite) newFields.insertBefore(field('근무지', worksite), attendanceField);
+    const assistant = worksite ? document.createElement('input') : null;
+    if (assistant) {
+      assistant.type = 'checkbox';
+      const label = el('label', null, 'phase-c-signup-check');
+      label.append(assistant, el('span', '근로지원인 겸임 (앱 권한 별도)'));
+      newFields.append(label);
+      const syncAssistant = () => {
+        const primary = options.positions?.find(item => item.id === position.value);
+        label.hidden = !primary || primary.code === 'work_assistant' || primary.name === '근로지원인';
+        if (label.hidden) assistant.checked = false;
+      };
+      position.addEventListener('change', syncAssistant);
+      syncAssistant();
+    }
     newFields.hidden = true;
 
     const role = selectControl(options?.roles, '업무 권한 선택', 'code');
@@ -236,7 +261,7 @@
 
     const actions = el('div', null, 'quick-links app-authoring-inline');
     const controls = { mode, employee, employees, employeeInfo, identityConfirmed,
-      department, position, role, attendance, reason };
+      department, position, worksite, assistant, role, attendance, reason };
     const approveButton = button('기존 직원 연결 후 가입 승인', () => approve(profile, controls, card));
     approveButton.dataset.approveSignup = '1';
     approveButton.dataset.approveExistingSignup = '1';
@@ -323,9 +348,8 @@
 
       const intro = el('header', null, 'dashboard-intro');
       intro.append(
-        el('p', '직원앱 계정 연결', 'eyebrow'),
-        el('h2', '직원앱 가입 승인'),
-        el('p', '기존 직원 목록에서 연결할 직원을 선택하고 신원을 확인해 승인합니다. 직원번호와 근태·급여 기록은 변경하지 않습니다. 신규 직원 생성은 운영총괄만 별도로 선택합니다.')
+        el('h2', '직원 계정 연결'),
+        el('p', '신원을 확인한 뒤 기존 직원과 연결하세요. 직원번호와 근태·급여 기록은 유지됩니다. 신규 직원 생성은 운영총괄만 가능합니다.')
       );
 
       const grid = el('section', null, 'phase-c-signup-approval-grid');
@@ -353,9 +377,10 @@
       if (!rows.length || !grid.isConnected || !canOnboard()) return;
       const card = el('article', null, 'dashboard-card');
       card.dataset.phaseCAccountApprovalCard = '1';
+      card.dataset.pending = '1';
       card.dataset.dashboardCardKey = 'account.signup-requests';
       card.append(el('span', '승인 필요', 'status-label'), el('h3', '신입 가입 승인'));
-      card.append(el('p', rows.length + '건의 가입 요청을 확인해야 합니다.', 'dashboard-value'));
+      card.append(el('p', rows.length + '건', 'dashboard-value'));
       card.append(el('p', '기존 직원번호와 신청 정보를 대조하고, 직원 기록 중복 없이 앱 계정을 연결합니다.'));
       card.append(button('가입 승인 열기', openAccountApproval, true));
       grid.prepend(card);

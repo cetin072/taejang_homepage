@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { loadNavigationContract } = require('./helpers/navigation-contract');
 
 const root = path.join(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
@@ -46,11 +47,14 @@ test('checking-only navigation is removed without role-specific menu cleanup', (
 });
 
 test('all desktop roles share the operations master sidebar categories', () => {
-  const master = nav.slice(nav.indexOf('const MASTER_ORDER'), nav.indexOf('const MASTER_SECTIONS'));
-  assert.match(master, /'직원 관리', '신규 직원 등록', '가입 승인'/);
-  assert.match(master, /'홍보 글 작성', '보완 요청받은 글', '보낸 글', '홍보 검토'/);
-  assert.match(master, /'출근부', '근태 보정', '근태·급여관리'/);
-  assert.match(nav, /DESKTOP_ROLES\.map\(role => \[role, MASTER_ORDER\]\)/);
+  const { navigation, plain } = loadNavigationContract();
+  const expected = plain(navigation.ROLE_ORDER.operations_manager);
+  for (const role of ['promotion_staff', 'promotion_lead', 'department_lead']) {
+    assert.deepEqual(plain(navigation.ROLE_ORDER[role]), expected);
+  }
+  for (const label of ['직원 관리', '신규 직원 등록', '직원앱 가입 승인', '홍보 글 작성', '승인 검토', '출근부', '근태 기록 보정']) {
+    assert.ok(expected.includes(label));
+  }
   assert.doesNotMatch(nav, /role === 'operations_manager'\) return 165/);
 });
 

@@ -50,18 +50,25 @@ function projectId() {
   ).trim();
 }
 
+export function pushDeviceConfiguration() {
+  if (Platform.OS !== 'android' && Platform.OS !== 'ios') return { status: 'unsupported_platform' } as const;
+  if (!Device.isDevice) return { status: 'physical_device_required' } as const;
+
+  const configuredProjectId = projectId();
+  if (!configuredProjectId) return { status: 'project_not_configured' } as const;
+  if (Platform.OS === 'android' && Constants.expoConfig?.extra?.pushConfigured !== true) {
+    return { status: 'native_not_configured' } as const;
+  }
+  return { status: 'ready', projectId: configuredProjectId } as const;
+}
+
 async function registerDevice(
   client: PlatformSupabaseClient,
   options: { requestPermission: boolean },
 ): Promise<PushRegistrationResult> {
-  if (Platform.OS !== 'android' && Platform.OS !== 'ios') return { status: 'unsupported_platform' };
-  if (!Device.isDevice) return { status: 'physical_device_required' };
-
-  const configuredProjectId = projectId();
-  if (!configuredProjectId) return { status: 'project_not_configured' };
-  if (Platform.OS === 'android' && Constants.expoConfig?.extra?.pushConfigured !== true) {
-    return { status: 'native_not_configured' };
-  }
+  const configuration = pushDeviceConfiguration();
+  if (configuration.status !== 'ready') return configuration;
+  const configuredProjectId = configuration.projectId;
   const { data: auth } = await client.auth.getSession();
   const userId = auth.session?.user.id;
   if (!userId) return { status: 'session_required' };

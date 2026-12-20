@@ -52,7 +52,7 @@
 :is(#desktop-app-shell,.app-authoring-dialog,.payroll-shell) .app-authoring :is(.error,.message.error) {
   padding:9px 12px; border-left:3px solid #a23b32; border-radius:7px; background:#fff1ee; color:#862f29; overflow-wrap:anywhere;
 }
-:is(#desktop-app-shell,.app-authoring-dialog,.payroll-shell) .app-authoring .app-form-section, .app-form-section, .app-authoring > .support-radar-section {
+:is(#desktop-app-shell,.app-authoring-dialog,.payroll-shell) .app-authoring .app-form-section, .app-form-section {
   min-width:0; margin:0; padding:var(--authoring-section-padding,16px); display:grid; gap:var(--authoring-gap);
   border:1px solid var(--authoring-stroke); border-left:4px solid var(--authoring-accent);
   border-radius:var(--app-radius,14px); background:var(--authoring-surface);
@@ -62,6 +62,9 @@
 .app-form-section > :is(h3,h4,legend) { margin:0; color:var(--authoring-accent); font-size:1rem; font-weight:800; }
 .app-form-section > legend { padding:0 6px; }
 .app-form-body { --authoring-textarea-height:240px; }
+.promotion-editorial-controls { margin-top:16px; }
+.app-authoring .promotion-editorial-toggle { display:flex; flex-direction:row; align-items:center; gap:10px; min-height:44px; cursor:pointer; }
+.app-authoring .promotion-editorial-toggle input[type="checkbox"] { width:20px; height:20px; min-height:20px; flex:0 0 20px; accent-color:var(--app-brand,#176e60); }
 .app-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--authoring-gap); min-width:0; }
 .app-form-wide { grid-column:1/-1; }
 :is(#desktop-app-shell,.app-authoring-dialog,.payroll-shell) :is(.app-authoring,.app-authoring-inline) :is(.form-actions,.quick-links,.app-form-actions,.mcd-actions) {
@@ -84,3 +87,16 @@
   .app-form-grid { grid-template-columns:minmax(0,1fr); }
   :root { --authoring-section-padding:12px; }
 }
+
+.admin-view-switch {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px;
+  padding:4px; margin-block:12px; border-radius:12px; background:#edf2f7;
+}
+.admin-view-switch button {
+  min-height:44px; padding:6px; font:inherit; font-weight:700; color:#42576b;
+  border:1px solid transparent; border-radius:9px; background:transparent; cursor:pointer;
+}
+.admin-view-switch [aria-pressed="true"] {
+  color:var(--authoring-basic-accent); border-color:var(--authoring-basic-stroke); background:#fff;
+}
+.admin-view-switch button:focus-visible { outline:3px solid var(--authoring-basic-accent); }

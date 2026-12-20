@@ -98,3 +98,19 @@ verify_jwt = false
 # The function validates bearer identity with Auth and rechecks DB authorization.
 [functions.employee-password-reset]
 verify_jwt = false
+
+# The function validates its bearer with Auth and checks the operator role in SQL.
+[functions.official-youtube-publication]
+verify_jwt = false
+
+# Scheduled from Vault using the function's internal dispatch key.
+[functions.attendance-reminders]
+verify_jwt = false
+
+# Uses the caller's JWT for the active account + site allowlist RPC before snapshot access.
+[functions.site-dashboard]
+verify_jwt = false
+
+# GitHub OIDC signature, repository, workflow, main ref and body digest verified inside.
+[functions.site-report]
+verify_jwt = false

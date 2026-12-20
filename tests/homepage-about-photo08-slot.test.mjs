@@ -24,6 +24,8 @@ function fixture(pathname, items) {
       if (key === 'alt') return this.alt;
       return null;
     }
+    setAttribute(key, value) { this[key] = value; }
+    removeAttribute(key) { delete this[key]; }
     addEventListener(type, listener) { listeners.set(type, listener); }
     removeEventListener(type, listener) {
       if (listeners.get(type) === listener) listeners.delete(type);
@@ -40,8 +42,8 @@ function fixture(pathname, items) {
   const seen = [];
   const document = {
     querySelector(selector) {
-      if (selector === '[data-photo-slot="08"] > img') return image;
-      if (selector === '.greeting--about .greeting-copy') return text;
+      if (selector === '[data-erp-slot="about.greeting.photo"]') return image;
+      if (selector === '[data-erp-slot="about.greeting.body"]') return text;
       return null;
     },
     createElement: tag => ({ tag, textContent: '' }),
@@ -114,18 +116,60 @@ test('An override from another page never replaces the CEO photograph', async ()
 });
 
 
-test('Operations recovery reuses the authenticated audited slot delete RPC and hides from lead', async () => {
+test('retired editor no longer exposes the historical recovery RPC', async () => {
   const canonical = await readFile(new URL('../app/assets/issue-146-end-to-end.js', import.meta.url), 'utf8');
-  assert.match(canonical, /if \(currentRoute === 'operations_manager'\) \{\s*resetButton = button\('기본 홈페이지 내용으로 되돌리기'/);
-  assert.match(canonical, /if \(resetButton\) resetButton\.hidden = !activeSlot\?\.live_value/);
-  assert.match(canonical, /currentValue = activeSlot\.live_value \|\| node\.getAttribute\('src'\)/);
-  assert.match(canonical, /currentImageAlt = activeSlot\.live_image_alt \|\| node\.getAttribute\('alt'\)/);
-  assert.match(canonical, /if \(!activeSlot\?\.live_value\) return/);
-  assert.match(canonical, /window\.confirm\('현재 적용한 수정값을 해제하고 기존 공개 홈페이지 기본값으로 되돌릴까요\?'\)/);
-  assert.match(canonical, /promptReason\('기본값으로 되돌리는 사유를 입력해 주세요\.'\)/);
-  assert.match(canonical, /app\(\)\.rpc\('delete_homepage_slot_override', \{[\s\S]*?p_slot_key: activeSlot\.slot_key, p_reason: resetReason/);
+  assert.doesNotMatch(canonical, /delete_homepage_slot_override|openHomepageSlots/);
   const baseline = await readFile(new URL('../supabase/migrations/20260908055000_issue_146_homepage_live_workflow.sql', import.meta.url), 'utf8');
   assert.match(baseline, /create or replace function public\.delete_homepage_slot_override\(/);
   assert.match(baseline, /current_user_has_role\('operations_manager'\)/);
   assert.match(baseline, /homepage_live_override_deleted/);
+});
+
+test('each active ERP field is anchored exactly once on its registered page, independent of CSS', async () => {
+  const registry = await readFile(new URL('../supabase/migrations/20260908055000_issue_146_homepage_live_workflow.sql', import.meta.url), 'utf8');
+  const fields = [...registry.matchAll(/\('([\w.]+)',[^\n]*?,'(image|text)','([\w-]+\.html)'/g)]
+    .map(([, key, kind, file]) => [key, kind, file]);
+  fields.push(['about.greeting.photo', 'image', 'about.html']);
+  assert.equal(fields.length, 85);
+  const retired = ['business.development.title', 'community_esg.current.title', 'community_esg.current.body'];
+  for (const file of new Set(fields.map(field => field[2]))) {
+    const html = await readFile(new URL('../' + file, import.meta.url), 'utf8');
+    const actual = [...html.matchAll(/<([a-z0-9]+)\b[^>]*? data-erp-slot="([^"]+)"/g)]
+      .map(([, tag, key]) => [key, tag === 'img' ? 'image' : 'text']);
+    const expected = fields.filter(([key, , page]) => page === file && !retired.includes(key))
+      .map(([key, kind]) => [key, kind]);
+    assert.deepEqual(actual.sort(), expected.sort(), file);
+  }
+});
+
+test('public homepage keeps all original text, link and responsive photo destinations', async () => {
+  const anchors = {
+    TEXT: [
+      'home.hero.title', 'home.hero.intro', 'home.about.title',
+      'home.about.intro', 'home.business.title', 'home.business.intro',
+      'home.workplace.title', 'home.workplace.intro', 'home.partnership.title',
+      'home.partnership.intro', 'home.contact.title', 'home.contact.intro',
+    ],
+    LINK: [
+      'home.hero.primary_link', 'home.hero.secondary_link', 'home.about.link',
+      'home.business.link', 'home.workplace.link', 'home.partnership.link',
+    ],
+    IMAGE: [
+      'home.photo.02', 'home.photo.03', 'home.photo.04',
+      'home.photo.05', 'home.photo.06',
+    ],
+  };
+  const home = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  for (const kind of ['TEXT', 'LINK', 'IMAGE']) {
+    const keys = anchors[kind];
+    assert.ok(keys.length);
+    assert.equal(new Set(keys).size, keys.length);
+    for (const key of keys) {
+      const attr = kind === 'LINK' ? 'data-erp-link' : 'data-erp-slot';
+      const marker = attr + '="' + key + '"';
+      assert.equal(home.split(marker).length, 2, key);
+      const tag = home.slice(0, home.indexOf(marker)).split('<').at(-1).split(' ')[0];
+      assert.ok(kind === 'IMAGE' ? tag === 'img' : kind === 'LINK' ? tag === 'a' : ['h1', 'h2', 'p'].includes(tag), key);
+    }
+  }
 });

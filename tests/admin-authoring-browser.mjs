@@ -43,8 +43,6 @@ const server=http.createServer(async(req,res)=>{
       const id=name.split('/').pop(),html=await load('app/index.html');
       const form=html.match(new RegExp('<form id="'+id+'"[\\s\\S]*?</form>'))?.[0];
       assert.ok(form,'actual form exists: '+id);body=shell(form);
-    }else if(name==='/support'){
-      body=shell('').replace('</head>','<link rel="stylesheet" href="/app/assets/support-radar.css"></head>') .replace('</body>',`<script>window.alert=()=>{};window.confirm=()=>true;window.__supportSaved=false;window.TaejangApp={getRoute:()=> 'operations_manager',can:()=>true,friendlyError:e=>e.message,rpc:async name=>{if(name==='support_get_company_profile')return {profile:null};window.__supportSaved=true;throw Error('합성 저장 실패');}};window.TaejangSupportRadarAccess={canManagementView:()=>true,canManagementEdit:()=>true};</script><script src="/app/assets/support-radar.js"></script></body>`);
     }else{
       const file=decodeURIComponent(name).replace(/^\/+/,''),absolute=path.resolve(root,file);
       assert.ok(absolute.startsWith(root+path.sep));body=await load(file);
@@ -128,13 +126,6 @@ try{
     assert.equal(await page.locator('#result').textContent(),'PROMOTION_AUTHORING_UPLOAD_GATE_PASS','promotion authoring fixture at '+width);
     await page.evaluate(()=>TaejangPromotionWorkspaceV2Api.openPromotion('write'));
     await page.locator('.phase-c-board-form').waitFor();await inspect('promotion-writer');
-    await page.goto(base+'/support');await page.evaluate(()=>TaejangSupportRadar.renderProfile());await page.getByRole('button',{name:'기업 프로필 만들기',exact:true}).click();
-    await page.locator('.support-radar-form').waitFor();await inspect('support-profile');
-    const company=page.getByLabel('회사명',{exact:true});await company.fill('합성 기업 입력 보존');
-    await page.getByLabel('변경 사유',{exact:true}).fill('합성 디자인 검증');
-    await page.locator('.support-radar-form button[type=submit]').click();
-    await page.waitForFunction(()=>window.__supportSaved===true);
-    assert.equal(await company.inputValue(),'합성 기업 입력 보존','support failure retains input');
     assert.deepEqual(errors,[],'no page errors at '+width);
     console.log('ADMIN_AUTHORING_BROWSER_PASS:'+width+':'+(baseline?'BASELINE':preview?'PREVIEW':'LOCAL'));await page.close();
   }

@@ -2,6 +2,7 @@
   'use strict';
 
   const type = document.body.dataset.contentType;
+  const { categoryLabel, categoryKeys } = window.TAEJANG_ARCHIVE_PRESENTATION;
   const rawData = window.TAEJANG_CONTENT?.[type] || [];
   const hubItems = Array.isArray(window.TAEJANG_CONTENT?.hub) ? window.TAEJANG_CONTENT.hub : [];
   const data = rawData.filter((item) => item && item.status !== 'draft');
@@ -16,15 +17,15 @@
   const detailTarget = detail?.querySelector('.container') || detail;
   const pageConfig = {
     workplace: {
-      page: 'workplace.html',
+      page: 'workplace',
       backLabel: '← 일터 이야기 목록으로',
       relatedTitle: '다른 일터 이야기',
       emptyTitle: '일터 이야기를 준비하고 있습니다',
       emptyText: '사진과 내용을 확인한 뒤 공개할 일터 이야기를 차례로 등록하겠습니다.'
     },
     activities: {
-      page: 'activities.html',
-      backLabel: '← 태장의 활동 목록으로',
+      page: 'activities',
+      backLabel: '← 태장 소식 목록으로',
       relatedTitle: '다른 태장 소식',
       emptyTitle: '공개할 활동 소식을 확인하고 있습니다',
       emptyText: '사실관계와 사진 공개 여부를 확인한 소식부터 차례로 등록하겠습니다.'
@@ -86,21 +87,22 @@
   function cardMedia(item) {
     const media = representativeMedia(item);
     if (media.source) {
-      return `<div class="card-media"><img src="${media.source}" alt="${media.alt}" style="object-position:${media.objectPosition}" loading="lazy" decoding="async"></div>`;
+      const responsive = item.thumbnailSrcset && media.source === item.thumbnail
+        ? ` srcset="${item.thumbnailSrcset}" sizes="(max-width: 760px) 94vw, (max-width: 1000px) 48vw, 400px"` : '';
+      return `<div class="card-media"><img src="${media.source}"${responsive} alt="${media.alt}" style="object-position:${media.objectPosition}" loading="lazy" decoding="async"></div>`;
     }
     return `<div class="card-media">${contentPhoto(item, 'card')}</div>`;
   }
 
   function card(item) {
     return `<article class="card" data-category="${item.category}">
-      <a class="card-link" href="${type}/${encodeURIComponent(item.id)}.html" aria-label="${item.title} 자세히 보기">
+      <a class="card-link" href="${type}/${encodeURIComponent(item.id)}" aria-label="${item.title} 자세히 보기">
         ${cardMedia(item)}
         <div class="card-body">
-          <span class="tag tag--subtle">${item.category}</span>
+          <span class="tag tag--subtle">${categoryLabel(item.category)}</span>
           <time class="card-date" datetime="${dateTimeValue(item.date)}">${item.date}</time>
           <h2>${item.title}</h2>
           <p>${item.summary}</p>
-          <span class="text-link">자세히 보기 →</span>
         </div>
       </a>
     </article>`;
@@ -109,7 +111,7 @@
   function emptyState(title, text, resetFilter) {
     const action = resetFilter
       ? '<button class="btn line listing-reset" type="button" data-reset-filter>전체 보기</button>'
-      : '<a class="btn line" href="index.html#contact">태장에 문의하기</a>';
+      : '<a class="btn line" href="/#contact">태장에 문의하기</a>';
     return `<div class="listing-empty listing-empty--panel" role="status">
       <strong>${title}</strong>
       <p>${text}</p>
@@ -126,6 +128,8 @@
   }
 
   function render(filter = '전체') {
+    // The workplace index links to several kinds of existing records, not just this collection.
+    if (list.hasAttribute('data-workplace-index')) return;
     if (!orderedData.length) {
       if (filters) filters.hidden = true;
       // The HTML list contains the last approved fallback. Runtime data absence is
@@ -133,7 +137,7 @@
       return;
     }
 
-    const items = orderedData.filter((item) => filter === '전체' || item.category === filter);
+    const items = orderedData.filter((item) => filter === '전체' || categoryLabel(item.category) === categoryLabel(filter));
     list.innerHTML = items.length
       ? items.map(card).join('')
       : emptyState('선택한 분류의 게시물이 없습니다', '다른 분류를 선택하거나 전체 게시물을 확인해 주세요.', true);
@@ -173,8 +177,8 @@
 
   function renderResources(item) {
     const links = [];
-    if (/^\d{9,15}$/.test(item.resources?.blogPost || '')) links.push('<a class="article-resource-card" href="https://blog.naver.com/taejang-official/' + item.resources.blogPost + '" target="_blank" rel="noopener noreferrer" aria-label="사진과 이야기 보기 (네이버 블로그, 새 탭)"><span class="article-resource-source">NAVER BLOG</span><strong>사진과 이야기 보기</strong><span>태장 공식 블로그 <span aria-hidden="true">↗</span> · 새 탭</span></a>');
-    if (/^[A-Za-z0-9_-]{11}$/.test(item.resources?.youtubeId || '')) links.push('<a class="article-resource-card article-resource-card--video" href="https://www.youtube.com/watch?v=' + item.resources.youtubeId + '" target="_blank" rel="noopener noreferrer" aria-label="활동 영상 보기 (유튜브, 새 탭)"><span class="article-resource-source">YOUTUBE</span><strong>활동 영상 보기</strong><span>태장의 현장 영상 <span aria-hidden="true">↗</span> · 새 탭</span></a>');
+    if (/^\d{9,15}$/.test(item.resources?.blogPost || '')) links.push('<a class="article-resource-card" href="https://blog.naver.com/taejang-official/' + item.resources.blogPost + '" target="_blank" rel="noopener noreferrer" aria-label="사진과 이야기 보기 (네이버 블로그, 새 탭)"><span class="article-resource-source">네이버 블로그</span><strong>사진과 이야기 보기</strong><span>태장 공식 블로그 <span aria-hidden="true">↗</span> · 새 탭</span></a>');
+    if (/^[A-Za-z0-9_-]{11}$/.test(item.resources?.youtubeId || '')) links.push('<a class="article-resource-card article-resource-card--video" href="https://www.youtube.com/watch?v=' + item.resources.youtubeId + '" target="_blank" rel="noopener noreferrer" aria-label="활동 영상 보기 (유튜브, 새 탭)"><span class="article-resource-source">유튜브</span><strong>활동 영상 보기</strong><span>태장의 현장 영상 <span aria-hidden="true">↗</span> · 새 탭</span></a>');
     return links.length ? '<aside class="article-resources" aria-label="활동 관련 자료"><h2>사진과 영상으로 더 보기</h2><div class="article-resource-links">' + links.join('') + '</div></aside>' : '';
   }
 
@@ -199,23 +203,22 @@
     return `<section class="related-posts" aria-labelledby="related-posts-title">
       <h2 id="related-posts-title">${config.relatedTitle}</h2>
       <div class="related-posts-grid">
-        ${items.map((related) => `<a class="related-post" href="${type}/${encodeURIComponent(related.id)}.html">
-          <span class="related-post-meta"><span class="tag tag--subtle">${related.category}</span><time datetime="${dateTimeValue(related.date)}">${related.date}</time></span>
+        ${items.map((related) => `<a class="related-post" href="${type}/${encodeURIComponent(related.id)}">
+          <span class="related-post-meta"><span class="tag tag--subtle">${categoryLabel(related.category)}</span><time datetime="${dateTimeValue(related.date)}">${related.date}</time></span>
           <h3>${related.title}</h3>
           <p>${related.summary}</p>
-          <span class="text-link">글 보기 →</span>
         </a>`).join('')}
       </div>
     </section>`;
   }
 
-  const categories = ['전체', ...new Set(data.map((item) => item.category).filter(Boolean))];
+  const categories = ['전체', ...categoryKeys(data.map((item) => item.category))];
   if (filters) {
     if (categories.length <= 2) {
       filters.hidden = true;
     } else {
       filters.innerHTML = categories.map((category, index) =>
-        `<button class="filter-btn ${index === 0 ? 'active' : ''}" type="button" data-filter="${category}" aria-pressed="${index === 0 ? 'true' : 'false'}">${category}</button>`
+        `<button class="filter-btn ${index === 0 ? 'active' : ''}" type="button" data-filter="${category}" aria-pressed="${index === 0 ? 'true' : 'false'}">${categoryLabel(category)}</button>`
       ).join('');
     }
 
@@ -272,7 +275,7 @@
   detailTarget.innerHTML = `<a class="back-link" href="${config.page}">${config.backLabel}</a>
     <article class="article">
       <header class="article-header">
-        <div class="article-meta"><span class="tag">${item.category}</span><time datetime="${dateTimeValue(item.date)}">${item.date}</time></div>
+        <div class="article-meta"><span class="tag">${categoryLabel(item.category)}</span><time datetime="${dateTimeValue(item.date)}">${item.date}</time></div>
         <h1>${item.title}</h1>
         <p class="lead">${item.summary}</p>
       </header>

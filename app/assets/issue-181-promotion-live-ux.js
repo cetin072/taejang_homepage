@@ -13,7 +13,6 @@
   const route = () => app()?.getRoute?.();
   const main = () => document.getElementById('dashboard-main');
   let scheduled = false;
-  let leadSyncBusy = false;
   let rpcWrapped = false;
 
   function isPromotionLead() {
@@ -100,7 +99,8 @@
     linkTools.hidden = false;
     const linkLabel = urlInput.closest?.('label')?.querySelector?.('span');
     if (linkLabel) linkLabel.textContent = '연결 링크 (선택)';
-    urlInput.placeholder = '태장 홈페이지·블로그·유튜브·외부 기사 주소를 붙여넣으세요';
+    urlInput.placeholder = '링크 주소 붙여넣기';
+    urlInput.title = '태장 홈페이지·블로그·유튜브·외부 기사 주소를 붙여넣으세요';
     const metaButton = [...linkTools.querySelectorAll('button')]
       .find(node => node.textContent.includes('링크'));
     if (metaButton) metaButton.textContent = '링크 정보 가져오기';
@@ -172,10 +172,8 @@
         if (body && finalSourceType === 'external' && !previousBody.trim()) body.value = '';
         body?.dispatchEvent(new Event('input', { bubbles: true }));
         if (status) {
-          const fetchFailed = /가져오지 못|실패|확인할 수 없/.test(status.textContent || '');
-          if (fetchFailed) {
-            status.textContent = `${status.textContent} 자동 가져오기가 안 되면 직접 제목·본문을 입력해 저장할 수 있습니다.`;
-          } else if (finalSourceType === 'external' && !previousBody.trim()) {
+          if (status.dataset.metadataResult !== 'success') return;
+          if (finalSourceType === 'external' && !previousBody.trim()) {
             status.textContent = '외부 기사·자료는 원문 전체를 복사하지 않습니다. 제목·썸네일을 참고하고 본문에는 태장 측 소개·요약을 직접 작성해 주세요.';
           } else if (previousTitle.trim() || previousBody.trim()) {
             status.textContent = '링크 정보를 가져왔습니다. 이미 직접 입력한 제목·본문은 그대로 유지했습니다.';
@@ -249,7 +247,8 @@
     rpcWrapped = true;
   }
 
-  async function archiveReviewItem(item, returnedFromOperations = false) {
+  async function archiveReviewItem(item, returnedFromOperations, source) {
+    const owner = app();
     const reason = window.prompt(`“${item.title || '홍보글'}” 삭제 이유를 적어주세요.`, '')?.trim();
     if (!reason) return;
     const confirmation = returnedFromOperations
@@ -257,12 +256,16 @@
       : '이 미발행 홍보글을 삭제할까요? 원문·수정이력·감사기록은 보존됩니다.';
     if (!window.confirm(confirmation)) return;
     try {
-      await app().rpc('archive_unpublished_promotion_content', {
+      const result = await owner.rpc('archive_unpublished_promotion_content', {
         p_content_id: item.content_id,
         p_reason: reason
       });
-      await window.TaejangPromotionWorkspaceV2Api?.openPromotion?.('review');
+      if (result?.ok !== true) throw new Error(result?.code || '홍보글 삭제 결과를 확인하지 못했습니다.');
+      if (source.isConnected && owner === app() && isPromotionLead()) {
+        await window.TaejangPromotionWorkspaceV2Api?.openPromotion?.('review');
+      }
     } catch (error) {
+      if (!source.isConnected || owner !== app()) return;
       const code = String(error?.message || error?.code || '');
       const upperReviewLocked = code.includes('PROMOTION_UNPUBLISHED_ARCHIVE_UPPER_REVIEW_LOCKED');
       window.alert(upperReviewLocked
@@ -271,61 +274,25 @@
     }
   }
 
-  async function syncLeadReview() {
-    if (!isPromotionLead() || leadSyncBusy) return;
-    const target = main();
-    const topTitle = document.getElementById('desktop-page-title');
-    if (!target || topTitle?.textContent?.trim() !== '홍보 검토') return;
-    const intro = target.querySelector(':scope > .dashboard-intro');
-    const grid = target.querySelector(':scope > .phase-c-v2-grid');
-    if (!intro || !grid) return;
-
-    leadSyncBusy = true;
-    try {
-      const heading = intro.querySelector('h2');
-      const copy = [...intro.querySelectorAll(':scope > p')].at(-1);
-      if (heading) heading.textContent = '홍보 검토';
-      if (copy) copy.textContent = '검토 대기 글의 미리보기·수정·보완 요청·승인·상신만 처리합니다. 공개와 예약은 별도 발행 관리에서 진행합니다.';
-
-      const workspace = await app().rpc('get_my_promotion_workspace');
-      const items = Array.isArray(workspace?.review_items) ? workspace.review_items : [];
-      const cards = [...grid.children].filter(node => node.matches?.('.phase-c-v2-card'));
-      if (cards.length !== items.length) return;
-
-      for (let index = 0; index < cards.length; index += 1) {
-        const card = cards[index];
-        const item = items[index];
-        const title = card.querySelector('h3')?.textContent?.trim() || '';
-        if (!item?.content_id || title !== String(item.title || '').trim()) continue;
-        const actions = card.querySelector('.quick-links');
-        if (!actions) continue;
-
-        let handoff = null;
-        try { handoff = await app().rpc('get_promotion_review_handoff', { p_content_id: item.content_id }); }
-        catch { handoff = null; }
-
-        let existingDelete = actions.querySelector('[data-issue181-review-delete]');
-        if (!existingDelete) {
-          existingDelete = document.createElement('button');
-          existingDelete.type = 'button';
-          existingDelete.className = 'button button-quiet';
-          existingDelete.dataset.issue181ReviewDelete = '1';
-          const edit = [...actions.querySelectorAll('button')].find(node => node.textContent.trim() === '직접 수정');
-          if (edit?.nextSibling) actions.insertBefore(existingDelete, edit.nextSibling);
-          else actions.append(existingDelete);
-        }
-
-        existingDelete.textContent = handoff ? '삭제' : '삭제';
-        existingDelete.title = handoff
-          ? '운영총괄 보완요청으로 돌아온 미발행 글을 삭제하며 운영총괄이 휴지통에서 복원할 수 있습니다.'
-          : '복원 가능한 삭제입니다. 상위 결재선에 올라간 글은 삭제할 수 없습니다.';
-        existingDelete.onclick = () => archiveReviewItem(item, Boolean(handoff));
-      }
-    } catch {
-      // Existing safe fallback menus remain in the DOM even if enhancement fails.
-    } finally {
-      leadSyncBusy = false;
-    }
+  // The review renderer already owns the item and its handoff. Never match
+  // a delete action to a second snapshot by position or by title.
+  function attachReviewDelete(actions, item, handoff) {
+    if (!isPromotionLead() || !item?.content_id || actions.querySelector('[data-issue181-review-delete]')) return;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'button button-danger';
+    remove.dataset.issue181ReviewDelete = '1';
+    remove.textContent = '삭제';
+    remove.title = handoff
+      ? '운영총괄 보완요청으로 돌아온 미발행 글을 삭제하며 운영총괄이 휴지통에서 복원할 수 있습니다.'
+      : '복원 가능한 삭제입니다. 상위 결재선에 올라간 글은 삭제할 수 없습니다.';
+    remove.onclick = async () => {
+      if (remove.disabled || !remove.isConnected || !isPromotionLead()) return;
+      remove.disabled = true;
+      try { await archiveReviewItem(item, Boolean(handoff), remove); }
+      finally { remove.disabled = false; }
+    };
+    actions.append(remove);
   }
 
   function sync() {
@@ -335,7 +302,6 @@
     refreshAutomaticSourceClassification();
     enhanceLeadEditSource();
     protectImportedText();
-    syncLeadReview();
   }
 
   function scheduleSync() {
@@ -365,6 +331,7 @@
 
   window.TaejangIssue181PromotionLiveUx = {
     sync,
+    attachReviewDelete,
     suggestSource,
     sourceOptions: SOURCE_OPTIONS.map(([value, label]) => ({ value, label }))
   };

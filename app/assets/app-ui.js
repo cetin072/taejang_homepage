@@ -129,7 +129,7 @@
   window.TaejangFeatureHealth = featureHealth;
 
   loadStyleOnce('assets/dashboard-accent-theme.css', 'dashboard-accent-theme');
-  loadStyleOnce('assets/support-radar.css', 'support-radar');
+  loadStyleOnce('../assets/css/promotion-document.css', 'promotion-document');
   // Start independent feature requests together, but do not release app-ready until
   // every module has registered or failed. `async = false` keeps dynamically
   // inserted classic scripts executing in insertion order.
@@ -137,7 +137,6 @@
     ['assets/capability-access.js', 'capability-access'],
     ['assets/menu-authority.js', 'menu-authority'],
     ['assets/platform-ui-settings.js', 'platform-ui-settings'],
-    ['assets/support-radar-access.js', 'support-radar-access'],
     ['assets/app-workspace-surface.js', 'app-workspace-surface'],
     ['assets/mobile-sidebar-dismiss.js', 'mobile-sidebar-dismiss'],
     ['assets/pwa-install.js', 'pwa-install'],
@@ -146,9 +145,11 @@
     ['assets/attendance-monthly.js', 'attendance-monthly'],
     ['assets/attendance-admin.js', 'attendance-admin'],
     ['assets/attendance-integrity-ui.js', 'attendance-integrity-ui'],
+    ['../assets/js/public-promotion-media.js', 'public-promotion-media'],
+    ['../assets/js/promotion-document.js', 'promotion-document'],
+    ['../assets/js/featured-article-layout.js', 'featured-article-layout'],
     ['assets/phase-c-workspace-v2.js', 'phase-c-workspace-v2'],
     ['assets/issue-181-promotion-live-ux.js', 'issue-181-promotion-live-ux'],
-    ['assets/operations-homepage-direct.js', 'operations-homepage-direct'],
     ['assets/phase-c-role-labels.js', 'phase-c-role-labels'],
     ['assets/phase-c-account-approval.js', 'phase-c-account-approval'],
     ['assets/phase-c-publication-admin.js', 'phase-c-publication-admin'],
@@ -157,22 +158,12 @@
     ['assets/issue-221-employee-screen-switcher.js', 'issue-221-employee-screen-switcher'],
     ['assets/employee-common-home-v1.js', 'employee-common-home-v1'],
     ['assets/employee-leave.js', 'employee-leave'],
+    ['assets/employee-organization.js', 'employee-organization'],
     ['assets/employee-management-views.js', 'employee-management-views'],
     ['assets/employee-management.js', 'employee-management'],
     ['assets/operations-delete-controls.js', 'operations-delete-controls'],
     ['assets/issue-146-end-to-end.js', 'issue-146-end-to-end'],
     ['assets/promotion-approved-delete-ux.js', 'promotion-approved-delete-ux'],
-    ['assets/support-radar.js', 'support-radar'],
-    ['assets/support-radar-notices.js', 'support-radar-notices'],
-    ['assets/support-radar-dedupe.js', 'support-radar-dedupe'],
-    ['assets/support-radar-assignment.js', 'support-radar-assignment'],
-    ['assets/support-radar-alerts.js', 'support-radar-alerts'],
-    ['assets/support-radar-report.js', 'support-radar-report'],
-    ['assets/support-radar-my-work.js', 'support-radar-my-work'],
-    ['assets/support-radar-review.js', 'support-radar-review'],
-    ['assets/support-radar-profile-polish.js', 'support-radar-profile-polish'],
-    ['assets/support-radar-ops-progress-refresh.js', 'support-radar-ops-progress-refresh'],
-    ['assets/support-radar-result-record.js', 'support-radar-result-record'],
     ['assets/menu-status.js', 'menu-status'],
     ['assets/phase-c-account-topbar.js', 'phase-c-account-topbar'],
     ['assets/role-navigation-priority.js', 'role-navigation-priority'],
@@ -185,19 +176,26 @@
     ['assets/navigation-visual-stability.js', 'navigation-visual-stability']
   ];
 
+  window.TaejangLoadArticleEditor = async () => {
+    if (window.TaejangArticleEditor?.mount) return true;
+    const result = await loadScriptOnce('assets/promotion-visual-editor.js', 'promotion-visual-editor');
+    if (result.ok && window.TaejangArticleEditor?.mount) return true;
+    showFeatureFailure('본문 편집기');
+    return false;
+  };
+
   let erpSalesLoading = null;
-  window.TaejangErpSalesLoader = async () => {
+  window.TaejangErpSalesLoader = async (view) => {
     const app = window.TaejangApp;
     if (!app?.hasCapabilityContract?.() || !app.can?.('erp_sales.read')) return;
     try {
       if (!erpSalesLoading) erpSalesLoading = (async () => {
-        loadStyleOnce('assets/admin-authoring.css', 'admin-authoring');
         loadStyleOnce('assets/erp-sales.css', 'erp-sales');
         const result = await loadScriptOnce('assets/erp-sales.js', 'erp-sales');
         if (!result.ok || !window.TaejangErpSales?.open) throw new Error('ERP_MODULE_UNAVAILABLE');
       })().catch(error => { erpSalesLoading = null; throw error; });
       await erpSalesLoading;
-      await window.TaejangErpSales.open();
+      await window.TaejangErpSales.open(view);
     } catch { showFeatureFailure('기준정보·매출 관리'); }
   };
 
@@ -212,10 +210,10 @@
   function ensureMonthlyDocumentModulesLoaded() {
     if (!monthlyDocumentsLoading) monthlyDocumentsLoading = (async () => {
       loadStyleOnce('assets/monthly-client-documents.css', 'monthly-client-documents');
-      for (const [source, key] of MONTHLY_DOCUMENT_MODULES) {
-        const result = await loadScriptOnce(source, key);
-        if (!result.ok) throw new Error(`${key} failed to load`);
-      }
+      // Ordered classic scripts download together and execute in insertion order.
+      const results = await Promise.all(MONTHLY_DOCUMENT_MODULES.map(([source, key]) => loadScriptOnce(source, key)));
+      const failed = results.find(result => !result.ok);
+      if (failed) throw new Error(`${failed.key} failed to load`);
       if (typeof window.MonthlyClientDocuments?.open !== 'function') throw new Error('monthly-client-documents API unavailable');
     })().catch(() => {
       monthlyDocumentsLoading = null;
@@ -223,14 +221,33 @@
     });
     return monthlyDocumentsLoading;
   }
-  window.TaejangMonthlyClientDocumentsLoader = async () => {
+  window.TaejangMonthlyClientDocumentsLoader = async (selection) => {
     if (window.TaejangApp?.can?.('monthly_client_documents.manage') !== true) return;
     try {
       await ensureMonthlyDocumentModulesLoaded();
-      await window.MonthlyClientDocuments.open();
+      await window.MonthlyClientDocuments.open(selection);
     } catch {
-      showFeatureFailure('거래처 문서 관리');
+      showFeatureFailure('용역 서류');
     }
+  };
+
+  let payrollLoading;
+  window.TaejangMonthEndPayrollLoader = async manage => {
+    if (window.TaejangApp?.can?.(manage ? 'payroll.manage' : 'payslip.issue') !== true) return;
+    try {
+      payrollLoading ||= (async () => {
+        loadStyleOnce('assets/payroll-month-end.css', 'payroll-month-end');
+        await Promise.all([
+          ['assets/payroll-attendance-xlsx.js', 'payroll-attendance-xlsx'],
+          ['assets/attendance-monthly-xlsx.js', 'attendance-monthly-xlsx'],
+          ['assets/payroll-month-end-core.js', 'payroll-month-end-core']
+        ].filter(([source]) => !document.querySelector('script[src="' + source + '"]')).map(([source, key]) => loadScriptOnce(source,key)));
+        const module = await loadScriptOnce('assets/payroll-month-end.js', 'payroll-month-end');
+        if (!module.ok || !window.TaejangMonthEndPayroll?.open) throw new Error('PAYROLL_MODULE_UNAVAILABLE');
+      })().catch(error => { payrollLoading = null; throw error; });
+      await payrollLoading;
+      window.TaejangMonthEndPayroll.open(manage);
+    } catch { showFeatureFailure('급여 관리'); }
   };
 
   let modulesReady = false;

@@ -118,10 +118,91 @@ select test_assert(not ('employee.view_scoped'=any(private_actor_capabilities())
 select test_assert((select count(*)=3 from synthetic_audit),'grant and revocations audited exactly once');
 select test_assert((select count(*)=2 from profile_menu_authority),'failed and stale calls created no grants');
 `;
+  const positionAssertions = `
+reset role;
+insert into public.positions(id,code,name,active,sort_order)
+values('10000000-0000-4000-8000-000000000002','department_lead','합성 부서 팀장',true,0);
+update public.profiles set position_id='10000000-0000-4000-8000-000000000002'
+where id='00000000-0000-4000-8000-000000000003';
+select test_assert(not has_function_privilege('anon','public.get_menu_authority_administration()','EXECUTE'),'position response preserves anonymous denial');
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
+select test_assert(get_menu_authority_administration() #> '{accounts,0,position}' =
+ '{"code":"department_lead","name":"합성 부서 팀장","sort_order":0}'::jsonb,'authorized list carries the assigned position in position rank order');
+select test_assert(jsonb_array_length(get_menu_authority_administration()->'accounts')=3,'position join preserves the eligible account boundary');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',false);
+select test_reject($q$select get_menu_authority_administration()$q$,'MENU_AUTHORITY_ADMIN_FORBIDDEN');
+reset role;
+`;
+  const sidebarBootstrap = `
+alter table public.positions add primary key (id), add unique (code);
+alter table public.positions alter column id set default gen_random_uuid(), alter column active set default true;
+insert into public.platform_capabilities(code) values ('platform.navigation.manage');
+create table public.role_navigation_visibility(role_code text,menu_key text,visible boolean);
+insert into public.role_navigation_visibility values ('promotion_staff','logistics.manage',false);
+create function public.private_effective_role_codes() returns text[] language sql stable as $$
+ select public.private_actual_role_codes(); $$;
+` + readFileSync('supabase/migrations/20260921235500_issue_323_platform_ui_settings.sql','utf8')
+    .match(/create or replace function public\.private_resolve_ui_role[\s\S]*?\$\$;/)[0];
+  const sidebarAssertions = `
+select test_assert(not has_table_privilege('authenticated','sidebar_visibility_overrides','SELECT'),'sidebar settings storage is private');
+select test_assert(not has_function_privilege('anon','save_sidebar_visibility_override(text,uuid,bigint,jsonb)','EXECUTE'),'anonymous cannot save sidebar settings');
+update roles set name=code;
+update employees set position_id=(select id from positions where code='logistics_lead')
+where person_id=(select person_id from account_person_links where profile_id='00000000-0000-4000-8000-000000000004' and revoked_at is null);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
+select set_config('test.position_id',(select id::text from positions where code='logistics_lead'),false);
+set role authenticated;
+select test_assert(get_platform_navigation_settings() #>> '{sidebar_positions,0,name}'='물류팀장','logistics is an editable job title');
+select test_assert(exists(select 1 from jsonb_array_elements(get_platform_navigation_settings()->'sidebar_accounts') a
+ where a->>'id'='00000000-0000-4000-8000-000000000004' and a #>> '{position,code}'='logistics_lead'),'employee title takes precedence over login profile title');
+select test_assert(save_sidebar_visibility_override('position',current_setting('test.position_id')::uuid,0,'{"logistics.manage":false}')=1,'logistics default saves');
+select test_assert(save_sidebar_visibility_override('profile','00000000-0000-4000-8000-000000000004',0,'{"logistics.manage":true,"payroll.manage":true}')=1,'per-account display settings save');
+select test_reject($q$select save_sidebar_visibility_override('profile','00000000-0000-4000-8000-000000000004',0,'{}')$q$,'SIDEBAR_VISIBILITY_STALE_RELOAD_REQUIRED');
+select test_reject($q$select save_sidebar_visibility_override('profile','00000000-0000-4000-8000-000000000004',1,'{"dashboard":false}')$q$,'INVALID_NAVIGATION_VISIBILITY_ITEM');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000004',false);
+select test_assert(get_my_navigation_visibility('promotion_staff')->'hidden_menu_keys'='["logistics.manage"]'::jsonb,'existing role visibility is still returned');
+select test_assert(get_my_navigation_visibility('promotion_staff')->'sidebar_visibility'='{"logistics.manage":true,"payroll.manage":true}'::jsonb,'employee preference takes precedence over the job title default');
+select test_reject($q$select save_sidebar_visibility_override('profile','00000000-0000-4000-8000-000000000003',0,'{}')$q$,'PLATFORM_NAVIGATION_MANAGE_FORBIDDEN');
+reset role;
+select test_assert(not private_actor_can('payroll.manage'),'display preference never grants payroll access');
+insert into role_simulation_modes values(auth.uid(),now()+interval '1 hour');
+select test_assert(get_my_navigation_visibility('promotion_staff')->'sidebar_visibility'='{}'::jsonb,'role preview excludes actual employee settings');
+delete from role_simulation_modes;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
+set role authenticated;
+select test_assert(save_sidebar_visibility_override('profile','00000000-0000-4000-8000-000000000004',1,'{}')=2,'reset advances revision');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000004',false);
+select test_assert(get_my_navigation_visibility('promotion_staff')->'sidebar_visibility'='{"logistics.manage":false}'::jsonb,'reset restores job title inheritance');
+reset role;
+`;
+  const menuCleanup = readFileSync('supabase/migrations/20261215131500_retire_support_radar_menus.sql','utf8');
+  const cleanupAssertions = `
+create table public.profile_ui_preferences(sidebar_section_order jsonb,collapsed_sections jsonb,sidebar_menu_order jsonb,dashboard_order jsonb);
+insert into public.profile_ui_preferences values ('["services","support","strategy"]','["support"]',
+  '["notice.manage","support.profile","payroll.manage","support.mywork"]','["support.radar","employee.manage"]');
+insert into public.role_navigation_visibility values ('promotion_staff','support.radar',false);
+update public.sidebar_visibility_overrides set visibility=visibility || '{"support.profile":true}'::jsonb where position_id is not null;
+${menuCleanup}
+${menuCleanup}
+select test_assert(not exists(select 1 from menu_authority_catalog where menu_key like 'support.%'),'retired catalog entries removed');
+select test_assert(not exists(select 1 from role_navigation_visibility where menu_key like 'support.%'),'role rows removed');
+select test_assert((select sidebar_section_order='["services","strategy"]' and collapsed_sections='[]'
+  and sidebar_menu_order='["notice.manage","payroll.manage"]' and dashboard_order='["employee.manage"]' from profile_ui_preferences),
+  'only retired keys removed, order preserved');
+select test_assert((select revision=2 and visibility='{"logistics.manage":false}' from sidebar_visibility_overrides where position_id is not null),
+  'unrelated overrides survive and repeated cleanup does not increment revision');
+set role authenticated;
+select test_assert(get_my_navigation_visibility('promotion_staff')->'hidden_menu_keys' @>
+  '["logistics.manage","support.radar","support.mywork","support.profile"]'::jsonb,'old clients retain hidden menus');
+reset role;
+`;
   const result = execFileSync('docker',['exec','-i',name,'psql','-h','127.0.0.1','-U','postgres','-v','ON_ERROR_STOP=1'],
-    { input: bootstrap + readFileSync('supabase/migrations/20261028033019_personal_menu_authority_contract.sql','utf8') + assertions + employeeAdapterSql(),
+    { input: bootstrap + readFileSync('supabase/migrations/20261028033019_personal_menu_authority_contract.sql','utf8') + assertions + employeeAdapterSql()
+        + readFileSync('supabase/migrations/20261130002741_menu_authority_account_positions.sql','utf8') + positionAssertions
+        + sidebarBootstrap + readFileSync('supabase/migrations/20261202030000_sidebar_visibility_by_position_and_account.sql','utf8') + sidebarAssertions + cleanupAssertions,
       encoding:'utf8',stdio:['pipe','pipe','pipe'] });
-  console.log('PASS: isolated PostgreSQL foundation plus repository employee RPC adapter assertions (synthetic schema/session fixtures; not hosted Auth/Storage)');
+  console.log('PASS: isolated PostgreSQL menu authority, employee adapter and sidebar display assertions (synthetic schema/session fixtures)');
 } catch (error) {
   console.error(error.stderr?.toString() || error.message); process.exitCode=1;
 } finally {

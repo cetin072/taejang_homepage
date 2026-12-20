@@ -52,7 +52,7 @@ async function signup(email, name) {
     body: { email, password: 'Issue-221-Auth-Integration-2026!', data: { display_name: name } }
   });
   check(result.ok && result.data?.user?.id && result.data?.access_token, `signup failed for ${email}: ${JSON.stringify(result.data)}`);
-  return { id: result.data.user.id, token: result.data.access_token };
+  return { id: result.data.user.id, token: result.data.access_token, refreshToken: result.data.refresh_token };
 }
 
 function grantRole(profileId, roleCode) {
@@ -120,7 +120,21 @@ await createAndLinkEmployee(operations, unconfirmed, 'Issue221 미인증직원',
 // Multiple active eligible roles on one profile must still yield one employee row.
 grantRole(multiRole.id, 'promotion_staff');
 sql(`update public.profiles set account_status='suspended', status_changed_at=now(), status_changed_by='${operations.id}'::uuid where id='${suspended.id}'::uuid`);
-sql(`update public.employees set employment_status='departed', departed_on=current_date where id='${departedEmployee}'::uuid`);
+const offboarding = await rpc('update_employee_core',operations,{
+  p_employee_uuid:departedEmployee,p_full_name:'Issue221 퇴사직원',p_hired_on:'2026-09-01',
+  p_department_id:null,p_position_id:positionId,p_employment_status:'departed',
+  p_departed_on:sql('select current_date'),p_attendance_required:true,p_reason:'Issue #221 integration departure fixture',
+});
+check(offboarding.ok && offboarding.data?.ok,'operations manager saves departure through HR');
+const departedContext = await rpc('get_my_access_context_v2',departed);
+equal(departedContext.data?.account_status,'departed','old access token is denied entry to the internal app');
+const departedDepartments = await api('/rest/v1/departments?select=id',{token:departed.token});
+check(departedDepartments.ok && Array.isArray(departedDepartments.data) && !departedDepartments.data.length,
+  'existing access token cannot read protected rows');
+const refresh = await api('/auth/v1/token?grant_type=refresh_token',{
+  method:'POST',body:{refresh_token:departed.refreshToken},
+});
+check(!refresh.ok,'existing session cannot refresh after HR departure');
 sql(`update public.employees set archived_at=now(), archived_by='${operations.id}'::uuid, archive_reason='Issue #221 integration archive fixture' where id='${archivedEmployee}'::uuid`);
 sql(`update auth.users set email_confirmed_at=null where id='${unconfirmed.id}'::uuid`);
 

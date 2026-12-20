@@ -69,7 +69,7 @@ test('promotion review hold is immediate, listed separately, and resumable', () 
 
 test('operations final approval clearly communicates immediate publication', () => {
   const source = fs.readFileSync(v2Path, 'utf8');
-  assert.match(source, /최종 승인·즉시 공개/);
+  assert.match(source, /최종 승인·홈페이지 즉시 공개/);
   assert.match(source, /승인·대표이사 검토/);
 });
 
@@ -87,7 +87,7 @@ test('promotion lead keeps its stable permission code while displaying as 운영
   assert.match(routing, /\['promotion_staff', 'promotion', '홍보직원'\]/);
   assert.match(dashboard, /promotion_lead: \['대시보드'/);
   assert.match(dashboard, /promotion_lead: '운영팀장'/);
-  assert.match(dashboard, /운영팀장의 우선 업무입니다/);
+  assert.match(dashboard, /새로 올라온 글이 있습니다/);
   assert.match(rename, /where code = 'promotion_lead'/);
   assert.match(rename, /name = '운영팀장'/);
   assert.doesNotMatch(rename, /code\s*=\s*'operations_manager'/);
@@ -121,7 +121,7 @@ test('highest-authority role preset remains server-enforced inside employee scre
   assert.match(ui, /const PRESET_ROLES = \['promotion_staff', 'promotion_lead'\]/);
   assert.match(ui, /직원 화면 체험/);
   assert.match(ui, /역할 미리보기/);
-  assert.match(ui, /실제 직원 계정이 아닌 테스트용 역할 화면입니다/);
+  assert.match(ui, /현재 로그인 계정에서 직책만 바꿔 미리봅니다/);
   assert.match(ui, /set_role_simulation_mode/);
   assert.match(ui, /window\.location\.reload\(\)/);
   assert.doesNotMatch(ui, /set_profile_roles/);
@@ -140,20 +140,15 @@ test('highest-authority role preset remains server-enforced inside employee scre
   assert.doesNotMatch(sql, /update public\.profile_roles/);
 });
 
-test('promotion and homepage image uploads use declarative restricted promotion-media storage', () => {
+test('promotion image uploads use declarative restricted promotion-media storage', () => {
   const source = fs.readFileSync(v2Path, 'utf8');
-  const homepage = fs.readFileSync(issue146Path, 'utf8');
+  const shared = fs.readFileSync(issue146Path, 'utf8');
+  assert.doesNotMatch(shared, /openHomepageSlots|uploadHomepageImage/);
+  assert.match(shared, /deletePromotionMediaObjects/);
   assert.match(source, /storage\/v1\/object\/promotion-media/);
   assert.match(source, /storage\/v1\/object\/public\/promotion-media/);
   assert.match(source, /await optimizer\.optimizeForUpload\(file\)/);
   assert.doesNotMatch(source, /openHomepageManagement|HOMEPAGE_PAGES/);
-  assert.match(homepage, /openHomepageSlots/);
-  assert.match(homepage, /storage\/v1\/object\/promotion-media/);
-  assert.match(homepage, /storage\/v1\/object\/public\/promotion-media/);
-  assert.match(homepage, /await optimizer\.optimizeForUpload\(file\)/);
-  assert.match(homepage, /file\.accept = 'image\/jpeg,image\/png,image\/webp,image\/gif'/);
-  assert.match(homepage, /create_homepage_slot_change_request/);
-
   const config = fs.readFileSync(configPath, 'utf8');
   assert.match(config, /\[storage\]\s+enabled = true/s);
   assert.match(config, /\[storage\.buckets\.promotion-media\]/);

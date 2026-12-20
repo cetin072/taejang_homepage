@@ -416,10 +416,16 @@
       refreshToday: loadTodayBoard,
       friendlyError
     };
-    await resolveCapabilityContext();
+    const siteAccess = state.config.siteDashboardEnabled === true && route.code !== 'general_worker' && !current.role_simulation?.active
+      ? Promise.race([rpc('site_dashboard_access').catch(() => false),
+          new Promise(resolve => setTimeout(() => resolve(false), 2500))]) : false;
+    const membership = rpc('can_view_employee_org_chart').catch(() => false);
+    const capabilitiesResolved = await resolveCapabilityContext();
     await loadManagerModules();
+    current.can_view_sites = (await siteAccess) === true;
+    current.can_view_org_chart = (await membership) === true;
     showManagerModuleStatus();
-    document.dispatchEvent(new CustomEvent('taejang-app-ready', { detail: { route: route.code, label: route.label } }));
+    document.dispatchEvent(new CustomEvent('taejang-app-ready', { detail: { route: route.code, label: route.label, capabilitiesResolved } }));
     // #501 is released separately. Show this only after its route is available.
     fetch('/staff/change-password.html', { cache: 'no-store', credentials: 'omit', redirect: 'error' })
       .then(response => response.ok ? response.text() : '')
@@ -484,7 +490,10 @@
     return true;
   }
 
-  async function verify() {
+  async function verify(event) {
+    // loadConfig starts the initial check. Only a restored document skips
+    // bootstrap and needs a new access check on pageshow.
+    if (event?.type === 'pageshow' && event.persisted === false) return;
     if (state.verifying) return;
     state.verifying = true;
 

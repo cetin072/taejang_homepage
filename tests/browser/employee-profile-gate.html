@@ -20,8 +20,14 @@ sessionStorage.setItem('taejang-staff-session-v1',JSON.stringify({access_token:'
 window.fixtureAccessToken='synthetic-only';window.fixtureRefreshCount=0;
 const employees=Array.from({length:50},(_,i)=>({id:'fixture-'+i,employee_id:'TJ-'+String(i+1).padStart(6,'0'),full_name:i===49?'가상 매우 긴 이름을 가진 직원 테스트':'가상직원 '+String(i+1).padStart(2,'0'),department_id:'dept',department_name:i===49?'가상 매우 긴 부서 이름과 조직명 표시 검수 부서':'포장팀',position_id:'position',position_name:'사원',hired_on:'2026-01-02',departed_on:i===48?'2026-09-01':null,employment_status:i===48?'departed':i===47?'leave':'active',attendance_required:i%3!==0,linked_profile:i%2?null:{id:'profile-'+i,display_name:'가상 앱직원',work_email:'synthetic@example.test',account_status:i===4?'suspended':i===6?'pending':'active'},profile_photo_path:i===2?'fixture-2/profile/existing.png':null,resident_number_registered:true,birth_date:'2000-01-01',age_years:26}));
 employees[1].full_name=employees[0].full_name;
+const reviewEmployee={...employees[0],id:'fixture-play-review',employee_id:'TJ-990043',full_name:'[PLAY-REVIEW] Google Play Reviewer',attendance_required:false};
 window.fixtureContext={access_level:'operations_manager',can_manage_sensitive_identity:true,employees,departments:[{id:'dept',name:'포장팀'}],positions:[{id:'position',name:'사원'}],new_employee_positions:[{id:'position',name:'사원'}],change_requests:[],self_service_contact_requests:[]};
+fixtureContext.positions.push({id:'representative',name:'대표이사',code:'ceo'});
+Object.assign(employees[12], {position_id:'representative',position_name:'대표이사',department_id:null,department_name:null});
 window.objects=new Map();
+const existingPhoto='fixture-2/profile/existing.png';
+objects.set(existingPhoto,new Blob([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVQI12MQtzECAADzAIbQcqsEAAAAAElFTkSuQmCC'),char=>char.charCodeAt(0))],{type:'image/png'}));
+const disabilityInfo=new Map();
 const realFetch=window.fetch.bind(window);
 window.fetch=async(url,options={})=>{
   if(url==='/.netlify/functions/staff-config')return new Response(JSON.stringify({url:'https://fixture.invalid',publishableKey:'synthetic-key'}));
@@ -29,21 +35,64 @@ window.fetch=async(url,options={})=>{
     calls.push({name:'storage',url,method:options.method});
     if(!['Bearer synthetic-only','Bearer synthetic-refreshed'].includes(options.headers?.Authorization))return new Response(JSON.stringify({message:'Invalid Compact JWS'}),{status:401});
     if(fail==='storage')return new Response(JSON.stringify({message:'합성 Storage 실패'}),{status:500});
-    if(String(url).includes('/object/authenticated/'))return new Response('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>',{headers:{'Content-Type':'image/svg+xml'}});
-    objects.set(String(url).split('/employee-private-media/')[1],options.body);
+    const path=String(url).split('/employee-private-media/')[1];
+    if(String(url).includes('/object/authenticated/')){
+      if(fail==='photo-denied')return new Response('{}',{status:403});
+      const file=objects.get(path);
+      if(file)return new Response(file);
+      return new Response(JSON.stringify({error:'not_found',message:'Object not found'}),{status:404});
+    }
+    objects.set(path,options.body);
     return new Response('{}');
   }
   return realFetch(url,options);
 };
+const remoteInfo = new Map();
+const welfareInfo = new Map();
+window.workTerms = [
+  {effective_from:'2026-12-01',starts_at:'09:00:00',ends_at:'17:00:00'},
+  {effective_from:'2026-11-05',starts_at:'08:00:00',ends_at:'17:00:00'}
+];
 window.TaejangApp={getRoute:()=>fixtureRoute,getSession:()=>({access_token:fixtureAccessToken}),refreshSession:async()=>{fixtureRefreshCount++;fixtureAccessToken='synthetic-refreshed';return true;},hasCapabilityContract:()=>true,can:()=>fixtureRoute==='operations_manager',friendlyError:error=>error.message,rpc:async(name,args)=>{
   calls.push({name,args});
+  if(name==='get_employee_org_chart'){
+    const roster=fixtureContext.employees.filter(e=>['active','leave'].includes(e.employment_status));
+    const people=roster.map(e=>({id:e.id,name:e.full_name}));
+    const units=[{id:'exec',name:'경영진',kind:'leadership'},{id:'dept',name:'포장팀',kind:'team'}];
+    const placements=roster.map(e=>({person_id:e.id,full_name:e.full_name,site_id:'site',unit_id:e.position_id==='representative'?'exec':'dept',title:e.position_name}));
+    return {units,people,placements,sites:[{id:'site',name:'창원본사'}],can_edit:true};
+  }
   if(name==='get_employee_management_context'){
     if(fail==='context'||fail==='refresh'){if(fail==='refresh')window.fail='';throw Error('합성 context 실패');}
-    return structuredClone(fixtureContext);
+    return structuredClone({...fixtureContext,employees:[...fixtureContext.employees,reviewEmployee]});
   }
   if(name==='get_target_audit_trail')return {items:[]};
+  if(name==='get_employee_leave_admin_context'){
+    if(fail==='work-terms')throw Error('합성 근무시간 조회 실패');
+    const id=args.p_employee_uuid;
+    return {server_today:'2026-11-30',employees:[{id,terms:id==='fixture-0'?structuredClone(workTerms):[]}]};
+  }
+  if(name==='get_employee_remote_work_location') return remoteInfo.get(args.p_employee_uuid)||{address:'가상시 테스트로 10',approved:false,revision:'fixture-address-revision'};
+  if(name==='save_employee_basic_remote_address') return {address:args.p_address,approved:args.p_enabled,revision:'fixture-updated-revision'};
+  if(name==='get_employee_welfare_info')return welfareInfo.get(args.p_employee_uuid)||{revision:0,basic_recipient:null,near_poverty:null};
+  if(name==='get_employee_disability_info')return {
+    types:['지체','뇌병변','지적'],revision:0,is_disabled:null,...disabilityInfo.get(args.p_employee_uuid)
+  };
   if(fail==='db')throw Error('합성 DB 실패');
-  if(name==='update_employee_core'){
+  if(name==='save_employee_welfare_info'){
+    const saved={basic_recipient:args.p_basic_recipient,near_poverty:args.p_near_poverty,revision:args.p_expected_revision+1};
+    welfareInfo.set(args.p_employee_uuid,saved);return saved;
+  }
+  if(name==='save_employee_disability_status'){
+    const saved={is_disabled:args.p_is_disabled,degree:args.p_degree,disability_type:args.p_disability_type,revision:args.p_expected_revision+1};
+    disabilityInfo.set(args.p_employee_uuid,saved);
+    return saved;
+  }
+  if(name==='update_employee_basic_with_remote'){
+    const e=employees.find(e=>e.id===args.p_employee_uuid);
+    Object.assign(e,args.p_values);
+    if(args.p_update_remote) remoteInfo.set(e.id,{address:args.p_address,approved:args.p_enabled,remote_work:args.p_enabled,revision:'fixture-updated-revision'});
+  }else if(name==='update_employee_core'){
     const e=employees.find(e=>e.id===args.p_employee_uuid);e.full_name=args.p_full_name;e.attendance_required=args.p_attendance_required;
   }else if(name==='set_employee_photo'){
     if(fail!=='mismatch')employees.find(e=>e.id===args.p_employee_uuid)[args.p_photo_type==='profile'?'profile_photo_path':'id_photo_path']=args.p_storage_path;
@@ -54,7 +103,10 @@ window.TaejangApp={getRoute:()=>fixtureRoute,getSession:()=>({access_token:fixtu
   return {ok:true};
 }};
 </script>
+<script src="../../app/assets/employee-remote-work.js"></script>
+<script src="../../app/assets/employee-leave.js"></script>
 <script src="../../app/assets/employee-management-views.js"></script>
+<script src="../../app/assets/employee-organization.js"></script>
 <script src="../../app/assets/employee-management.js"></script>
 <script src="../../app/assets/operations-delete-controls.js"></script>
 </body></html>

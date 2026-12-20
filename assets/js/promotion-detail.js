@@ -5,11 +5,12 @@
   if (!target) return;
 
   const mediaPolicy = globalThis.TAEJANG_PUBLIC_MEDIA;
-  target.querySelectorAll('img').forEach(image => {
+  function bindMedia(image) {
     let candidates = [];
     try { candidates = JSON.parse(image.getAttribute('data-public-image-candidates') || '[]'); } catch {}
     mediaPolicy.bind(image, [image.getAttribute('src'), ...candidates]);
-  });
+  }
+  target.querySelectorAll('img').forEach(bindMedia);
 
   const params = new URLSearchParams(window.location.search);
   const id = params.get('id') || '';
@@ -64,7 +65,7 @@
 
       if (valid) {
         const link = document.createElement('a');
-        link.href = href;
+        link.href = globalThis.TAEJANG_PUBLIC_CONTENT.canonicalLink(href);
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
         link.className = 'article-inline-link';
@@ -89,8 +90,8 @@
     const article = el('article', null, 'article article-empty');
     article.append(el('h1', '공개된 글을 찾을 수 없습니다'));
     article.append(el('p', message || '숨김 처리되었거나 삭제된 글일 수 있습니다.'));
-    const back = el('a', '← 소식·기록으로', 'btn line');
-    back.href = 'archive.html';
+    const back = el('a', '← 소식으로', 'btn line');
+    back.href = 'archive';
     article.append(back);
     target.replaceChildren(article);
     document.title = '글을 찾을 수 없습니다 | 태장';
@@ -111,11 +112,17 @@
   }
 
   function render(item) {
-    document.title = `${item.title} | 태장`;
+    const contentPresentation = globalThis.TAEJANG_PUBLIC_CONTENT.present(item);
+    const robots = document.querySelector('meta[name="robots"]');
+    if (robots) robots.content = 'index, follow';
+    const search = globalThis.TAEJANG_PUBLIC_CONTENT.searchMetadata(item);
+    document.title = search.title;
+    const description = document.querySelector('meta[name="description"]');
+    if (description) description.content = search.description;
     const article = el('article', null, 'article');
 
-    const back = el('a', '← 소식·기록으로', 'text-link');
-    back.href = 'archive.html';
+    const back = el('a', '← 소식으로', 'text-link page-link');
+    back.href = 'archive';
     article.append(back);
 
     const header = el('header', null, 'article-header');
@@ -123,31 +130,35 @@
     header.append(el('p', eyebrow, 'eyebrow'));
     header.append(el('h1', item.title));
     const meta = el('div', null, 'article-meta');
+    meta.append(document.createTextNode(contentPresentation.dateLabel));
     const date = el('time', formatDate(item.published_date));
     date.dateTime = item.published_date || '';
     meta.append(date);
     if (item.byline) meta.append(el('span', item.byline));
     header.append(meta);
-    if (item.summary) header.append(el('p', item.summary, 'lead'));
+    if (contentPresentation.lead) header.append(el('p', contentPresentation.lead, 'lead'));
     article.append(header);
 
     const media = Array.isArray(item.public_media) ? item.public_media.filter(entry => mediaPolicy.persistent(entry?.url)) : [];
     const presentation = item.public_image;
     const candidates = presentation?.candidates || mediaPolicy.candidates(item);
     const heroUrl = presentation?.url || candidates[0];
-    article.append(imageNode(heroUrl, presentation?.alt || mediaPolicy.alt(item, heroUrl), 'article-representative-media', candidates));
+    const editorial = globalThis.TAEJANG_ARTICLE_DOCUMENT?.renderDOM(item, document) || globalThis.TAEJANG_FEATURED_ARTICLE?.renderDOM(item, document);
+    if (!editorial) article.append(imageNode(heroUrl, presentation?.alt || mediaPolicy.alt(item, heroUrl), 'article-representative-media', candidates));
+    editorial?.querySelectorAll('[data-public-image-candidates]').forEach(bindMedia);
 
     const body = el('div', null, 'article-body');
     const paragraphs = String(item.public_body || '')
       .split(/\n\s*\n/)
       .map(value => value.trim())
       .filter(Boolean);
-    if (paragraphs.length) paragraphs.forEach(paragraph => body.append(paragraphNode(paragraph)));
+    if (editorial) body.append(editorial);
+    else if (paragraphs.length) paragraphs.forEach(paragraph => body.append(paragraphNode(paragraph)));
     else body.append(el('p', item.summary || '공개된 본문이 없습니다.'));
     article.append(body);
 
     const galleryItems = media.filter(entry => entry.url !== heroUrl);
-    if (galleryItems.length) {
+    if (!editorial && galleryItems.length) {
       const gallery = el('section', null, 'article-gallery');
       gallery.setAttribute('aria-label', '첨부 사진');
       galleryItems.forEach((entry, index) => {
@@ -155,6 +166,15 @@
         if (figure) gallery.append(figure);
       });
       article.append(gallery);
+    }
+
+    if (contentPresentation.notice) article.append(el('p', contentPresentation.notice, 'article-source-note'));
+    if (contentPresentation.sourceLabel) article.append(el('p', '출처: ' + contentPresentation.sourceLabel));
+    if (contentPresentation.related) {
+      const related = el('a', '공식 활동 기록: ' + contentPresentation.related.title + ' →', 'text-link');
+      related.href = contentPresentation.related.url;
+      article.append(related);
+      article.append(el('p', '활동일: ' + contentPresentation.related.date + ' · ' + contentPresentation.related.summary));
     }
 
     if (/^https:\/\//.test(item.external_url || '')) {
@@ -166,9 +186,9 @@
     }
 
     target.replaceChildren(article);
-    if (item.content_type !== 'external_content') {
+    if (contentPresentation.allowArticleAttribution) {
       window.TAEJANG_PUBLIC_SHARE?.mount(article, {
-        url: 'https://taejang.co.kr/promotion.html?id=' + encodeURIComponent(id),
+        url: 'https://taejang.co.kr/promotion?id=' + encodeURIComponent(id),
         title: item.title,
         description: item.summary
       });

@@ -7,7 +7,6 @@ const root = path.join(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 
 const appUi = read('app/assets/app-ui.js');
-const editor = read('app/assets/operations-homepage-direct.js');
 const writer = read('app/assets/operations-promotion-writer.js');
 const publicClient = read('assets/js/homepage-live-overrides.js');
 const photoSlots = read('assets/js/photo-slots.js');
@@ -15,23 +14,25 @@ const publicFunction = read('netlify/functions/public-homepage-overrides.mjs');
 const migration = read('supabase/migrations/20260904021000_operations_manager_direct_homepage_overrides.sql');
 const authoringMigration = read('supabase/migrations/20260904023000_operations_manager_optional_promotion_authoring.sql');
 
-test('operations optional tools keep one canonical promotion writer and the direct homepage editor', () => {
+test('operations optional tools keep one canonical promotion writer without the front page editor', () => {
   assert.doesNotMatch(appUi, /operations-promotion-writer\.js/);
   assert.match(appUi, /phase-c-workspace-v2\.js/);
-  assert.match(appUi, /operations-homepage-direct\.js/);
-  assert.doesNotThrow(() => new Function(editor));
+  assert.doesNotMatch(appUi, /operations-homepage-direct\.js/);
   assert.doesNotThrow(() => new Function(writer));
   assert.doesNotThrow(() => new Function(publicClient));
 });
 
-test('operations homepage editor remains a secondary sidebar tool', () => {
-  assert.match(editor, /route\(\) !== 'operations_manager'/);
-  assert.match(editor, /홈페이지 직접 수정/);
-  assert.match(editor, /메인 글 수정/);
-  assert.match(editor, /메인 링크 수정/);
-  assert.match(editor, /메인 사진 수정/);
-  assert.match(editor, /data-operations-homepage-direct/);
-  assert.doesNotMatch(editor, /dashboard-card[^\n]*홈페이지 직접 수정/);
+test('all page editors are retired without removing promotion', () => {
+  assert.equal(fs.existsSync(path.join(root, 'app/assets/operations-homepage-direct.js')), false);
+  assert.equal(fs.existsSync(path.join(root, 'app/assets/homepage-change-requests.js')), false);
+  const shell = read('app/assets/dashboard-shell.js');
+  assert.doesNotMatch(shell, /openHomepageDirect|TaejangOperationsHomepageDirect|homepage[.]direct/);
+  assert.doesNotMatch(shell, /openHomepageManagement/);
+  assert.match(shell, /openExistingPromotion/);
+  const requests = read('app/assets/issue-146-end-to-end.js');
+  assert.doesNotMatch(requests, /openHomepageSlots|create_homepage_slot_change_request/);
+  assert.match(requests, /openPromotionArchive/);
+  assert.match(requests, /openOperationsSafety/);
 });
 
 test('operations can optionally author through the canonical writer and submission still enters lead review', () => {
@@ -88,16 +89,16 @@ test('operations authoring RPCs are authenticated-only and internally authorize 
 test('public homepage applies overrides without arbitrary HTML injection', () => {
   assert.match(publicClient, /\.netlify\/functions\/public-homepage-overrides/);
   assert.match(publicClient, /document\.createTextNode/);
-  assert.match(publicClient, /home\.photo\.02/);
-  assert.match(publicClient, /home\.photo\.06/);
+  for (const n of ['02', '03', '04', '05', '06']) {
+    assert.ok(read('index.html').includes(`data-erp-slot="home.photo.${n}"`));
+  }
   assert.doesNotMatch(publicClient, /innerHTML|insertAdjacentHTML|outerHTML/);
 });
 
 test('live override loader runs after static photo-slot setup and keeps static fallback', () => {
-  const slotSetup = photoSlots.indexOf("document.querySelectorAll('[data-photo-slot]')");
-  const loader = photoSlots.indexOf("script.src = 'assets/js/homepage-live-overrides.js'");
-  assert.ok(slotSetup >= 0 && loader > slotSetup, 'live overrides must load after photo slots are prepared');
-  assert.match(photoSlots, /page === 'index\.html'/);
+  assert.match(read('index.html'), /photo-slots\.js[\s\S]*?src="assets\/js\/site\.js"/);
+  assert.doesNotMatch(photoSlots, /homepage-live-overrides/);
+  assert.match(read('assets/js/site.js'), /if \(!document\.querySelector\('\[data-erp-slot\]'\)\) return;[\s\S]*?script\.src = 'assets\/js\/homepage-live-overrides\.js'/);
   assert.match(publicClient, /Static homepage remains the fallback/);
 });
 
@@ -108,10 +109,17 @@ test('public override Netlify function uses only publishable Supabase credential
   assert.match(publicFunction, /'Cache-Control': 'no-store, max-age=0'/);
 });
 
-test('editor requires confirmation and offers reset to coded defaults', () => {
-  assert.match(editor, /홈페이지에 바로 반영/);
-  assert.match(editor, /window\.confirm\('이 변경을 홈페이지에 바로 반영할까요\?'\)/);
-  assert.match(editor, /기본값으로 되돌리기/);
-  assert.match(editor, /delete_homepage_live_override/);
-  assert.match(editor, /사진 설명은 필수/);
+test('retirement closes only the nine page editor RPCs and preserves public data', () => {
+  const retired = read('supabase/migrations/20261220113000_retire_erp_homepage_editing.sql');
+  assert.match(retired, /status = 'pending'[\s\S]*raise exception/);
+  assert.match(retired, /revoke execute on function[\s\S]*from public, anon, authenticated/);
+  const names = Array.from(retired.matchAll(/public[.](\w+)\(/g), match => match[1]);
+  assert.deepEqual(names.sort(), [
+    'get_homepage_content_slots', 'create_homepage_slot_change_request',
+    'get_homepage_change_requests', 'review_homepage_change_request',
+    'save_homepage_slot_override', 'delete_homepage_slot_override',
+    'save_homepage_live_override', 'delete_homepage_live_override',
+    'get_homepage_live_overrides_admin'
+  ].sort());
+  assert.doesNotMatch(retired, /delete from|drop table|update public|truncate|public[.]get_public_homepage_overrides/i);
 });

@@ -12,6 +12,15 @@ try {
  const customer=save('party',{name:'Synthetic Corporate',kind:'company',business_number:'1234567890',relationships:['customer','supplier'],document_company_id:'beomhan'});
  reject(()=>save('party',{name:'Duplicate',kind:'company',business_number:'123-45-67890',relationships:['customer']}),/duplicate key/);
  check(customer.relationships.length===2,'one corporate party can be both customer and supplier');
+ if(process.env.ERP_TEST_PRODUCT_AUTOMATION==='1'){
+  const partyFields={name:customer.name,kind:'company',business_number:customer.business_number,relationships:customer.relationships};
+  const edited=save('party',{...partyFields,contact_name:'Synthetic contact'},customer);
+  check(edited.contact_name==='Synthetic contact'&&edited.document_company_id==='beomhan','ordinary corporate edit preserves the legacy document link');
+  reject(()=>save('party',partyFields,customer),/ERP_REVISION_CONFLICT/);
+  const individualEdit=save('party',{...partyFields,kind:'individual',business_number:null},edited);
+  check(individualEdit.document_company_id===null,'changing a company to an individual clears the company-only link');
+  save('party',{...partyFields,document_company_id:'beomhan'},individualEdit);
+ }
  const individual=save('party',{name:'Synthetic Individual',kind:'individual',phone:'0000000000',relationships:['customer']});
  reject(()=>save('party',{name:'Synthetic Individual',kind:'individual',phone:'000-0000-000',relationships:['customer']}),/duplicate key/);
  const supplier=save('party',{name:'Synthetic Direct Supplier',kind:'company',business_number:'2222222222',relationships:['supplier']});
@@ -37,6 +46,16 @@ try {
  reject(()=>db.rpc('erp_sales_save',{p_data:monthly,p_id:monthly.id,p_revision:stale}),/ERP_REVISION_CONFLICT/);
  monthly=db.rpc('erp_sales_confirm',{p_id:monthly.id,p_revision:monthly.revision});
  check(monthly.history[0].after_data.confirmed_at!==null&&monthly.history[0].after_data.confirmed_by===OPS&&monthly.history[0].after_data.revision===monthly.revision,'confirmation history records the actual final revision, actor and time');
+ const tracking=()=>db.rpc('erp_sales_tracking',{p_ids:[monthly.id]})[monthly.id];
+ const track=(action,revision='0',date=null,actor=OPS)=>db.rpc('erp_sales_track',
+  {p_sale_id:monthly.id,p_revision:revision,p_action:action,p_invoice_on:date},{actor});
+ reject(()=>db.rpc('erp_sales_tracking',{p_ids:[monthly.id]},{actor:WORKER}),/ERP_FORBIDDEN/);
+ reject(()=>track('invoice','0','2025-01-10',WORKER),/ERP_FORBIDDEN/);
+ reject(()=>track('invoice','0','9999-12-31'),/ERP_INVALID_INVOICE_DATE/);
+ reject(()=>track('close'),/ERP_INVOICE_REQUIRED/);
+ track('invoice','0','2025-01-10');
+ check(tracking().invoice_on==='2025-01-10','invoice date is separate from the locked sale');
+ reject(()=>track('not_applicable'),/ERP_REVISION_CONFLICT/);
  const receiptRead={p_sale_id:monthly.id};
  const receipt={...receiptRead,p_request_id:randomUUID(),p_recorded_on:'2026-01-10',p_amount:40000};
  let balance=db.rpc('erp_sales_get_receipts',receiptRead);
@@ -47,6 +66,7 @@ try {
  reject(()=>db.rpc('erp_sales_record_receipt',{...receipt,p_amount:30000}),/ERP_REQUEST_REUSE/);
  reject(()=>db.rpc('erp_sales_record_receipt',{...receipt,p_request_id:randomUUID(),p_amount:70001}),/ERP_RECEIPT_OVER_BALANCE/);
  reject(()=>db.rpc('erp_sales_record_receipt',{...receipt,p_request_id:randomUUID(),p_amount:0.5}),/ERP_RECEIPT_INVALID_INPUT/);
+ reject(()=>track('close',tracking().revision),/ERP_BALANCE_REMAINS/);
  const reversal={...receiptRead,p_request_id:randomUUID(),p_recorded_on:'2026-01-11',p_reverses_id:receipt.p_request_id,p_note:'Synthetic incorrect record'};
  reject(()=>db.rpc('erp_sales_record_receipt',{...reversal,p_note:' '}),/ERP_RECEIPT_INVALID_INPUT/);
  balance=db.rpc('erp_sales_record_receipt',reversal);
@@ -73,11 +93,28 @@ try {
  reject(()=>db.rpc('erp_sales_list_receivables',{p_due_from:'2099-02-01',p_due_to:'2099-01-01'}),/ERP_RECEIPT_INVALID_DUE_RANGE/);
  check(db.rpc('erp_sales_set_receipt_due_on',{...dueDate,p_due_on:null,p_expected_due_on:'2099-01-31'}).due_on===null,'removing the date keeps the unpaid sale');
  check(db.rpc('erp_sales_list_receivables').total===1&&db.rpc('erp_sales_list_receivables',{p_due_from:'2099-01-01'}).total===0,'undated unpaid sales appear without date filters');
- db.rpc('erp_sales_record_receipt',{...receipt,p_request_id:randomUUID(),p_amount:110000});
+ const fullReceipt={...receipt,p_request_id:randomUUID(),p_amount:110000};
+ db.rpc('erp_sales_record_receipt',fullReceipt);
+ track('close',tracking().revision);
+ check(!!tracking().closed_on,'settled sale leaves progress');
+ track('reopen',tracking().revision);
+ check(!tracking().closed_on,'manual reopen keeps the invoice record');
+ track('close',tracking().revision);
+ db.rpc('erp_sales_record_receipt',{...reversal,p_request_id:randomUUID(),p_reverses_id:fullReceipt.p_request_id});
+ check(tracking().reopened&&!tracking().closed_on,'receipt reversal restores actionable balance');
+ db.rpc('erp_sales_record_receipt',{...fullReceipt,p_request_id:randomUUID()});
+ check(!tracking().closed_on,'replacement receipt needs explicit closure again');
  check(db.rpc('erp_sales_list_receivables').total===0,'fully settled sales leave the receivables list');
  const duplicate=db.rpc('erp_sales_generate_month',{p_contract_id:contract.id,p_month:'2099-01-01'});
  check(duplicate.id===monthly.id&&duplicate.alreadyExists,'same contract/month returns original sale without duplication');
- assign(customer,agentB,'management','2099-02-01');
+ const nextManager=assign(customer,agentB,'management','2099-02-01');
+ reject(()=>assign(customer,agentA,'management','2099-01-15'),/ERP_ASSIGNMENT_DATE_ORDER/);
+ reject(()=>assign(customer,agentB,'management','2098-12-31'),/ERP_ASSIGNMENT_HISTORY_OVERLAP/);
+ const corrected=assign(customer,agentB,'management','2099-01-15');
+ check(corrected.id===nextManager.id&&corrected.starts_on==='2099-01-15','earlier correction updates the current assignment without adding a second record');
+ const previousManager=db.rpc('erp_sales_bootstrap').assignments.find(row=>row.party_id===customer.id&&row.relationship==='management'&&row.agent_id===agentA.id);
+ check(previousManager.ends_on==='2099-01-15','previous assignment closes on the corrected date without overlap');
+ check(db.raw("select count(*) from public.erp_sales_history where entity_kind='assignment' and action in ('correct_start','correct_end');")==='2','both date corrections are audited');
  check(db.rpc('erp_sales_get',{p_id:monthly.id}).agent_snapshot.name==='Synthetic Agent A','changing party manager preserves historical salesperson');
  const product=(party,agent,price,quantity,commission)=>({kind:'product',party_id:party.id,supplier_id:supplier.id,agent_id:agent.id,order_channel:party.kind==='company'?'purchase_order':'kakao',shipping_status:'preparing',order_date:'2099-02-05',sales_date:'2099-02-05',commission,lines:[{item_id:salt.id,quantity,unit_price:price,tax_class:'taxable',tax_amount:100}]});
  const corporateInput={...product(customer,agentB,1000,10,fee('rate',3)),request_key:randomUUID()};

@@ -64,13 +64,13 @@
     return payload;
   }
 
-  async function upload(noticeId, file) {
+  async function upload(noticeId, file, photoKey = crypto.randomUUID()) {
     const optimized = await optimizeForUpload(file);
     if (!/^[0-9a-f-]{36}$/i.test(String(noticeId || ''))) throw new Error('NOTICE_MEDIA_NOTICE_REQUIRED');
     const extension = MIME_EXTENSIONS[optimized.type];
     let savedPath = uploadPaths.get(file);
     if (savedPath?.owner !== noticeId) {
-      savedPath = { owner: noticeId, path: `${noticeId}/${Date.now()}-${crypto.randomUUID()}.${extension}` };
+      savedPath = { owner: noticeId, path: `${noticeId}/${Date.now()}-${photoKey}.${extension}` };
       uploadPaths.set(file, savedPath);
     }
     const name = savedPath.path;
@@ -127,6 +127,7 @@
     if (!url) return;
     const dialog = document.createElement('dialog');
     dialog.className = 'notice-photo-dialog';
+    dialog.setAttribute('aria-label', '공지 사진 크게 보기');
     const close = document.createElement('button');
     close.type = 'button';
     close.className = 'button button-quiet';
@@ -141,27 +142,103 @@
     dialog.showModal();
   }
 
+  function photoButton(image, compact = false) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = compact ? 'notice-photo-thumb is-compact' : 'notice-photo-thumb';
+    button.setAttribute('aria-label', `${image.alt || '공지 사진'} 크게 보기`);
+    button.addEventListener('click', () => openLightbox(image.currentSrc || image.src, image.alt));
+    image.before(button);
+    button.append(image);
+    return button;
+  }
+
+  function renderPhoto(item, compact = false) {
+    const image = document.createElement('img');
+    image.alt = item.alt_text || '공지 사진';
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.src = item.signed_url;
+    return photoButton(image, compact);
+  }
+
   async function renderGallery(container, items, { compact = false } = {}) {
     if (!container) return;
     container.replaceChildren();
     const resolved = await resolve(items);
     resolved.filter(item => item.signed_url).forEach(item => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = compact ? 'notice-photo-thumb is-compact' : 'notice-photo-thumb';
-      button.setAttribute('aria-label', `${item.alt_text || '공지 사진'} 크게 보기`);
-      const image = document.createElement('img');
-      image.src = item.signed_url;
-      image.alt = item.alt_text || '공지 사진';
-      image.loading = 'lazy';
-      button.append(image);
-      button.addEventListener('click', () => openLightbox(item.signed_url, item.alt_text));
-      container.append(button);
+      container.append(renderPhoto(item, compact));
     });
     container.hidden = container.childElementCount === 0;
   }
 
+  function linkify(container) {
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (walker.nextNode()) if (!walker.currentNode.parentElement.closest('a')) nodes.push(walker.currentNode);
+    for (const node of nodes) {
+      const fragment = document.createDocumentFragment();
+      let end = 0;
+      for (const match of node.data.matchAll(/https?:\/\/[^\s<>"']+/gi)) {
+        const label = match[0].replace(/[.,!?;:]+$/, '').replace(/\)$/, tail =>
+          match[0].split(')').length > match[0].split('(').length ? '' : tail);
+        let url;
+        try { url = new URL(label); } catch { continue; }
+        if (url.username || url.password) continue;
+        const link = document.createElement('a');
+        link.href = url.href;
+        link.textContent = label;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        fragment.append(node.data.slice(end, match.index), link);
+        end = match.index + label.length;
+      }
+      if (end) { fragment.append(node.data.slice(end)); node.replaceWith(fragment); }
+    }
+  }
+
+  function renderBody(container, value, media) {
+    const placed = new Set();
+    const body = document.createElement('div');
+    body.className = 'notice-body';
+    const html = window.TAEJANG_ARTICLE_DOCUMENT?.render({public_body:value}, ref => {
+      const photo = media.find(item => window.TaejangNoticeMedia.photoKey(item) === ref);
+      if (photo) placed.add(photo);
+      return photo?.signed_url;
+    });
+    if (html) body.innerHTML = html;
+    else body.textContent = value;
+    linkify(body);
+    body.querySelectorAll('img').forEach(image => {
+      const photo = media.find(item => item.signed_url === image.getAttribute('src'));
+      if (photo?.alt_text && (photo.alt_text !== '공지 사진' || !image.alt)) image.alt = photo.alt_text;
+      photoButton(image);
+    });
+    const gallery = document.createElement('div');
+    gallery.className = 'notice-photo-gallery';
+    for (const item of media.filter(item => item.signed_url && !placed.has(item))) {
+      gallery.append(renderPhoto(item));
+    }
+    if (gallery.childElementCount) container.append(gallery);
+    container.append(body);
+  }
+
   window.TaejangNoticeMedia = {
+    photoKey(item) {
+      return item.key || item.storage_path?.match(/([0-9a-f-]{36})\.[a-z]+$/i)?.[1] || item.id;
+    },
+    detailBody(notice) {
+      const body = document.createElement('div');
+      const value = window.TAEJANG_ARTICLE_DOCUMENT?.parse(notice.body_document) ? notice.body_document : notice.body_easy;
+      const show = items => renderBody(body, value, items);
+      show([]);
+      if (notice.media?.length) void window.TaejangNoticeMedia.resolve(notice.media).then(items => {
+        body.replaceChildren();
+        show(items);
+      });
+      return body;
+    },
+    renderBody,
     BUCKET,
     MAX_SOURCE_FILE_BYTES,
     MAX_UPLOAD_FILE_BYTES,
@@ -175,6 +252,7 @@
     signedUrl,
     resolve,
     renderGallery,
+    renderPhoto,
     openLightbox,
   };
 })();

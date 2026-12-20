@@ -1,29 +1,13 @@
 (() => {
   'use strict';
 
-  const MASTER_ORDER = Object.freeze([
-    '대시보드',
-    '직원 관리', '신규 직원 등록', '가입 승인',
-    '홍보 글 작성', '보완 요청받은 글', '보낸 글', '홍보 검토', '홍보 승인 검토',
-    '발행 관리', '발행 현황', '공개 홍보글 관리',
-    '홈페이지 내용 관리', '홈페이지 직접 수정',
-    '공지 관리',
-    '기준정보·매출 관리', '거래처 문서 관리',
-    '출근부', '근태 보정', '근태·급여관리',
-    '기업 프로필', '지원사업 레이더', '내 지원사업',
-    '신규 사업 기획'
-  ]);
-
-  const MASTER_SECTIONS = Object.freeze([
-    { key: 'employee-account', label: '직원·계정', items: ['직원 관리', '신규 직원 등록', '가입 승인'] },
-    { key: 'promotion', label: '홍보', items: ['홍보 글 작성', '보완 요청받은 글', '보낸 글', '홍보 검토', '발행 관리', '공개 홍보글 관리'] },
-    { key: 'homepage', label: '홈페이지', items: ['홈페이지 내용 관리', '홈페이지 직접 수정'] },
-    { key: 'operations', label: '업무 운영', items: ['공지 관리'] },
-    { key: 'sales', label: '영업·매출', items: ['기준정보·매출 관리', '거래처 문서 관리'] },
-    { key: 'payroll', label: '근태·급여', items: ['출근부', '근태 보정', '근태·급여관리'] },
-    { key: 'support', label: '지원사업', items: ['기업 프로필', '지원사업 레이더', '내 지원사업'] },
-    { key: 'official_channels', label: '공식 채널', items: ['홈페이지', '공식 블로그', '공식 유튜브'] }
-  ]);
+  const navigation = window.TaejangPlatformNavigationRegistry;
+  const MASTER_ORDER = Object.freeze((navigation?.items?.() || [])
+    .filter(item => item.key !== 'platform.settings').map(item => item.label));
+  const MASTER_SECTIONS = Object.freeze((navigation?.sections?.() || []).map(section => ({
+    ...section,
+    items: (navigation?.items?.() || []).filter(item => item.section === section.label).map(item => item.label)
+  })));
 
   const DESKTOP_ROLES = Object.freeze([
     'promotion_staff', 'promotion_lead', 'operations_manager', 'department_lead',
@@ -103,19 +87,16 @@
     const renamed = LABEL_RENAMES.get(current);
     if (renamed) node.textContent = renamed;
     const registry = window.TaejangPlatformNavigationRegistry;
-    const item = registry?.itemForLabel?.(cleanLabel(node));
-    if (item?.key) node.dataset.menuKey = item.key;
+    const item = registry?.itemForNode?.(node) || registry?.itemForLabel?.(cleanLabel(node));
+    if (!item?.key) return;
+    node.dataset.menuKey = item.key;
+    const canonicalLabel = item.roleLabels?.[route()] || item.label;
+    if (!item.public && cleanLabel(node) !== canonicalLabel) node.textContent = canonicalLabel;
   }
 
   function ensureIssue207RoleContract(nav) {
     if (!nav) return;
     menuNodes(nav).forEach(normalizeLabel);
-  }
-
-  function removeLegacySupportGroups(nav) {
-    [...nav.children].forEach(node => {
-      if (node.dataset?.supportRadarNavGroup || node.dataset?.supportMyWorkNav) node.remove();
-    });
   }
 
   function dedupeCanonicalEntries(nav) {
@@ -146,32 +127,6 @@
       changed = true;
     });
     return changed;
-  }
-
-  function capabilityAllowed(capability, legacyAllowed) {
-    const app = window.TaejangApp;
-    return app?.hasCapabilityContract?.()
-      ? app.can?.(capability) === true
-      : legacyAllowed;
-  }
-
-  function ensurePayrollEntry(nav, currentRole) {
-    if (!nav || !capabilityAllowed('payroll.manage', currentRole === 'operations_manager')) return null;
-    const existing = findByLabel(nav, '근태·급여관리');
-    if (existing) return existing;
-
-    const link = document.createElement('a');
-    link.href = 'payroll/live.html';
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    link.textContent = '근태·급여관리';
-    link.className = 'app-nav-item';
-    link.dataset.payrollMvpNav = '1';
-    link.dataset.capabilityAny = 'payroll.manage';
-    link.dataset.menuKey = 'payroll.manage';
-    link.setAttribute('aria-label', '근태·급여관리 사전운영 화면 열기');
-    nav.append(link);
-    return link;
   }
 
   function priority(node) {
@@ -288,8 +243,6 @@
       !desired.includes(node)
       && node.dataset?.navSectionToggle !== '1'
       && !node.dataset?.officialChannelGroup
-      && !node.dataset?.supportRadarNavGroup
-      && !node.dataset?.supportMyWorkNav
     );
 
     return [...desired, ...other];
@@ -335,8 +288,6 @@
 
     composing = true;
     try {
-      ensurePayrollEntry(nav, currentRole);
-      removeLegacySupportGroups(nav);
       nav.querySelectorAll(':scope > [data-official-channel-group]').forEach(node => node.remove());
       ensureIssue207RoleContract(nav);
       menuNodes(nav).forEach(normalizeLabel);
@@ -425,7 +376,6 @@
     MASTER_SECTIONS,
     ROLE_ORDER,
     ROLE_SECTIONS,
-    ensurePayrollEntry,
     ensureIssue207RoleContract,
     dedupeCanonicalEntries,
     refreshSectionVisibility,

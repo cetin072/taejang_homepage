@@ -57,6 +57,16 @@ export function installedAppVersion(): InstalledAppVersion {
   return { version: manifestVersion, versionCode };
 }
 
+export function decidePlayUpdate(installed: InstalledAppVersion, availableCode: number | null, policy?: PublicMobileReleasePolicy | null): UpdateDecision {
+  if (availableCode === null || (installed.versionCode !== null && availableCode <= installed.versionCode)) return 'none';
+  if (!policy || decideUpdate(installed, policy) !== 'forced') return 'optional';
+
+  const reachesMinimum = policy.minimumVersionCode !== null && installed.versionCode !== null &&
+    installed.versionCode < policy.minimumVersionCode && availableCode >= policy.minimumVersionCode;
+  const reachesLatest = policy.latestVersionCode !== null && availableCode >= policy.latestVersionCode;
+  return reachesMinimum || reachesLatest ? 'forced' : 'optional';
+}
+
 export const DEFAULT_PLAY_STORE_URL = 'market://details?id=com.cetin072.taejang.staff';
 export const PLAY_STORE_WEB_URL = 'https://play.google.com/store/apps/details?id=com.cetin072.taejang.staff';
 

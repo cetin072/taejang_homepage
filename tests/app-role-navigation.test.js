@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { loadNavigationContract } = require('./helpers/navigation-contract.js');
 
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'app/assets/dashboard-shell.js'), 'utf8');
@@ -22,7 +23,6 @@ const accountApproval = fs.readFileSync(path.join(root, 'app/assets/phase-c-acco
 const signupRejection = fs.readFileSync(path.join(root, 'supabase/migrations/20260904121000_signup_rejection_soft_delete.sql'), 'utf8');
 const attendanceAdmin = fs.readFileSync(path.join(root, 'app/assets/attendance-admin.js'), 'utf8');
 const operationsWriter = fs.readFileSync(path.join(root, 'app/assets/operations-promotion-writer.js'), 'utf8');
-const operationsHomepage = fs.readFileSync(path.join(root, 'app/assets/operations-homepage-direct.js'), 'utf8');
 
 class Hub {
   constructor() { this.listeners = new Map(); }
@@ -84,14 +84,10 @@ async function makeDashboard(route) {
   document.addEventListener('taejang-open-employee-management', event => employeeViews.push(event.detail?.view || 'existing'));
   document.addEventListener('taejang-open-account-approval', () => { approvalOpens += 1; });
   const window = {
-    addEventListener() {}, setTimeout,
-    TaejangApp: { hasCapabilityContract: () => true, can: () => true, getRoute: () => route, getContext: () => ({ display_name: 'QA 사용자' }), rpc: async name => name === 'get_my_promotion_workspace' ? { review_items: [], my_items: [] } : [] },
+    addEventListener() {}, setTimeout, fetch: async () => { throw new Error('Unexpected fixture fetch'); },
+    TaejangApp: { hasCapabilityContract: () => true, can: () => true, getRoute: () => route, getContext: () => ({ display_name: 'QA 사용자', can_view_org_chart: route !== 'external_guide', can_view_sites: route === 'operations_manager' }), rpc: async name => name === 'get_my_promotion_workspace' ? { review_items: [], my_items: [] } : [] },
     TaejangPromotionWorkspaceV2Api: { openPromotion: mode => promotionModes.push(mode) },
-    TaejangOfficialChannels: { list: [
-      { id: 'homepage', label: '홈페이지', href: '../index.html' },
-      { id: 'blog', label: '공식 블로그', href: 'https://blog.naver.com/taejang-official' },
-      { id: 'youtube', label: '공식 유튜브', href: 'https://youtube.com/@taejangofficial' }
-    ] },
+    TaejangEmployeeOrganization: { open: () => employeeViews.push('organization') },
     TaejangEmployeeManagement: { openEmployeeManagement: view => employeeViews.push(view || 'existing') },
     TaejangAccountApproval: { openAccountApproval: () => { approvalOpens += 1; } },
     TaejangFeatureHealth: { hasFailed: () => false, showFailure() {} },
@@ -99,6 +95,7 @@ async function makeDashboard(route) {
   };
   const sandbox = { location: {href:'https://fixture.test/app/'}, URL, history: {pushState(){}}, window, document, CustomEvent: FakeCustomEvent, Intl, Date, Set, Array, Promise, console };
   vm.runInNewContext(navigationRegistry, sandbox, { filename: 'platform-navigation-registry.js' });
+  vm.runInNewContext(officialChannelConfig, sandbox, { filename: 'official-channel-config.js' });
   vm.runInNewContext(source, sandbox, { filename: 'dashboard-shell.js' });
   document.dispatchEvent(new FakeCustomEvent('taejang-app-ready', { detail: { route, label: route } }));
   await nextTurn();
@@ -133,12 +130,13 @@ test('desktop platform owns one viewport so sidebar and page scroll do not fight
   assert.match(dashboardCss, /body\.desktop-app-mode \.app-workspace[\s\S]*overflow-y:\s*auto/);
 });
 
-test('accent theme keeps restrained colors while real accordion headings own sidebar categories', () => {
-  assert.match(accentCss, /--app-accent-gold:\s*#b48632/);
-  assert.match(accentCss, /--app-accent-blue:\s*#4f7080/);
-  assert.match(accentCss, /--app-accent-coral:\s*#a86857/);
-  assert.match(accentCss, /dashboard-card:nth-child\(4n \+ 2\)/);
-  assert.match(accentCss, /dashboard-intro[\s\S]*border-left:\s*5px solid var\(--app-brand\)/);
+test('workspace theme keeps flat controls and a scoped palette without replacing accordion structure', () => {
+  assert.match(accentCss, /@media screen\s*\{\s*#desktop-app-shell/);
+  assert.match(accentCss, /--app-brand:\s*#285494/);
+  assert.match(accentCss, /--erp-control-radius:\s*4px/);
+  assert.match(accentCss, /\.app-nav > :is\(a,button\) \{ border-radius:0/);
+  assert.match(accentCss, /\.app-nav > \[aria-current="page"\] \{[\s\S]*box-shadow:inset 3px/);
+  assert.doesNotMatch(accentCss, /:root|linear-gradient|dashboard-card:nth-child/);
   assert.doesNotMatch(accentCss, /content:\s*attr\(data-section-label\)/);
   assert.match(dashboardCss, /\.app-nav > \.app-nav-section-toggle/);
   assert.match(dashboardCss, /\.app-nav-section-title/);
@@ -150,7 +148,7 @@ test('accent theme keeps restrained colors while real accordion headings own sid
 });
 
 test('dashboard hierarchy shows brand in sidebar, role in topbar and dashboard once in body', async () => {
-  assert.match(source, /promotion_lead:\s*\['대시보드', '출근부·홍보 검토·홍보 작성/);
+  assert.match(source, /promotion_lead:\s*\['대시보드', '출근부와 홍보 업무/);
   assert.match(source, /label\.textContent = ''; label\.hidden = true/);
   const qa = await makeDashboard('promotion_lead');
   findMenu(qa.nav, '대시보드').click(); await nextTurn(); await nextTurn();
@@ -160,6 +158,24 @@ test('dashboard hierarchy shows brand in sidebar, role in topbar and dashboard o
   assert.equal(qa.document.getElementById('desktop-role-label').textContent, '');
 });
 
+test('menu access follows the registry for each role with no capability or a single grant', () => {
+  const { registry } = loadNavigationContract();
+  const roles = ['general_worker', 'super_admin', 'ceo', 'operations_manager', 'department_lead', 'field_lead', 'promotion_lead', 'promotion_staff'];
+  const grants = new Set([null, ...registry.items().flatMap(item => item.capabilities || [])]);
+  for (const grant of grants) {
+    const app = { getContext: () => ({ can_view_org_chart: true }), hasCapabilityContract: () => true, can: code => code === grant };
+    for (const item of registry.items().filter(item => !item.public && item.key !== 'platform.settings')) {
+      for (const role of roles) {
+        const expected = item.key !== 'strategy.sites' && (!item.visibleRoles || item.visibleRoles.includes(role))
+          && (!item.capabilities?.length || item.capabilities.includes(grant));
+        assert.equal(registry.roleAllows(item, role, app), expected, [item.key, role, grant].join(' / '));
+      }
+    }
+  }
+  assert.equal(registry.roleAllows(registry.byKey('employee.organization'), 'operations_manager', {}), false);
+  assert.equal(registry.roleAllows(registry.byKey('payroll.manage'), 'operations_manager', { can: () => true }), false);
+});
+
 test('promotion sidebar visibility follows role work while retaining capabilities and one canonical destination per item', async () => {
   const promotion = await makeDashboard('promotion_staff');
   const lead = await makeDashboard('promotion_lead');
@@ -167,7 +183,13 @@ test('promotion sidebar visibility follows role work while retaining capabilitie
   const ceo = await makeDashboard('ceo');
 
   const visible = qa => new Set(menuLabels(qa.nav));
+  assert.ok(visible(operations).has('자동화 사이트 현황'));
+  for (const qa of [ceo, promotion, lead]) assert.ok(!visible(qa).has('자동화 사이트 현황'));
   for (const qa of [promotion, lead, operations, ceo]) {
+    for (const node of qa.nav.children) {
+      const item = qa.window.TaejangPlatformNavigationRegistry.byKey(node.dataset.menuKey);
+      assert.equal(node.dataset.capabilityAny || '', (item?.capabilities || []).join('|'), node.dataset.menuKey);
+    }
     const keys = qa.nav.children.map(item => item.dataset.menuKey).filter(Boolean);
     assert.equal(keys.length, new Set(keys).size, 'a role has no duplicated canonical menu key');
   }
@@ -179,22 +201,23 @@ test('promotion sidebar visibility follows role work while retaining capabilitie
     .sort();
   assert.deepEqual([...actualKeys].sort(), expectedKeys, 'every canonical business-navigation leaf has a live sidebar destination');
   for (const label of ['홍보 글 작성', '보완 요청받은 글', '보낸 글']) assert.ok(visible(promotion).has(label));
-  for (const label of ['홍보 검토', '발행 관리', '공개 홍보글 관리']) assert.ok(!visible(promotion).has(label));
-  for (const label of ['홍보 글 작성', '보낸 글', '홍보 검토', '발행 관리', '공개 홍보글 관리']) assert.ok(visible(lead).has(label));
+  for (const label of ['승인 검토', '발행 관리', '공개 글 관리']) assert.ok(!visible(promotion).has(label));
+  for (const label of ['홍보 글 작성', '보낸 글', '승인 검토', '발행 관리', '공개 글 관리']) assert.ok(visible(lead).has(label));
   for (const label of ['보완 요청받은 글']) assert.ok(!visible(lead).has(label));
-  for (const label of ['홍보 글 작성', '보낸 글', '홍보 승인 검토', '발행 현황', '공개 홍보글 관리']) assert.ok(visible(operations).has(label));
+  for (const label of ['홍보 글 작성', '보낸 글', '승인 검토', '발행 현황', '공개 글 관리']) assert.ok(visible(operations).has(label));
   for (const label of ['보완 요청받은 글']) assert.ok(!visible(operations).has(label));
-  assert.ok(visible(ceo).has('홍보 검토'));
+  assert.ok(visible(ceo).has('승인 검토'));
   assert.ok(!visible(ceo).has('발행 관리'));
 
   assert.equal(menuLabels(promotion.nav).filter(label => label.startsWith('공지')).join(','), '공지 관리');
-  assert.equal(menuLabels(lead.nav).filter(label => /급여/.test(label)).length, 0, 'lead has no payroll menu even with stale capabilities');
+  assert.deepEqual(menuLabels(lead.nav).filter(label => /급여/.test(label)), ['급여명세서'], 'lead has only the issued payslip menu even with stale payroll.manage');
+  assert.ok(!findMenu(lead.nav, '급여 관리'));
   assert.equal(menuLabels(operations.nav).filter(label => label.startsWith('외부 급여초안')).join(','), '');
 
   findMenu(promotion.nav, '홍보 글 작성').click(); await nextTurn();
   findMenu(promotion.nav, '보완 요청받은 글').click(); await nextTurn();
   assert.deepEqual(promotion.promotionModes, ['write', 'revision']);
-  findMenu(lead.nav, '홍보 검토').click(); await nextTurn();
+  findMenu(lead.nav, '승인 검토').click(); await nextTurn();
   findMenu(lead.nav, '발행 관리').click(); await nextTurn();
   assert.deepEqual(lead.promotionModes, ['review', 'publication']);
   findMenu(operations.nav, '홍보 글 작성').click(); await nextTurn();
@@ -241,49 +264,90 @@ test('operations mobile menu actions close the sidebar and dispatch one destinat
   findMenu(operations.nav, '신규 직원 등록').click(); await nextTurn();
   assert.equal(operations.shell.classList.values.has('sidebar-open'), false);
   assert.deepEqual(operations.employeeViews, ['existing', 'new']);
+  operations.shell.classList.add('sidebar-open');
+  findMenu(operations.nav, '조직도').click(); await nextTurn();
+  assert.equal(operations.shell.classList.values.has('sidebar-open'), false);
+  assert.deepEqual(operations.employeeViews, ['existing', 'new', 'organization']);
 
   operations.shell.classList.add('sidebar-open');
-  findMenu(operations.nav, '가입 승인').click(); await nextTurn();
+  findMenu(operations.nav, '직원앱 가입 승인').click(); await nextTurn();
   assert.equal(operations.shell.classList.values.has('sidebar-open'), false);
   assert.equal(operations.getApprovalOpens(), 1);
 });
 
-test('central navigation uses one master order and section contract for every desktop role', () => {
-  const masterStart = navPriority.indexOf('const MASTER_ORDER');
-  const masterEnd = navPriority.indexOf('const MASTER_SECTIONS');
-  const masterBlock = navPriority.slice(masterStart, masterEnd);
-
-  assertOrdered(masterBlock, [
-    '대시보드',
-    '직원 관리', '신규 직원 등록', '가입 승인',
-    '홍보 글 작성', '보완 요청받은 글', '보낸 글', '홍보 검토',
-    '발행 관리', '공개 홍보글 관리',
-    '홈페이지 내용 관리', '홈페이지 직접 수정',
-    '공지 관리',
-    '출근부', '근태 보정', '근태·급여관리',
-    '기업 프로필', '지원사업 레이더', '내 지원사업',
-    '신규 사업 기획'
+test('central navigation derives one order and the seven work categories from the canonical registry', () => {
+  const { registry, navigation, plain, order, sections } = loadNavigationContract();
+  assert.deepEqual(sections.map(section => section.label), [
+    '전략·경영관리', '고객·영업관리', '매출·정산관리', '용역 관리',
+    '인사·근태관리', '업무·일정관리', '홍보·홈페이지', '공식 채널'
   ]);
+  assert.deepEqual(sections.map(section => section.key), plain(registry.sections()).map(section => section.key));
+  for (const [role, roleOrder] of Object.entries(navigation.ROLE_ORDER)) {
+    assert.deepEqual(plain(roleOrder), order, `${role}: default ordering must share the registry`);
+    assert.deepEqual(plain(navigation.ROLE_SECTIONS[role]), sections, `${role}: categories must share the registry`);
+  }
+  assert.equal(order[0], '대시보드');
+  assert.ok(!order.includes('설정'));
+  assert.ok(!order.includes('홍보글 관리·복구'));
+  const inSection = key => plain(registry.items()).filter(item => registry.sectionForItem(item)?.key === key).map(item => item.key);
+  assert.deepEqual(inSection('sales-settlement'), ['erp_sales.manage', 'erp_sales.quotation', 'logistics.manage']);
+  assert.deepEqual(inSection('people-attendance'), [
+    'employee.manage', 'employee.organization', 'employee.new', 'account.approval', 'attendance.view', 'attendance.correct',
+    'leave.manage', 'payroll.manage', 'payslip.issue'
+  ]);
+  assert.deepEqual(inSection('work-schedule'), ['daily_work.manage', 'notice.manage', 'daily_briefing.manage']);
+  assert.deepEqual(inSection('strategy'), ['strategy.sites', 'strategy.reports']);
+  assert.deepEqual(inSection('crm'), [], 'planned CRM must not create unusable menu entries');
+});
 
-  assert.match(navPriority, /const MASTER_SECTIONS = Object\.freeze/);
-  assert.match(navPriority, /label:\s*'직원·계정'/);
-  assert.match(navPriority, /label:\s*'홍보'/);
-  assert.doesNotMatch(masterBlock, /홍보글 관리·복구/);
-  assert.match(navPriority, /label:\s*'홈페이지'/);
-  assert.match(navPriority, /label:\s*'업무 운영'/);
-  assert.doesNotMatch(navPriority.slice(masterStart, navPriority.indexOf('const DESKTOP_ROLES')), /label:\s*'공지·안내'/);
-  assert.match(navPriority, /label:\s*'근태·급여'/);
-  assert.match(navPriority, /DESKTOP_ROLES\.map\(role => \[role, MASTER_ORDER\]\)/);
-  assert.match(navPriority, /DESKTOP_ROLES\.map\(role => \[role, MASTER_SECTIONS\]\)/);
-  assert.doesNotMatch(navPriority, /promotion_staff:\s*\[/);
-  assert.doesNotMatch(navPriority, /operations_manager:\s*\[/);
-  assert.match(navPriority, /key: 'official_channels', label: '공식 채널'/);
-  assert.doesNotMatch(navPriority, /navSection === 'official_channels'\) return 9000/);
+test('menu regrouping preserves every active canonical destination and restricted role contract', () => {
+  const { registry, plain } = loadNavigationContract();
+  const expectedKeys = [
+    'dashboard', 'daily_work.manage', 'strategy.sites', 'strategy.reports', 'erp_sales.manage', 'erp_sales.quotation',
+    'logistics.manage', 'erp_sales.contracts', 'monthly_client_documents.manage', 'employee.manage', 'employee.organization',
+    'employee.new', 'account.approval', 'attendance.view', 'attendance.correct', 'leave.manage',
+    'payroll.manage', 'payslip.issue', 'notice.manage', 'daily_briefing.manage', 'promotion.write',
+    'promotion.review', 'promotion.revision', 'promotion.sent', 'promotion.publication', 'promotion.existing',
+    'platform.settings', 'public.homepage', 'public.blog', 'public.youtube', 'public.baromulryu'
+  ];
+  assert.deepEqual(plain(registry.items()).map(item => item.key).sort(), expectedKeys.sort());
+  assert.deepEqual(plain(registry.byKey('strategy.reports').visibleRoles), ['operations_manager']);
+  assert.deepEqual(plain(registry.byKey('erp_sales.manage').visibleRoles), ['operations_manager']);
+  assert.deepEqual(plain(registry.byKey('payroll.manage').visibleRoles), ['operations_manager']);
+  assert.deepEqual(plain(registry.byKey('logistics.manage').visibleRoles), ['department_lead', 'promotion_lead', 'operations_manager', 'ceo']);
+  assert.equal(registry.byKey('promotion.publication').roleLabels.operations_manager, '발행 현황');
+  assert.equal(registry.byKey('platform.settings').locked, true);
+  assert.ok(plain(registry.items()).filter(item => item.public).every(item => item.locked));
+});
+
+test('legacy personal category preferences migrate once without losing ordering or hiding expanded work', () => {
+  const { registry, plain } = loadNavigationContract();
+  const order = registry.normalizeSectionOrder([
+    'homepage', 'promotion', 'payroll', 'employee-account', 'logistics', 'sales',
+    'work-reports', 'operations', 'services', 'support', 'unknown', 'homepage'
+  ]);
+  assert.deepEqual(plain(order), [
+    'promotion-homepage', 'people-attendance', 'sales-settlement', 'strategy', 'work-schedule', 'services'
+  ]);
+  assert.deepEqual(plain(registry.normalizeSectionOrder(order)), plain(order), 'save/reload is idempotent');
+  const partial = registry.normalizeCollapsedSections(['sales', 'payroll', 'promotion', 'work-reports', 'support']);
+  assert.deepEqual(plain(partial).sort(), ['strategy'], 'an expanded old child keeps its merged category expanded');
+  const complete = registry.normalizeCollapsedSections([
+    'sales', 'logistics', 'employee-account', 'payroll', 'promotion', 'homepage',
+    'work-reports', 'operations', 'services', 'support', 'official_channels'
+  ]);
+  assert.deepEqual(plain(complete).sort(), [
+    'sales-settlement', 'people-attendance', 'promotion-homepage', 'work-schedule',
+    'strategy', 'services', 'official_channels'
+  ].sort());
+  assert.deepEqual(plain(registry.normalizeCollapsedSections(complete)), plain(complete), 'new collapsed keys survive later loads');
+  assert.deepEqual(plain(registry.normalizeCollapsedSections(['sales-settlement', 'payroll', 'bogus'])), ['sales-settlement']);
 });
 
 test('official channels use the same canonical accordion hierarchy as other sidebar categories', () => {
   assert.match(source, /TaejangOfficialChannels\?\.list/);
-  assertOrdered(officialChannelConfig, ['homepage', 'blog', 'youtube']);
+  assertOrdered(officialChannelConfig, ['homepage', 'blog', 'youtube', 'baromulryu']);
+  assert.match(officialChannelConfig, /id: 'baromulryu', label: '바로물류', href: 'https:\/\/baromulryu\.pages\.dev\//);
   assert.ok(officialChannelConfig.indexOf("label: '홈페이지'") < officialChannelConfig.indexOf("label: '공식 블로그'"));
   assert.ok(officialChannelConfig.indexOf("label: '공식 블로그'") < officialChannelConfig.indexOf("label: '공식 유튜브'"));
   assert.match(officialChannelConfig, /https:\/\/youtube\.com\/@taejangofficial/);
@@ -336,12 +400,14 @@ test('dashboard removes low-priority manual and preparing cards', () => {
 });
 
 test('operations dashboard is approval-focused and hides routine lookup cards', () => {
-  assertOrdered(dashboardPriority, ['가입 승인', '직원관리 요청', '중요 홍보 승인', '홈페이지 수정 승인']);
+  assertOrdered(dashboardPriority, ['가입 승인', '직원관리 요청', '중요 홍보 승인']);
   assert.match(dashboardPriority, /OPERATIONS_DASHBOARD_HIDDEN = new Set\(\['오늘 출근부'\]\)/);
   assert.match(dashboardPriority, /currentRoute === 'operations_manager' && !requests\.length/);
   assert.match(dashboardPriority, /get_employee_management_context/);
-  assert.match(dashboardPriority, /get_homepage_change_requests/);
-  assert.match(dashboardPriority, /TaejangIssue146\?\.openHomepageSlots/);
+  assert.doesNotMatch(dashboardPriority, /get_homepage_change_requests/);
+  assert.doesNotMatch(source, /TaejangIssue146\?\.openHomepageSlots/);
+  assert.doesNotMatch(dashboardPriority, /TaejangDashboard\.openMenu\('homepage\.content'\)/);
+  assert.match(dashboardPriority, /TaejangDashboard\.openMenu\('employee\.manage'\)/);
   assert.doesNotMatch(dashboardPriority, /TaejangHomepageContent\?\.open/);
 });
 
@@ -352,17 +418,16 @@ test('checking business planning is clearly marked, remains last and keeps role 
   assert.match(navPriority, /CHECKING = new Set\(\['신규 사업 기획'\]\)/);
 });
 
-test('optional authoring and direct homepage editing are capability-driven but do not own sidebar DOM', () => {
+test('optional authoring remains capability-driven but do not own sidebar DOM', () => {
   assert.doesNotMatch(appUi, /operations-promotion-writer\.js/);
   assert.doesNotMatch(source, /TaejangOperationsPromotionWriter/);
   assert.match(operationsWriter, /hasCapabilityContract/);
   assert.match(operationsWriter, /promotion\.edit_any_unpublished/);
   assert.doesNotMatch(operationsWriter, /new MutationObserver\(addNavigation\)/);
-  assert.match(operationsHomepage, /hasCapabilityContract/);
-  assert.match(operationsHomepage, /homepage\.direct_edit/);
-  assert.doesNotMatch(operationsHomepage, /new MutationObserver/);
-  assert.match(source, /key: 'promotion\.write'[\s\S]*promotion\.edit_any_unpublished/);
-  assert.match(source, /key: 'homepage\.direct'[\s\S]*homepage\.direct_edit/);
+  const {registry,plain}=loadNavigationContract();
+  assert.deepEqual(plain(registry.byKey('promotion.write').capabilities), ['promotion.write','promotion.edit_any_unpublished']);
+  assert.ok(!registry.byKey('homepage.direct'));
+  assert.ok(!registry.byKey('homepage.content'));
 });
 
 test('attendance navigation is capability-driven with legacy role fallback only', () => {

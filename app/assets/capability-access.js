@@ -3,9 +3,9 @@
 
   let accessContext = null;
   let capabilitySet = new Set();
-  let refreshPromise = null;
+  let refreshPromise = null, owner = null;
   let replayingReady = false;
-  let queuedReadyDetail = null;
+  let queuedReady = null;
   let uiGatesPromise = null;
 
   const array = value => Array.isArray(value) ? value : [];
@@ -80,21 +80,25 @@
   }
 
   async function refresh() {
-    if (refreshPromise) return refreshPromise;
-    refreshPromise = (async () => {
-      const app = window.TaejangApp;
-      if (!app?.rpc) return null;
-
-      // Install a safe legacy contract immediately. Migrated feature modules must
-      // use their old role/route guard while hasCapabilityContract() is false.
+    const app = window.TaejangApp;
+    if (!app?.rpc) return null;
+    if (owner === app && refreshPromise) return refreshPromise;
+    // Install legacy guards only on first use. A background check must not
+    // temporarily change the current account's route or remove its capabilities.
+    if (owner !== app) {
+      owner = app;
       installApi(app.getContext?.(), 1);
-
+    }
+    const job = (async () => {
       try {
         const context = await app.rpc('get_my_access_context_v2');
-        if (!context || Number(context.access_contract_version) < 2) throw new Error('INVALID_CAPABILITY_CONTEXT');
+        if (app !== window.TaejangApp) return null;
+        if (!(Number(context?.access_contract_version) >= 2)) throw new Error('INVALID_CAPABILITY_CONTEXT');
         installApi(context, 2);
         await window.TaejangMenuAuthority?.refresh();
+        if (app !== window.TaejangApp) return null;
         await ensureUiGates();
+        if (app !== window.TaejangApp) return null;
         document.dispatchEvent(new CustomEvent('taejang-capabilities-ready', {
           detail: {
             version: 2,
@@ -107,6 +111,7 @@
         }));
         return context;
       } catch (error) {
+        if (app !== window.TaejangApp) return null;
         if (!isMissingV2(error)) {
           console.warn('Capability context unavailable; keeping legacy route guards for this session.', error);
         }
@@ -115,23 +120,24 @@
           detail: { version: 1, capabilities: [], fallback: true },
         }));
         return app.getContext?.() || null;
-      } finally {
-        refreshPromise = null;
       }
     })();
-    return refreshPromise;
+    refreshPromise = job;
+    try { return await job; } finally { if (refreshPromise === job) refreshPromise = null; }
   }
 
   // app-ui already delays the first app-ready until all feature modules are loaded.
   // This capture listener performs one additional replay after capability context is
   // resolved, so normal feature listeners start with TaejangApp.can() available.
   document.addEventListener('taejang-app-ready', event => {
-    if (replayingReady || !window.TaejangApp?.rpc) return;
-    queuedReadyDetail = event.detail || {};
+    if (replayingReady || !window.TaejangApp?.rpc || event.detail?.capabilitiesResolved) return;
+    const app = window.TaejangApp;
+    queuedReady = event;
     event.stopImmediatePropagation();
     void refresh().finally(() => {
-      const detail = queuedReadyDetail || {};
-      queuedReadyDetail = null;
+      if (queuedReady !== event || window.TaejangApp !== app) return;
+      queuedReady = null;
+      const detail = event.detail || {};
       replayingReady = true;
       document.dispatchEvent(new CustomEvent('taejang-app-ready', { detail }));
       replayingReady = false;

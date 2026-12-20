@@ -11,7 +11,7 @@
       document.dispatchEvent(new CustomEvent('taejang-menu-authority-changed'));
       // Refresh the existing capability contract after grant/revoke as well.
       // This never modifies the account's actual/effective role or routing identity.
-      if (next) void window.TaejangCapabilityAccess?.refresh().catch(() => {});
+      if (next && !next.unavailable) void window.TaejangCapabilityAccess?.refresh().catch(() => {});
     }
   }
 
@@ -47,37 +47,65 @@
     return decision(key) ?? legacyAllowed;
   }
 
-  async function beforeOpen(key, legacyAllowed) {
+  async function beforeOpen(key, legacyAllowed, checkRole) {
+    const app = window.TaejangApp;
     await refresh();
-    return allowed(key, legacyAllowed);
+    if (!app || app !== window.TaejangApp) return false;
+    // Capabilities can change while the menu request is in flight.
+    return allowed(key, checkRole ? checkRole() : legacyAllowed);
+  }
+
+  function appendAccounts(select, accounts) {
+    const collator = new Intl.Collator('ko-KR');
+    const ordered = [...accounts].sort((a, b) =>
+      (a.position?.sort_order ?? Infinity) - (b.position?.sort_order ?? Infinity) ||
+      collator.compare(a.position?.name || '', b.position?.name || '') ||
+      collator.compare(a.position?.code || '', b.position?.code || '') ||
+      collator.compare(a.display_name, b.display_name) || a.id.localeCompare(b.id));
+    const groups = new Map();
+    for (const account of ordered) {
+      const key = account.position?.code ?? '';
+      if (!groups.has(key)) {
+        const group = document.createElement('optgroup');
+        group.label = account.position?.name || (account.position === null ? '직책 미지정' : '직책 정보 미확인');
+        groups.set(key, group);
+        select.append(group);
+      }
+      groups.get(key).append(new Option(`${account.display_name} · ${account.id.slice(0, 8)}`, account.id));
+    }
   }
 
   async function administrationPanel() {
     const app = window.TaejangApp;
     const context = await app.rpc('get_menu_authority_administration');
-    const section = document.createElement('section'); section.className = 'platform-settings-card';
-    const text = (tag, value) => { const el = document.createElement(tag); el.textContent = value; return el; };
-    section.append(text('h3', '개인별 메뉴 권한'), text('p', '허용한 메뉴 안에서는 운영총괄과 같은 업무 권한을 갖습니다. 다른 메뉴, 운영 역할 변경, 권한 재위임은 포함하지 않습니다. 기존 메뉴 표시 설정은 권한으로 전환되지 않습니다.'));
-    const accounts = document.createElement('select'); accounts.setAttribute('aria-label', '권한을 변경할 계정');
+    const section = document.createElement('section'); section.className = 'platform-settings-card app-authoring menu-authority-panel';
+    const text = (tag, value, className = '') => { const el = document.createElement(tag); el.textContent = value; el.className = className; return el; };
+    section.append(text('h3', '개인별 메뉴 권한'), text('p', '허용한 메뉴 안에서는 운영총괄과 같은 업무 권한을 갖습니다. 다른 메뉴, 운영 역할 변경, 권한 재위임은 포함하지 않습니다. 기존 메뉴 표시 설정은 권한으로 전환되지 않습니다.', 'help'));
+    const accountLabel = text('label', '권한을 변경할 계정', 'menu-authority-account');
+    const accounts = document.createElement('select'); accounts.className = 'platform-settings-role-select';
     accounts.append(new Option('계정을 선택하세요', ''));
-    (context.accounts || []).forEach(account => accounts.append(new Option(`${account.display_name} · ${account.id.slice(0, 8)}`, account.id)));
-    const rows = document.createElement('div'); const status = text('p', ''); status.setAttribute('role', 'status');
-    section.append(accounts, rows, status);
+    appendAccounts(accounts, context.accounts || []);
+    accountLabel.append(accounts);
+    const rows = text('div', '', 'menu-authority-grid'); const status = text('p', ''); status.setAttribute('role', 'status');
+    section.append(accountLabel, rows, status);
     accounts.addEventListener('change', render);
     function render() {
       rows.replaceChildren(); status.textContent = '';
       if (!accounts.value) return;
       for (const menu of context.menus || []) {
+        if (menu.menu_key.startsWith('support.')) continue; // Ignore stale catalogs during rollout.
         const state = (context.decisions || []).find(row => row.profile_id === accounts.value && row.menu_key === menu.menu_key);
-        const card = document.createElement('fieldset');
+        const card = text('fieldset', '', 'platform-settings-group menu-authority-menu');
         card.append(text('legend', menu.label), text('p', menu.scope_summary));
-        if (menu.sensitive_fields.length) card.append(text('p', `공개되는 정보: ${menu.sensitive_fields.join(', ')}`));
-        card.append(text('p', state ? (state.allowed ? '현재 허용' : '현재 회수 · 기존 역할 권한보다 우선') : '개인별 결정 없음 · 기존 역할 권한 유지'));
-        if (!menu.adapter_ready) card.append(text('p', '서버 동작 연결 검증 전에는 새 권한을 허용할 수 없습니다.'));
+        if (menu.sensitive_fields.length) card.append(text('p', `공개되는 정보: ${menu.sensitive_fields.join(', ')}`, 'help'));
+        card.append(text('p', state ? (state.allowed ? '현재 허용' : '현재 회수 · 기존 역할 권한보다 우선') : '개인별 결정 없음 · 기존 역할 권한 유지',
+          state?.allowed ? 'status-label' : 'status-label preparing'));
+        if (!menu.adapter_ready) card.append(text('p', '서버 동작 연결 검증 전에는 새 권한을 허용할 수 없습니다.', 'help'));
         const reason = document.createElement('input'); reason.placeholder = '변경 사유 (3자 이상)'; reason.maxLength = 300; reason.setAttribute('aria-label', `${menu.label} 권한 변경 사유`);
-        card.append(reason);
+        const actions = text('div', '', 'form-actions');
+        card.append(reason, actions);
         for (const [label, value] of [['허용', true], ['회수', false]]) {
-          const button = document.createElement('button'); button.type = 'button'; button.textContent = label;
+          const button = text('button', label, value ? 'button' : 'button button-quiet'); button.type = 'button';
           button.disabled = value && !menu.adapter_ready;
           button.addEventListener('click', async () => {
             const target = accounts.value;
@@ -94,7 +122,7 @@
               // Keep buttons disabled after a conflict/uncertain write. Never replay a grant.
             } finally { accounts.disabled = false; }
           });
-          card.append(button);
+          actions.append(button);
         }
         rows.append(card);
       }
@@ -102,12 +130,13 @@
     return section;
   }
 
-  window.TaejangMenuAuthority = { refresh, allowed, beforeOpen, decision, administrationPanel,
+  window.TaejangMenuAuthority = { refresh, allowed, beforeOpen, decision, administrationPanel, appendAccounts,
     isManager: () => snapshot?.can_manage === true,
     delegated: key => !snapshot?.unavailable && decision(key) === true,
     hasDelegatedMenus: () => !snapshot?.unavailable && (snapshot?.decisions || []).some(row => row.allowed),
     getSnapshot: () => snapshot };
-  document.addEventListener('taejang-app-ready', () => {
+  document.addEventListener('taejang-app-ready', event => {
+    if (event.detail?.capabilitiesResolved && appOwner === window.TaejangApp && snapshot && !snapshot.unavailable) return;
     void refresh().catch(() => {});
   });
   window.addEventListener('focus', () => { void refresh().catch(() => {}); });

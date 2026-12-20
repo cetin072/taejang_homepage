@@ -9,9 +9,7 @@
     sidebarSectionOrder: [],
     sidebarMenuOrder: [],
     hiddenMenuKeys: new Set(),
-    navSettings: null,
-    editingDashboard: false,
-    dashboardSnapshot: [],
+    get editingDashboard() { return dashboardGrid()?.dataset.layoutEditing === '1'; },
     editingSidebar: false,
     sidebarSnapshot: null
   };
@@ -44,9 +42,7 @@
     '근태·급여관리':'payroll.manage',
     '직원관리 요청':'employee.manage', 'employee.change-requests':'employee.manage',
     '팀 직원 관리':'employee.manage', 'employee.team':'employee.manage',
-    '홈페이지 수정 승인':'homepage.content', 'homepage.change-approval':'homepage.content',
     '오늘 출근부':'attendance.view', 'attendance.today':'attendance.view',
-    '지원사업 레이더':'support.radar',
     '공지 등록':'notice.manage',
     '공지 관리':'notice.manage'
   });
@@ -89,9 +85,11 @@
 
   function sidebarSectionKeys() { return registry()?.sections?.().filter(section=>section.key!=='official_channels').map(section=>section.key) || []; }
   function sidebarMenuKeys() { return registry()?.items?.().filter(item=>!item.public && item.section).map(item=>item.key) || []; }
+  const sectionOrder = value => registry()?.normalizeSectionOrder?.(value) || uniqueArray(value);
+  const collapsedSections = value => registry()?.normalizeCollapsedSections?.(value) || uniqueArray(value);
   function sidebarPreference() {
     return {
-      sectionOrder:mergeSavedOrder(state.sidebarSectionOrder,sidebarSectionKeys()),
+      sectionOrder:mergeSavedOrder(sectionOrder(state.sidebarSectionOrder),sidebarSectionKeys()),
       menuOrder:mergeSavedOrder(state.sidebarMenuOrder,sidebarMenuKeys())
     };
   }
@@ -120,6 +118,7 @@
       if(!key) return;
       const item=registry()?.byKey?.(key);
       const wasRoleHidden=node.dataset?.roleHidden==='1';
+      // Sidebar visibility is per shortcut, even when two views share a server grant.
       const roleHidden=!item?.locked && state.hiddenMenuKeys.has(key);
       if(roleHidden) node.dataset.roleHidden='1';
       else delete node.dataset.roleHidden;
@@ -133,6 +132,7 @@
     });
     window.TaejangCapabilityUiGates?.refresh?.();
     window.TaejangRoleNavigationPriority?.refreshSectionVisibility?.();
+    if (state.editingDashboard) renderDashboardCardPicker();
   }
 
   function applySectionCollapse() {
@@ -195,10 +195,13 @@
       p_sidebar_section_order:Object.prototype.hasOwnProperty.call(partial,'sidebarSectionOrder') ? partial.sidebarSectionOrder : null,
       p_sidebar_menu_order:Object.prototype.hasOwnProperty.call(partial,'sidebarMenuOrder') ? partial.sidebarMenuOrder : null
     };
-    const result=await app().rpc('save_my_ui_preferences',payload);
+    const owner=app();
+    const result=await owner.rpc('save_my_ui_preferences',payload);
+    if(owner!==app() || role!==currentRole()) return null;
+    preferenceRevision++;
     state.dashboardOrder=dashboardOrder(result?.dashboard_order);
     state.dashboardCustomized=dashboardCustomized(result?.dashboard_order);
-    state.sidebarSectionOrder=uniqueArray(result?.sidebar_section_order);
+    state.sidebarSectionOrder=sectionOrder(result?.sidebar_section_order);
     state.sidebarMenuOrder=uniqueArray(result?.sidebar_menu_order);
     applyDashboardOrder();
     window.TaejangRoleNavigationPriority?.reorder?.();
@@ -208,10 +211,9 @@
   function dashboardCardKey(node) {
     if(!node) return null;
     const existing=node.dataset?.dashboardCardKey;
-    const marker = node.dataset?.supportRadarShortcut ? 'support.radar'
-      : node.dataset?.attendanceCard ? 'attendance.view'
-        : node.dataset?.phaseCAccountApprovalCard ? 'account.approval'
-          : null;
+    const marker = node.dataset?.attendanceCard ? 'attendance.view'
+      : node.dataset?.phaseCAccountApprovalCard ? 'account.approval'
+        : null;
     const raw=existing || marker || node.dataset?.priorityDashboardCard || node.querySelector('h3')?.textContent?.trim();
     const key=raw ? normalizeDashboardKey(String(raw)) : null;
     if(key) node.dataset.dashboardCardKey=key;
@@ -370,7 +372,7 @@
   }
 
   function renderDashboardCardPicker() {
-    const picker=dashboardCardPicker();
+    const picker=el('dashboard-main')?.querySelector('[data-dashboard-card-picker]');
     if(!picker || picker.hidden) return;
     const items=window.TaejangDashboardPriorityCards?.availableCardItems?.() || [];
     const existing=new Set(cardOrder());
@@ -416,46 +418,49 @@
     return wrap;
   }
 
-  async function saveDashboardLayout() {
+  async function persistDashboardLayout(order, reset) {
+    const grid=dashboardGrid();
+    const actions=dashboardEditorActions();
+    if(!grid || !actions || !state.editingDashboard || actions.inert) return;
+    const owner=app();
+    const current=()=>owner===app() && dashboardGrid()===grid;
+    actions.inert=grid.inert=true;
     try {
-      const order=cardOrder();
-      const savedOrder=currentRole()==='operations_manager'
-        ? [DASHBOARD_CUSTOM_SENTINEL,...order]
-        : order;
-      await savePersonal({dashboardOrder:savedOrder});
-      state.editingDashboard=false;
+      await savePersonal({dashboardOrder:order});
+      if(!current()) return;
       clearEditableCards();
-      window.TaejangDashboardPriorityCards?.sync?.();
-      injectDashboardEditor();
+      if(reset) {
+        document.dispatchEvent(new CustomEvent('taejang-dashboard-refresh'));
+      } else {
+        window.TaejangDashboardPriorityCards?.sync?.();
+        injectDashboardEditor();
+      }
     } catch(error) {
-      window.alert(app()?.friendlyError?.(error) || '대시보드 순서를 저장하지 못했습니다.');
+      if(current()) window.alert(app()?.friendlyError?.(error) || (reset
+        ? '대시보드 기본값을 복원하지 못했습니다.' : '대시보드 순서를 저장하지 못했습니다.'));
+    } finally {
+      actions.inert=grid.inert=false;
     }
   }
 
+  function saveDashboardLayout() {
+    const order=cardOrder();
+    return persistDashboardLayout(currentRole()==='operations_manager'
+      ? [DASHBOARD_CUSTOM_SENTINEL,...order] : order, false);
+  }
+
   function cancelDashboardLayout() {
-    state.editingDashboard=false;
     clearEditableCards();
     document.dispatchEvent(new CustomEvent('taejang-dashboard-refresh'));
   }
 
-  async function resetDashboardLayout() {
-    try {
-      await savePersonal({dashboardOrder:[]});
-      state.editingDashboard=false;
-      clearEditableCards();
-      // Re-render the dashboard immediately so removed/conditional default cards
-      // are rebuilt now rather than only appearing after a manual page refresh.
-      document.dispatchEvent(new CustomEvent('taejang-dashboard-refresh'));
-    } catch(error) {
-      window.alert(app()?.friendlyError?.(error) || '대시보드 기본값을 복원하지 못했습니다.');
-    }
+  function resetDashboardLayout() {
+    return persistDashboardLayout([], true);
   }
 
   function startDashboardLayout() {
     const grid=dashboardGrid();
     if(!grid) return;
-    state.dashboardSnapshot=cardOrder();
-    state.editingDashboard=true;
     grid.dataset.layoutEditing='1';
     decorateEditableCards();
     injectDashboardEditor();
@@ -517,17 +522,23 @@
     return null;
   }
 
+  function dropSidebarItem(type,key,candidate,clientY) {
+    if(type!=='section' && type!=='menu') return;
+    const section=type==='section';
+    const target=candidate?.closest(section ? '[data-nav-section-toggle="1"]' : '[data-menu-key]');
+    const targetKey=section ? target?.dataset.sectionKey : menuKey(target);
+    if(!targetKey || targetKey===key) return;
+    const box=target.getBoundingClientRect();
+    const before=clientY < box.top + box.height / 2;
+    if(section) moveSidebarSection(key,targetKey,before);
+    else moveSidebarMenu(key,targetKey,before);
+  }
+
   function bindSidebarHandle(handle,type,key) {
     handle.draggable=true;
     if(handle.dataset.bound==='1') return;
     handle.dataset.bound='1';
     const move=type==='section' ? moveSidebarSection : moveSidebarMenu;
-    const targetFor=point=>{
-      const candidate=document.elementFromPoint(point.clientX,point.clientY);
-      return type==='section'
-        ? candidate?.closest?.('[data-nav-section-toggle="1"]')?.dataset?.sectionKey
-        : menuKey(candidate?.closest?.('[data-menu-key]'));
-    };
     handle.addEventListener('click',event=>{ event.preventDefault(); event.stopPropagation(); });
     handle.addEventListener('dragstart',event=>{
       event.dataTransfer?.setData('text/plain',`sidebar-${type}:${key}`);
@@ -538,12 +549,19 @@
     handle.addEventListener('keydown',event=>{
       const previous=event.key==='ArrowUp' || event.key==='ArrowLeft';
       const next=event.key==='ArrowDown' || event.key==='ArrowRight';
-      if(!previous && !next) return;
+      if(!state.editingSidebar || (!previous && !next)) return;
       event.preventDefault();
-      const order=type==='section' ? sidebarPreference().sectionOrder : sidebarPreference().menuOrder.filter(item=>registry()?.byKey?.(item)?.section===registry()?.byKey?.(key)?.section);
+      const section=type==='section';
+      const preference=sidebarPreference();
+      const sectionKey=handle.dataset.navSection;
+      const order=(section ? preference.sectionOrder : preference.menuOrder).filter(candidate=>{
+        const node=section ? sidebarSectionNode(candidate) : sidebarMenuNode(candidate);
+        return node && !node.hidden && (section || node.dataset.navSection===sectionKey);
+      });
       const index=order.indexOf(key);
+      if(index<0) return;
       const target=order[index+(previous?-1:1)];
-      if(target) move(key,target,previous ? true : false);
+      if(target) move(key,target,previous);
     });
     handle.addEventListener('pointerdown',event=>{
       if(event.pointerType==='mouse') return;
@@ -551,12 +569,14 @@
       const owner=handle.closest(type==='section' ? '[data-nav-section-toggle]' : '[data-menu-key]');
       owner?.classList.add('sidebar-item-dragging');
       const finish=up=>{
-        const target=targetFor(up);
-        if(target && target!==key) move(key,target,true);
+        if(up.pointerId!==event.pointerId) return;
+        if(up.type==='pointerup') dropSidebarItem(type,key,document.elementFromPoint(up.clientX,up.clientY),up.clientY);
         owner?.classList.remove('sidebar-item-dragging');
         window.removeEventListener('pointerup',finish,true);
+        window.removeEventListener('pointercancel',finish,true);
       };
       window.addEventListener('pointerup',finish,true);
+      window.addEventListener('pointercancel',finish,true);
     });
   }
 
@@ -610,15 +630,9 @@
     nav.addEventListener('drop',event=>{
       if(!state.editingSidebar) return;
       const [kind,key]=String(event.dataTransfer?.getData('text/plain')||'').replace(/^sidebar-/,'').split(':');
-      const target=kind==='section'
-        ? event.target.closest('[data-nav-section-toggle="1"]')?.dataset?.sectionKey
-        : menuKey(event.target.closest('[data-menu-key]'));
-      if(!key || !target || key===target) return;
+      if(!key) return;
       event.preventDefault();
-      const box=event.target.closest(kind==='section' ? '[data-nav-section-toggle="1"]' : '[data-menu-key]')?.getBoundingClientRect();
-      const before=!box || event.clientY < box.top + box.height / 2;
-      if(kind==='section') moveSidebarSection(key,target,before);
-      if(kind==='menu') moveSidebarMenu(key,target,before);
+      dropSidebarItem(kind,key,event.target,event.clientY);
     });
   }
 
@@ -682,21 +696,155 @@
     return label;
   }
 
+  function sidebarVisibilityCard(context) {
+    const card=text('section','','platform-settings-card app-authoring');
+    const scope=document.createElement('select');
+    scope.className='platform-settings-role-select';
+    scope.setAttribute('aria-label','직책·역할 선택');
+    const targets=new Map();
+    const ordered=[
+      ...(context.roles||[]).map(role=>({...role,id:role.code,scope:'role'})),
+      ...(context.sidebar_positions||[]).map(position=>({...position,scope:'position'}))
+    ].sort((a,b)=>(a.sort_order ?? 9000)-(b.sort_order ?? 9000));
+    for(const target of ordered) {
+      const value=target.scope==='role' ? target.id : `position:${target.id}`;
+      targets.set(value,target);
+      scope.append(new Option(target.name,value));
+    }
+
+    const account=document.createElement('select');
+    account.className='platform-settings-role-select';
+    account.setAttribute('aria-label','메뉴를 설정할 직원 계정');
+    account.append(new Option('직원을 선택하세요',''));
+    if(context.sidebar_accounts?.length && window.TaejangMenuAuthority?.appendAccounts) {
+      scope.append(new Option('직원 개인별','profile'));
+      window.TaejangMenuAuthority.appendAccounts(account,context.sidebar_accounts);
+    }
+    const checklist=text('div','','platform-settings-checklist');
+    const status=text('p','','help');
+    status.setAttribute('role','status');
+    const help=text('p','업무 권한이 있는 메뉴에 표시 설정이 적용됩니다. 직원 개인 설정이 직책·역할의 공통 설정보다 우선합니다.','help');
+    const actions=text('div','','quick-links');
+    const save=button('메뉴 설정 저장',()=>persist(false));
+    const reset=button('기본값으로 초기화',()=>persist(true),true);
+    actions.append(save,reset);
+    card.append(text('h3','직책·역할별 사이드바 메뉴'),scope,account,help,checklist,actions,status);
+
+    function selectedTarget() {
+      return scope.value==='profile' ? {scope:'profile',id:account.value} : targets.get(scope.value);
+    }
+
+    function selectedOverride(target) {
+      return (context.sidebar_overrides||[]).find(row=>row[`${target.scope}_id`]===target.id);
+    }
+
+    function renderChecklist() {
+      account.hidden=scope.value!=='profile';
+      checklist.replaceChildren();
+      const target=selectedTarget();
+      actions.hidden=!target?.id;
+      if(!target?.id) return;
+      const isRole=target.scope==='role';
+      const roleVisibility=isRole ? roleVisibilityMap(context,target.id) : null;
+      const visibility=isRole ? null : selectedOverride(target)?.visibility;
+      const groups=new Map();
+      const navigation=registry();
+      for(const item of navigation.items()) {
+        if(item.public || !item.section) continue;
+        if(isRole && navigation.visibleForRole?.(item,target.id)===false) continue;
+        if(!isRole && item.locked) continue;
+        if(!groups.has(item.section)) {
+          const group=text('fieldset','','platform-settings-group');
+          group.append(text('legend',item.section));
+          groups.set(item.section,group);
+          checklist.append(group);
+        }
+        const group=groups.get(item.section);
+        if(isRole) {
+          group.append(settingsCheckbox(item,roleVisibility.get(item.key) ?? true,target.id));
+        } else {
+          const label=text('label','','platform-settings-visibility-choice');
+          const input=document.createElement('select');
+          input.setAttribute('aria-label',item.label);
+          input.dataset.visibilityKey=item.key;
+          input.append(new Option('기본값 따름',''),new Option('표시','show'),new Option('숨김','hide'));
+          input.value=visibility?.[item.key]===true ? 'show' : visibility?.[item.key]===false ? 'hide' : '';
+          label.append(text('span',item.label),input);
+          group.append(label);
+        }
+      }
+    }
+
+    async function persist(clear) {
+      const target=selectedTarget();
+      if(!target?.id || save.disabled) return;
+      if(clear && !window.confirm('선택한 대상의 메뉴 표시 설정을 기본값으로 되돌릴까요?')) return;
+      const controls=[scope,account,save,reset];
+      controls.forEach(control=>{control.disabled=true;});
+      status.textContent='';
+      try {
+        if(target.scope==='role') {
+          const visibility=Object.fromEntries([...checklist.querySelectorAll('input[type="checkbox"]')]
+            .map(input=>[input.value,input.checked]));
+          await app().rpc(clear ? 'reset_role_navigation_visibility' : 'save_role_navigation_visibility',
+            clear ? {p_role_code:target.id} : {p_role_code:target.id,p_visibility:visibility});
+          context.visibility=(context.visibility||[]).filter(row=>row.role_code!==target.id);
+          if(!clear) Object.entries(visibility).forEach(([menu_key,visible])=>{
+            context.visibility.push({role_code:target.id,menu_key,visible});
+          });
+          if(target.id===currentRole()) await loadRoleVisibility();
+        } else {
+          const existing=selectedOverride(target);
+          const visibility=clear ? {} : Object.fromEntries([...checklist.querySelectorAll('[data-visibility-key]')]
+            .filter(input=>input.value)
+            .map(input=>[input.dataset.visibilityKey,input.value==='show']));
+          const revision=await app().rpc('save_sidebar_visibility_override',{
+            p_scope:target.scope,p_target_id:target.id,p_expected_revision:existing?.revision ?? 0,p_visibility:visibility
+          });
+          context.sidebar_overrides=(context.sidebar_overrides||[]).filter(row=>row!==existing);
+          context.sidebar_overrides.push({[`${target.scope}_id`]:target.id,visibility,revision});
+          if(target.scope==='position') await loadRoleVisibility();
+        }
+        renderChecklist();
+        status.textContent=clear ? '메뉴 표시 설정을 초기화했습니다.' : '메뉴 표시 설정을 저장했습니다.';
+      } catch(error) {
+        status.textContent=String(error?.message).includes('SIDEBAR_VISIBILITY_STALE_RELOAD_REQUIRED')
+          ? '다른 곳에서 메뉴 설정을 변경했습니다. 설정 화면을 다시 열어 확인해 주세요.'
+          : app()?.friendlyError?.(error)||'메뉴 표시 설정을 저장하지 못했습니다.';
+      } finally {
+        controls.forEach(control=>{control.disabled=false;});
+      }
+    }
+
+    for(const select of [scope,account]) select.addEventListener('change',()=>{
+      status.textContent='';
+      renderChecklist();
+    });
+    renderChecklist();
+    return card;
+  }
+
   async function renderSettings() {
-    if(!app()?.can?.('platform.navigation.manage')) return;
-    const main=el('dashboard-main');
+    if(!canEditSidebar()) return;
+    const owner=app(), role=currentRole(), main=el('dashboard-main');
     if(!main) return;
     const title=el('desktop-page-title'); if(title) title.textContent='설정';
-    main.replaceChildren(text('p','설정을 불러오고 있습니다.','message'));
+    const loading=text('p','설정을 불러오고 있습니다.','message');
+    // Each visit has its own loading node, even when settings is reopened.
+    const current=node=>node.parentNode===main && main===el('dashboard-main')
+      && owner===app() && role===currentRole();
+    main.replaceChildren(loading);
     try {
-      const context=await app().rpc('get_platform_navigation_settings');
-      state.navSettings=context;
+      const context=await owner.rpc('get_platform_navigation_settings');
+      if(!current(loading) || !canEditSidebar()) return;
       const shell=document.createElement('div'); shell.className='platform-settings-shell';
       const header=document.createElement('header'); header.className='dashboard-intro';
-      header.append(text('p','운영총괄 설정','eyebrow'),text('h2','플랫폼 설정'),text('p','직책별로 보일 메뉴를 정하고 내 화면 배치를 조정합니다. 메뉴 표시 설정은 기능 권한을 추가하지 않습니다.'));
+      header.append(text('p','운영총괄 설정','eyebrow'),text('h2','플랫폼 설정'),text('p','직책과 직원별로 보일 메뉴를 정하고 내 화면 배치를 조정합니다.'));
       shell.append(header);
       if (window.TaejangMenuAuthority?.isManager()) {
-        shell.append(await window.TaejangMenuAuthority.administrationPanel());
+        const panel=await window.TaejangMenuAuthority.administrationPanel();
+        if(!current(loading) || !canEditSidebar()) return;
+        shell.append(panel);
       }
 
       const personal=document.createElement('section'); personal.className='platform-settings-card app-authoring';
@@ -708,12 +856,20 @@
         const sidebarActions=document.createElement('div');
         sidebarActions.className='quick-links';
         if(state.editingSidebar) {
+          const persist=async action=>{
+            if(sidebarActions.inert) return;
+            sidebarActions.inert=true;
+            try {
+              await action();
+              if(current(shell)) await renderSettings();
+            } finally { sidebarActions.inert=false; }
+          };
           sidebarActions.append(
-            button('메뉴 순서 저장',async()=>{await saveSidebarLayout();await renderSettings();}),
+            button('메뉴 순서 저장',()=>persist(saveSidebarLayout)),
             button('편집 취소',()=>{cancelSidebarLayout();void renderSettings();},true),
-            button('기본 순서로',async()=>{await resetSidebarLayout();await renderSettings();},true)
+            button('기본 순서로',()=>persist(resetSidebarLayout),true)
           );
-          personal.append(text('p','왼쪽 사이드바에서 메뉴 행을 마우스로 끌거나, 키보드 방향키로 순서를 바꾸고 저장하세요. 현재는 내 화면에만 저장되며 공통 메뉴 순서는 별도 적용됩니다.','help'));
+          personal.append(text('p','왼쪽 사이드바에서 카테고리나 메뉴의 ⋮⋮ 손잡이를 끌거나 방향키로 순서를 바꾼 뒤 저장하세요. 휴대폰에서는 상단 메뉴를 먼저 열어 주세요. 변경한 순서는 내 화면에 저장됩니다.','help'));
         } else {
           sidebarActions.append(button('사이드바 메뉴 순서 편집',()=>{startSidebarLayout();void renderSettings();},true));
         }
@@ -754,96 +910,63 @@
       }
 
 
-      const roleCard=document.createElement('section'); roleCard.className='platform-settings-card app-authoring';
-      roleCard.append(text('h3','직책·역할별 사이드바 메뉴'));
-      const select=document.createElement('select'); select.className='platform-settings-role-select';
-      (context.roles||[]).forEach(role=>{
-        const option=document.createElement('option');option.value=role.code;option.textContent=role.name;select.append(option);
-      });
-      roleCard.append(select,text('p','체크 해제하면 해당 직책에서 메뉴만 숨깁니다. 실제 접근 권한은 기존 capability/RLS가 그대로 적용됩니다.','help'));
-      const checklist=document.createElement('div');checklist.className='platform-settings-checklist';
-      roleCard.append(checklist);
-      const actions=document.createElement('div');actions.className='quick-links';
-      const save=button('메뉴 설정 저장',async()=>{
-        const visibility={};
-        checklist.querySelectorAll('input[type="checkbox"]').forEach(input=>{visibility[input.value]=input.checked;});
-        try{
-          await app().rpc('save_role_navigation_visibility',{p_role_code:select.value,p_visibility:visibility});
-          context.visibility=(context.visibility||[]).filter(row=>row.role_code!==select.value);
-          Object.entries(visibility).forEach(([menu_key,visible])=>context.visibility.push({role_code:select.value,menu_key,visible}));
-          if(select.value===currentRole()) await loadRoleVisibility();
-          window.alert('메뉴 표시 설정을 저장했습니다.');
-        }catch(error){window.alert(app()?.friendlyError?.(error)||'메뉴 설정을 저장하지 못했습니다.');}
-      });
-      const reset=button('기본값으로 초기화',async()=>{
-        if(!window.confirm('이 직책의 메뉴 표시 설정을 기본값으로 되돌릴까요?')) return;
-        try{
-          await app().rpc('reset_role_navigation_visibility',{p_role_code:select.value});
-          context.visibility=(context.visibility||[]).filter(row=>row.role_code!==select.value);
-          renderChecklist();
-          if(select.value===currentRole()) await loadRoleVisibility();
-        }catch(error){window.alert(app()?.friendlyError?.(error)||'메뉴 설정을 초기화하지 못했습니다.');}
-      },true);
-      actions.append(save,reset);roleCard.append(actions);
-      shell.append(roleCard);
-
-      function renderChecklist(){
-        checklist.replaceChildren();
-        const overrides=roleVisibilityMap(context,select.value);
-        const sections=new Map();
-        const navigation=registry();
-        navigation.items()
-          .filter(item=>!item.public && item.section)
-          .filter(item=>navigation.visibleForRole?.(item,select.value)!==false)
-          .forEach(item=>{
-          const section=item.section||'기본';
-          if(!sections.has(section)) sections.set(section,[]);
-          sections.get(section).push(item);
-        });
-        sections.forEach((items,name)=>{
-          const group=document.createElement('fieldset');group.className='platform-settings-group';
-          const legend=document.createElement('legend');legend.textContent=name;group.append(legend);
-          items.forEach(item=>group.append(settingsCheckbox(item,overrides.has(item.key)?overrides.get(item.key):true,select.value)));
-          checklist.append(group);
-        });
-      }
-      select.addEventListener('change',renderChecklist);
-      renderChecklist();
+      shell.append(sidebarVisibilityCard(context));
 
       main.replaceChildren(shell);main.focus();
     } catch(error) {
-      main.replaceChildren(text('p',app()?.friendlyError?.(error)||'설정을 불러오지 못했습니다.','message error'));
+      if(current(loading)) main.replaceChildren(text('p',owner.friendlyError?.(error)||'설정을 불러오지 못했습니다.','message error'));
+    } finally {
+      if(current(loading) && !canEditSidebar()) main.replaceChildren(text('p','설정 접근 권한이 변경되었습니다.','message error'));
     }
   }
 
+  let visibilityRevision=0;
   async function loadRoleVisibility() {
-    const role=currentRole();
+    const owner=app(), role=currentRole(), revision=++visibilityRevision;
     if(!role) return;
+    const current=()=>owner===app() && role===currentRole() && revision===visibilityRevision;
     try {
-      const result=await app().rpc('get_my_navigation_visibility',{p_role_code:role});
+      const result=await owner.rpc('get_my_navigation_visibility',{p_role_code:role});
+      if(!current()) return;
       state.hiddenMenuKeys=new Set(cleanArray(result?.hidden_menu_keys));
+      const denied=new Set();
       for (const row of window.TaejangMenuAuthority?.getSnapshot()?.decisions || []) {
         if (row.allowed) state.hiddenMenuKeys.delete(row.menu_key);
-        else state.hiddenMenuKeys.add(row.menu_key);
+        else {
+          denied.add(row.menu_key);
+          state.hiddenMenuKeys.add(row.menu_key);
+        }
+      }
+      for(const [key,visible] of Object.entries(result?.sidebar_visibility||{})) {
+        if(visible===false) state.hiddenMenuKeys.add(key);
+        if(visible===true && !denied.has(key)) state.hiddenMenuKeys.delete(key);
       }
     } catch {
+      if(!current()) return;
       state.hiddenMenuKeys=new Set();
     }
     applyRoleVisibility();
   }
 
+  // Ignore reads that started before a newer read or a completed layout save.
+  let preferenceRevision=0;
   async function loadPersonalPreferences() {
+    const owner=app();
+    const revision=++preferenceRevision;
+    const current=()=>owner===app() && revision===preferenceRevision && role===currentRole();
     const role=currentRole();
     if(!role) return;
     state.roleCode=role;
     try {
-      const result=await app().rpc('get_my_ui_preferences',{p_role_code:role});
-      state.collapsedSections=new Set(cleanArray(result?.collapsed_sections));
+      const result=await owner.rpc('get_my_ui_preferences',{p_role_code:role});
+      if(!current()) return;
+      state.collapsedSections=new Set(collapsedSections(result?.collapsed_sections));
       state.dashboardOrder=dashboardOrder(result?.dashboard_order);
       state.dashboardCustomized=dashboardCustomized(result?.dashboard_order);
-      state.sidebarSectionOrder=uniqueArray(result?.sidebar_section_order);
+      state.sidebarSectionOrder=sectionOrder(result?.sidebar_section_order);
       state.sidebarMenuOrder=normalizeLegacySidebarMenuOrder(result?.sidebar_menu_order);
     } catch {
+      if(!current()) return;
       state.collapsedSections=new Set();
       state.dashboardOrder=[];
       state.dashboardCustomized=false;
@@ -879,7 +1002,7 @@
   }
 
   async function refresh() {
-    if(currentRole()==='general_worker') return;
+    if(currentRole()==='general_worker' && !window.TaejangMenuAuthority?.hasDelegatedMenus?.()) return;
     observeNavigation();
     observeDashboard();
     await Promise.all([loadPersonalPreferences(),loadRoleVisibility()]);
@@ -889,8 +1012,14 @@
   }
 
   document.addEventListener('taejang-open-platform-settings',renderSettings);
-  document.addEventListener('taejang-app-ready',()=>queueMicrotask(refresh));
-  document.addEventListener('taejang-capabilities-ready',()=>queueMicrotask(refresh));
+  function refreshOpenPicker() {
+    if (state.editingDashboard) queueMicrotask(renderDashboardCardPicker);
+  }
+  document.addEventListener('taejang-menu-authority-changed', refreshOpenPicker);
+  document.addEventListener('taejang-capabilities-ready', refreshOpenPicker);
+  let shellReady = false;
+  document.addEventListener('taejang-app-ready', () => { shellReady = true; queueMicrotask(refresh); });
+  document.addEventListener('taejang-capabilities-ready', () => { if (shellReady) queueMicrotask(refresh); });
   document.addEventListener('taejang-dashboard-refresh',()=>setTimeout(()=>{applyDashboardOrder();injectDashboardEditor();},80));
 
   window.TaejangPlatformUiSettings={

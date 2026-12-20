@@ -70,7 +70,7 @@
     nav.addEventListener('click', event => {
       const target = event.target?.closest?.('button, a');
       if (!target || !nav.contains(target)) return;
-      if (target.dataset?.navSectionToggle === '1') return;
+      if (target.dataset?.navSectionToggle === '1' || target.dataset?.dashboardView === '1') return;
       if (target.tagName === 'A' && target.target === '_blank') return;
       // Every in-app sidebar destination starts from one canonical surface state.
       // The destination handler may immediately open another legacy panel again.
@@ -90,6 +90,8 @@
     if (id === 'notice-admin-panel') {
       const noticeView = view === 'create' ? 'create' : 'manage';
       document.dispatchEvent(new CustomEvent('taejang-open-notice-admin', { detail: { view: noticeView } }));
+    } else {
+      document.dispatchEvent(new CustomEvent(id === 'schedule-admin-panel' ? 'taejang-open-schedule-admin' : 'taejang-open-guidance-admin'));
     }
     const topbar = byId('desktop-page-title');
     if (topbar) {
@@ -111,7 +113,6 @@
   document.addEventListener('taejang-dashboard-refresh', showDashboard, true);
   document.addEventListener('taejang-open-employee-management', showDashboard, true);
   document.addEventListener('taejang-open-promotion-workspace', showDashboard, true);
-  document.addEventListener('taejang-open-homepage-content', showDashboard, true);
   document.addEventListener('taejang-open-account-approval', showDashboard, true);
   document.addEventListener('taejang-open-platform-settings', showDashboard, true);
 

@@ -28,7 +28,7 @@
     const article = document.createElement('article');
     article.className = 'community-esg-record';
     const link = document.createElement('a');
-    link.href = `activities/${encodeURIComponent(activity.id)}.html`;
+    link.href = `activities/${encodeURIComponent(activity.id)}`;
     link.setAttribute('aria-label', `${activity.title} 자세히 보기`);
 
     const media = document.createElement('div');
@@ -36,6 +36,10 @@
     const imageSource = activity.thumbnail || activity.hero || activity.thumb || '';
     if (imageSource) {
       const image = document.createElement('img');
+      if (activity.thumbnailSrcset) {
+        image.sizes = '(max-width: 760px) 94vw, (max-width: 1000px) 48vw, 400px';
+        image.srcset = activity.thumbnailSrcset;
+      }
       image.src = imageSource;
       image.alt = activity.thumbnailAlt || activity.alt?.hero || `${activity.title} 대표사진`;
       image.loading = 'lazy';
@@ -46,7 +50,7 @@
       const placeholder = document.createElement('div');
       placeholder.className = 'community-esg-record-placeholder';
       placeholder.setAttribute('role', 'img');
-      placeholder.setAttribute('aria-label', `${activity.title} 대표사진 준비 중`);
+      placeholder.setAttribute('aria-label', `${activity.title} 활동 기록`);
       const label = document.createElement('span');
       label.textContent = 'ACTIVITY RECORD';
       const title = document.createElement('strong');
@@ -60,7 +64,7 @@
     const meta = document.createElement('div');
     meta.className = 'community-esg-record-meta';
     const tag = document.createElement('span');
-    tag.textContent = activity.category;
+    tag.textContent = window.TAEJANG_ARCHIVE_PRESENTATION?.categoryLabel(activity.category) || activity.category;
     const time = document.createElement('time');
     time.dateTime = activity.date.replaceAll('.', '-');
     time.textContent = activity.date;
@@ -69,10 +73,7 @@
     heading.textContent = activity.title;
     const summary = document.createElement('p');
     summary.textContent = activity.summary;
-    const more = document.createElement('span');
-    more.className = 'text-link';
-    more.textContent = '자세히 보기 →';
-    body.append(meta, heading, summary, more);
+    body.append(meta, heading, summary);
     link.append(media, body);
     article.append(link);
     return article;

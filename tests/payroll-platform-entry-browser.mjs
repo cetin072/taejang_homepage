@@ -1,13 +1,37 @@
-import { spawn } from 'node:child_process';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
+import attendanceWorkbook from '../app/assets/attendance-monthly-xlsx.js';
 
 const DIST_ROOT = join(process.cwd(), 'dist');
 const APP_HTML = join(DIST_ROOT, 'app/index.html');
-const LIVE_HTML = join(DIST_ROOT, 'app/payroll/live.html');
 const SESSION_KEY = 'taejang-staff-session-v1';
 const STAGE_KEY = 'payroll-platform-entry-stage';
+let attendanceRequests = 0;
+let draftSaved;
+const attendanceFixture = [
+  {employee_id:'TJ-SYNTHETIC', name:'가상 직원', staff:true, gross:1300000, deduction:null, basis:'',
+    days:[{date:'2026-11-26',label:'근무 기록',minutes:240},{date:'2026-11-27',label:'예정 근무',minutes:240}]},
+  {employee_id:'TJ-SYNTHETIC-2', name:'가상 근무자', staff:true, gross:null, deduction:null, basis:'',
+    days:[{date:'2026-10-31',label:'확인 필요'},{date:'2026-11-26',label:'확인 필요'}]},
+  {employee_id:'TJ-PLAY', name:'[PLAY-REVIEW] Google Play Reviewer', staff:true, gross:null, deduction:null, days:[]},
+];
+const uploadedLedger = Buffer.from(attendanceWorkbook.buildTableWorkbookXlsx([{
+  name:'급여대장',title:'2026년 10월분 급여대장',note:'지급일 : 2026년 10월 31일',
+  headers:[null,'사원번호','성명','기본급','직책수당','월차수당','식대','자가운전보조금','야간근로수당','기타수당','국민연금','건강보험','장기요양보험','소득세','지방소득세','미제출비과세'],
+  rows:[
+    [null,'입사일','직위','보육수당',null,null,null,null,null,null,'고용보험','국민연금 정산',null,null,null,'공제합계'],
+    [null,'퇴사일','부서',null,null,null,null,null,null,'지급합계',null,null,null,null,'농특세','차인지급액'],
+    [null,'17','가상 직원',1300000,null,null,null,null,null,null,null,35000],
+    [null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,35000],
+    [null,null,null,null,null,null,null,null,null,1300000,null,null,null,null,null,1265000],
+    [null,'18','가상 근무자',1200000],
+    [null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,0],
+    [null,null,null,null,null,null,null,null,null,1200000,null,null,null,null,null,1200000],
+  ],
+}]));
 const uiPreferences = {
   role_code: 'operations_manager',
   sidebar_collapsed: false,
@@ -17,7 +41,7 @@ const uiPreferences = {
   dashboard_order: [],
 };
 
-if (!existsSync(APP_HTML) || !existsSync(LIVE_HTML)) {
+if (!existsSync(APP_HTML)) {
   throw new Error('PAYROLL_PLATFORM_ENTRY_REQUIRES_DIST_BUILD');
 }
 
@@ -83,16 +107,14 @@ const appAutomation = `<script>
       }, 'desktop app shell');
 
       const link = await waitFor(
-        () => document.querySelector('#app-nav a[data-payroll-mvp-nav="1"]'),
+        () => document.querySelector('#app-nav a[data-menu-key="payroll.manage"]'),
         'payroll sidebar entry'
       );
-      if ((link.textContent || '').trim() !== '근태·급여관리') throw new Error('PAYROLL_NAV_LABEL_MISMATCH');
-      if (link.getAttribute('href') !== 'payroll/live.html') throw new Error('PAYROLL_NAV_HREF_MISMATCH');
-      if (link.target !== '_blank' || !/(^|\\s)noopener(\\s|$)/.test(link.rel || '')) {
-        throw new Error('PAYROLL_NAV_NEW_TAB_SAFETY_MISSING');
-      }
+      if ((link.textContent || '').trim() !== '급여 관리') throw new Error('PAYROLL_NAV_LABEL_MISMATCH');
+      if (new URL(link.href).searchParams.get('view') !== 'payroll.manage') throw new Error('PAYROLL_NAV_HREF_MISMATCH');
+      if (link.target === '_blank') throw new Error('PAYROLL_NAV_UNEXPECTED_NEW_TAB');
       await waitFor(
-        () => document.querySelector('[data-priority-dashboard-card="근태·급여관리"]'),
+        () => document.querySelector('[data-dashboard-card-key="payroll.manage"]'),
         'payroll dashboard card'
       );
 
@@ -114,16 +136,24 @@ const appAutomation = `<script>
           'dashboard layout after reload'
         );
         await waitFor(
-          () => document.querySelector('[data-priority-dashboard-card="근태·급여관리"]'),
+          () => document.querySelector('[data-dashboard-card-key="payroll.manage"]'),
           'payroll dashboard card after layout reload'
         );
         sessionStorage.removeItem(persistedLayoutKey);
-        sessionStorage.setItem(stageKey, 'from-operations-manager-platform');
-        window.location.assign(link.href);
+        link.click();
+        await waitFor(() => document.querySelector('.payroll-month-end .pme-body h2')?.textContent === '세무사무실에 보낼 급여대장', 'inline payroll workspace');
+        if (new URL(location.href).searchParams.get('view') !== 'payroll.manage') throw new Error('PAYROLL_ROUTE_NOT_REACHED');
+        if (document.querySelectorAll('.pme-steps button').length !== 6) throw new Error('PAYROLL_STEPS_MISSING');
+        mark('pass', 'operations-manager-platform-to-month-end-payroll');
         return;
       }
 
-      document.querySelector('[data-platform-settings-action]')?.click();
+      // The payroll card can render before app-ready creates the top-bar action.
+      const settings = await waitFor(() => {
+        const button = document.querySelector('#desktop-app-shell [data-platform-settings-action]');
+        return button && !button.disabled && button.getClientRects().length ? button : null;
+      }, 'visible platform settings action');
+      settings.click();
       const settingsActions = await waitFor(
         () => [...document.querySelectorAll('#dashboard-main button')]
           .find(button => button.textContent.trim() === '사이드바 메뉴 순서 편집'),
@@ -181,11 +211,23 @@ const appAutomation = `<script>
       );
       saveSidebar.click();
       await waitFor(() => nav.dataset.layoutEditing !== '1', 'sidebar edit save');
-      document.querySelector('.staff-brand, .app-logo')?.click();
+      // Saving clears the edit flag before its async settings repaint finishes.
+      // Navigate only after the saved settings surface is ready, so its late
+      // repaint cannot overwrite the dashboard we just opened.
+      await waitFor(
+        () => [...document.querySelectorAll('#dashboard-main button')]
+          .find(button => button.textContent.trim() === '사이드바 메뉴 순서 편집'),
+        'saved sidebar settings ready'
+      );
+      document.querySelector('#desktop-app-shell .app-logo')?.click();
 
       const dashboardActions = await waitFor(
-        () => document.querySelector('[data-dashboard-layout-actions]'),
-        'dashboard layout editor'
+        () => {
+          const main = document.getElementById('dashboard-main');
+          return main?.querySelector('[data-dashboard-card-key="payroll.manage"]')
+            && main.querySelector('[data-dashboard-layout-actions]');
+        },
+        'dashboard layout editor and payroll card after returning'
       );
       action(dashboardActions, '대시보드 편집')?.click();
       const dashboardGrid = await waitFor(
@@ -233,83 +275,13 @@ const appAutomation = `<script>
 })();
 </script>`;
 
-const liveAutomation = `<script>
-(() => {
-  const stageKey = ${JSON.stringify(STAGE_KEY)};
-  const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
-  const waitFor = async (predicate, label, timeout = 8000) => {
-    const started = Date.now();
-    while (Date.now() - started < timeout) {
-      const value = predicate();
-      if (value) return value;
-      await sleep(50);
-    }
-    throw new Error('TIMEOUT:' + label);
-  };
-  const mark = (status, message) => {
-    let node = document.getElementById('payroll-platform-entry-result');
-    if (!node) {
-      node = document.createElement('div');
-      node.id = 'payroll-platform-entry-result';
-      node.hidden = true;
-      document.body.append(node);
-    }
-    node.dataset.status = status;
-    node.dataset.message = message;
-    node.textContent = status + ':' + message;
-  };
-
-  async function run() {
-    try {
-      if (sessionStorage.getItem(stageKey) !== 'from-operations-manager-platform') {
-        throw new Error('PLATFORM_ENTRY_STAGE_MISSING');
-      }
-      if (location.pathname !== '/app/payroll/live.html') throw new Error('PAYROLL_ROUTE_NOT_REACHED');
-
-      await waitFor(() => {
-        const status = document.getElementById('payroll-live-status');
-        return status && status.textContent && status.textContent !== '불러오는 중';
-      }, 'payroll ledger bootstrap');
-      await waitFor(() => {
-        const readiness = document.getElementById('payroll-readiness-state');
-        return readiness && readiness.textContent && !readiness.textContent.includes('불러오는 중');
-      }, 'confirmed attendance readiness bootstrap');
-      await waitFor(() => {
-        const summary = document.getElementById('payroll-attendance-editor-summary');
-        return summary && summary.textContent && !summary.textContent.includes('불러오는 중');
-      }, 'fallback attendance editor bootstrap');
-
-      const badge = document.getElementById('payroll-live-environment')?.textContent || '';
-      if (!badge.includes('근태 편집')) throw new Error('PAYROLL_ENVIRONMENT_BADGE_NOT_READY');
-      const calculate = document.getElementById('payroll-confirmed-calculate');
-      if (!calculate) throw new Error('PAYROLL_CONFIRMED_CALCULATE_ACTION_MISSING');
-      if (calculate.disabled) throw new Error('PAYROLL_CONFIRMED_CALCULATE_ACTION_DISABLED');
-      if (!document.getElementById('payroll-attendance-save')) throw new Error('PAYROLL_FALLBACK_SAVE_ACTION_MISSING');
-      if (document.getElementById('payroll-attendance-recalculate')) throw new Error('PAYROLL_LEGACY_RECALCULATE_ACTION_PRESENT');
-      if (!document.getElementById('payroll-live-export')) throw new Error('PAYROLL_XLSX_ACTION_MISSING');
-
-      sessionStorage.removeItem(stageKey);
-      mark('pass', 'operations-manager-platform-to-payroll-live');
-    } catch (error) {
-      mark('fail', String(error && error.message ? error.message : error));
-    }
-  }
-
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run, { once: true });
-  else run();
-})();
-</script>`;
-
 function appHtmlWithHarness() {
   return readFileSync(APP_HTML, 'utf8')
     .replace('</head>', `${sessionBootstrap}\n</head>`)
     .replace('</body>', `${appAutomation}\n</body>`);
 }
 
-function liveHtmlWithHarness() {
-  return readFileSync(LIVE_HTML, 'utf8')
-    .replace('</body>', `${liveAutomation}\n</body>`);
-}
+
 
 const MIME = Object.freeze({
   '.html': 'text/html; charset=utf-8',
@@ -342,6 +314,7 @@ const server = createServer(async (request, response) => {
       });
     }
 
+    if (request.method === 'POST' && url.pathname === '/rest/v1/rpc/can_view_employee_org_chart') return json(response, 200, true);
     if (request.method === 'POST' && url.pathname === '/rest/v1/rpc/get_my_access_context') {
       return json(response, 200, accessContext);
     }
@@ -379,38 +352,32 @@ const server = createServer(async (request, response) => {
     if (request.method === 'POST' && url.pathname === '/rest/v1/rpc/list_manageable_today_records') {
       return json(response, 200, { tasks: [], information: [] });
     }
-    if (request.method === 'POST' && url.pathname === '/rest/v1/rpc/get_payroll_operator_ledger_context') {
-      return json(response, 200, {
-        access_level: 'operations_manager',
-        payroll_month: '2026-09-01',
-        month_status: 'not_started',
-        month: null,
-        latest_run: null,
-        payroll_basis: null,
-        employees: [],
-        carryover: { incoming_count: 0, outgoing_count: 0 },
-        accounting: null,
-      });
-    }
-    if (request.method === 'POST' && url.pathname === '/rest/v1/rpc/get_payroll_confirmed_attendance_readiness') {
-      return json(response, 200, {
-        payroll_month: '2026-09-01',
-        cutoff_date: '2026-09-20',
-        boundary_start: '2026-09-01',
-        ready: true,
-        blockers: [],
-        readiness_fingerprint: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-      });
-    }
-    if (request.method === 'POST' && url.pathname === '/rest/v1/rpc/get_payroll_attendance_editor_context') {
-      return json(response, 200, {
-        payroll_month: '2026-09-01',
-        accepted_batch_id: null,
-        employees: [],
-        terms: [],
-        imported_rows: [],
-        manual_entries: [],
-      });
+    if (request.method === 'POST' && url.pathname === '/rest/v1/rpc/payroll_month_end') {
+      const payload = await requestJson(request);
+      if (payload.p_action === 'read' && payload.p_month === '2026-09-01') {
+        const rows = attendanceFixture.slice(0,2).map((r,i)=>({...r,tax_id:String(i+1),net:55000,gross:60000,deduction:5000}));
+        return json(response,200,{latest:{id:'final',revision:2,confirmed_at:'2026-09-30',draft:{cutoff:'2026-09-26',rows},review:{reply:rows}},
+          publication:{id:'final',revision:2,slips:rows,issued:{[rows[0].employee_id]:'2026-09-30T00:00:00Z'}}});
+      }
+      if (payload.p_action === 'read' && payload.p_month === '2026-10-01') {
+        return json(response, 200, {latest:{confirmed_at:'2026-10-31T10:00:00Z',
+          draft:{rows:[{employee_id:'TJ-SYNTHETIC',name:'가상 직원',tax_id:'17'}]},
+          review:{reply:[{name:'가상 직원',tax_id:'17',gross:1250000,deduction:34000}]}}});
+      }
+      if (payload.p_action === 'read') return json(response, 200, { latest:null, publication:null });
+      if (payload.p_action === 'save_draft') {
+        draftSaved = payload;
+        const rows = payload.p_data.rows.map(row => ({...attendanceFixture.find(source=>source.employee_id===row.employee_id),...row}));
+        return json(response, 200, {id:'synthetic-1',revision:1,draft:{cutoff:payload.p_data.cutoff,rows}});
+      }
+      if (payload.p_action !== 'attendance' || payload.p_month !== '2026-11-01' || payload.p_data?.cutoff !== '2026-11-26') {
+        return json(response, 400, { message:'PAYROLL_FIXTURE_REQUEST_MISMATCH' });
+      }
+      attendanceRequests++;
+      if (attendanceRequests === 1) {
+        return json(response, 500, { code:'57014', message:'canceling statement due to statement timeout' });
+      }
+      return json(response, 200, { rows:attendanceFixture });
     }
     if (request.method === 'POST' && url.pathname.startsWith('/rest/v1/rpc/')) {
       return json(response, 200, []);
@@ -429,13 +396,6 @@ const server = createServer(async (request, response) => {
       response.end(body);
       return;
     }
-    if (url.pathname === '/app/payroll/live.html') {
-      const body = liveHtmlWithHarness();
-      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-      response.end(body);
-      return;
-    }
-
     const relative = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '');
     const filePath = join(DIST_ROOT, relative || 'index.html');
     if (!filePath.startsWith(DIST_ROOT) || !existsSync(filePath)) {
@@ -475,37 +435,130 @@ await new Promise((resolve, reject) => {
 const port = server.address().port;
 const target = `http://127.0.0.1:${port}/app/`;
 const chrome = chromeBinary();
-const args = [
-  '--headless=new',
-  '--no-sandbox',
-  '--disable-gpu',
-  '--disable-dev-shm-usage',
-  '--no-first-run',
-  '--disable-background-networking',
-  '--window-size=1440,1000',
-  '--virtual-time-budget=18000',
-  `--user-data-dir=/tmp/taejang-payroll-platform-entry-${process.pid}`,
-  '--dump-dom',
-  target,
-];
+// Use the existing Playwright runtime and real time. Chrome --dump-dom virtual
+// time can expire the in-page wait while asynchronous feature scripts settle.
+const browser = await chromium.launch({executablePath:chrome,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+const page = await browser.newPage({viewport:{width:1440,height:1000}});
+const errors = [];
+page.on('pageerror', error => errors.push(error.message));
+try {
+  await page.goto(target);
+  await page.waitForFunction(() => document.querySelector('#payroll-platform-entry-result')?.dataset.status, null, {timeout:45000});
+  const result = await page.locator('#payroll-platform-entry-result').evaluate(node => ({status:node.dataset.status,message:node.dataset.message}));
+  if (result.status !== 'pass') {
+    const state = await page.evaluate(() => ({
+      route:window.TaejangApp?.getRoute?.(),
+      heading:document.querySelector('.dashboard-intro h2')?.textContent,
+      cards:[...document.querySelectorAll('[data-dashboard-card-key]')].map(node=>({key:node.dataset.dashboardCardKey,title:node.querySelector('h3')?.textContent})),
+      failedFeatures:window.TaejangFeatureHealth?.failedKeys?.()
+    }));
+    throw new Error(`PAYROLL_PLATFORM_ENTRY_FAILED:${result.status}:${result.message}\n${JSON.stringify(state)}\n${errors.join('\n')}`);
+  }
+  const payroll = page.locator('.payroll-month-end');
+  const month = payroll.getByLabel('급여월');
+  const cutoff = payroll.getByLabel('근태 기준일');
+  const loadAttendance = payroll.getByRole('button', {name:'출근부 불러오기', exact:true});
+  const notice = payroll.getByRole('status');
+  await month.fill('2026-11');
+  await payroll.getByRole('button', {name:'조회', exact:true}).click();
+  await cutoff.fill('2026-11-26');
+  assert.equal(await payroll.getByText('근태 기준일이 바뀌었습니다. 출근부를 다시 불러와 주세요.').isVisible(), false);
 
-let stdout = '';
-let stderr = '';
-const child = spawn(chrome, args, { stdio: ['ignore', 'pipe', 'pipe'] });
-child.stdout.setEncoding('utf8');
-child.stderr.setEncoding('utf8');
-child.stdout.on('data', chunk => { stdout += chunk; });
-child.stderr.on('data', chunk => { stderr += chunk; });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({width, height:900});
+    const pairs = await payroll.locator('.pme-period-actions').evaluateAll(groups => groups.map(group => {
+      const picker = group.querySelector('input').getBoundingClientRect();
+      const button = group.querySelector('button').getBoundingClientRect();
+      return {picker:picker.toJSON(), button:button.toJSON()};
+    }));
+    for (const {picker, button} of pairs) {
+      assert.ok(Math.abs(picker.top - button.top) <= 1, width + ': date and button tops align');
+      assert.ok(Math.abs(picker.bottom - button.bottom) <= 1, width + ': date and button bottoms align');
+      assert.ok(button.height >= 44 && button.right <= width, width + ': action fits the viewport');
+    }
+  }
 
-const exitCode = await new Promise(resolve => child.once('close', resolve));
-server.close();
-
-if (exitCode !== 0) {
-  throw new Error(`PAYROLL_PLATFORM_ENTRY_CHROME_EXIT_${exitCode}\n${stderr.slice(-4000)}`);
+  await loadAttendance.click();
+  await notice.getByText('요청 시간이 초과됐습니다. 잠시 후 다시 시도해 주세요.').waitFor();
+  assert.equal(await cutoff.inputValue(), '2026-11-26');
+  await loadAttendance.click();
+  await notice.getByText(/2명 근태를 불러왔습니다/).waitFor();
+  const staffRow = payroll.getByRole('row').filter({has:page.getByText('TJ-SYNTHETIC',{exact:true})});
+  await staffRow.getByText('2026년 10월 금액 참고',{exact:true}).waitFor();
+  assert.equal(attendanceRequests, 2);
+  const all = payroll.getByRole('checkbox',{name:'전체 선택'});
+  const editor = name => payroll.getByRole('textbox',{name,exact:true});
+  assert.equal(await all.evaluate(node => node.indeterminate),true);
+  await all.check();
+  await payroll.getByText('지급 대상 2/2명 선택 · 입력 확인 1명').waitFor();
+  assert.equal(await payroll.getByRole('checkbox',{name:/Google Play Reviewer/}).count(),0);
+  const reviewHint = payroll.getByText(/선택한 직원 중 1명의 근태 확인/);
+  await reviewHint.waitFor();
+  const pending = payroll.getByText('당월 확인 필요 1일 · 전월 확인 필요 1일',{exact:true});
+  await pending.click();
+  const draft = payroll.locator('.pme-draft');
+  assert.ok(await draft.getByText('전월 10-31 확인 필요',{exact:true}).isVisible());
+  assert.ok(await draft.getByText('11-26 확인 필요',{exact:true}).isVisible());
+  for (const width of [320,390,1440]) {
+    await page.setViewportSize({width,height:900});
+    if (width<=390) assert.ok(await draft.evaluate(el=>el.scrollWidth<=el.clientWidth+1), 'employee and dates fit without scrolling sideways');
+  }
+  await page.setViewportSize({width:390,height:900});
+  await pending.click();
+  await all.uncheck();
+  assert.equal(await reviewHint.isVisible(),false);
+  await payroll.getByText('지급 대상 0/2명 선택 · 입력 확인 0명').waitFor();
+  await all.check();
+  assert.equal(await editor('가상 직원 세무 사번').inputValue(),'17');
+  assert.equal(await editor('가상 직원 지급합계').inputValue(),'1300000');
+  assert.equal(await editor('가상 직원 공제합계').inputValue(),'34000');
+  assert.match(await editor('가상 직원 산출 근거').inputValue(),/10 세무대장 공제합계 참고/);
+  assert.ok(await editor('가상 직원 산출 근거').evaluate(el => el.tagName === 'TEXTAREA' && el.scrollWidth <= el.clientWidth + 1));
+  await editor('가상 직원 공제합계').fill('36000');
+  const upload = payroll.getByLabel('이전 세무사 급여대장 엑셀');
+  await upload.setInputFiles({name:'invalid.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from('invalid')});
+  await notice.getByText('처리하지 못했습니다. 입력을 확인하고 다시 시도해 주세요.').waitFor();
+  assert.equal(await editor('가상 직원 공제합계').inputValue(),'36000');
+  await upload.setInputFiles({name:'synthetic-previous.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:uploadedLedger});
+  await notice.getByText(/2026년 10월 세무대장으로 1명의 빈 항목/).waitFor();
+  assert.equal(await editor('가상 근무자 세무 사번').inputValue(),'18');
+  assert.equal(await editor('가상 근무자 지급합계').inputValue(),'1200000');
+  assert.equal(await editor('가상 근무자 공제합계').inputValue(),'0');
+  assert.equal(await editor('가상 직원 공제합계').inputValue(),'36000');
+  await payroll.getByText('지급 대상 2/2명 선택 · 입력 확인 0명').waitFor();
+  const overview = payroll.locator('.pme-overview');
+  await overview.getByText('2,464,000원',{exact:true}).waitFor();
+  await overview.locator('summary').click();
+  await overview.getByText('48,000원',{exact:true}).waitFor();
+  await overview.getByText('당월만',{exact:true}).waitFor();
+  await overview.locator('summary').click();
+  const downloadPending = page.waitForEvent('download');
+  await payroll.getByRole('button',{name:'초안 저장·엑셀 다운로드'}).click();
+  const downloaded = await downloadPending;
+  assert.match(downloaded.suggestedFilename(),/2026-11_초안_v1\.xlsx$/);
+  assert.deepEqual(draftSaved.p_data.rows.map(row=>[row.employee_id,row.gross,row.deduction]),
+    [['TJ-SYNTHETIC',1300000,36000],['TJ-SYNTHETIC-2',1200000,0]]);
+  const steps=payroll.locator('.pme-steps button');
+  await payroll.getByText('세무사 전달 자료',{exact:true}).waitFor();
+  await steps.nth(2).click();
+  await payroll.getByText('세무사 전달 자료',{exact:true}).waitFor();
+  await month.fill('2026-09');
+  await payroll.getByRole('button',{name:'조회',exact:true}).click();
+  await overview.getByText(/명세서 미교부 1명/).waitFor();
+  await overview.getByText('110,000원',{exact:true}).waitFor();
+  await steps.nth(5).getByText('1/2명 교부').waitFor();
+  for(const width of [320,390,1440]){
+    await page.setViewportSize({width,height:900});
+    assert.ok(await overview.evaluate(n=>n.scrollWidth<=n.clientWidth+1));
+    assert.ok(await payroll.locator('.pme-steps').evaluate(n=>n.scrollWidth<=n.clientWidth+1));
+  }
+  await steps.nth(4).click();
+  await payroll.getByText(/실지급 합계 110,000원/).waitFor();
+  await steps.nth(5).click();
+  assert.equal(await payroll.locator('.pme-issue-row').count(),2);
+  if (errors.length) throw new Error('PAYROLL_PLATFORM_ENTRY_PAGE_ERRORS:'+errors.join('\n'));
+} finally {
+  await browser.close();
+  await new Promise(resolve=>server.close(resolve));
 }
-if (!stdout.includes('id="payroll-platform-entry-result"') || !stdout.includes('data-status="pass"')) {
-  const result = stdout.match(/id="payroll-platform-entry-result"[^>]*data-status="([^"]+)"[^>]*data-message="([^"]*)"/i);
-  throw new Error(`PAYROLL_PLATFORM_ENTRY_FAILED:${result ? `${result[1]}:${result[2]}` : 'RESULT_MARKER_MISSING'}\n${stderr.slice(-2500)}`);
-}
-
-console.log('Payroll platform entry PASS: operations-manager desktop shell -> payroll sidebar/card -> live payroll page bootstrap.');
+console.log('Payroll platform entry PASS: embedded payroll, attendance retry, bulk selection, previous ledger autofill, failed import recovery and draft download.');

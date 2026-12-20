@@ -34,7 +34,11 @@ test('Netlify publish build keeps public homepage and internal app entry points'
       'index.html',
       '404.html',
       'about.html',
+      'library.html',
+      'joint-investment-consultation.html',
+      'visit-request.html',
       'business.html',
+      'terrarium.html',
       'promotion.html',
       'workplace.html',
       'employee-app-privacy.html',
@@ -45,6 +49,12 @@ test('Netlify publish build keeps public homepage and internal app entry points'
       'sw.js',
       'assets/css/styles.css',
       'assets/js/site.js',
+      'assets/downloads/joint-investment-consultation.docx',
+      'assets/downloads/joint-investment-consultation.hwp',
+      'assets/downloads/joint-investment-consultation.pdf',
+      'assets/downloads/taejang-classes.pdf',
+      'assets/downloads/taejang-print.pdf',
+      'assets/downloads/taejang-visit-request.docx',
       'images/logo.png',
       'app/index.html',
       'app/assets/app.js',
@@ -52,6 +62,26 @@ test('Netlify publish build keeps public homepage and internal app entry points'
       'staff/reset-password.html',
       'staff/manifest.webmanifest'
     ]) assertPresent(outputRoot, relativePath);
+    const library = readFileSync(path.join(outputRoot, 'library.html'), 'utf8');
+    const home = readFileSync(path.join(outputRoot, 'index.html'), 'utf8');
+    assert.doesNotMatch(home, /class="[^"]*home-library|<!-- library-latest -->/);
+    assert.match(home, /id="notice-a"[\s\S]*?href="\/joint-investment-consultation">공동출자 상담 신청서 보기 →/);
+    assert.match(home, /class="contact-action" href="\/library"><span[^>]*>자료실<\/span><strong>신청서 양식 보기<\/strong>/);
+    for (const [detail, files] of [
+      ['joint-investment-consultation', ['hwp', 'docx', 'pdf'].map(ext => `joint-investment-consultation.${ext}`)],
+      ['visit-request', ['taejang-visit-request.docx']],
+    ]) {
+      assert.ok(library.includes(`href="/${detail}"`));
+      const page = readFileSync(path.join(outputRoot, `${detail}.html`), 'utf8');
+      assert.ok(page.includes('<time datetime="2026-12-03">2026.12.03</time>'));
+      assert.ok(page.includes('href="/library">목록</a>'));
+      assert.deepEqual([...page.matchAll(/href="\/assets\/downloads\/([^"]+)" download=/g)].map(match => match[1]), files);
+      for (const file of files) {
+        const relative = path.join('assets', 'downloads', file);
+        assert.ok(library.includes(`href="/assets/downloads/${file}" download=`));
+        assert.deepEqual(readFileSync(path.join(outputRoot, relative)), readFileSync(path.join(repoRoot, relative)));
+      }
+    }
     // Include generated public article HTML: removing a number only from the homepage
     // must not accidentally leave it in the SEO/static publish output.
     const phonePattern = /tel:|["']telephone["']\s*:|(?<!\d)0(?:1[016789]|2|[3-6]\d|70)[\s.-]?\d{3,4}[\s.-]?\d{4}(?!\d)/i;
@@ -64,8 +94,24 @@ test('Netlify publish build keeps public homepage and internal app entry points'
           .map(file => path.join(directory, file)));
       }
     }
+    assert.equal(home.match(/<link rel="stylesheet"/g).length, 2);
+    const bundle = home.match(/href="\/(assets\/css\/home-[a-f0-9]{12}\.css)"/);
+    assert.ok(bundle, 'home style bundle');
+    assertPresent(outputRoot, bundle[1]);
+    const menuLinks = (html, type) => {
+      const menu = html.match(new RegExp('<nav class="' + type + '-nav"[^>]*>(.*?)</nav>', 's'));
+      return [...menu[1].matchAll(/href="([^"]+)"/g)].map(match => match[1]);
+    };
+    const links = menuLinks(home, 'desktop');
+    assert.equal(new Set(links).size, 7);
+    for (const link of links) assertPresent(outputRoot, link.slice(1) + '.html');
     for (const file of publicHtml) {
-      assert.doesNotMatch(readFileSync(file, 'utf8'), phonePattern,
+      const html = readFileSync(file, 'utf8');
+      for (const type of ['desktop', 'mobile']) assert.deepEqual(menuLinks(html, type), links, file);
+      for (const [, id] of html.matchAll(/aria-controls="([^"]+)"/g)) {
+        assert.ok(html.includes('id="' + id + '"'), file + ': missing button target ' + id);
+      }
+      assert.doesNotMatch(html, phonePattern,
         path.relative(outputRoot, file) + ': no public telephone in published HTML');
     }
   } finally {
@@ -94,6 +140,7 @@ test('Netlify publish build excludes repository internals and legacy development
       'netlify',
       'admin',
       'promotion-preview',
+      'assets/downloads/taejang-company-profile.pdf',
       'images/homepage/README.md'
     ]) assertAbsent(outputRoot, relativePath);
   } finally {

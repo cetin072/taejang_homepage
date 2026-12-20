@@ -10,6 +10,11 @@
   const main = () => document.getElementById('dashboard-main');
   const isRolePreview = () => app()?.getContext?.()?.role_simulation?.active === true;
   const arr = value => Array.isArray(value) ? value : [];
+  function sentExcerpt(item) {
+    const summary = String(item.summary || '').trim();
+    if (summary && !summary.startsWith('TAEJANG_ARTICLE_V1')) return summary;
+    return (window.TAEJANG_ARTICLE_DOCUMENT?.plain(item.public_body) || '').replace(/\s+/g, ' ').trim().slice(0, 220);
+  }
   const text = (tag, value, className) => {
     const node = document.createElement(tag);
     node.textContent = value ?? '';
@@ -112,7 +117,8 @@
         const card = document.createElement('article'); card.className = 'dashboard-card phase-c-v2-card';
         card.append(text('span', lifecycleLabel[item.lifecycle] || item.lifecycle, 'status-label'), text('h3', item.title || '제목 없음'));
         if (item.submitted_at) card.append(text('p', `상신 ${new Date(item.submitted_at).toLocaleString('ko-KR')}`, 'help'));
-        if (item.summary) card.append(text('p', item.summary));
+        const excerpt = sentExcerpt(item);
+        if (excerpt) card.append(text('p', excerpt));
         grid.append(card);
       });
       section.append(grid);
@@ -136,7 +142,25 @@
       if (!items.length) grid.append(text('p', '현재 확인할 공지가 없습니다.', 'empty'));
       items.forEach(item => {
         const card = document.createElement('article'); card.className = 'dashboard-card';
-        card.append(text('h3', item.title || '공지'), text('p', item.body_easy || ''));
+        card.append(text('h3', item.title || '공지'));
+        const body = document.createElement('div');
+        window.TaejangNoticeMedia.renderBody(body, item.summary || item.body_easy || '', []);
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.className = 'button button-quiet';
+        open.textContent = '공지 자세히 보기';
+        open.onclick = async () => {
+          open.disabled = true;
+          try {
+            const notice = await app().rpc('get_my_notice_detail', {p_notice_id:item.id});
+            body.replaceChildren(window.TaejangNoticeMedia.detailBody(notice));
+            open.remove();
+          } catch {
+            open.disabled = false;
+            open.textContent = '다시 열기';
+          }
+        };
+        card.append(body, open);
         grid.append(card);
       });
       section.append(grid);
@@ -280,38 +304,32 @@
     }
   }
 
-  async function decorateReviewSubmitters() {
-    if (route() !== 'promotion_lead') return;
-    const target = main();
-    if (!target) return;
-    const cards = [...target.querySelectorAll('.phase-c-v2-grid .phase-c-v2-card')].slice(0, 20);
-    if (!cards.length) return;
-    try {
-      const workspace = await app().rpc('get_my_promotion_workspace');
-      const items = arr(workspace?.review_items).slice(0, cards.length);
-      await Promise.all(items.map(async (item, index) => {
-        const card = cards[index];
-        if (!card || card.querySelector('[data-issue207-submitter]')) return;
-        try {
-          const info = await app().rpc('get_promotion_review_submitter', { p_content_id: item.content_id });
-          const owner = info?.owner_name || info?.revision_author_name || info?.submitted_by_name;
-          const submitter = info?.submitted_by_name;
-          const label = owner && submitter && owner !== submitter ? `작성자: ${owner} · 현재 상신: ${submitter}` : `상신 직원: ${owner || submitter || '확인 필요'}`;
-          const node = text('p', label, 'help'); node.dataset.issue207Submitter = '1';
-          card.querySelector('h3')?.after(node);
-        } catch { /* identity decoration is optional */ }
-      }));
-    } catch { /* review screen remains usable without decoration */ }
-  }
-
-  function scheduleReviewDecoration() {
-    [120, 400].forEach(delay => setTimeout(decorateReviewSubmitters, delay));
+  async function decorateReviewSubmitter(card, contentId, previousNames) {
+    if (route() !== 'promotion_lead' || !contentId || !card.isConnected) return;
+    const client = app();
+    const node = text('p', '상신 직원 확인 중…', 'help');
+    node.dataset.issue207Submitter = '1';
+    card.querySelector('h3')?.after(node);
+    const current = () => node.isConnected && client === app() && route() === 'promotion_lead';
+    await previousNames;
+    if (!current()) return;
+    let info;
+    try { info = await client.rpc('get_promotion_review_submitter', { p_content_id: contentId }); }
+    catch {
+      if (current()) node.textContent = '상신 직원 이름 조회 실패';
+      return;
+    }
+    if (!current()) return;
+    const owner = info?.owner_name || info?.revision_author_name || info?.submitted_by_name;
+    const submitter = info?.submitted_by_name;
+    node.textContent = owner && submitter && owner !== submitter
+      ? `작성자: ${owner} · 현재 상신: ${submitter}`
+      : `상신 직원: ${owner || submitter || '확인 필요'}`;
   }
 
   document.addEventListener('taejang-open-promotion-workspace', event => {
     if (event.detail?.mode === 'write') scheduleWriteCleanup();
-    if (event.detail?.mode === 'review') scheduleReviewDecoration();
   });
 
-  window.TaejangIssue207Ux = { openSent, openInformationHub, openInformationRead, ensureNavigation, cleanupWriteScreen };
+  window.TaejangIssue207Ux = { decorateReviewSubmitter, openSent, openInformationHub, openInformationRead, ensureNavigation, cleanupWriteScreen };
 })();

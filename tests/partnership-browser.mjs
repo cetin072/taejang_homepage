@@ -48,37 +48,76 @@ async function ready(page) {
   await page.evaluate(() => document.fonts.ready);
   for (const img of await page.locator('main img').all()) {
     await img.scrollIntoViewIfNeeded();
+    await page.waitForFunction(image => image.currentSrc && image.complete, await img.elementHandle(), {timeout: 8000});
     await img.evaluate(el => el.decode());
-    const dims = await img.evaluate(el => ({ actual: el.width / el.height, source: el.naturalWidth / el.naturalHeight }));
-    assert.ok(Math.abs(dims.actual - dims.source) < 0.01, 'photo aspect ratio');
+    // HTMLImageElement.width/height round to integers, which skews short, wide logos.
+    // Check the rendered subpixel box against the natural ratio instead.
+    const dims = await img.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      const inset = (...names) => names.reduce((sum, name) => sum + (parseFloat(style[name]) || 0), 0);
+      return {
+        width: box.width - inset('borderLeftWidth', 'borderRightWidth', 'paddingLeft', 'paddingRight'),
+        height: box.height - inset('borderTopWidth', 'borderBottomWidth', 'paddingTop', 'paddingBottom'),
+        source: el.naturalWidth / el.naturalHeight,
+        src: el.getAttribute('src')
+      };
+    });
+    assert.ok(Math.abs(dims.height - dims.width / dims.source) < 0.1, 'image aspect ratio: ' + JSON.stringify(dims));
   }
   await page.evaluate(() => scrollTo(0, 0));
 }
+async function checkHomepageInquiryLinks(page) {
+  for (const selector of ['.hero-secondary', '.home-inquiry-trigger']) {
+    await page.goto(base + '/');
+    await page.locator(selector).click();
+    await page.waitForURL(url => url.pathname === '/partnership' && url.hash === '#inquiry', { waitUntil: 'load' });
+    await page.evaluate(() => document.fonts.ready);
+    const landing = await page.evaluate(() => ({
+      headerBottom: document.querySelector('.site-header').getBoundingClientRect().bottom,
+      lastFaqBottom: document.querySelector('.faq-item:last-child').getBoundingClientRect().bottom,
+      sectionTop: document.querySelector('.partnership-contact').getBoundingClientRect().top,
+      titleBottom: document.querySelector('#partnership-contact-title').getBoundingClientRect().bottom,
+      viewportHeight: innerHeight
+    }));
+    const label = selector + ' inquiry landing: ' + JSON.stringify(landing);
+    assert.ok(landing.lastFaqBottom <= landing.headerBottom, label);
+    assert.ok(landing.sectionTop >= landing.headerBottom && landing.sectionTop <= landing.headerBottom + 16, label);
+    assert.ok(landing.titleBottom <= landing.viewportHeight, label);
+  }
+}
 try {
-  for (const width of [320, 390, 768, 1440]) {
+  for (const width of [360, 390, 768, 1280]) {
     const context = await newPhotoSafeContext(browser, { viewport: { width, height: width < 600 ? 844 : 1000 }, reducedMotion: 'reduce' });
     let post = null;
-    let mockAction = null;
+    let responseCode = 503;
     const blockedWrites = [];
     // Fail closed from the first request, including Netlify's clean-URL form action.
     // No non-read request from this context is ever sent to the network.
     await context.route('**/*', async route => {
       const request = route.request();
+      // Exclude the Netlify Preview toolbar before it can start its analytics iframe.
+      if (process.env.PREVIEW_URL && request.method() === 'GET' && request.url() === base + '/.netlify/scripts/cdp') return route.abort();
       if (['GET', 'HEAD', 'OPTIONS'].includes(request.method())) return route.fallback();
-      if (request.method() === 'POST' && mockAction && request.url() === mockAction) {
+      if (request.method() === 'POST' && !process.env.PREVIEW_URL && request.url() === base + '/') {
         post = request.postData();
-        return route.fulfill({ status: 503, contentType: 'text/html; charset=utf-8', body: '<h1>개발 검수용 수신 실패</h1><p>요청은 외부로 전송되지 않았습니다. 뒤로가기로 입력을 확인합니다.</p>' });
+        return route.fulfill({ status: responseCode, contentType: 'text/plain', body: 'Local test response' });
       }
       blockedWrites.push({ method: request.method(), url: request.url() });
       return route.abort('blockedbyclient');
     });
     const page = await context.newPage();
     const errors = []; page.on('pageerror', e => errors.push(e.message));
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await checkHomepageInquiryLinks(page);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await ready(page);
     assert.equal(await page.locator('main > section').count(), 6);
     assert.equal(await page.locator('.partner-company-list li').count(), 4);
     assert.equal(await page.locator('.partner-company-list a').count(), 0);
-    assert.equal(await page.locator('.partner-company-section').getByRole('link', { name: '공동출자 기록 보기 →', exact: true }).count(), 1);
+    assert.equal(await page.locator('.partner-company-list img').count(), 4);
+    assert.match(await page.locator('#partnership-title').innerText(), /태장과 함께하는 두 가지 방법/);
+    assert.equal(await page.locator('.partner-company-section').getByRole('link', { name: '공동출자기업 현판 보기', exact: true }).count(), 1);
     assert.equal(await page.locator('#partnership-faq-title').textContent(), '참여 안내');
     const metric = await layout(page, String(width));
     const boxes = () => page.locator('header, main > section, footer').evaluateAll(els => els.map(el => {
@@ -88,48 +127,83 @@ try {
     await page.screenshot({ path: path.join(output, `partnership-${width}.png`), fullPage: true });
     await page.screenshot({ path: path.join(output, `partnership-${width}-hero.png`) });
     const form = page.locator('form[name="taejang-inquiry"]');
-    assert.equal(await form.evaluate(el => el.checkValidity()), false, 'native required');
-    await page.getByRole('link', { name: '공동출자·참여기업 상담', exact: true }).click();
-    assert.equal(await field(page, 'inquiry-type').inputValue(), '모회사·고용 연계');
-    await field(page, 'name').fill('개발 검수용');
-    await field(page, 'organization').fill('합성 QA 기관');
-    await field(page, 'email').fill('invalid-email');
-    assert.equal(await field(page, 'email').evaluate(el => el.validity.typeMismatch), true);
-    await field(page, 'email').fill('qa@example.invalid');
-    await field(page, 'message').fill('개발 검수용 합성 문의입니다. 실제 전송하지 않습니다.');
-    await page.getByRole('link', { name: '사업·농장 협력 문의', exact: true }).click();
-    assert.equal(await field(page, 'inquiry-type').inputValue(), '기업 업무·건별 프로젝트');
-    assert.equal(await field(page, 'name').inputValue(), '개발 검수용');
-    await field(page, 'inquiry-type').selectOption({ label: '지역사회공헌·ESG 협력' });
-    await page.locator('.faq-q').nth(0).focus();
+    const send = form.getByRole('button', { name: '문의 보내기' });
+    const radio = field(page, 'inquiry-type');
+    const summary = page.locator('.inquiry-summary');
+    assert.equal(await summary.getAttribute('open') !== null, width >= 1024);
+    const names = await form.ariaSnapshot();
+    for (const label of ['문의 유형', '공동출자', '상품·용역', '사업·농장', '방문·기타', '이름', '이메일', '문의 내용']) {
+      assert.ok(names.includes(label), 'accessible form label: ' + label);
+    }
+    assert.equal(await form.evaluate(el => el.checkValidity()), false);
+    assert.equal(await page.locator('.inquiry-error:visible').count(), 0);
+    await send.focus();
     await page.keyboard.press('Enter');
-    assert.equal(await page.locator('.faq-q').nth(0).getAttribute('aria-expanded'), 'true');
-    assert.ok(await page.locator('#partnership-faq-answer-1').isVisible());
-    await page.locator('.faq-q').nth(1).focus(); await page.keyboard.press('Space');
-    assert.equal(await page.locator('.faq-q').nth(0).getAttribute('aria-expanded'), 'false');
-    assert.ok(await page.locator('#partnership-faq-answer-2').isVisible());
-    const outline = await page.locator('.faq-q').nth(1).evaluate(el => getComputedStyle(el).outlineWidth);
-    assert.notEqual(outline, '0px', 'keyboard focus visible');
-    assert.equal(await form.evaluate(el => el.checkValidity()), false, 'consent required');
-    await field(page, 'privacy-consent').check();
+    assert.equal(await radio.first().evaluate(el => el === document.activeElement), true, 'first invalid field focused');
+    assert.ok(await page.locator('#inquiry-type-error').isVisible());
+    await page.keyboard.press('Space');
+    assert.equal(await radio.first().isChecked(), true);
+    assert.equal(await page.locator('#inquiry-type-error').isVisible(), false);
+    assert.ok(await radio.first().locator('..').locator('.inquiry-check').isVisible());
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await radio.nth(1).isChecked(), true);
+    assert.match(await field(page, 'message').getAttribute('placeholder'), /상품이나 용역/);
+    await page.keyboard.press('Tab');
+    assert.equal(await field(page, 'name').evaluate(el => el === document.activeElement), true);
+    await page.keyboard.insertText('개발 검수용');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await page.keyboard.insertText('invalid-email');
+    await page.keyboard.press('Tab');
+    assert.equal(await field(page, 'email').getAttribute('aria-invalid'), 'true');
+    assert.equal(await field(page, 'email').getAttribute('aria-describedby'), 'inquiry-email-error');
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Control+a');
+    await page.keyboard.insertText('qa@example.invalid');
+    assert.equal(await page.locator('#inquiry-email-error').isVisible(), false);
+    await page.keyboard.press('Tab');
+    assert.equal(await field(page, 'phone').evaluate(el => el === document.activeElement), true);
+    await page.keyboard.press('Tab');
+    await page.keyboard.insertText('개발 검수용 합성 문의입니다.');
+    await page.keyboard.press('Tab');
+    assert.equal(await field(page, 'privacy-consent').evaluate(el => el === document.activeElement), true);
+    await page.keyboard.press('Space');
     assert.equal(await form.evaluate(el => el.checkValidity()), true);
-    // All native submission fields, completion path and synthetic failure/back recovery.
-    const initial = await form.evaluate(el => [...new FormData(el)]);
-    const action = new URL(await form.getAttribute('action'), page.url());
-    assert.equal(action.origin, new URL(base).origin, 'same-origin native form');
-    assert.match(action.pathname, /^\/thanks(?:\.html)?$/, 'known original or Netlify clean action');
-    mockAction = action.href;
-    await page.getByRole('button', { name: '문의 보내기', exact: true }).click();
-    await page.waitForURL(url => url.href === mockAction);
-    assert.notEqual(post, null, 'the expected POST was intercepted');
-    const posted = new URLSearchParams(post);
-    for (const [key, value] of initial) assert.equal(posted.get(key), value, 'POST ' + key);
-    assert.equal(posted.get('form-name'), 'taejang-inquiry');
-    assert.equal(posted.get('inquiry-type'), '지역사회공헌·ESG 협력');
-    await page.goBack({ waitUntil: 'load' });
+    assert.deepEqual(await page.locator('[data-step-status]').allTextContents(), ['완료', '완료', '완료']);
+    assert.equal(await page.locator('[data-topic-link]').getAttribute('href'), '#environment-service');
+    await page.getByRole('link', { name: '공동출자를 상담하고 싶어요', exact: true }).click();
+    assert.equal(await radio.first().isChecked(), true);
     assert.equal(await field(page, 'name').inputValue(), '개발 검수용');
-    assert.equal(await field(page, 'message').inputValue(), '개발 검수용 합성 문의입니다. 실제 전송하지 않습니다.');
-    assert.equal(await field(page, 'inquiry-type').inputValue(), '지역사회공헌·ESG 협력');
+    await form.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(output, `partnership-${width}-inquiry.png`) });
+    await page.locator('.faq-q[aria-controls="partnership-faq-answer-1"]').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('.faq-q[aria-controls="partnership-faq-answer-1"]').getAttribute('aria-expanded'), 'true');
+    assert.ok(await page.locator('#partnership-faq-answer-1').isVisible());
+    await page.locator('.faq-q[aria-controls="partnership-faq-answer-2"]').focus(); await page.keyboard.press('Space');
+    assert.equal(await page.locator('.faq-q[aria-controls="partnership-faq-answer-1"]').getAttribute('aria-expanded'), 'false');
+    assert.ok(await page.locator('#partnership-faq-answer-2').isVisible());
+    const outline = await page.locator('.faq-q[aria-controls="partnership-faq-answer-2"]').evaluate(el => getComputedStyle(el).outlineWidth);
+    assert.notEqual(outline, '0px', 'keyboard focus visible');
+    const preview = await form.getAttribute('data-inquiry-preview') !== null || !!process.env.PREVIEW_URL;
+    await send.click();
+    const status = form.locator('[role="status"]');
+    await status.waitFor();
+    if (preview) {
+      assert.match(await status.innerText(), /실제 문의는 전송되지 않았습니다/);
+      assert.equal(post, null);
+      await field(page, 'message').fill('개발 검수용 수정 문의입니다.');
+      assert.equal(await status.isVisible(), false, 'editing clears the previous preview result');
+    } else {
+      await page.waitForFunction(() => document.querySelector('.inquiry-submit-status').textContent.includes('다시 시도'));
+      assert.equal(await field(page, 'name').inputValue(), '개발 검수용');
+      const posted = new URLSearchParams(post);
+      assert.equal(posted.get('form-name'), 'taejang-inquiry');
+      assert.equal(posted.get('email'), 'qa@example.invalid');
+      assert.equal(posted.get('inquiry-type'), '모회사·고용 연계');
+      assert.equal(posted.get('phone'), '');
+      assert.equal(posted.get('privacy-consent'), '동의함');
+    }
     if (width === 390) {
       await page.evaluate(() => {
         const els = [...document.querySelectorAll('main h1, main h2, main h3, main p, main a, main button, main label, main input, main textarea, main select, main strong, main span, main figcaption')];
@@ -139,16 +213,26 @@ try {
       await layout(page, '200% text');
       await page.screenshot({ path: path.join(output, 'partnership-390-text-200.png'), fullPage: true });
     }
+    if (!preview) {
+      responseCode = 200;
+      await send.click();
+      await page.getByRole('heading', { name: '문의가 접수됐어요.' }).waitFor();
+      assert.match(await page.locator('.inquiry-receipt').innerText(), /qa@example.invalid/);
+      assert.equal(await page.locator('#inquiry-receipt-title').evaluate(el => el === document.activeElement), true);
+    }
+    assert.deepEqual(blockedWrites, []);
     assert.deepEqual(errors, [], 'page runtime errors');
-    results.push({ width, metric, blockedWrites, faq: true, nativeValidation: true, interceptedPost: true, failureBackPreservation: true });
+    results.push({ width, metric, blockedWrites, faq: true, nativeValidation: true, preview, interceptedPost: !preview, actualSubmit: false });
     await context.close();
   }
   const context = await newPhotoSafeContext(browser, { javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
   const page = await context.newPage(); await page.goto(base + '/partnership.html');
   assert.ok(await page.locator('#partnership-faq-answer-1').isVisible(), 'JS off FAQ');
-  assert.equal(await field(page, 'inquiry-type').locator('option').count(), 8);
-  await field(page, 'inquiry-type').selectOption({ label: '일반 문의' });
-  assert.equal(await field(page, 'inquiry-type').inputValue(), '일반 문의');
+  assert.equal(await field(page, 'inquiry-type').count(), 4);
+  await field(page, 'inquiry-type').last().focus();
+  await page.keyboard.press('Space');
+  assert.equal(await field(page, 'inquiry-type').last().isChecked(), true);
+  if (process.env.PREVIEW_URL) assert.equal(await page.locator('[data-inquiry-submit]').isDisabled(), true);
   await layout(page, 'JS off');
   await page.screenshot({ path: path.join(output, 'partnership-390-no-js.png'), fullPage: true });
   // Changed page's own links must resolve in the built bundle / hosted Preview.
@@ -157,7 +241,16 @@ try {
     const res = await context.request.get(new URL(href, base).href);
     assert.equal(res.status(), 200, 'internal link ' + href);
   }
+  // Both pages must load the corrected image file, without another display filter.
+  for (const route of ['/partnership.html', '/activities/environment-cleanup-first.html']) {
+    await page.goto(base + route, { waitUntil: 'load' });
+    const photo = page.locator('main img[src$="/environment-cleanup-first-bright-v2.webp"]').first();
+    await photo.scrollIntoViewIfNeeded();
+    await photo.evaluate(el => el.decode());
+    assert.equal(await photo.evaluate(el => getComputedStyle(el).filter), 'none', route + ' corrected file without double exposure');
+    await photo.screenshot({ path: path.join(output, route.includes('/activities/') ? 'cleanup-article-photo.png' : 'cleanup-partnership-photo.png') });
+  }
   results.push({ noJavaScript: true, internalLinks: internal, realSubmit: false, actualReceipt: 'UNVERIFIED', notification: 'UNVERIFIED' });
   await fs.writeFile(path.join(output, 'results.json'), JSON.stringify({ base, results }, null, 2));
-  console.log(JSON.stringify({ base, output, widths: [320, 390, 768, 1440], status: 'PASS', realSubmit: false }));
+  console.log(JSON.stringify({ base, output, widths: [360, 390, 768, 1280], status: 'PASS', realSubmit: false }));
 } finally { await browser.close(); server.close(); }

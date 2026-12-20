@@ -17,6 +17,7 @@
       input = el('select'); options.choices.forEach(([choice, text]) => { const option = el('option', text); option.value = choice; input.append(option); });
       input.value = value ?? '';
     } else { input = el('input'); input.type = type || 'text'; input.value = value ?? ''; }
+    input.setAttribute('aria-label', labelText);
     input.required = Boolean(options.required);
     if (options.min !== undefined) input.min = options.min;
     if (options.max !== undefined) input.max = options.max;
@@ -38,14 +39,42 @@
     return window.TaejangMenuAuthority?.allowed(CAPABILITY, legacy) ?? legacy;
   };
   let root, statusNode, state, record = null, revision = 0, savedFingerprint = '', activeMonthKey = '', loadSequence = 0,
-    busy = false, emailState = null, newMonthTarget = null, defaultsOpen = false, performanceReady = false;
+    busy = false, emailState = null, performanceReady = false;
   let outputSelection = new Set(ids);
   const emailDrafts = new Map();
-  let authoritySequence = 0;
+  let authoritySequence = 0, singleDocuments = null;
 
   function commonFromDefaults(year, month) {
     return { year, month, docDate: '', perfDate: '', place: '', safety: 'outdoor', severe: 20, mildF: 0, mildM: 3,
       base: 1295000, rate: 70, note: '', extras: [] };
+  }
+  function novemberForm(year, month) {
+    const key=monthKey(year,month);
+    return {docDate:key+'-19',perfDate:key+'-20',place:'창원 팔용어울림운동장 일원',
+      safety:'indoor',educationMode:'indoor_hq',noticeTextRevision:1,noticeActivity:'지역사회 환경정비',
+      workDescription:'지역사회 환경정비 — 팔용어울림운동장 및 주변 보행로 일원 폐기물 수거 및 환경 정비',
+      severe:20,mildF:0,mildM:2,base:1295000,rate:70,note:''};
+  }
+  function restoreDecemberNotice(common) {
+    if(common.activities || common.noticeTextRevision===1)return;
+    const baseline=novemberForm(2026,12);
+    const shortWork=value=>!value?.trim() || value.trim()==='환경정화';
+    const oldPlace=common.place?.trim()==='창원 팔용근린공원 일원';
+    const legacy=(!common.noticeActivity || common.noticeActivity==='지역사회 환경정화') && (oldPlace || shortWork(common.workDescription));
+    if(!legacy && common.noticeActivity!==baseline.noticeActivity)return;
+    if(legacy && (oldPlace || !common.place?.trim()))common.place=baseline.place;
+    if(shortWork(common.workDescription)){
+      const site=common.place.replace(/^창원\s+|\s*일원$/g,'');
+      common.workDescription=baseline.workDescription.replace('팔용어울림운동장',()=>site);
+    }
+    common.noticeActivity=baseline.noticeActivity;
+    if(!common.educationMode && common.safety==='indoor')common.educationMode=baseline.educationMode;
+    const output=common.documentOutput;
+    for(const settings of [output?.shared,...Object.values(output?.companies||{})].filter(Boolean)){
+      if(shortWork(settings.work))delete settings.work;
+      if(settings.mode==='indoor_video' && common.educationMode==='indoor_hq')delete settings.mode;
+    }
+    common.noticeTextRevision=1;
   }
   function defaultsToMonth(defaults, year, month) {
     return { common: commonFromDefaults(year, month), companies: defaults.map(company => ({ ...company, enabled: true, override: company.override ?? '', note: '' })) };
@@ -63,9 +92,9 @@
   }
   function friendlyError(error) {
     const message = error?.message || String(error);
-    const guidance = {REQUIRED_WORK_DESCRIPTION:'환경정비·작업 상세를 입력해 주세요.',INVALID_SERVICE_DATE:'모든 수행일을 올바른 날짜로 입력해 주세요.',INVALID_SERVICE_DATES:'수행일의 중복과 순서를 확인해 주세요.',REQUIRED_SERVICE_DATES:'추가한 수행일을 입력하거나 빈 칸을 삭제해 주세요.',INVALID_DOCUMENT_DATE:'문서 작성일을 입력해 주세요.',DOCUMENT_LAYOUT_LIMIT:'3쪽 양식 범위를 넘었습니다. 초안은 보존되며 내용 검토 후 확정·출력할 수 있습니다.'};
+    const guidance = {REVISION_CONFLICT:'다른 곳에서 수정했습니다. 월을 다시 열어 주세요.',REQUIRED_WORK_DESCRIPTION:'수행 내용을 입력해 주세요.',INVALID_SERVICE_DATE:'모든 수행일을 올바른 날짜로 입력해 주세요.',INVALID_SERVICE_DATES:'수행일의 중복과 순서를 확인해 주세요.',REQUIRED_SERVICE_DATES:'추가한 수행일을 입력하거나 빈 칸을 삭제해 주세요.',INVALID_DOCUMENT_DATE:'문서 작성일을 입력해 주세요.',REQUIRED_ACTUAL_PERFORMANCE_DATES:'결과 서류를 만들려면 실제 수행일을 입력해 주세요.',UNCONFIRMED_ACTUAL_PERFORMANCE_DATES:'불러온 날짜가 실제 수행일인지 확인해 주세요.',INVALID_BUNDLE_ISSUE_DATE:'합본 공문 발행일을 직접 선택해 주세요.',BUNDLE_ISSUE_BEFORE_PERFORMANCE:'합본 공문 발행일은 마지막 실제 수행일과 같거나 그 이후여야 합니다.',DOCUMENT_LAYOUT_LIMIT:'3쪽 양식 범위를 넘었습니다. 초안은 보존되며 내용 검토 후 확정·출력할 수 있습니다.'};
     if (guidance[message]) return guidance[message];
-    return message.includes('MONTH_ALREADY_EXISTS') ? '이미 저장된 월입니다. 저장된 월 불러오기를 사용하세요.' : message;
+    return message.includes('MONTH_ALREADY_EXISTS') ? '이미 저장된 월입니다. 저장된 월 불러오기를 사용하세요.' : (/[A-Z]{2,}_/.test(message)?'입력 내용과 저장 상태를 확인해 주세요.':message);
   }
   function latestCalculations() {
     const active = state.companies.filter(company => company.enabled);
@@ -90,7 +119,6 @@
       if (stale) stale.hidden = false;
     }
   }
-  function changed() { updateEmailStaleness(); drawSummary(); }
   function editableInput() { return record?.status !== 'confirmed'; }
 
   function drawSummary() {
@@ -102,23 +130,31 @@
       && window.MonthlyClientDocumentDocx?.supportsTemplate?.(record.templateVersion));
     if (!versionsMatch) {
       ready = false;
-      warningsTarget.append(el('p', '이 월은 현재 계산/문서 원본 버전과 달라 출력할 수 없습니다. 기존 snapshot을 보존하고 호환 버전을 준비해야 합니다.', 'mcd-warning'));
+      warningsTarget.append(el('p', '이 달의 서류는 저장 당시 양식을 확인한 뒤 출력할 수 있습니다.', 'mcd-warning'));
     }
     try {
       const { results, warnings } = latestCalculations();
       const tableWrap = el('div', undefined, 'mcd-table-wrap'); const table = el('table', undefined, 'mcd-table');
-      const header = el('tr'); ['회사', '계산 최대', '적용', '공급가액', '부가세', '합계', '공문 번호'].forEach(text => header.append(el('th', text))); table.append(header);
-      results.forEach(({ company, calculation }) => {
+      const labels=['회사', '계산 최대', '적용', '공급가액', '부가세', '합계', '공문 번호'];
+      const header = el('tr'); labels.forEach(text => header.append(el('th', text))); table.append(header);
+      results.filter(({company})=>selectedTab==='common'||company.id===selectedTab).forEach(({ company, calculation }) => {
         const row = el('tr');
         [company.key, `${calculation.calculatedHeadcount}명`, `${calculation.appliedHeadcount}명`,
           `${window.MonthlyClientDocumentCore.formatAmount(calculation.supplyAmount)}원`,
           `${window.MonthlyClientDocumentCore.formatAmount(calculation.vatAmount)}원`,
           `${window.MonthlyClientDocumentCore.formatAmount(calculation.totalAmount)}원`,
-          `태장 제${state.common.year}-${String(state.common.month).padStart(2,'0')}-${String(company.seq).padStart(2,'0')}호`].forEach(text => row.append(el('td', text)));
+          `태장 제${state.common.year}-${String(state.common.month).padStart(2,'0')}-${String(company.seq).padStart(2,'0')}호`].forEach((text,index) => { const cell=el('td',text);cell.dataset.label=labels[index];row.append(cell); });
         table.append(row);
       });
-      tableWrap.append(table); target.append(tableWrap);
-      if (warnings.length) { ready = false; warnings.forEach(message => warningsTarget.append(el('p', `⚠ ${message}`, 'mcd-warning'))); }
+      tableWrap.append(table);
+      if(selectedTab==='common' && state.common.activities){
+        const count=results.reduce((n,r)=>n+r.calculation.appliedHeadcount,0);
+        const total=results.reduce((n,r)=>n+r.calculation.supplyAmount,0);
+        target.append(el('p',results.length+'개사 · 적용 '+count+'명 · 공급가액 '+window.MonthlyClientDocumentCore.formatAmount(total)+'원'),tableWrap);
+      }else if(selectedTab==='common'){
+        const details=el('details');details.append(el('summary','회사별 금액 보기'),tableWrap);target.append(details);
+      } else target.append(tableWrap);
+      if (warnings.length) { ready = false; warnings.forEach(message => warningsTarget.append(el('p', `⚠ ${message.replaceAll('환경정비·작업 상세','수행 내용')}`, 'mcd-warning'))); }
     } catch (error) { ready = false; warningsTarget.append(el('p', `⚠ ${friendlyError(error) || '계산 입력을 확인하세요.'}`, 'mcd-warning')); }
     const confirmed = record?.status === 'confirmed';
     root.querySelector('[data-mcd-confirm]').disabled = !ready || confirmed || busy || !record || fingerprint() !== savedFingerprint;
@@ -136,13 +172,23 @@
     root.querySelector('[data-mcd-confirm]').setAttribute('aria-describedby', 'mcd-warnings');
   }
 
-  async function downloadCompanies(companies) {
+  async function downloadCompanies(companies,stage='notice') {
     if (!currentCapability()) throw new Error('이 문서를 만들 권한이 없습니다.');
-    if (!record || record.status !== 'confirmed' || fingerprint() !== savedFingerprint) throw new Error('저장된 확정 월만 DOCX를 받을 수 있습니다. 먼저 저장하고 확정하세요.');
+    if (!record || record.status !== 'confirmed' || fingerprint() !== savedFingerprint) throw new Error('월별 서류를 저장하고 확정하면 내려받을 수 있습니다.');
     if (record.calculationVersion !== window.MonthlyClientDocumentCore.VERSION
-      || !window.MonthlyClientDocumentDocx?.supportsTemplate?.(record.templateVersion)) throw new Error('이 월은 저장 당시 문서 원본 버전과 달라 DOCX를 재현할 수 없습니다.');
+      || !window.MonthlyClientDocumentDocx?.supportsTemplate?.(record.templateVersion)) throw new Error('이 달의 서류는 저장 당시 양식을 확인한 뒤 출력할 수 있습니다.');
     const { warnings } = latestCalculations();
     if (warnings.length) throw new Error(warnings.join(' '));
+    if(state.common.activities)return batchNotices(companies,stage);
+    // Legacy full sets print the saved common dates on every company's report.
+    const dates=record.templateVersion==='claude-template-1'?[state.common.perfDate]:window.MonthlyClientDocumentCore.serviceDates(state.common);
+    const printed=dates.join(', ');
+    for(const company of companies){
+      const {actual}=outputOptions(state.common,company,activeMonthKey);
+      if(actual && actual.split(',').map(s=>s.trim()).join(', ')!==printed)
+        throw new Error(company.name+'의 실제 수행일과 공통 일정이 다릅니다. 회사별 발송 서류 미리보기에서 출력해 주세요.');
+    }
+    if(!window.confirm(companies.map(c=>c.name).join(', ')+'\n공문·견적서·결과보고서에 공통 일정 '+printed+'을 사용합니다.\n모든 회사의 실제 수행일과 일치합니까? 다르면 취소 후 회사별 발송 서류 미리보기에서 날짜를 선택하세요.'))return;
     const request = authoritySequence;
     const assets = await window.MonthlyClientDocumentDocx.loadAssets(record.templateVersion);
     if (request !== authoritySequence || !currentCapability() || !root?.isConnected) return;
@@ -152,20 +198,847 @@
     const filename = window.MonthlyClientDocumentDocx.filename(state.common, companies);
     const url = URL.createObjectURL(blob); const anchor = el('a'); anchor.href = url; anchor.download = filename;
     document.body.append(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
-    report(`DOCX를 만들었습니다: ${filename}`);
+    report(`워드 파일을 만들었습니다. ${filename}`);
   }
 
-  function emailFor(company, calculation, includePhotos = true) {
-    return window.MonthlyClientDocumentEmail.generate({
-      monthly: { yearMonth: calculation.yearMonth, serviceDate: state.common.perfDate, serviceDates: state.common.perfDates, serviceLocation: state.common.place,
-        safetyEducation: state.common.safety, programs: state.common.extras.filter(extra => extra.name.trim()).map(extra => ({ name: extra.name, enabled: true })) },
-      company: { id: company.id, name: company.name, attachmentDisplayName: company.key,
-        attachmentLabel: `01. ${String(state.common.year).slice(2)}년 ${state.common.month}월 장애인 고용산입 현황 및 용역비 안내_${company.key}` },
-      calculation: { yearMonth: calculation.yearMonth, companyId: company.id, totalCredit: calculation.totalCredit,
-        equityRate: company.share, appliedHeadcount: calculation.appliedHeadcount, supplyAmount: calculation.supplyAmount,
-        vatIncludedAmount: calculation.totalAmount, unitPrice: calculation.unitPrice, errors: calculation.warnings },
-      includePhotos,
+  function editActivities(){
+    const model=structuredClone(state.common);
+    const rows=model.activities || (model.perfDates||[model.perfDate]).map(date=>({
+      date,place:model.place,title:model.noticeActivity||'',detail:model.workDescription||''
+    }));
+    const shared=model.documentOutput?.shared;
+    const extras=model.extras.filter(extra=>extra.name.trim());
+    if(extras.length && !model.activities){
+      rows[0].detail=[rows[0].detail,...extras.map(e=>[e.name,e.description].filter(Boolean).join(' — '))].filter(Boolean).join(' / ');
+    }
+    let issue=shared?.noticeDate||model.docDate;
+    editor('월간 활동 계획',grid=>{
+      grid.style.gridTemplateColumns='minmax(0,1fr)';
+      if(extras.length)grid.append(el('p','기존 추가 프로그램을 첫 활동에 넣었습니다. 해당 날짜와 내용을 확인해 주세요.'));
+      grid.append(field('공문 시행일',issue,'date',v=>issue=v,{required:true}),
+        field('공문 2항 (비우면 계약 기준 문구 사용)',model.note,'text',v=>model.note=v),
+        el('p','공통 계획은 모든 회사에 적용됩니다. 안전교육은 해당 활동의 세부 내용에 적어 주세요. 계획이 변경되면 기존 수행 확인을 초기화합니다.'));
+      const list=el('div');
+      grid.append(list);
+      function draw(){
+        list.replaceChildren();
+        rows.forEach((row,i)=>{
+          const card=el('div',undefined,'mcd-company'), fields=el('div',undefined,'mcd-grid');
+          card.append(el('strong','활동 '+(i+1)),fields);
+          const date=field('예정일 '+(i+1),row.date,'date',v=>row.date=v,{required:true});
+          const input=date.querySelector('input');
+          input.min=activeMonthKey+'-01';
+          input.max=activeMonthKey+'-'+new Date(model.year,model.month,0).getDate();
+          fields.append(date);
+          for(const [key,label,max] of [['place','장소',60],['title','활동명',45],['detail','세부 내용',160]]){
+            const control=field(label+' '+(i+1),row[key],key==='detail'?'textarea':'text',v=>row[key]=v.trim(),{required:true});
+            const box=control.querySelector('input,textarea');
+            box.maxLength=max;
+            if(box.value.length>max)box.setCustomValidity(max+'자 이내로 정리해 주세요.');
+            box.oninput=()=>box.setCustomValidity(box.value.trim()?'':'내용을 입력해 주세요.');
+            if(key==='detail')control.style.gridColumn='1/-1';
+            fields.append(control);
+          }
+          const templates=el('div',undefined,'mcd-actions');
+          for(const [title,detail] of [
+            ['지역사회 환경정화','현장 및 주변 보행로 환경정화'],
+            ['무료급식 봉사','식사 준비 및 배식 보조, 식탁 정리 및 설거지 보조, 급식소 환경정화']
+          ]){
+            templates.append(button(title+' 문구',()=>{
+              if(row.detail && !window.confirm('이 활동의 제목과 세부 내용을 예시 문구로 바꿀까요?'))return;
+              Object.assign(row,{title,detail});draw();
+            }));
+          }
+          card.append(templates);
+          if(rows.length>1)card.append(button('활동 '+(i+1)+' 삭제',()=>{rows.splice(i,1);draw();}));
+          list.append(card);
+        });
+        const check=()=>list.querySelectorAll('input[type=date]').forEach((input,i)=>{
+          input.setCustomValidity(i && rows[i-1].date>=input.value?'이전 활동보다 늦은 날짜를 입력해 주세요.':'');
+        });
+        list.oninput=check;
+        check();
+        if(rows.length<4)list.append(button('+ 활동 추가',()=>{rows.push({date:'',place:'',title:'',detail:''});draw();}));
+      }
+      draw();
+    },()=>{
+      const changed=JSON.stringify(rows)!==JSON.stringify(model.activities);
+      Object.assign(model,{activities:rows,extras:[],docDate:issue,perfDates:rows.map(r=>r.date),perfDate:rows[0].date,
+        place:rows[0].place,noticeActivity:rows[0].title,workDescription:rows[0].detail,noticeTextRevision:1});
+      if(changed){
+        model.actualPerfDates=[];
+        model.photoSets=[];
+        model.promotion={status:'none'};
+      }
+      for(const settings of [shared,...Object.values(model.documentOutput?.companies||{})].filter(Boolean)){
+        if(changed)for(const key of ['actual','confirmedActual','completedActivities','safetySummary','photos','promotion','work','item','name'])delete settings[key];
+        if(settings===shared || issue!==(state.common.documentOutput?.shared?.noticeDate||state.common.docDate))delete settings.noticeDate;
+      }
+      state.common=model;
+      render();
     });
+  }
+
+  function outputOptions(model,company,month){
+    const output=model.documentOutput?.month===month?model.documentOutput:{};
+    const item=model.activities?'정기 용역':'지역사회 환경정화 용역';
+    return {stage:'notice',mode:model.educationMode || model.safety?.mode || (model.safety==='outdoor'?'outdoor':'indoor_video'),
+      noticeDate:model.noticeDate || model.docDate,bundleIssueDate:'',quoteDate:model.quoteDate || model.docDate,
+      reportDate:model.reportDate || (model.activities?'':model.docDate),
+      promotion:model.promotion?.status || 'none',photos:(model.photoSets || []).slice(),item,
+      name:model.month+'월 '+(model.activities?item:'지역사회 환경정화(청소) 용역'),
+      actual:(model.actualPerfDates || []).join(', '),confirmedActual:'',work:model.workDescription || '',
+      ...output.shared,...(company?output.companies?.[company.id]:{})};
+  }
+
+  const selections={
+    notice:['notice'],quote:['quote'],report:['report'],
+    advance:['notice','quote'],noticeReport:['notice','report'],quoteReport:['quote','report'],
+    resend:['notice','quote','report']
+  };
+  const labels={notice:'공문',quote:'견적서',report:'용역 수행 결과보고서'};
+  function selectionTitle(stage){
+    return selections[stage]?.map(key=>labels[key]).join('·') ||
+      (stage==='bundle'?'재발행 공문·견적서·용역 수행 결과보고서':'견적서·용역 수행 결과보고서');
+  }
+  function downloadFile(blob,name){
+    const url=URL.createObjectURL(blob),anchor=el('a');
+    anchor.download=name.replace(/[\\/:*?"<>|]/g,'-');
+    anchor.href=url;document.body.append(anchor);anchor.click();anchor.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }
+
+  function sentPdfPanel(company,month,valid){
+    const box=el('details',undefined,'mcd-sent');
+    box.append(el('summary','3차 · 기존 발송 PDF 그대로 합치기'),
+      el('p',month+' · '+company.name+'에 보낸 두 PDF를 순서대로 선택하세요. 파일은 이 기기에서만 처리합니다. 공단 증빙은 별도로 첨부하세요.'));
+    const first=field('1차 공문·견적서 (2쪽)','','file',reset);
+    const second=field('2차 결과보고서 PDF','','file',reset);
+    const order=field('1차 순서','notice','select',reset,{choices:[['notice','공문 → 견적서'],['quote','견적서 → 공문']]});
+    const layout=field('2차 구성','single','select',reset,{choices:[['single','결과보고서만 (1쪽)'],['double','견적서 → 결과보고서 (두 번째 쪽만 사용)']]});
+    const fileInputs=[first,second].map(label=>label.querySelector('input'));
+    for(const input of fileInputs)input.accept='.pdf,application/pdf';
+    const check=el('input'),line=el('label',undefined,'mcd-check'),message=el('p');
+    message.setAttribute('role','status');
+    check.type='checkbox';
+    line.append(check,'두 파일의 회사명·기준 월과 내용을 확인했습니다');
+    let revision=0;
+    function reset(){revision++;check.checked=false;message.textContent='';save.disabled=true;}
+    const save=button('발송본 합쳐서 PDF 받기',async()=>{
+      if(!check.checked||!valid())return;
+      const id=revision;
+      save.disabled=true;
+      message.textContent='두 발송본을 합치고 있습니다.';
+      const name=month+'_'+company.key+'_공문·견적서·결과보고서';
+      try{
+        const {mergeSent}=await import('./monthly-client-document-pdf.mjs');
+        const pdf=await mergeSent(fileInputs.map(i=>i.files[0]),month+'/'+company.id,name,{
+          quoteFirst:order.querySelector('select').value==='quote',
+          reportSecond:layout.querySelector('select').value==='double'
+        });
+        if(id!==revision||!valid()||!check.checked)return;
+        downloadFile(pdf,name+'.pdf');message.textContent='3쪽 PDF를 만들었습니다. 공단 산입 증빙도 함께 첨부하세요.';
+      }catch(error){
+        if(id===revision&&valid())message.textContent=/[가-힣]/.test(error.message)?error.message:'암호가 없고 정상적으로 열리는 PDF를 선택해 주세요.';
+      }finally{if(id===revision)save.disabled=!check.checked;}
+    });
+    save.disabled=true;
+    check.onchange=()=>{revision++;message.textContent='';save.disabled=!check.checked;};
+    const inputs=el('div',undefined,'mcd-grid');
+    for(const [file,format] of [[first,order],[second,layout]]){
+      const column=el('div');column.append(file,format);inputs.append(column);
+    }
+    box.append(inputs,line,save,message);
+    return box;
+  }
+
+  async function makeStage(model,company,options,assets){
+    const stage=Object.hasOwn(selections,options.stage)?options.stage:'result';
+    const plan=options.stage==='bundle'?'single_bundle':options.stage==='skipped'?'notice_skipped':'three_step';
+    const actualDates=options.actual.split(',').map(x=>x.trim()).filter(Boolean);
+    const confirmed=options.actual.trim() && options.actual===options.confirmedActual;
+    if(stage==='result'||selections[stage]?.includes('report')){
+      if(!actualDates.length)throw new Error('REQUIRED_ACTUAL_PERFORMANCE_DATES');
+      if(!confirmed)throw new Error('UNCONFIRMED_ACTUAL_PERFORMANCE_DATES');
+    }
+    const common={...model,noticeDate:options.noticeDate,bundleIssueDate:options.bundleIssueDate,quoteDate:options.quoteDate,reportDate:options.reportDate||(confirmed?actualDates.at(-1):''),
+      perfDates:model.perfDates || [model.perfDate],actualPerfDates:confirmed && !['quote','advance','notice'].includes(stage)?actualDates:[],
+      completedActivities:options.completedActivities,safetySummary:options.safetySummary,
+      serviceType:'custom',customService:{item:options.item,report:options.name,work:options.work.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)},
+      workDescription:options.work.trim(),safety:{mode:options.mode},promotion:{status:options.promotion},photoSets:options.photos};
+    return window.MonthlyClientDocumentDocx.createDocx({...assets,common,companies:[company],stage,plan,settings:{contract_basis_text:'계약 별첨2(용역 제공 기준)'}});
+  }
+
+  async function batchNotices(companies,stage){
+    const owner=authoritySequence, month=activeMonthKey, rev=revision, model=structuredClone(state.common);
+    const valid=()=>owner===authoritySequence && currentCapability() && root?.isConnected && activeMonthKey===month && rev===revision && record?.status==='confirmed' && fingerprint()===savedFingerprint;
+    const zip=new window.JSZip();
+    const assets=await window.MonthlyClientDocumentDocx.loadAssets('monthly-stages-1');
+    const label=stage==='advance'?'공문·견적서':'공문';
+    for(const company of companies){
+      if(!valid())return;
+      const options={...outputOptions(model,company,month),stage};
+      const blob=await makeStage(model,company,options,assets);
+      if(!valid())return;
+      const name=month+'_'+label+'_'+company.key;
+      zip.file(name+'.docx',await blob.arrayBuffer());
+    }
+    const blob=await zip.generateAsync({type:'blob'});
+    if(!valid())return;
+    const url=URL.createObjectURL(blob),a=el('a');a.download=month+'_'+label+'.zip';a.href=url;a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    report(companies.length+'개 회사의 '+label+'을 만들었습니다. 메일은 발송 화면에서 복사하세요.');
+  }
+
+  const rounds=['','공문 + 견적서','결과보고서','발송 원본 + 산입 증빙'];
+  function dispatchArgs(){
+    return {p_year:state.common.year,p_month:state.common.month,p_expected_revision:revision};
+  }
+  async function digest(file){
+    const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+    return Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('');
+  }
+  async function original(company,step,hash,valid,blob){
+    if(!valid() || !ids.includes(company.id) || ![1,2].includes(step) || !/^[a-f0-9]{64}$/.test(hash))throw Error();
+    const app=window.TaejangApp,config=app.getConfig(),token=app.getSession()?.access_token;
+    if(!token)throw Error();
+    const path=['monthly-client-documents','sent',activeMonthKey,company.id,revision,step,hash+'.pdf'].join('/');
+    const url=config.url+'/storage/v1/object/'+(blob?'':'authenticated/')+path;
+    const response=await fetch(url,{method:blob?'POST':'GET',cache:'no-store',credentials:'omit',redirect:'error',
+      headers:{apikey:config.publishableKey,Authorization:'Bearer '+token,...(blob?{'Content-Type':'application/pdf'}:{})},
+      body:blob});
+    if(!valid())throw Error();
+    if(blob && response.status===409)return original(company,step,hash,valid);
+    if(!response.ok)throw Error();
+    if(blob)return;
+    const file=await response.blob();
+    if(file.size>25*1024*1024 || await digest(file)!==hash || !valid())throw Error('보관 파일이 발송 원본과 일치하지 않습니다.');
+    return file;
+  }
+
+  function mailDraft(company,step,options){
+    const panel=el('details',undefined,'mcd-draft'),body=el('div'),status=el('p');
+    panel.append(el('summary','메일 초안 · 제목과 본문 복사'),status,body);
+    status.setAttribute('role','status');
+    const photos=el('input'),line=el('label',undefined,'mcd-check');
+    photos.type='checkbox';photos.style.width='auto';
+    line.append(photos,'현장 사진 압축파일 별도 첨부 안내 포함');
+    body.append(line);
+    const subject=el('input'),message=el('textarea');
+    message.rows=12;
+    for(const [label,input] of [['제목',subject],['본문',message]]){
+      input.setAttribute('aria-label','메일 '+label);
+      body.append(input,button(label+' 복사',()=>copyText(input,status)));
+    }
+    let last;
+    const edited=()=>last && (subject.value!==last.subject || message.value!==last.body);
+    function refresh(){
+      const documents=step===3?[...selections.resend,'evidence']:pickedDocuments(options.stage);
+      line.hidden=step===3 || !documents.includes('report');line.style.display=line.hidden?'none':'';
+      const calculation=window.MonthlyClientDocumentCore.calculate(state.common,company);
+      if(calculation.warnings.length){
+        status.textContent=calculation.warnings.join(' ');body.hidden=true;return;
+      }
+      const next=window.MonthlyClientDocumentEmail.dispatch({monthly:state.common,company,calculation,options,
+        documents,includePhotos:!line.hidden && photos.checked});
+      if(edited() && next.body!==last.body && !window.confirm('변경한 서류에 맞춰 직접 수정한 메일을 새 초안으로 바꿀까요?'))return false;
+      if(!last || next.body!==last.body){
+        subject.value=next.subject;message.value=next.body;last=next;
+      }
+      body.hidden=false;status.textContent='복사 전에 첨부 목록과 실제 발송 파일을 확인하세요.';
+      return true;
+    }
+    photos.onchange=()=>{if(refresh()===false)photos.checked=!photos.checked;};
+    panel.invalidate=()=>{body.hidden=true;status.textContent='서류 미리보기를 완료하면 메일을 복사할 수 있습니다.';};
+    panel.refresh=()=>{
+      if(refresh()===false){
+        status.textContent='이전 초안을 보존했습니다. 서류가 변경되어 복사할 수 없습니다.';
+        status.append(button('새 초안 적용',()=>{last=null;refresh();}));
+      }
+    };
+    if(step===3)panel.refresh();else panel.invalidate();
+    return panel;
+  }
+
+  function pickedDocuments(stage){
+    return selections[stage] || (stage==='bundle'?selections.resend:selections.quoteReport);
+  }
+
+  function completion(company,step,dialog,valid,message,options){
+    let output=null;
+    const save=button('발송 완료',async()=>{
+      if(!valid()||!output||save.disabled)return;
+      const file=output, args=dispatchArgs();
+      const parts=options?.parts;
+      if(parts)args.p_parts=parts;
+      if(!window.confirm(company.name+' · '+activeMonthKey+' · '+step+'차'+(parts?' · '+parts.map(p=>p.date).join(', '):'')+'\n방금 받은 파일을 실제로 발송하셨나요? 확인하면 발송 완료로 기록합니다. 메일은 자동으로 전송되지 않습니다.'))return;
+      save.disabled=true;
+      message.textContent='발송 기록을 저장하고 있습니다.';
+      try{
+        const hash=await digest(file);
+        if(!valid()||output!==file)return;
+        if(step<3)await original(company,step,hash,valid,file);
+        if(!valid()||output!==file)return;
+        await rpc('monthly_dispatch_complete',{...args,p_company:company.id,p_step:step,p_digest:hash});
+        if(!valid())return;
+        dialog.close();render();report(company.key+' '+step+'차 '+(parts?parts.map(p=>p.date).join(', ')+' ':'')+'발송 완료를 기록했습니다.');
+      }catch{
+        if(valid())message.textContent='발송 기록을 저장하지 못했습니다. 월 확정 상태와 이전 발송 기록을 확인한 뒤 다시 시도하세요.';
+      }finally{save.disabled=!output;}
+    });
+    save.disabled=true;
+    return {save,set(file){output=file;save.disabled=!file;}};
+  }
+
+  function thirdDispatch(company,receipts){
+    const dialog=el('dialog',undefined,'mcd-email-dialog app-authoring-dialog');
+    const key=activeMonthKey+'/'+company.id,version=revision,owner=authoritySequence;
+    const valid=()=>dialog.open && dialog.isConnected && currentCapability() && authoritySequence===owner &&
+      version===revision && record?.status==='confirmed' && key===activeMonthKey+'/'+company.id;
+    const message=el('p');message.setAttribute('role','status');
+    const proof=el('input');proof.type='file';proof.accept='application/pdf,.pdf';proof.setAttribute('aria-label','산입 증빙 PDF');
+    const done=completion(company,3,dialog,valid,message);
+    const prepare=button('증빙 포함 PDF 받기',async()=>{
+      const evidence=proof.files[0];
+      if(!valid()||!evidence)return;
+      proof.disabled=prepare.disabled=true;done.set(null);message.textContent='발송 원본을 확인하고 있습니다.';
+      try{
+        const {mergeSent}=await import('./monthly-client-document-pdf.mjs');
+        const hashes=receipts.reports.length?receipts.reports:[receipts[2].digest];
+        const files=await Promise.all([original(company,1,receipts[1].digest,valid),
+          ...hashes.map(hash=>original(company,2,hash,valid))]);
+        const title=activeMonthKey+'_'+company.key+'_용역서류_산입증빙';
+        const pdf=await mergeSent(files,key,title,{evidence});
+        if(!valid())return;
+        downloadFile(pdf,title+'.pdf');done.set(pdf);
+        message.textContent='공문 → 견적서 → 결과보고서 → 산입 증빙 순입니다. 발송 후 완료를 눌러 주세요.';
+      }catch(e){if(valid())message.textContent=/[가-힣]/.test(e.message)?e.message:'원본 조회 또는 증빙 합본에 실패했습니다. 암호 없는 PDF를 선택해 주세요.';}
+      finally{proof.disabled=prepare.disabled=false;}
+    },true);
+    prepare.disabled=true;
+    proof.onchange=()=>{done.set(null);prepare.disabled=!proof.files.length;message.textContent='';};
+    dialog.append(el('h3',company.name+' · '+activeMonthKey+' · 3차'),
+      el('p','1·2차 발송 원본을 자동으로 불러옵니다. 이 회사와 해당 월의 산입 증빙 PDF를 선택하세요. 증빙은 이 기기에서만 처리합니다.'),
+      proof,mailDraft(company,3),message);
+    const actions=el('div',undefined,'mcd-actions');
+    actions.append(prepare,done.save,button('닫기',()=>dialog.close()));
+    dialog.append(actions);root.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();
+  }
+
+  function canViewSales(){
+    const app=window.TaejangApp;
+    return app?.hasCapabilityContract?.() && app.can?.('erp_sales.read') &&
+      app.getActualRoles?.().includes('operations_manager') && app.getEffectiveRoles?.().includes('operations_manager') &&
+      !app.getAccessContext?.()?.role_simulation?.active && window.TaejangMenuAuthority?.allowed('erp_sales.manage',true)!==false;
+  }
+  // Use explicit links only. Missing sales and failed queries are not unpaid invoices.
+  async function settlementStatus(month,targets,valid){
+    const [masters,sales]=await Promise.all([rpc('erp_sales_bootstrap'),rpc('erp_sales_service_month',{p_month:month+'-01'})]);
+    if(!valid())return;
+    const linked=[];
+    for(const {id,display} of targets){
+      const party=masters.parties.find(p=>p.document_company_id===id);
+      if(!party){display('거래처 연결');continue;}
+      const contracts=masters.contracts.filter(c=>c.party_id===party.id);
+      const monthly=contracts.map(c=>sales[c.id]).filter(Boolean);
+      if(!monthly.length){
+        display(contracts.some(c=>c.status==='active'&&c.starts_on.slice(0,7)<=month&&c.ends_on.slice(0,7)>=month)?'월 매출 생성':'계약 확인');
+      }else if(monthly.length>1)display('매출 '+monthly.length+'건 확인');
+      else if(monthly[0].status!=='confirmed')display('매출 확정 대기');
+      else linked.push({sale:monthly[0].id,display});
+    }
+    if(!linked.length)return;
+    const tracking=await rpc('erp_sales_tracking',{p_ids:linked.map(x=>x.sale)}).catch(()=>null);
+    if(!valid())return;
+    await Promise.all(linked.map(async({sale,display})=>{
+      const info=tracking?.[sale];
+      const bill=info?.invoice_on?.replaceAll('-','.') || (info?.not_applicable?'해당 없음':tracking?'발행일 입력':'발행 기록 조회 실패');
+      const receipt=await rpc('erp_sales_get_receipts',{p_sale_id:sale}).catch(()=>null);
+      if(!valid())return;
+      const paid=Number(receipt?.net_received??receipt?.received??0),balance=receipt?.balance;
+      const reversed=new Set(receipt?.entries?.map(e=>e.reverses_id).filter(Boolean));
+      const last=receipt?.entries?.filter(e=>!e.reverses_id&&!reversed.has(e.id)).map(e=>e.recorded_on).sort().at(-1);
+      const amount=Number(balance).toLocaleString('ko-KR')+'원';
+      const payment=balance==null?'입금 조회 실패':receipt.overpaid?'초과 입금 확인':
+        balance===0?(info?.closed_on?'마감 '+info.closed_on:paid>0?'입금 완료 '+(last||''):'잔액 없음'):
+        (paid>0?'일부 입금 · 잔액 ':'미수 ')+amount;
+      display(bill,payment,info?.invoice_on||info?.not_applicable,balance===0&&!receipt?.overpaid,paid>0&&balance>0);
+    }));
+  }
+
+  function dispatchBoard(locked){
+    const board=el('section',undefined,'mcd-dispatch'),grid=el('div'),note=el('p',undefined,'help');
+    const month=activeMonthKey,version=revision,owner=authoritySequence;
+    const valid=()=>board.isConnected && month===activeMonthKey && revision===version && owner===authoritySequence && currentCapability();
+    const financial=canViewSales();
+    board.append(el('h3',financial?'회사별 발송·수금 현황':'회사별 발송 현황'),note,grid);
+    note.setAttribute('role','status');
+    function draw(rows,parts=[]){
+      const targets=[];
+      grid.replaceChildren();
+      for(const company of state.companies.filter(c=>c.enabled)){
+        const row=el('div',undefined,'mcd-dispatch-row'),receipts={};
+        for(const r of rows)if(r.company===company.id)receipts[r.step]=r;
+        const sent=parts.filter(part=>part.company===company.id);
+        receipts.reports=[...new Set(sent.map(part=>part.digest))];
+        const total=state.common.activities?.length;
+        row.append(el('strong',company.key));
+        for(const step of [1,2,3]){
+          const receipt=receipts[step],ready=step===1||!!receipts[step-1];
+          const action=button(step+'차 · '+rounds[step],async()=>{
+            if(!valid()||busy)return;
+            if(receipt){
+              action.disabled=true;
+              try{
+                const blob=await original(company,step,receipt.digest,valid);
+                if(valid())downloadFile(blob,month+'_'+company.key+'_'+step+'차.pdf');
+              }catch{if(valid())note.textContent='발송 원본을 열지 못했습니다. 새로고침 후 다시 시도해 주세요.';}
+              finally{action.disabled=false;}
+            }else if(step===3)thirdDispatch(company,receipts);
+            else openCompanyOutput(company,step===1?'advance':'report',step,sent);
+          },ready&&!receipt);
+          action.dataset.dispatch=company.id+'-'+step;
+          action.disabled=busy||!ready||Boolean(receipt&&step===3);
+          if(receipt)action.classList.add('is-sent');
+          const date=receipt && new Date(receipt.sent).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric'});
+          action.append(el('small',receipt?date+' 발송 완료'+(step<3?' · 원본 받기':''):!ready?'이전 발송 대기':!locked?'미리보기':step===3?'증빙 추가':'서류 만들기'));
+          if(step===2 && sent.length){
+            const column=el('div',undefined,'mcd-report-progress');
+            action.querySelector('small').textContent=sent.length+'/'+total+' 완료'+(receipt?' · 원본 목록':' · 남은 활동 작성');
+            if(!receipt)action.classList.add('is-partial');
+            const history=el('details');
+            history.append(el('summary','발송 원본 '+receipts.reports.length+'건'));
+            for(const hash of receipts.reports){
+              const dates=sent.filter(r=>r.digest===hash).map(r=>r.date).join(', ');
+              const link=button(dates+' PDF',async()=>{
+                if(!valid()||busy)return;
+                link.disabled=true;
+                try{
+                  const blob=await original(company,2,hash,valid);
+                  if(valid())downloadFile(blob,company.key+'_결과보고서_'+dates+'.pdf');
+                }catch{if(valid())note.textContent='발송 원본을 열지 못했습니다.';}
+                finally{link.disabled=false;}
+              });
+              history.append(link);
+            }
+            if(receipt){
+              const toggle=action.cloneNode(true);
+              toggle.onclick=()=>{history.open=!history.open;};
+              column.append(toggle);
+            }else column.append(action);
+            column.append(history);row.append(column);
+          }else row.append(action);
+        }
+        if(financial){
+          row.classList.add('with-billing');
+          const current=()=>valid()&&row.isConnected&&canViewSales();
+          const steps=['세금계산서','입금 확인'].map((title,index)=>{
+            const step=index+4;
+            const action=button(step+'차 · '+title,()=>{
+              if(!current()||busy||!locked)return;
+              document.dispatchEvent(new CustomEvent('taejang-open-service-sales',{detail:{companyId:company.id,month,step}}));
+            });
+            action.dataset.billing=company.id+'-'+step;
+            action.disabled=!locked||busy;
+            action.append(el('small',locked?'조회 중':'월 확정 대기'));
+            row.append(action);
+            return action;
+          });
+          targets.push({id:company.id,display(bill,payment=bill,issued=false,paid=false,partial=false){
+            if(!current())return;
+            steps.forEach((action,i)=>{
+              action.querySelector('small').textContent=i?payment:bill;
+              action.classList.toggle('is-sent',!!(i?paid:issued));
+              action.classList.toggle('is-partial',!!i&&partial);
+            });
+          }});
+        }
+        grid.append(row);
+      }
+      if(locked&&targets.length){
+        note.textContent+=' 4·5차는 연결된 계약의 월 매출을 기준으로 합니다. 세금계산서는 외부에서 발행한 날짜만 기록합니다.';
+        settlementStatus(month,targets,()=>valid()&&canViewSales()).catch(()=>{
+          for(const target of targets)target.display('조회 실패 · 매출 확인');
+        });
+      }
+      if(!grid.childElementCount)grid.append(el('p','회사 탭에서 이번 달 작성 대상을 선택하세요.'));
+    }
+    if(!locked){
+      note.textContent='공통 일정을 입력하고 저장·확정하면 직인 PDF를 받을 수 있습니다. 발송 현황은 확정본별로 구분됩니다.';
+      draw([]);
+    }else{
+      note.textContent='발송 기록을 확인하고 있습니다.';
+      rpc('monthly_dispatch_status',{...dispatchArgs(),p_with_parts:true}).then(data=>{
+        if(!valid())return;
+        if(!Array.isArray(data?.receipts))throw Error();
+        note.textContent='현재 확정본 기준입니다. 메일 발송 후 발송 완료를 누르면 1·2차 원본이 보관됩니다.';
+        draw(data.receipts,data.parts);
+      }).catch(()=>{if(valid())note.replaceChildren('발송 기록을 확인하지 못했습니다. ',button('다시 조회',()=>render()));});
+    }
+    return board;
+  }
+
+  function openCompanyOutput(company, selectedDocument, step=0, sent=[]) {
+    const dialog=el('dialog'), form=el('div',undefined,'mcd-panel');
+    dialog.className='mcd-email-dialog app-authoring-dialog';dialog.style.cssText='width:min(96vw,1020px);max-height:92vh;overflow:auto';
+    const model=structuredClone(state.common), sourceMonth=activeMonthKey, sourceRevision=revision, owner=authoritySequence;
+    const available=()=>dialog.open && dialog.isConnected && owner===authoritySequence && currentCapability() && activeMonthKey===sourceMonth && revision===sourceRevision;
+    const output=model.documentOutput?.month===sourceMonth ? model.documentOutput : {};
+    const shared=output.shared || {};
+    const saved=company ? output.companies?.[company.id] : null;
+    const options=outputOptions(model,company,sourceMonth);
+    if(model.activities){
+      options.completedActivities=structuredClone(options.completedActivities||model.activities);
+      if(!options.actual)options.actual=model.activities.map(row=>row.date).join(', ');
+    }
+    if(selectedDocument)options.stage=selectedDocument;
+    else if(company && !saved?.stage && !shared.stage)options.stage='advance';
+    const split=step===2 && Boolean(model.activities);
+    const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
+    const activities=options.completedActivities;
+    if(split){
+      options.confirmedActual='';
+      if(!saved?.reportDate && !shared.reportDate)options.reportDate='';
+    }
+    const original=structuredClone(options);
+    const controls=el('div',undefined,'mcd-grid'),feedback=el('p'),actions=el('div',undefined,'mcd-actions');
+    const frame=el('iframe');frame.title='발송 문서 미리보기';frame.style.cssText='width:100%;height:58vh;border:1px solid #ddd';frame.hidden=true;
+    feedback.setAttribute('role','status');
+    const done=step && record?.status==='confirmed' ? completion(company,step,dialog,available,feedback,options) : null;
+    const draft=company && record?.status==='confirmed'?mailDraft(company,step,options):null;
+    let pair=null,sequence=0;
+    function invalidate(){draft?.invalidate();done?.set(null);sequence++;pair=null;frame.hidden=true;word.disabled=print.disabled=pdf.disabled=true;
+      feedback.textContent=split?'선택한 내용을 확인하고 미리보기를 누르면 PDF와 Word를 받을 수 있습니다.':'';
+    }
+    let group=controls;
+    function section(name){const details=el('details');details.append(el('summary',name));group=el('div',undefined,'mcd-grid');details.append(group);controls.append(details);}
+    const add=(label,key,type,choices,afterChange)=>{
+      const control=field(label,options[key],type,val=>{options[key]=val;invalidate();afterChange?.();},{choices});
+      group.append(control);return control;
+    };
+    const word=button('Word 받기',()=>{
+      if(!pair || !available())return;
+      downloadFile(pair.blob,pair.name+'.docx');
+    });
+    const pdf=button('PDF 다운로드',async()=>{
+      if(!pair||!available()||record?.status!=='confirmed')return;
+      const current=pair;done?.set(null);
+      pdf.disabled=true;
+      feedback.textContent='PDF를 만들고 있습니다.';
+      try{
+        const {sealedPreviewPdf}=await import('./monthly-client-document-pdf.mjs');
+        if(!available()||pair!==current)return;
+        const seal=await rpc('monthly_client_documents_pdf_seal',{
+          p_year:model.year,p_month:model.month,p_expected_revision:sourceRevision,p_company_id:company.id
+        }).catch(()=>{ throw new Error('직인 권한과 월 확정 상태를 확인한 뒤 다시 열어 주세요.'); });
+        if(!available()||pair!==current)return;
+        const blob=await sealedPreviewPdf(frame,sourceMonth+'/'+company.id,current.name,seal?.webp);
+        if(!available()||pair!==current)return;
+        downloadFile(blob,current.name+'.pdf');
+        done?.set(blob);
+        feedback.textContent=done?'직인 PDF를 만들었습니다. 실제로 보낸 뒤 발송 완료를 눌러 주세요.':'직인을 포함한 PDF를 만들었습니다.';
+      }catch(error){
+        if(available()&&pair===current)feedback.textContent=/[가-힣]/.test(error.message)?error.message:'직인 PDF를 만들지 못했습니다. 월을 다시 열고 시도해 주세요.';
+      }finally{if(available()&&pair===current)pdf.disabled=false;}
+    },true);
+    const print=button('인쇄 · PDF로 저장',()=>{if(pair && available())frame.contentWindow.print();});
+    invalidate();
+    const stageField=add('발행 문서','stage','select',[
+      ['advance','1차 · 공문 + 견적서 (매월 중순)'],['report','2차 · 결과보고서 (용역 수행 후)'],
+      ['resend','3차 · 공문 + 견적서 + 결과보고서 (산입 증빙 송부 시)'],
+      ['notice','공문만'],['quote','견적서만'],['noticeReport','공문 + 결과보고서'],['quoteReport','견적서 + 결과보고서'],
+      ['result','수행 내역 반영 견적서 + 결과보고서'],['skipped','견적서·결과보고서 (공문 생략)'],
+      ['bundle','완료 공문 새로 발행 + 견적서 + 결과보고서']
+    ]);
+    const stageSelect=stageField.querySelector('select');
+    const choices=el('fieldset',undefined,'mcd-document-picks');
+    const hint=el('p',undefined,'mcd-document-hint');
+    choices.append(el('legend','PDF에 포함할 서류'));
+    const checks=Object.keys(labels).map(key=>{
+      const label=el('label',undefined,'mcd-check'),check=el('input');
+      check.type='checkbox';check.value=key;
+      label.append(check,labels[key]);choices.append(label);
+      check.onchange=()=>{
+        const selected=checks.filter(c=>c.checked).map(c=>c.value);
+        const found=Object.keys(selections).find(k=>selections[k].join()===selected.join());
+        if(!found){check.checked=true;hint.textContent='문서를 한 개 이상 선택해 주세요.';return;}
+        stageSelect.value=found;
+        stageSelect.dispatchEvent(new Event('change'));
+      };
+      return check;
+    });
+    if(company)controls.append(choices,hint);
+    section('문서 날짜');
+    const noticeField=add('공문일','noticeDate','date');
+    const bundleIssueField=add('합본 공문 발행일','bundleIssueDate','date');
+    add('견적일','quoteDate','date');
+    const reportField=add('결과보고일','reportDate','date');
+    if(model.activities)reportField.append(el('small','비우면 확인한 마지막 실제 수행일을 사용합니다.'));
+    const dateSection=bundleIssueField.closest('details'), bundleDateInput=bundleIssueField.querySelector('input');
+    const syncNoticeDateFields=()=>{
+      const isBundle=options.stage==='bundle';
+      const picked=pickedDocuments(options.stage);
+      for(const check of checks)check.checked=picked.includes(check.value);
+      hint.textContent=isBundle?'새 발행일과 완료 문구를 사용하는 합본입니다. 기존 공문 재송부는 3차를 선택하세요.':
+        options.stage==='resend'?'기존 공문일과 예정 일정을 유지합니다. 직인 등 발송 원본은 아래에서 합치고 공단 증빙은 별도로 첨부하세요.':
+        picked.includes('report')?'실제 수행일과 내용을 확인해 주세요. 결과보고일은 문서 날짜에서 바꿀 수 있습니다.':
+        picked.length===1?'선택한 서류 한 장을 PDF로 내려받습니다.':'선택한 서류를 공문, 견적서 순서로 PDF 한 개에 담습니다.';
+      noticeField.style.display=isBundle?'none':'';
+      bundleIssueField.style.display=isBundle?'':'none';
+      bundleDateInput.required=isBundle;
+    };
+    stageSelect.addEventListener('change',syncNoticeDateFields);
+    syncNoticeDateFields();
+    section('수행 내용과 품목');
+    if(!model.activities)add('수행 내용 (줄마다 한 항목)','work','textarea');
+    add('견적 품목','item','text');add('결과보고서 용역명','name','text');
+    section('교육·홍보·사진');
+    if(split){
+      add('선택한 활동의 안전관리 조치 (미입력 시 생략)','safetySummary','textarea');
+    }else if(model.activities){
+      group.append(el('p','아래 내용은 결과보고용입니다. 계획 순서대로 실제 일자와 내용을 확인해 주세요. 확정 후 이 창에서 변경한 값은 이번 출력에만 적용됩니다.'));
+      options.completedActivities.forEach((row,i)=>{
+        for(const [key,label] of [['place','장소'],['title','활동명'],['detail','수행 내용']]){
+          group.append(field('실제 '+label+' '+(i+1),row[key],key==='detail'?'textarea':'text',v=>{
+            row[key]=v.trim();options.confirmedActual='';syncActualConfirmation();invalidate();
+          }));
+        }
+      });
+      add('실제 안전관리 조치 (미입력 시 생략)','safetySummary','textarea');
+    }else add('안전교육','mode','select',[['outdoor','현장 안전교육'],['indoor_hq','본사 실내 안전교육'],['indoor_video','영상 안전교육']]);
+    add('홍보 게시','promotion','select',[['none','기재 생략'],['planned','게시 예정'],['posted','게시 완료']]);
+    const actualBox=el('div',undefined,'mcd-actual-dates');
+    group.append(actualBox);
+    const actualSection=actualBox.closest('details');
+    const dates=options.actual.split(',').map(date=>date.trim());
+    while(dates.length<(model.activities?.length || 1))dates.push('');
+    const selected=new Set();
+    function syncSelection(){
+      options.parts=dates.flatMap((date,i)=>selected.has(i)?[{position:i+1,date}]:[]);
+      options.actual=options.parts.map(p=>p.date).join(', ');
+      options.completedActivities=options.parts.map(p=>activities[p.position-1]);
+    }
+    function drawReports(){
+      actualBox.classList.add('mcd-reports');
+      actualBox.append(el('p','이번에 보낼 활동만 선택하세요. 예정일이 바뀌었다면 실제 수행일을 먼저 수정하세요.'));
+      activities.forEach((activity,i)=>{
+        const card=el('section'),n=i+1,prior=sent.find(p=>p.position===n);
+        actualBox.append(card);
+        if(prior){
+          card.append(el('strong',prior.date+' · '+activity.title+' · 발송 완료'));
+          return;
+        }
+        const label=el('label',undefined,'mcd-check'),check=el('input'),status=el('small');
+        check.type='checkbox';check.setAttribute('aria-label','활동 '+n+' 선택');
+        label.append(check,activity.title+' · '+activity.place);
+        const fields=el('div',undefined,'mcd-grid');
+        function show(){
+          status.textContent=check.disabled?(dates[i]>today?'수행 예정':'수행일 확인'):check.checked?'이번 보고에 포함':'미선택';
+          fields.hidden=!check.checked;
+          fields.style.display=fields.hidden?'none':'';
+          if(check.checked)selected.add(i);else selected.delete(i);
+          syncSelection();
+        }
+        function update(){
+          check.disabled=!dates[i] || dates[i]>today;
+          check.checked=!check.disabled;
+          show();
+        }
+        function changed(){
+          options.confirmedActual='';invalidate();syncActualConfirmation();
+        }
+        const date=field('실제 수행일 '+n,dates[i],'date',value=>{
+          if(value===dates[i])return;
+          dates[i]=value;update();changed();
+        });
+        check.onchange=()=>{show();changed();};
+        for(const [key,title] of [['place','장소'],['title','활동명'],['detail','수행 내용']]){
+          fields.append(field('실제 '+title+' '+n,activity[key],key==='detail'?'textarea':'text',v=>{
+            activity[key]=v.trim();changed();
+          }));
+        }
+        card.append(label,status,date,fields);update();
+      });
+      actualBox.append(confirmation);
+    }
+    function changeDates(){
+      options.actual=dates.join(', ');
+      options.confirmedActual='';
+      invalidate();
+      syncActualConfirmation();
+    }
+    function drawActualDates(){
+      actualBox.replaceChildren();
+      dates.forEach((date,i)=>{
+        const row=el('div',undefined,'mcd-actual-row');
+        row.append(field('실제 수행일 '+(i+1),date,'date',value=>{
+          if(dates[i]===value)return;
+          dates[i]=value;
+          changeDates();
+        }));
+        if(dates.length>(model.activities?.length || 1)){
+          const remove=button('삭제',()=>{
+            dates.splice(i,1);changeDates();drawActualDates();
+            actualBox.querySelectorAll('input[type=date]')[Math.min(i,dates.length-1)].focus();
+          });
+          remove.setAttribute('aria-label','실제 수행일 '+(i+1)+' 삭제');
+          row.append(remove);
+        }
+        actualBox.append(row);
+      });
+      if(!model.activities && dates.length<4)actualBox.append(button('+ 실제 수행일 추가',()=>{
+        dates.push('');changeDates();drawActualDates();
+        actualBox.querySelectorAll('input[type=date]')[dates.length-1].focus();
+      }));
+      actualBox.append(confirmation);
+    }
+    const confirmation=el('label',undefined,'mcd-check'), actualConfirm=el('input');
+    actualConfirm.type='checkbox';
+    confirmation.append(actualConfirm,model.activities?'수행일과 활동별 실제 내용을 확인했습니다':'입력한 날짜가 실제 수행일임을 확인');
+    if(split)drawReports();else drawActualDates();
+    // Older values may include dates copied from an earlier month. Keep them visible,
+    // but require confirmation again after each edit.
+    const actualIsConfirmed=()=>Boolean(options.actual.trim())&&options.confirmedActual===options.actual;
+    const syncActualConfirmation=(focus=false)=>{
+      if(split){
+        const valid=options.parts.length>0 && options.parts.every(({date},i)=>date<=today && (!i || date>options.parts[i-1].date));
+        actualConfirm.disabled=!valid;
+        actualConfirm.checked=valid && actualIsConfirmed();
+        if(!valid)feedback.textContent=options.parts.length?'선택한 수행일을 중복 없이 날짜순으로 확인하세요.':'오늘까지 수행한 활동을 한 건 이상 선택하세요.';
+        return valid;
+      }
+      const index=dates.findIndex((d,i)=>!d || (i>0 && d<=dates[i-1]));
+      actualConfirm.disabled=index>=0;
+      actualConfirm.checked=index<0 && actualIsConfirmed();
+      if(index<0 || (dates.length===1 && !dates[0]))return true;
+      feedback.textContent=dates[index]?'실제 수행일을 중복 없이 날짜순으로 선택해 주세요.'
+        :model.activities?'활동별 실제 수행일을 선택해 주세요.':'빈 수행일을 선택하거나 삭제해 주세요.';
+      if(focus){
+        actualSection.open=true;
+        actualBox.querySelectorAll('input[type=date]')[index].focus();
+      }
+      return false;
+    };
+    actualConfirm.onchange=()=>{options.confirmedActual=actualConfirm.checked?options.actual:'';invalidate();};
+    syncActualConfirmation();
+    const photoGroup=split?el('div',undefined,'mcd-photos'):group;
+    if(split){
+      group.classList.add('mcd-report-options');
+      photoGroup.setAttribute('role','group');
+      photoGroup.setAttribute('aria-label','증빙사진');
+      group.append(photoGroup);
+    }
+    for(const [key,label] of [['safety','안전교육 사진'],['site','현장 사진'],['group','단체사진']]){
+      const wrap=el('label',undefined,'mcd-check'),cb=el('input');cb.type='checkbox';cb.checked=options.photos.includes(key);
+      cb.onchange=()=>{options.photos=options.photos.filter(x=>x!==key);if(cb.checked)options.photos.push(key);invalidate();};wrap.append(cb,label);photoGroup.append(wrap);
+    }
+    controls.className='mcd-output-sections';
+    const preview=button('미리보기',async()=>{
+      invalidate();const request=sequence;
+      if(!['notice','advance','quote'].includes(options.stage) && !syncActualConfirmation(true))return;
+      feedback.textContent='미리보기를 준비하고 있습니다.';
+      try{
+        const assets=await window.MonthlyClientDocumentDocx.loadAssets('monthly-stages-1');
+        const outputModel=split?{...model,activities:options.completedActivities,perfDate:options.parts[0].date,perfDates:options.parts.map(p=>p.date)}:model;
+        const blob=await makeStage(outputModel,company,options,assets);
+        const name=String(model.year).slice(2)+'년 '+model.month+'월 '+selectionTitle(options.stage)+'_'+company.key+(split?'_'+options.parts.map(p=>p.date).join('_'):'');
+        const {previewWord}=await import('./monthly-client-document-preview.mjs');
+        const bytes=await blob.arrayBuffer();
+        if(!available()||request!==sequence)return;
+        await previewWord(frame,bytes,name);
+        if(!available()||request!==sequence)return;
+        frame.hidden=false;
+        if(Array.from(frame.contentDocument.querySelectorAll('.sheet')).some(page=>page.offsetHeight>1124)){
+          feedback.textContent='A4 한 쪽을 초과한 문서가 있습니다. 활동 문구와 줄바꿈을 확인해 주세요.';
+          return;
+        }
+        draft?.refresh();
+        pair={blob,name};word.disabled=print.disabled=pdf.disabled=record?.status!=='confirmed';
+        feedback.textContent=word.disabled?'저장한 월을 확정하면 PDF·Word 다운로드와 인쇄를 사용할 수 있습니다.':split?'직인 PDF를 받은 뒤 메일을 직접 보내고 발송 완료를 눌러 주세요.':'';
+      }catch(error){
+        if(!available()||request!==sequence)return;
+        feedback.textContent=friendlyError(error);
+        if(['INVALID_BUNDLE_ISSUE_DATE','BUNDLE_ISSUE_BEFORE_PERFORMANCE'].includes(error.message)){
+          dateSection.open=true;bundleDateInput.focus();
+        }else if(['REQUIRED_ACTUAL_PERFORMANCE_DATES','UNCONFIRMED_ACTUAL_PERFORMANCE_DATES'].includes(error.message)){
+          actualSection.open=true;
+          (error.message==='UNCONFIRMED_ACTUAL_PERFORMANCE_DATES'?actualConfirm:actualBox.querySelector('input')).focus();
+        }
+      }
+    },true);
+    if (record?.status!=='confirmed') actions.append(button(company?'이 회사 출력 설정 저장':'전체 회사에 적용',async()=>{
+      if (!available() || busy || !syncActualConfirmation(true)) return;
+      const companies=structuredClone(output.companies || {});
+      if(company){
+        const individual={...saved};
+        for(const key of Object.keys(options))if(JSON.stringify(options[key])!==JSON.stringify(original[key]))individual[key]=options[key];
+        companies[company.id]=individual;
+      } else {
+        for(const key of Object.keys(options))if(JSON.stringify(options[key])!==JSON.stringify(original[key])){
+          shared[key]=options[key];for(const individual of Object.values(companies))delete individual[key];
+        }
+      }
+      state.common.documentOutput={month:sourceMonth,shared,companies};
+      dialog.close();
+      await saveMonth();
+    }));
+    let requiredWork;
+    if(step){
+      const settings=el('details');
+      settings.append(el('summary','세부 조정'));
+      stageField.remove();choices.remove();hint.remove();
+      if(step===1 && !model.activities && !options.work.trim()){
+        const work=controls.querySelector('textarea[aria-label="수행 내용 (줄마다 한 항목)"]');
+        requiredWork=work.closest('label');
+        requiredWork.remove();
+      }
+      if(step===2){
+        actualSection.remove();
+        actualSection.querySelector('summary').textContent='실제 수행일과 내용 확인';
+        actualSection.open=true;
+        group.prepend(actualBox);
+        if(!model.activities){
+          const work=controls.querySelector('textarea[aria-label="수행 내용 (줄마다 한 항목)"]');
+          if(work)actualBox.after(work.closest('label'));
+        }
+      }
+      settings.append(...controls.children);
+      if(requiredWork)controls.append(requiredWork);
+      if(step===2)controls.append(actualSection);
+      controls.append(settings);
+      pdf.textContent='직인 PDF 받기';
+      print.hidden=true;
+    }
+    if(draft)controls.append(draft);
+    if(company){
+      actions.append(preview,pdf,word,print);
+      if(done)actions.append(done.save);
+    }
+    actions.append(button('닫기',()=>dialog.close()));
+    form.append(el('h3',company?company.name+(step?' · '+step+'차 '+rounds[step]:' 발송 서류'):'서류 공통 설정'),controls,actions,feedback,frame);
+    if(split){
+      actions.classList.add('mcd-report-actions');
+      actions.prepend(feedback);
+      if(done)done.save.classList.add('mcd-record');
+    }
+    if(company && record?.status==='confirmed'){
+      actions.after(el('p','PDF 다운로드 시 각 서류에 직인이 자동으로 들어갑니다. 미리보기·Word·인쇄에는 직인이 없습니다.','help'));
+      if(!step)form.append(sentPdfPanel(company,sourceMonth,available));
+    }
+    dialog.append(form);root.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+    if(step===1 && !model.activities && !options.work.trim()){
+      feedback.textContent='수행 내용을 입력하고 미리보기를 눌러 주세요.';
+      form.querySelector('textarea').focus();
+      return;
+    }
+    if(step===2){if(!syncActualConfirmation())return;feedback.textContent='실제 수행일과 내용을 확인하고 미리보기를 눌러 주세요.';return;}
+    if(selectedDocument)preview.click();
+    else if(company)feedback.textContent='미리보기를 누르면 확정된 월의 PDF·Word 다운로드와 인쇄를 사용할 수 있습니다.';
+  }
+
+  function emailFor(company, calculation) {
+    return window.MonthlyClientDocumentEmail.dispatch({monthly:state.common,company,calculation,
+      options:outputOptions(state.common,company,activeMonthKey),documents:selections.advance});
   }
   function showEmail(company) {
     if (!currentCapability() || record?.status !== 'confirmed' || fingerprint() !== savedFingerprint) {
@@ -173,7 +1046,7 @@
     }
     let calculation;
     try { calculation = window.MonthlyClientDocumentCore.calculate(state.common, company); }
-    catch (error) { report(error.message, true); return; }
+    catch (error) { report(friendlyError(error), true); return; }
     if (calculation.warnings.length) { report(calculation.warnings.join(' '), true); return; }
     const generated = emailFor(company, calculation);
     const draftKey = `${company.id}:${calculation.yearMonth}`;
@@ -192,35 +1065,23 @@
     if (!dialog) {
       dialog = el('dialog', undefined, 'mcd-email-dialog app-authoring-dialog'); dialog.setAttribute('aria-labelledby', 'mcd-email-title');
       const form = el('form', undefined, 'app-authoring'); form.method = 'dialog';
-      form.append(el('h2', `${company.key} 메일 초안`, '',));
+      form.append(el('h2', `${company.key} 1차 메일 초안`, '',));
       form.firstChild.id = 'mcd-email-title';
       const stale = el('p', '문서 데이터가 변경되었습니다. 새 자동초안을 적용할 수 있습니다.', 'mcd-warning'); stale.dataset.mcdEmailStale = '1'; stale.hidden = true; form.append(stale);
       const subjectLabel = el('label', undefined, 'mcd-field'); subjectLabel.append(el('span', '제목'));
       const subject = el('input'); subject.type = 'text'; subject.dataset.emailSubject = '1'; subjectLabel.append(subject); form.append(subjectLabel);
       const bodyLabel = el('label', undefined, 'mcd-field'); bodyLabel.append(el('span', '본문'));
       const body = el('textarea'); body.rows = 18; body.dataset.emailBody = '1'; bodyLabel.append(body); form.append(bodyLabel);
-      const includePhotos = el('input'); includePhotos.type = 'checkbox'; includePhotos.checked = true; includePhotos.dataset.emailPhotos = '1';
-      const photoLabel = el('label', undefined, 'mcd-check'); photoLabel.append(includePhotos, el('span', '현장사진 첨부 안내 포함')); form.append(photoLabel);
       const attachments = el('ul'); attachments.dataset.emailAttachments = '1'; form.append(el('h3', '첨부 예정 목록'), attachments);
       const actions = el('div', undefined, 'mcd-actions');
+      const status=el('p');status.setAttribute('role','status');form.append(status);
       actions.append(button('새 자동초안 적용', () => applyNewEmailDraft(company, calculation), false),
-        button('제목 복사', () => copyText(subject.value), false), button('본문 복사', () => copyText(body.value), false),
+        button('제목 복사', () => copyText(subject,status), false), button('본문 복사', () => copyText(body,status), false),
         button('닫기', () => dialog.close(), false)); form.append(actions); dialog.append(form); document.body.append(dialog);
       emailState = { companyId: company.id, yearMonth: calculation.yearMonth, dialog, dirty: false, stale: false, sourceFingerprint: fingerprint() };
       emailDrafts.set(`${company.id}:${calculation.yearMonth}`, emailState);
       subject.addEventListener('input', () => { emailState.dirty = true; emailState.subject = subject.value; });
       body.addEventListener('input', () => { emailState.dirty = true; emailState.body = body.value; });
-      includePhotos.addEventListener('change', () => {
-        if (emailState.dirty) {
-          emailState.stale = true; dialog.querySelector('[data-mcd-email-stale]').hidden = false;
-          return;
-        }
-        const nextCalculation = window.MonthlyClientDocumentCore.calculate(state.common, company);
-        const next = emailFor(company, nextCalculation, includePhotos.checked);
-        subject.value = next.subject; body.value = next.body;
-        dialog.querySelector('[data-email-attachments]').replaceChildren(...next.attachments.map(item => el('li', item)));
-        emailState.subject = next.subject; emailState.body = next.body; emailState.sourceFingerprint = fingerprint();
-      });
     }
     emailState.companyId = company.id;
     emailState.yearMonth = calculation.yearMonth;
@@ -230,7 +1091,6 @@
     if (!existingState?.dirty) {
       subject.value = generated.subject; body.value = generated.body;
       emailState.subject = generated.subject; emailState.body = generated.body; emailState.sourceFingerprint = fingerprint();
-      dialog.querySelector('[data-email-photos]').checked = true;
       dialog.querySelector('[data-email-attachments]').replaceChildren(...generated.attachments.map(item => el('li', item)));
       emailState.stale = false;
     }
@@ -241,141 +1101,175 @@
   }
   function applyNewEmailDraft(company, calculation) {
     const currentCalculation = window.MonthlyClientDocumentCore.calculate(state.common, company);
-    const includePhotos = emailState.dialog.querySelector('[data-email-photos]').checked;
-    const generated = emailFor(company, currentCalculation, includePhotos), dialog = emailState.dialog;
+    const generated = emailFor(company, currentCalculation), dialog = emailState.dialog;
     dialog.querySelector('[data-email-subject]').value = generated.subject;
     dialog.querySelector('[data-email-body]').value = generated.body;
     dialog.querySelector('[data-email-attachments]').replaceChildren(...generated.attachments.map(item => el('li', item)));
     emailState.subject = generated.subject; emailState.body = generated.body; emailState.dirty = false;
     emailState.stale = false; emailState.sourceFingerprint = fingerprint(); dialog.querySelector('[data-mcd-email-stale]').hidden = true;
   }
-  async function copyText(value) {
-    try { await navigator.clipboard.writeText(value); report('클립보드에 복사했습니다.'); }
-    catch { report('클립보드에 접근할 수 없습니다. 텍스트를 선택해 직접 복사해 주세요.', true); }
+  async function copyText(input,status) {
+    if(!currentCapability() || !input.isConnected)return;
+    try { await navigator.clipboard.writeText(input.value); status.textContent='클립보드에 복사했습니다.'; }
+    catch { input.focus();input.select();status.textContent='선택된 내용을 직접 복사해 주세요.'; }
   }
 
+  let selectedTab = 'common', monthSource = '';
+  function editor(title, build, apply) {
+    const dialog = el('dialog', undefined, 'mcd-email-dialog app-authoring-dialog');
+    dialog.setAttribute('aria-label', title);
+    const form = el('form', undefined, 'app-authoring');
+    const grid = el('div', undefined, 'mcd-grid');
+    build(grid);
+    const actions = el('div', undefined, 'mcd-actions');
+    actions.append(button('취소', () => dialog.close()));
+    const submit = el('button', '적용', 'button primary'); submit.type = 'submit'; actions.append(submit);
+    form.append(el('h3', title), grid, actions);
+    form.onsubmit = event => {
+      event.preventDefault();
+      if (!currentCapability() || busy) return;
+      dialog.close(); apply();
+    };
+    dialog.append(form); root.append(dialog);
+    dialog.addEventListener('close', () => dialog.remove(), {once:true}); dialog.showModal();
+  }
+  function editFields(title, target, definitions, after) {
+    const draft = structuredClone(target);
+    editor(title, grid => {
+      for (const [label,key,type='text',opts={}] of definitions) {
+        grid.append(field(label,draft[key],type,value => {
+          draft[key] = type==='number' && value!=='' ? Number(value) : value;
+        },opts));
+      }
+    }, () => { Object.assign(target,draft); after(); });
+  }
+  const contractFields = [
+    ['수신 회사명','name','text',{required:true}], ['지분율(%)','share','number',{min:0,max:100,step:'any',required:true}],
+    ['계약 상한(명)','cap','number',{min:0,required:true}], ['적용 인원(자동 계산 시 비워 두세요)','override','number',{min:0}],
+    ['지급기한(일)','pay','number',{min:1,required:true}], ['문서 순번','seq','number',{min:1,max:99,required:true}]
+  ];
+  function editWork() {
+    const draft = structuredClone(state.common);
+    const dates = [...(draft.perfDates || [draft.perfDate])];
+    editor('수행 내용 수정', grid => {
+      grid.append(field('문서 작성일',draft.docDate,'date',v=>draft.docDate=v),
+        field('수행 장소',draft.place,'text',v=>draft.place=v));
+      const dateBox=el('div',undefined,'mcd-service-dates');grid.append(dateBox);
+      function drawDates() {
+        dateBox.replaceChildren();
+        dates.forEach((date,i)=>{
+          const row=el('div',undefined,'mcd-actions');
+          row.append(field('수행일 '+(i+1),date,'date',v=>dates[i]=v));
+          if(dates.length>1)row.append(button('삭제',()=>{dates.splice(i,1);drawDates();}));
+          dateBox.append(row);
+        });
+        if(performanceReady && dates.length<4) dateBox.append(button('+ 수행일 추가',()=>{dates.push('');drawDates();}));
+      }
+      drawDates();
+      if(performanceReady)grid.append(field('수행 내용',draft.workDescription,'textarea',v=>draft.workDescription=v));
+      grid.append(field('안전교육 방식',draft.educationMode || (draft.safety==='outdoor'?'outdoor':'indoor_video'),'select',v=>{draft.educationMode=v;draft.safety=v==='outdoor'?'outdoor':'indoor';},{choices:[['outdoor','현장 안전교육'],['indoor_hq','본사 실내 안전교육'],['indoor_video','영상 안전교육']]}),
+        field('공문 공통 문구',draft.note,'textarea',v=>draft.note=v));
+    },()=>{
+      draft.perfDate=dates[0]; if(performanceReady)draft.perfDates=dates;
+      const output=draft.documentOutput;
+      if(output) {
+        for(const settings of [output.shared,...Object.values(output.companies||{})].filter(Boolean)) {
+          if(draft.workDescription!==state.common.workDescription)delete settings.work;
+          if(draft.educationMode!==state.common.educationMode || draft.safety!==state.common.safety)delete settings.mode;
+          if(draft.docDate!==state.common.docDate)for(const k of ['noticeDate','quoteDate','reportDate'])delete settings[k];
+        }
+      }
+      state.common=draft;render();
+    });
+  }
+  function editPrograms() {
+    const extras=structuredClone(state.common.extras);
+    editor('추가 프로그램',grid=>{
+      function draw(){
+        grid.replaceChildren();
+        extras.forEach((extra,i)=>grid.append(field('프로그램 이름',extra.name,'text',v=>extra.name=v),
+          field('설명',extra.description,'text',v=>extra.description=v),button('삭제',()=>{extras.splice(i,1);draw();})));
+        grid.append(button('프로그램 추가',()=>{extras.push({name:'',description:''});draw();}));
+      }
+      draw();
+    },()=>{state.common.extras=extras;render();});
+  }
   function render() {
     if (!currentCapability() || !root?.isConnected || !state?.common) return;
+    updateEmailStaleness();
     root.replaceChildren();
-    root.append(el('header', undefined, 'mcd-header'));
-    root.querySelector('.mcd-header').append(el('p', '영업·매출 · 월별 문서', 'eyebrow'), el('h2', '거래처 문서 관리'),
-      el('p', '월별 snapshot을 저장하고 확정한 뒤 회사별 또는 4사 DOCX를 생성합니다.'));
-    const top = el('section', undefined, 'mcd-panel app-authoring'); top.append(el('h3', '기준 월'));
-    top.append(el('p', `${state.common.year}년 ${state.common.month}월`, 'mcd-current-month'));
-    const select = el('select'); select.dataset.mcdHistory = '1';
-    const options = [...state.history].sort((a,b) => `${b.year}-${b.month}`.localeCompare(`${a.year}-${a.month}`));
-    options.forEach(item => { const option = el('option', `${item.year}년 ${item.month}월 · ${item.status === 'confirmed' ? '확정' : '작성중'}`); option.value = monthKey(item.year,item.month); select.append(option); });
-    const prompt = el('option', '월을 선택하세요'); prompt.value = ''; select.prepend(prompt);
-    select.value = state.history.some(item => monthKey(item.year,item.month) === activeMonthKey) ? activeMonthKey : '';
-    select.addEventListener('change', () => {
-      if (fingerprint() !== savedFingerprint && !window.confirm('저장하지 않은 변경이 있습니다. 저장하지 않고 다른 월을 불러올까요?')) {
-        render(); return;
-      }
-      if (select.value) loadMonth(...select.value.split('-').map(Number)).catch(error => report(`월 불러오기 실패: ${friendlyError(error)}`, true));
-    });
-    top.append(field('저장된 월 불러오기', '', '', () => {})); top.lastChild.replaceChildren(el('span', '저장된 월 불러오기'), select);
-    top.append(el('p', `상태: ${record ? (record.status === 'confirmed' ? '확정' : '작성중') : '새 월 · 아직 저장 안 됨'} · revision ${revision}`, 'mcd-status-line'));
-    if (!newMonthTarget) newMonthTarget = { year: state.common.year, month: state.common.month };
-    const targetFields = el('div', undefined, 'mcd-grid');
-    targetFields.append(field('새 월 연도', newMonthTarget.year, 'number', value => { newMonthTarget.year = value === '' ? '' : Number(value); }, { min: 2000, max: 9999, required: true, scope: 'new-month' }),
-      field('새 월', newMonthTarget.month, 'number', value => { newMonthTarget.month = value === '' ? '' : Number(value); }, { min: 1, max: 12, required: true, scope: 'new-month' }));
-    top.append(targetFields);
-    const actions = el('div', undefined, 'mcd-actions');
-    const newDefault = button('회사 기본값으로 새 월 만들기', startNewMonth); newDefault.dataset.mcdNewMonth = '1';
-    const newCopy = button('지난달을 바탕으로 새 월 만들기', copyPrevious); newCopy.dataset.mcdNewMonth = '1';
-    actions.append(newDefault, newCopy);
-    top.append(el('p', '선택한 대상 월의 직전 월 설정을 가져옵니다. 예: 11월 생성 시 10월 설정 사용. 인원·장소·안전교육·비율·회사 설정은 복사하고 모든 수행일·환경정비 상세·월별 문구·추가 프로그램은 초기화합니다. 이미 저장된 대상 월은 덮어쓰지 않습니다.')); top.append(actions); root.append(top);
-
-    if (!performanceReady) root.append(el('p', '복수 수행일·작업 상세 입력은 DB 업데이트 적용 후 사용할 수 있습니다. 기존 확정 월의 원본 출력은 유지합니다.', 'mcd-warning'));
-    const commonPanel = el('section', undefined, 'mcd-panel app-authoring'); commonPanel.append(el('h3', '공통 입력'));
-    const lockNotice = el('div', undefined, 'mcd-lock-notice'); lockNotice.setAttribute('role', 'note');
-    lockNotice.append(el('p', record?.status === 'confirmed' ? '확정된 월입니다. 저장된 확정 내용을 보호하기 위해 입력을 잠갔습니다.' : '작성중입니다. 수정 → 저장 → 다시 확정 순서로 진행하세요.'));
-    if (record?.status === 'confirmed') { const unlock = button('확정 해제하고 수정', unconfirmMonth); unlock.dataset.mcdUnconfirm = '1'; lockNotice.append(unlock, el('p', '확정 해제 성공 후 수정할 수 있습니다. 수정 → 저장 → 다시 확정하세요.')); }
-    commonPanel.append(lockNotice);
-    const grid = el('div', undefined, 'mcd-grid');
-    const commonField = (label, key, type = 'text', opts = {}) => grid.append(field(label, state.common[key], type,
-      value => { state.common[key] = type === 'number' ? (value === '' ? '' : Number(value)) : value; changed(); }, opts));
-    commonField('문서 작성일', 'docDate', 'date', { required: true });
-    if (Array.isArray(state.common.perfDates)) {
-      const datesPanel = el('div', undefined, 'mcd-service-dates'); datesPanel.append(el('h4', '수행일 (복수 입력 가능)'));
-      state.common.perfDates.forEach((date, index) => {
-        const row = el('div', undefined, 'mcd-actions');
-        row.append(field(`수행일 ${index + 1}`, date, 'date', value => { state.common.perfDates[index] = value; state.common.perfDate = state.common.perfDates[0] || ''; changed(); }, { required: true }));
-        const remove = button('수행일 삭제', () => { state.common.perfDates.splice(index,1); state.common.perfDate = state.common.perfDates[0] || ''; render(); });
-        remove.disabled = !editableInput() || busy || state.common.perfDates.length === 1; row.append(remove); datesPanel.append(row);
-      });
-      const addDate = button('+ 수행일 추가', () => { state.common.perfDates.push(''); render(); }); addDate.disabled = !editableInput() || busy || state.common.perfDates.length >= 4; datesPanel.append(addDate, el('p', '최대 4회. 입력 순서대로 모든 수행일이 공문·견적서·보고서에 표시됩니다.'));
-      commonPanel.append(datesPanel, el('p', '3쪽 양식 안내: 장소 60자·작업 상세 160자, 월별 문구의 합계는 220자 공간 기준입니다. 줄바꿈 1개는 45자, 선택 프로그램 1개는 25자의 여유 공간으로 계산합니다. 범위를 넘으면 초안은 저장되며 확정·출력 전에 검토 안내를 표시합니다. 직인은 출력 후 직접 날인하세요.'));
-      commonField('환경정비·작업 상세', 'workDescription', 'textarea', { required: true, placeholder: '예: 농원 작업 구역 정돈, 잡초 제거 및 통행로 정리 (실제 수행한 내용 입력)' });
-    } else {
-      commonField('수행일', 'perfDate', 'date', { required: true });
-      if (record?.status === 'confirmed' && performanceReady) commonPanel.append(el('p', '기존 원본 양식의 확정 월입니다. 확정 해제 후 새 수행 입력을 작성·저장하면 새 양식을 사용합니다.'));
+    const common=state.common,locked=!editableInput();
+    const top=el('section',undefined,'mcd-panel');
+    top.append(el('h2',common.activities?'모회사 월간 업무':'참여기업 월간 서류'));
+    const picker=el('input');picker.type='month';picker.value=activeMonthKey;picker.disabled=busy;picker.setAttribute('aria-label','기준 월');
+    picker.onchange=async()=>{
+      const next=picker.value;picker.value=activeMonthKey;
+      if(!next || next===activeMonthKey || busy)return;
+      const change=()=>loadMonth(...next.split('-').map(Number)).catch(e=>report(friendlyError(e),true));
+      if(fingerprint()!==savedFingerprint) editor('저장하지 않고 월을 변경할까요?',g=>g.append(el('p','현재 월의 변경사항이 사라집니다.')),change);
+      else await change();
+    };
+    top.append(picker,el('p',record?(locked?'확정된 월':'작성 중'):monthSource,'mcd-status-line'));
+    const tabs=el('nav',undefined,'mcd-tabs');tabs.setAttribute('aria-label','입력 구분');
+    for(const [key,label] of [['common','공통 입력'],...state.companies.map(c=>[c.id,c.key])]){
+      const tab=button(label,()=>{selectedTab=key;render();});tab.setAttribute('aria-pressed',String(selectedTab===key));tabs.append(tab);
     }
-    commonField('수행 장소', 'place', 'text', { required: true });
-    grid.append(field('안전교육 방식', state.common.safety, 'select', value => { state.common.safety = value; changed(); }, { choices: [['outdoor','야외 현장 안전교육'], ['indoor','실내 안전교육(영상 교육)']] }));
-    commonField('중증 근로자(명)', 'severe', 'number', { min: 0, required: true }); commonField('경증 여성(명)', 'mildF', 'number', { min: 0, required: true });
-    commonField('경증 남성(명)', 'mildM', 'number', { min: 0, required: true }); commonField('부담기초액(원)', 'base', 'number', { min: 0, required: true });
-    commonField('지원비율(%)', 'rate', 'number', { min: 0, max: 100, step: '0.1', required: true });
-    commonPanel.append(grid, field('공문 2항 공통 문구', state.common.note, 'textarea', value => { state.common.note = value; changed(); }, { scope: 'snapshot' }));
-    const extras = el('div', undefined, 'mcd-extras');
-    state.common.extras.forEach((extra,index) => {
-      const row = el('div', undefined, 'mcd-grid mcd-extra');
-      const remove = button('삭제', () => { state.common.extras.splice(index,1); render(); }); remove.disabled = !editableInput() || busy;
-      row.append(field('추가 프로그램 이름', extra.name, 'text', value => { extra.name=value; changed(); }, { scope: 'snapshot' }),
-        field('설명', extra.description, 'text', value => { extra.description=value; changed(); }, { scope: 'snapshot' }),
-        remove); extras.append(row);
-    });
-    const addExtra = button('+ 프로그램 추가', () => { state.common.extras.push({ name:'', description:'' }); render(); });
-    addExtra.disabled = !editableInput() || busy; extras.append(addExtra); commonPanel.append(extras); root.append(commonPanel);
-
-    const companyPanel = el('section', undefined, 'mcd-panel app-authoring'); companyPanel.append(el('h3', '회사별 snapshot 설정'));
-    state.companies.forEach((company,index) => {
-      const card = el('article', undefined, `mcd-company${company.enabled ? '' : ' off'}`);
-      const title = el('h4'); const enabled = el('input'); enabled.type='checkbox'; enabled.checked=company.enabled;
-      enabled.disabled = record?.status === 'confirmed' || busy; enabled.dataset.mcdScope='snapshot';
-      enabled.addEventListener('change', () => {
-        company.enabled=enabled.checked;
-        if (!company.enabled) outputSelection.delete(company.id);
-        else outputSelection.add(company.id);
-        changed();
+    if(selectedTab==='common')top.append(dispatchBoard(locked));
+    top.append(tabs);root.append(top);
+    const panel=el('section',undefined,'mcd-panel app-authoring');root.append(panel);
+    const actions=el('div',undefined,'mcd-actions');
+    const edit=(label,fn)=>{const b=button(label,fn);b.disabled=locked||busy;actions.append(b);};
+    if(selectedTab==='common'){
+      if(performanceReady)edit(common.activities?'활동 계획 수정':'날짜별 활동 등록',editActivities);
+      if(common.activities){
+        panel.append(el('h3','월간 활동 계획'),el('p','공문 시행일 '+common.docDate));
+        for(const row of common.activities)panel.append(el('p',row.date+' · '+row.place+' · '+row.title));
+      }else panel.append(el('h3','전체 회사 공통 입력'),el('p',[common.place||'장소 미입력',...(common.perfDates||[common.perfDate]).filter(Boolean)].join(' · ')));
+      if(!common.activities)edit('수행 내용 수정',editWork);
+      if(performanceReady && !common.activities)edit('11월 발송 공문 기준 적용',()=>{
+        const baseline=novemberForm(common.year,common.month);
+        const site=common.place?.trim().replace(/\s+일원$/u,'');
+        const work=site ? baseline.workDescription.replace('팔용어울림운동장',()=>site)
+          : '지역사회 환경정비 — 폐기물 수거 및 환경 정비';
+        editor('11월 발송 공문 기준 적용',grid=>{
+          grid.append(el('p','공통 수행 문구만 변경합니다. 날짜·장소·안전교육·계산 기준·추가 프로그램·회사별 문구와 출력 설정은 유지됩니다. 별도 출력 문구가 입력된 서류는 해당 문구가 우선합니다.'),
+            el('p','현재: '+([common.noticeActivity,common.workDescription].filter(Boolean).join(' / ') || '미입력')),
+            el('p','적용 후: '+baseline.noticeActivity+' / '+work));
+        },()=>{
+          if(!editableInput())return;
+          Object.assign(common,{noticeActivity:baseline.noticeActivity,workDescription:work,noticeTextRevision:baseline.noticeTextRevision});
+          render();
+        });
       });
-      title.append(enabled, el('span', ` ${company.key} · 이 달 대상`)); card.append(title);
-      const fields = el('div', undefined, 'mcd-grid');
-      const companyField = (label,key,type='text',opts={}) => fields.append(field(label,company[key],type,value=>{company[key]=type==='number'?(value===''?'':Number(value)):value;changed();},{...opts,scope:'snapshot'}));
-      companyField('수신 상호(등록증 표기)','name','text',{required:true}); companyField('지분율(%)','share','number',{min:0,max:100,step:'0.1',required:true});
-      companyField('계약 상한(명)','cap','number',{min:0,required:true}); companyField('적용 인원 override (비우면 자동)','override','number',{min:0});
-      companyField('지급기한(일)','pay','number',{min:1,required:true}); companyField('문서 순번','seq','number',{min:1,max:99,required:true});
-      companyField('공문 2항 개별 문구','note','textarea'); card.append(fields);
-      const companyActions = el('div', undefined, 'mcd-actions');
-      const getCalculation = () => window.MonthlyClientDocumentCore.calculate(state.common,company);
-    const companyDocx = button('DOCX 받기', async () => { try { await downloadCompanies([company]); } catch (error) { report(error.message,true); } });
-      companyDocx.dataset.mcdDocxOne = '1'; companyDocx.dataset.companyId = company.id; companyDocx.disabled = !company.enabled;
-      const emailButton = button('메일 초안', () => showEmail(company)); emailButton.disabled = !company.enabled;
-      const outputCheck = el('input'); outputCheck.type='checkbox';
-      outputCheck.checked = company.enabled && outputSelection.has(company.id);
-      outputCheck.disabled = busy || !company.enabled;
-      outputCheck.addEventListener('change', () => {
-        if (outputCheck.checked) outputSelection.add(company.id);
-        else outputSelection.delete(company.id);
-        drawSummary();
-      });
-      const outputLabel = el('label', undefined, 'mcd-check'); outputLabel.append(outputCheck, el('span', '합본에 포함'));
-      companyActions.append(outputLabel, companyDocx, emailButton); card.append(companyActions); companyPanel.append(card);
-    }); root.append(companyPanel);
-    const defaultsPanel = el('details', undefined, 'mcd-panel app-authoring'); defaultsPanel.open = defaultsOpen;
-    defaultsPanel.addEventListener('toggle', () => { defaultsOpen = defaultsPanel.open; }); defaultsPanel.dataset.mcdCompanyDefaults='1';
-    defaultsPanel.append(el('summary', '현재 회사 기본값'), el('p', '새 월을 빈 상태로 시작할 때 사용하는 기본 설정입니다. 이미 열린 월 snapshot에는 적용되지 않습니다.'));
-    state.defaultsDraft.forEach(company => {
-      const card = el('article', undefined, 'mcd-company-default'); card.append(el('h4', company.key));
-      const fields = el('div', undefined, 'mcd-grid');
-      const defaultField = (label,key,type='text',opts={}) => fields.append(field(label,company[key],type,value=>{company[key]=type==='number'?(value===''?'':Number(value)):value;},{...opts,scope:'company-default'}));
-      defaultField('기본 수신 상호','name','text',{required:true}); defaultField('기본 지분율(%)','share','number',{min:0,max:100,step:'0.1',required:true});
-      defaultField('기본 계약 상한(명)','cap','number',{min:0,required:true}); defaultField('기본 적용 인원 override','override','number',{min:0});
-      defaultField('기본 지급기한(일)','pay','number',{min:1,required:true}); defaultField('기본 문서 순번','seq','number',{min:1,max:99,required:true});
-      card.append(fields); defaultsPanel.append(card);
-    });
-    const defaultsActions = el('div', undefined, 'mcd-actions'); defaultsActions.append(button('현재 회사 기본값 저장', saveDefaults));
-    defaultsPanel.append(defaultsActions); root.append(defaultsPanel);
+      edit('서류 공통 설정',()=>openCompanyOutput(null));
+      edit('계산 기준 수정',()=>editFields('계산 기준 수정',common,[
+        ['중증 근로자(명)','severe'],['경증 여성(명)','mildF'],['경증 남성(명)','mildM'],['부담기초액(원)','base'],['지원비율(%)','rate']
+      ].map(([l,k])=>[l,k,'number',{min:0,required:true,...(k==='rate'?{max:100,step:'any'}:{})}]),render));
+      if(!common.activities)edit('추가 프로그램',editPrograms);
+    } else {
+      const company=state.companies.find(c=>c.id===selectedTab);
+      panel.append(el('h3',company.name),el('p',`지분율 ${company.share}% · 계약 상한 ${company.cap}명 · 지급기한 ${company.pay}일`));
+      const enabled=field('이번 달 작성 대상','','checkbox',v=>{company.enabled=v;if(v)outputSelection.add(company.id);else outputSelection.delete(company.id);render();},{checked:company.enabled});
+      panel.append(enabled);
+      edit('이번 달 회사 정보 수정',()=>editFields('이번 달 회사 정보 수정',company,[...contractFields,['회사별 공문 문구','note','textarea']],render));
+      const defaults=state.defaultsDraft.find(c=>c.id===company.id);
+      actions.append(button('회사 기본값 수정',()=>editFields(company.key+' 기본값 수정',defaults,contractFields,saveDefaults)));
+      const output=button('발송 서류 미리보기',()=>openCompanyOutput(company));output.disabled=!company.enabled;
+      const email=button('메일 초안',()=>showEmail(company));email.disabled=!locked||!company.enabled;
+      const check=field(common.activities?'이 회사를 일괄 출력에 포함':'이 회사를 여러 회사 합본에 포함','','checkbox',v=>{if(v)outputSelection.add(company.id);else outputSelection.delete(company.id);drawSummary();},{scope:'selection',checked:outputSelection.has(company.id)});
+      check.querySelector('input').disabled=!company.enabled;
+      const word=button(common.activities?'공문 ZIP':'회사 서류 모음 받기',()=>downloadCompanies([company]).catch(e=>report(friendlyError(e),true)));
+      word.dataset.mcdDocxOne='1';word.dataset.companyId=company.id;
+      const singles=el('div',undefined,'mcd-actions');
+      const advance=button('공문 + 견적서 합본',()=>openCompanyOutput(company,'advance'),true);
+      advance.disabled=!company.enabled;
+      singles.append(advance);
+      for(const [kind,title] of [['notice','공문'],['quote','견적서'],['report','용역 수행 결과보고서']]){
+        const one=button(title,()=>openCompanyOutput(company,kind));one.disabled=!company.enabled;singles.append(one);
+      }
+      panel.append(el('h4','서류 바로 열기'),singles,check);actions.append(output,email,word);
+    }
+    panel.append(actions);
     const resultPanel = el('section', undefined, 'mcd-panel app-authoring'); resultPanel.append(el('h3', '계산 요약'));
     const warnings = el('div'); warnings.id='mcd-warnings'; warnings.dataset.mcdWarnings='1'; warnings.setAttribute('role','alert'); resultPanel.append(warnings);
     const summary = el('div'); summary.dataset.mcdSummary='1'; resultPanel.append(summary);
@@ -383,11 +1277,18 @@
     const save = button('저장', saveMonth, true); save.dataset.mcdSave='1';
     const confirm = button('확정', confirmMonth, true); confirm.dataset.mcdConfirm='1';
     const unconfirm = button('확정 해제', unconfirmMonth); unconfirm.dataset.mcdUnconfirm='1';
-    const docxAll = button('선택 회사 DOCX 합본', async () => { try {
+    const docxAll = button(common.activities?'선택 회사 공문 ZIP':'선택 회사 서류 모음', async () => { try {
       const selected = state.companies.filter(company => company.enabled && outputSelection.has(company.id));
       await downloadCompanies(selected);
-    } catch(error){ report(error.message,true); } }); docxAll.dataset.mcdDocxAll='1';
-    outputActions.append(save,confirm,unconfirm,docxAll); resultPanel.append(outputActions); root.append(resultPanel);
+    } catch(error){ report(friendlyError(error),true); } }); docxAll.dataset.mcdDocxAll='1';
+    if(common.activities && locked){
+      outputActions.append(button('선택 회사 공문·견적서 ZIP',async()=>{
+        const selected=state.companies.filter(c=>c.enabled&&outputSelection.has(c.id));
+        if(!selected.length)return report('회사를 선택하세요.',true);
+        try{await downloadCompanies(selected,'advance');}catch(error){report(friendlyError(error),true);}
+      }));
+    }
+    outputActions.append(...(locked?[unconfirm]:[save,confirm]),docxAll); if(locked){confirm.hidden=true;save.hidden=true;outputActions.append(confirm,save);} resultPanel.append(outputActions); root.append(resultPanel);
     const notice = el('p', undefined, 'mcd-inline-status'); notice.dataset.mcdStatus='1'; notice.hidden=true; root.append(notice); statusNode = notice;
     drawSummary();
   }
@@ -404,16 +1305,19 @@
     if (request !== authoritySequence || !currentCapability()) throw new Error('MENU_AUTHORITY_CHANGED');
     return result;
   }
-  async function loadData() {
+  async function loadData(selection = {}) {
     if (!currentCapability()) throw new Error('FORBIDDEN');
     const data = await rpc('monthly_client_documents_get');
     performanceReady = data.performanceVersion === 2;
     state = { defaults: data.defaults || [], defaultsDraft: (data.defaults || []).map(item => ({ ...item })), history: data.months || [], common: null, companies: null };
     if (!ids.every(id => state.defaults.some(item => item.id === id))) throw new Error('회사 기본값을 불러오지 못했습니다.');
-    const now = new Date(); const month = now.getMonth() + 1;
-    await loadMonth(now.getFullYear(), month, false);
+    const today = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Seoul',year:'numeric',month:'2-digit'}).format(new Date());
+    const requestedMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(selection.month || '') && Number(selection.month.slice(0,4)) >= 2000;
+    const [year, month] = (requestedMonth ? selection.month : today).split('-').map(Number);
+    await loadMonth(year, month, false);
+    selectedTab = state.companies.some(company => company.id === selection.companyId) ? selection.companyId : 'common';
   }
-  async function loadMonth(year, month, redraw = true, requireNew = false) {
+  async function loadMonth(year, month, redraw = true) {
     if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12 || year < 2000 || year > 9999) return report('연도와 월을 확인하세요.', true);
     const request = ++loadSequence;
     const updateScreen = redraw && root && state?.common;
@@ -421,16 +1325,62 @@
     try {
       const result = await rpc('monthly_client_documents_get_month', { p_year: year, p_month: month });
       if (request !== loadSequence) return;
-      if (requireNew && result) throw new Error('MONTH_ALREADY_EXISTS');
+      let values=result?.payload || defaultsToMonth(state.defaults,year,month);
+      monthSource='새 월 · 회사별 기본값 적용';
+      if(!result){
+        const prevMonth=month===1?12:month-1,prevYear=month===1?year-1:year;
+        const previous=await rpc('monthly_client_documents_get_month',{p_year:prevYear,p_month:prevMonth});
+        if(request!==loadSequence)return;
+        // The first December draft uses the actual November dispatch as its source.
+        const useNovemberForm=performanceReady && (!previous?.payload?.common ||
+          (year===2026 && month===12 && !previous.payload.common.noticeActivity));
+        if(useNovemberForm){
+          Object.assign(values.common,novemberForm(year,month));
+          monthSource='새 월 · 11월 발송 공문 기준';
+        }
+        else if(previous?.payload?.common){
+          const prior=structuredClone(previous.payload.common),key=monthKey(year,month);
+          const shift=date=>/^\d{4}-\d{2}-\d{2}$/.test(date||'') ? key+'-'+String(Math.min(Number(date.slice(-2)),new Date(year,month,0).getDate())).padStart(2,'0') : '';
+          for(const k of ['docDate','perfDate','noticeDate','quoteDate','reportDate'])if(prior[k])prior[k]=shift(prior[k]);
+          if(Array.isArray(prior.perfDates))prior.perfDates=[...new Set(prior.perfDates.map(shift))];
+          if(prior.activities){
+            prior.activities.forEach(row=>row.date='');
+            prior.perfDates=prior.activities.map(()=>'');
+            prior.perfDate=prior.docDate='';
+            prior.note='';
+            delete prior.documentOutput;
+            prior.photoSets=[];
+            prior.promotion={status:'none'};
+          }
+          if(Array.isArray(prior.actualPerfDates))prior.actualPerfDates=[];
+          if(prior.documentOutput){
+            prior.documentOutput.month=key;
+            for(const settings of [prior.documentOutput.shared,...Object.values(prior.documentOutput.companies||{})].filter(Boolean)){
+              for(const k of ['noticeDate','quoteDate','reportDate'])if(settings[k])settings[k]=shift(settings[k]);
+              delete settings.bundleIssueDate;
+              delete settings.actual;delete settings.confirmedActual;
+              if(settings.name===prevMonth+'월 지역사회 환경정화(청소) 용역')delete settings.name;
+            }
+          }
+          if(performanceReady && !prior.workDescription?.trim() && !prior.place?.trim()){
+            const baseline=novemberForm(year,month);
+            Object.assign(prior,baseline,{perfDates:[baseline.perfDate]});
+          }
+          values.common=prior;
+          for(const company of values.companies)company.note=prior.activities?'':previous.payload.companies?.find(c=>c.id===company.id)?.note || '';
+          monthSource='새 월 · 전월 공통 기록과 회사별 기본값 적용';
+        }
+      }
       record = result || null; revision = Number(record?.revision || 0);
-      const payload = record?.payload;
-      const values = payload?.common ? payload : defaultsToMonth(state.defaults,year,month);
       state.common = { ...commonFromDefaults(year,month), ...values.common, year, month, extras: Array.isArray(values.common.extras) ? values.common.extras : [] };
       if (performanceReady && (!record || record.status !== 'confirmed' || record.templateVersion === 'client-template-2')) enablePerformanceInputs();
       state.companies = ids.map(id => ({ ...state.defaults.find(item=>item.id===id), ...(values.companies || []).find(item=>item.id===id), enabled: (values.companies || []).find(item=>item.id===id)?.enabled ?? true }));
       outputSelection = new Set(state.companies.filter(company => company.enabled).map(company => company.id));
       activeMonthKey = monthKey(year, month);
       savedFingerprint = fingerprint();
+      if(performanceReady && year===2026 && month===12 && record && record.status!=='confirmed'){
+        restoreDecemberNotice(state.common);
+      }
     } finally {
       if (updateScreen && request === loadSequence) { busy=false; render(); }
     }
@@ -439,14 +1389,14 @@
     let message = '', isError = false;
     try {
       assertActiveMonth();
-      if (state.common.perfDates !== undefined && !performanceReady) throw new Error('복수 수행일 DB 업데이트 적용을 확인해 주세요.');
+      if (state.common.perfDates !== undefined && !performanceReady) throw new Error('여러 수행일을 저장할 수 없습니다. 월을 다시 열어 주세요.');
       state.common = window.MonthlyClientDocumentCore.normalizeCommon(state.common, {requireReady:false});
       busy=true; drawSummary();
       const response = await rpc('monthly_client_documents_save', { p_year: state.common.year, p_month: state.common.month,
         p_payload: { common: state.common, companies: state.companies }, p_expected_revision: revision });
       record = response; revision = Number(response.revision); state.history = await rpc('monthly_client_documents_list');
-      savedFingerprint = fingerprint(); message = '월별 snapshot을 저장했습니다.';
-    } catch(error) { message = `저장 실패: ${error.message || error}`; isError = true; }
+      savedFingerprint = fingerprint(); message = '월별 서류를 저장했습니다.';
+    } catch(error) { message = `저장 실패: ${friendlyError(error)}`; isError = true; }
     finally { busy=false; render(); report(message, isError); }
   }
   async function confirmMonth() {
@@ -467,35 +1417,79 @@
       record=response; revision=Number(response.revision); if (performanceReady) enablePerformanceInputs(); state.history=state.history.map(item => monthKey(item.year,item.month) === activeMonthKey ? {...item,status:record.status,revision} : item); savedFingerprint=fingerprint(); message='확정을 해제했습니다.'; }
     catch(error){message=`확정 해제 실패: ${friendlyError(error)}`;isError=true;} finally{busy=false;render();report(message,isError);}
   }
-  async function startNewMonth() {
-    if (busy) return;
-    if (fingerprint() !== savedFingerprint && !window.confirm('저장하지 않은 snapshot 변경이 있습니다. 저장하지 않고 새 빈 월을 시작할까요?')) return;
-    const year=Number(newMonthTarget?.year), month=Number(newMonthTarget?.month);
-    try { await loadMonth(year,month,true,true); }
-    catch(error) { report(`새 월 시작 실패: ${friendlyError(error)}`,true); }
-  }
-  async function copyPrevious() {
-    if (busy) return;
-    if (fingerprint() !== savedFingerprint && !window.confirm('저장하지 않은 변경이 있습니다. 저장하지 않고 지난달 snapshot에서 새 월을 만들까요?')) return;
-    const year=Number(newMonthTarget?.year), month=Number(newMonthTarget?.month);
-    let message='',isError=false;
-    try { busy=true; drawSummary(); await rpc('monthly_client_documents_copy_previous',{p_year:year,p_month:month}); await loadMonth(year,month,false); state.history=await rpc('monthly_client_documents_list'); message='지난달 설정을 복사해 새 작성중 월을 만들었습니다.'; }
-    catch(error){message=`월 복사 실패: ${friendlyError(error)}`;isError=true;} finally{busy=false;render();report(message,isError);}
-  }
   async function saveDefaults() {
     let message='',isError=false;
-    try { await rpc('monthly_client_documents_save_company_defaults',{p_company_defaults:state.defaultsDraft.map(({id,key,name,share,cap,override,pay,seq})=>({id,key,name,share,cap,override,pay,seq}))}); state.defaults=await rpc('monthly_client_documents_company_defaults'); state.defaultsDraft=state.defaults.map(item=>({...item})); message='현재 회사 기본값을 저장했습니다. 열린 월 snapshot은 변경하지 않았습니다.'; }
+    try { await rpc('monthly_client_documents_save_company_defaults',{p_company_defaults:state.defaultsDraft.map(({id,key,name,share,cap,override,pay,seq})=>({id,key,name,share,cap,override,pay,seq}))}); state.defaults=await rpc('monthly_client_documents_company_defaults'); state.defaultsDraft=state.defaults.map(item=>({...item})); message='현재 회사 기본값을 저장했습니다. 다음 새 월부터 적용됩니다.'; }
     catch(error){message=`기본값 저장 실패: ${friendlyError(error)}`;isError=true;}
     render(); report(message,isError);
   }
-  async function open() {
+  async function open(selection = {}) {
     if (!currentCapability()) return;
     const request = ++authoritySequence;
     const main=document.getElementById('dashboard-main'); if(!main) return;
-    main.replaceChildren(); root=el('div',undefined,'monthly-client-documents'); main.append(root);
+    singleDocuments = null;
+    const workspace=el('section',undefined,'service-document-workspace');
+    const navigation=el('nav',undefined,'mcd-actions');
+    navigation.setAttribute('aria-label','용역 서류 유형');
+    const regular=el('div',undefined,'monthly-client-documents');
+    const single=el('div',undefined,'monthly-client-documents');
+    single.hidden=true;
+    root=regular;
+    let singleLoading=false;
+    const simulation=el('div',undefined,'monthly-client-documents parent-sim');
+    let simulationKey='', loadingSimulation=false;
+    function showSingle(enabled, planning=false){
+      simulation.hidden=!planning;
+      regular.hidden=enabled||planning;
+      single.hidden=!enabled;
+      regularTab.setAttribute('aria-pressed',String(!enabled&&!planning));
+      simulationTab.setAttribute('aria-pressed',String(planning));
+      singleTab.setAttribute('aria-pressed',String(enabled));
+    }
+    const regularTab=button('정기 용역',()=>showSingle(false));
+    const singleTab=button('단건 의뢰',async()=>{
+      showSingle(true);
+      if(singleDocuments||singleLoading)return;
+      singleLoading=true;
+      single.replaceChildren(el('p','단건 의뢰를 불러오는 중입니다.','message'));
+      try{
+        const {mountSingleServiceDocuments}=await import('./erp-single-service-documents.mjs');
+        if(request!==authoritySequence||!workspace.isConnected||!currentCapability())return;
+        singleDocuments=mountSingleServiceDocuments(single,rpc);
+      }catch{
+        single.replaceChildren(el('p','단건 의뢰를 열지 못했습니다. 다시 눌러 주세요.','message error'));
+      }finally{singleLoading=false;}
+    });
+    const simulationTab=button('모회사 시뮬레이터',async()=>{
+      showSingle(false,true);
+      if(loadingSimulation||!currentCapability())return;
+      if(!state?.common||busy){
+        simulation.replaceChildren(el('p','월 자료를 불러온 뒤 다시 눌러 주세요.'));
+        simulationKey='';
+        return;
+      }
+      const key=fingerprint();
+      if(key===simulationKey)return;
+      loadingSimulation=true;
+      simulationKey='';
+      simulation.replaceChildren(el('p','계산 화면을 준비하고 있습니다.'));
+      try{
+        const {mountSimulator}=await import('./monthly-client-simulator.mjs');
+        if(request!==authoritySequence||!workspace.isConnected||!currentCapability())return;
+        mountSimulator(simulation,state.common,state.companies,()=>request===authoritySequence&&currentCapability());
+        simulationKey=key;
+      }catch{
+        simulation.replaceChildren(el('p','계산 화면을 열지 못했습니다. 정기 용역 입력값을 확인한 뒤 다시 눌러 주세요.','message error'));
+      }finally{loadingSimulation=false;}
+    });
+    simulationTab.disabled=true;
+    navigation.append(regularTab,singleTab,simulationTab);
+    showSingle(false);
+    workspace.append(navigation,regular,single,simulation);
+    main.replaceChildren(workspace);
     statusNode=el('p','정보를 불러오는 중입니다.','mcd-inline-status'); root.append(statusNode);
-    try { await loadData(); if (request === authoritySequence) render(); }
-    catch(error){ if (request === authoritySequence) report(`화면을 불러오지 못했습니다: ${error.message || error}`,true); }
+    try { await loadData(selection); if (request === authoritySequence) { render(); simulationTab.disabled=!state?.common; } }
+    catch(error){ if (request === authoritySequence) report(`화면을 불러오지 못했습니다. ${friendlyError(error)}`,true); }
   }
   document.addEventListener('taejang-menu-authority-changed', () => {
     if (window.TaejangMenuAuthority?.allowed(CAPABILITY, true) !== false) return;
@@ -505,11 +1499,13 @@
       draft?.dialog?.remove();
     }
     emailDrafts.clear(); emailState = null; state = null; record = null;
-    revision = 0; savedFingerprint = ''; activeMonthKey = ''; newMonthTarget = null;
-    outputSelection.clear(); busy = false; defaultsOpen = false; performanceReady = false;
-    if (root?.isConnected) root.replaceChildren(el('p', '거래처 문서 관리 권한이 회수되었거나 확인되지 않습니다.', 'message'));
+    revision = 0; savedFingerprint = ''; activeMonthKey = ''; selectedTab='common';
+    outputSelection.clear(); busy = false; performanceReady = false;
+    if (root?.isConnected) root.parentElement.replaceChildren(el('p', '용역 서류 권한이 회수되었거나 확인되지 않습니다.', 'message'));
+    singleDocuments = null;
     root = null; statusNode = null;
   });
   document.addEventListener('taejang-monthly-client-documents-open', open);
-  window.MonthlyClientDocuments = Object.freeze({ open });
+  window.MonthlyClientDocuments = Object.freeze({ open, hasUnsavedChanges:()=>Boolean(singleDocuments?.hasUnsavedChanges() || (state?.common && root?.isConnected && fingerprint()!==savedFingerprint)) });
 })();
+

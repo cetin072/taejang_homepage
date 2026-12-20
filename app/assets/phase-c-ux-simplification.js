@@ -33,10 +33,6 @@
       [data-phase-c-publication-dashboard] { display:none !important; }
       .phase-c-edit-page { max-width: 980px; }
       .phase-c-edit-page .promotion-form { max-width: 900px; }
-      .phase-c-homepage-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin:0 0 20px; }
-      .phase-c-homepage-action { min-height:130px; padding:18px; border:1px solid var(--app-border); border-radius:14px; background:#fff; text-align:left; box-shadow:0 5px 16px rgba(22,53,38,.04); }
-      .phase-c-homepage-action strong { display:block; margin-bottom:8px; font-size:1.05rem; }
-      @media (max-width:760px) { .phase-c-homepage-actions { grid-template-columns:1fr; } }
     `;
     document.head.append(style);
   }
@@ -118,6 +114,7 @@
       const workspace = await app().rpc('get_my_promotion_workspace');
       const item = Array.isArray(workspace?.review_items) ? workspace.review_items[index] : null;
       if (!item?.content_id) throw new Error('검토할 홍보자료를 찾지 못했습니다.');
+      if (await window.TaejangLoadArticleEditor?.() === false || !card.isConnected) return;
       pendingLeadEdit = await app().rpc('get_promotion_review_detail', { p_content_id: item.content_id });
       desiredMode = 'lead-edit';
       document.dispatchEvent(new CustomEvent('taejang-open-promotion-workspace', { detail: { mode: 'lead-edit' } }));
@@ -169,12 +166,14 @@
     date.value = detail.requested_publish_date || '';
 
     form.append(field('제목', title), field('본문', body));
+    globalThis.TaejangArticleEditor?.mount(body, { getMedia: () => Array.isArray(detail.public_media) ? detail.public_media : [], getTitle: () => title.value, item: detail });
     if (detail.content_type === 'external_content') form.append(field('외부 링크', external));
     form.append(field('게시 희망일', date));
     const actions = document.createElement('div');
     actions.className = 'quick-links';
     actions.append(
       button('수정본 저장', async () => {
+        if (globalThis.TaejangArticleEditor && !globalThis.TaejangArticleEditor.valid(body)) return;
         if (!form.reportValidity()) return;
         try {
           await app().rpc('lead_replace_promotion_revision', {
@@ -204,41 +203,6 @@
     if (top) top.textContent = '홍보 업무';
   }
 
-  function enhanceHomepageManagement() {
-    if (route() !== 'promotion_lead') return;
-    const target = main();
-    if (!target) return;
-    const heading = target.querySelector('.dashboard-intro h2')?.textContent.trim() || '';
-    if (heading !== '글·사진 수정 요청') return;
-    const formWrap = target.querySelector('.homepage-change-form-wrap');
-    const form = formWrap?.querySelector('form');
-    if (!formWrap || !form || target.querySelector('[data-phase-c-homepage-actions]')) return;
-
-    const actions = document.createElement('section');
-    actions.className = 'phase-c-homepage-actions';
-    actions.dataset.phaseCHomepageActions = '1';
-    const kindSelect = [...form.querySelectorAll('select')].find(select =>
-      [...select.options].some(option => option.value === 'text') && [...select.options].some(option => option.value === 'image')
-    );
-    const choose = (kind) => {
-      if (!kindSelect) return;
-      kindSelect.value = kind;
-      kindSelect.dispatchEvent(new Event('change', { bubbles: true }));
-      formWrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    };
-    const textCard = button('', () => choose('text'), true);
-    textCard.className = 'phase-c-homepage-action';
-    textCard.append(text('strong', '홈페이지 글 수정'), text('span', '수정할 페이지와 섹션을 고른 뒤 새 문구를 입력합니다.'));
-    const photoCard = button('', () => choose('image'), true);
-    photoCard.className = 'phase-c-homepage-action';
-    photoCard.append(text('strong', '홈페이지 사진 수정'), text('span', '수정할 페이지와 사진 영역을 고른 뒤 변경 요청을 작성합니다.'));
-    actions.append(textCard, photoCard);
-    formWrap.before(actions);
-
-    const title = formWrap.querySelector(':scope > h2');
-    if (title) title.textContent = '홈페이지 글·사진 수정';
-  }
-
   function apply() {
     if (applying) return;
     applying = true;
@@ -248,7 +212,6 @@
       presentationForStaffEdit();
       ensureFreshWrite();
       renderLeadEditPage();
-      enhanceHomepageManagement();
     } finally {
       applying = false;
     }
@@ -263,7 +226,6 @@
 
   document.addEventListener('taejang-app-ready', () => setTimeout(apply, 220));
   document.addEventListener('taejang-dashboard-refresh', () => setTimeout(apply, 240));
-  document.addEventListener('taejang-open-homepage-content', () => setTimeout(apply, 240));
 
   document.addEventListener('click', event => {
     const targetButton = event.target.closest('button');

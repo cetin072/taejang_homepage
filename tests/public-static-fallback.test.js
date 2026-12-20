@@ -37,7 +37,11 @@ assert.match(archiveFallback, /naver-blog-224449863266/);
 assert.match(archiveFallback, /2026-10-28/);
 assert.match(archiveFallback, /https:\/\/blog.naver.com\/taejang-official\//);
 const activityFallback = assertFallbackCards(activities, 'activities', 3);
-const workplaceFallback = assertFallbackCards(workplace, 'workplace', 3);
+// The curated index remains complete without JS and links across existing collections.
+assert.equal((workplace.match(/class="workplace-job"/g) || []).length, 4);
+for (const href of ['minhwa-gallery.html', 'terrarium.html', 'community-esg-records.html', 'workplace/packing-care.html', 'workplace/work-together.html', 'farm.html']) {
+  assert.ok(workplace.includes('href="' + href + '"'), 'workplace index keeps its static destination: ' + href);
+}
 
 const communityStart = community.indexOf('data-static-fallback="community-esg"');
 assert.ok(communityStart >= 0, 'community-esg fallback 표시가 있어야 합니다');
@@ -53,9 +57,9 @@ assert.match(communityFallback, /activities\/environment-cleanup-fifth\.html/);
 assert.doesNotMatch(index, /data-recent-activities\s+hidden/, '메인 활동 기록은 JS 없이도 표시되어야 합니다');
 
 const approvedActivityTitles = [
-  '두 번째 환경정비 활동을 진행했습니다',
-  '테라리움 제조사업을 시작합니다',
-  '태장의 새로운 사업장이 문을 열었습니다'
+  '짝을 지어 함께 가꾼 팔용근린공원',
+  '미담농원에서 수확과 정리 봉사를 함께했습니다',
+  '환경정화와 버스킹 공연을 함께한 하루'
 ];
 for (const title of approvedActivityTitles) {
   assert.match(content, new RegExp(`title: "${title}"`), `${title}은 승인된 content.js 원본에 존재해야 합니다`);
@@ -64,7 +68,7 @@ for (const title of approvedActivityTitles) {
   assert.match(activityFallback, new RegExp(title), `${title}은 활동 목록 fallback에 있어야 합니다`);
 }
 
-for (const title of ['다섯 번째 환경정비 활동을 진행했습니다', '네 번째 환경정비 활동을 진행했습니다', '세 번째 환경정비 활동을 진행했습니다']) {
+for (const title of ['짝을 지어 함께 가꾼 팔용근린공원', '미담농원에서 수확과 정리 봉사를 함께했습니다', '환경정화와 버스킹 공연을 함께한 하루']) {
   assert.match(content, new RegExp(`title: "${title}"`), `${title}은 승인된 content.js 원본에 존재해야 합니다`);
   assert.match(communityFallback, new RegExp(title), `${title}은 community-esg fallback에 있어야 합니다`);
 }
@@ -76,11 +80,12 @@ const approvedWorkplaceTitles = [
 ];
 for (const title of approvedWorkplaceTitles) {
   assert.match(content, new RegExp(`title: "${title}"`), `${title}은 승인된 content.js 원본에 존재해야 합니다`);
-  assert.match(workplaceFallback, new RegExp(title), `${title}은 일터 fallback에 있어야 합니다`);
+
 }
 
 // Runtime success replaces the baseline rather than appending duplicate cards.
-assert.match(homePreviews, /container\.replaceChildren\(\.\.\.visibleItems\.map\(createActivityCard\)\)/);
+assert.match(homePreviews, /container\.replaceChildren\(\.\.\.visibleItems\.map\(/);
+assert.match(homePreviews, /createActivityCard\(item, index === 0/);
 assert.match(contentHub, /list\.replaceChildren\(\.\.\.visible\.map\(\(item\) => createCard\(item, 'h2'\)\)\)/);
 assert.match(listing, /list\.innerHTML = items\.length[\s\S]*?items\.map\(card\)\.join\(''\)/);
 assert.match(communityScript, /list\.replaceChildren\(\.\.\.visibleRecords\.map/);

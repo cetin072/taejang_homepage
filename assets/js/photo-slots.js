@@ -31,7 +31,7 @@
     '03': {
       file: 'photo-03.webp',
       enabled: true,
-      alt: '울타리 옆에서 집게와 봉투로 환경정비 활동을 하는 작업자',
+      alt: '울타리 옆에서 집게와 봉투로 환경정화 활동을 하는 직원',
       objectPosition: 'center center',
       mobileObjectPosition: 'center center'
     },
@@ -59,7 +59,7 @@
     '07': {
       file: 'photo-07.webp',
       enabled: true,
-      alt: '태장 회사소개를 위한 사업장 또는 구성원 전경',
+      alt: '팔용동 작업장에서 파란 의자에 앉아 손을 들고 웃는 태장 직원들의 단체사진',
       objectPosition: '50% 50%',
       mobileObjectPosition: '50% 50%'
     },
@@ -109,7 +109,6 @@
     image.loading = config.priority ? 'eager' : 'lazy';
     if (config.priority) image.setAttribute('fetchpriority', 'high');
 
-    const fallbackLabel = slot.getAttribute('aria-label') || `PHOTO ${number}`;
     image.addEventListener('load', () => {
       slot.classList.add('photo-slot--has-image');
       slot.dataset.photoState = 'ready';
@@ -121,20 +120,10 @@
       slot.classList.remove('photo-slot--has-image');
       slot.dataset.photoState = 'missing';
       slot.setAttribute('role', 'img');
-      slot.setAttribute('aria-label', `${fallbackLabel} — 이미지 파일을 확인해 주세요`);
+      slot.setAttribute('aria-label', config.alt);
     });
 
     image.src = `${PHOTO_BASE_PATH}${config.file}`;
     slot.prepend(image);
   });
-
-  // Main-page direct edits are loaded only after the static photo slots exist.
-  // If the live feed fails, the static homepage above remains the complete fallback.
-  const page = window.location.pathname.split('/').filter(Boolean).pop() || 'index.html';
-  if (page === 'index.html' && !document.querySelector('script[data-homepage-live-overrides]')) {
-    const script = document.createElement('script');
-    script.src = 'assets/js/homepage-live-overrides.js';
-    script.dataset.homepageLiveOverrides = '1';
-    document.head.append(script);
-  }
 }());

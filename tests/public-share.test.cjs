@@ -8,7 +8,7 @@ const test = require('node:test');
 
 const script = fs.readFileSync('assets/js/public-share.js', 'utf8');
 const origin = 'https://taejang.co.kr';
-const canonical = origin + '/activities/environment-cleanup-third.html';
+const canonical = origin + '/activities/environment-cleanup-third';
 
 class FakeElement {
   constructor(tag) {
@@ -140,7 +140,7 @@ test('clipboard fallback selects the readonly official URL; cancellation is neut
 
 test('noindex or unknown/external URLs cannot create sharing UI', () => {
   for (const scenario of [
-    { url: 'https://evil.example/activities/environment-cleanup-third.html' },
+    { url: 'https://evil.example/activities/environment-cleanup-third' },
     { url: 'https://taejang.co.kr/activities.html?id=environment-cleanup-third' },
     { url: canonical, robots: 'noindex, follow' },
     { url: canonical, articleMode: false },
@@ -153,7 +153,7 @@ test('noindex or unknown/external URLs cannot create sharing UI', () => {
 
 test('published promotion URL supports native and copied links and prevents duplicate mounting', async () => {
   const id = '0eb6951c-a908-4cfc-af72-af32c46a3b2e';
-  const url = origin + '/promotion.html?id=' + id;
+  const url = origin + '/promotion?id=' + id;
   const calls = [];
   const app = setup({ url, navigator: { clipboard: { writeText: async value => calls.push(value) } } });
   const copy = find(app.box, e => e.tag === 'button' && e.textContent === '링크 복사');
@@ -182,7 +182,7 @@ test('both static story templates and promotion detail load shared module before
   }
   const promotion = fs.readFileSync('assets/js/promotion-detail.js', 'utf8');
   assert.match(promotion, /window\.TAEJANG_PUBLIC_SHARE\?\.mount\(article/);
-  assert.match(promotion, /item\.content_type !== 'external_content'/);
+  assert.match(promotion, /contentPresentation\.allowArticleAttribution/);
 });
 
 function makeExternalCard(url = 'https://blog.naver.com/taejang-official/224427291403') {
@@ -209,7 +209,14 @@ test('archive shares the original external URL, not Taejang article/archive URLs
   assert.equal(originalLink.href, original);
   assert.equal(panel.tag, 'details');
   const summary = find(panel, e => e.tag === 'summary');
-  assert.equal(summary.textContent, '원문 공유');
+  assert.equal(summary.textContent, '');
+  assert.equal(summary.title, '원문 공유');
+  assert.match(summary.innerHTML, /<svg.*aria-hidden="true"/);
+  assert.equal(summary.attributes['aria-label'], '태장 블로그 환경정비 이야기 원문 공유 옵션');
+  panel.open = true;
+  panel.listeners.keydown({ key: 'Escape' });
+  assert.equal(panel.open, false);
+  assert.equal(summary.focuses, 1);
   const copied = find(panel, e => e.tag === 'button' && e.textContent === '원문 URL 복사');
   const input = find(panel, e => e.tag === 'input');
   assert.equal(input.value, original);

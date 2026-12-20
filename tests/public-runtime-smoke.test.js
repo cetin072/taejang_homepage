@@ -229,25 +229,19 @@ function anchor(href, label, classes = []) {
   return new MockElement('a', { attrs: { href }, textContent: label, classes });
 }
 
-function runSiteRuntime(pathname = '/index.html', cleanResourcesHref = false, pilotEnabled = true) {
+function runSiteRuntime(pathname = '/index.html', cleanResourcesHref = false) {
   const document = new MockDocument();
   const desktop = new MockElement('nav', { classes: ['desktop-nav'] });
   const mobile = new MockElement('nav', { dataset: { mobileNav: '' } });
-  const navItems = [
-    ['about.html', '태장 소개'],
-    ['business.html', '하는 일'],
-    ['workplace.html', '우리의 일터'],
-    ['archive.html', '소식·기록'],
-    ['partnership.html', '협력·문의'],
-    ['resources.html', '자료실'],
-    ['staff/', '임직원']
-  ];
-  navItems.forEach(([href, label], index) => {
-    const target = cleanResourcesHref && href === 'resources.html' ? '/resources' : href;
-    const classes = href === 'staff/' ? ['staff-nav'] : index === 4 ? ['nav-cta'] : [];
-    desktop.appendChild(anchor(target, label, classes));
-    mobile.appendChild(anchor(target, href === 'resources.html' ? '자료실' : label, classes));
-  });
+  const html = read(pathname === '/index.html' ? 'index.html' : pathname.slice(1) + '.html');
+  for (const [nav, name] of [[desktop, 'desktop-nav'], [mobile, 'mobile-nav']]) {
+    const markup = html.split('<nav class="' + name + '"')[1].split('</nav>')[0];
+    for (const [, href, active, label] of markup.matchAll(/href="([^"]+)"( aria-current="page")?>([^<]+)<\/a>/g)) {
+      const node = anchor(cleanResourcesHref && href === 'resources.html' ? '/resources' : href, label);
+      if (active) node.setAttribute('aria-current', 'page');
+      nav.appendChild(node);
+    }
+  }
 
   const menuButton = new MockElement('button', {
     dataset: { menuButton: '' },
@@ -269,14 +263,12 @@ function runSiteRuntime(pathname = '/index.html', cleanResourcesHref = false, pi
   document.setQueryAll('.faq-item', [faqItem]);
 
   const authoredNodes = [desktop, mobile].map(nav => [...nav.children]);
-  const source = pilotEnabled ? read('assets/js/site.js')
-    : read('assets/js/site.js').replace('const SHOW_EMPLOYEE_ENTRY_FOR_FIELD_PILOT = true;', 'const SHOW_EMPLOYEE_ENTRY_FOR_FIELD_PILOT = false;');
   const media = new MockElement('media');
   const window = new MockElement('window');
   window.location = { pathname };
   window.matchMedia = () => media;
   vm.runInNewContext(read('assets/js/public-navigation.js'), { document, window });
-  vm.runInNewContext(source, {
+  vm.runInNewContext(read('assets/js/site.js'), {
     document,
     window,
     console,
@@ -284,7 +276,6 @@ function runSiteRuntime(pathname = '/index.html', cleanResourcesHref = false, pi
   });
   [desktop, mobile].forEach((nav, index) => {
     assert.deepEqual(nav.children, authoredNodes[index], 'runtime preserves exact authored menu nodes/order');
-    assert.equal(nav.querySelector('.staff-nav').hidden, !pilotEnabled, 'existing pilot gate controls only staff visibility');
   });
 
   for (const nav of [desktop, mobile]) {
@@ -324,19 +315,6 @@ function runSiteRuntime(pathname = '/index.html', cleanResourcesHref = false, pi
   assert.equal(faqItem.classList.contains('open'), false, '열린 FAQ를 다시 누르면 닫습니다');
   assert.equal(faqButton.getAttribute('aria-expanded'), 'false');
 
-  const desktopStaff = desktop.querySelectorAll(':scope > a').filter((link) => link.classList.contains('staff-nav'));
-  const mobileStaff = mobile.querySelectorAll(':scope > a').filter((link) => link.classList.contains('staff-nav'));
-  assert.equal(desktopStaff.length, 1, '필드 파일럿 임직원 진입점을 데스크톱에 한 번만 추가합니다');
-  assert.equal(mobileStaff.length, 1, '필드 파일럿 임직원 진입점을 모바일에 한 번만 추가합니다');
-  const desktopOrder = desktop.querySelectorAll(':scope > a').map(link => link.href);
-  const mobileOrder = mobile.querySelectorAll(':scope > a').map(link => link.href);
-  const mobileGuide = mobileOrder.findIndex(href => /resources(?:\.html)?$/.test(href));
-  assert.match(desktopOrder.at(-2), /resources(?:\.html)?$/, 'resources precedes staff');
-  assert.equal(desktopOrder.at(-1), 'staff/', 'staff is last');
-  assert.equal(mobileOrder[mobileGuide + 1], 'staff/', 'mobile staff sign-in follows resources');
-  assert.equal(mobileOrder.at(-1), 'staff/', 'staff follows resources');
-  assert.equal(mobileOrder.filter(href => href === 'staff/').length, 1);
-  assert.equal(mobileOrder.filter(href => /resources(?:\.html)?$/.test(href)).length, 1);
   if (pathname === '/about') assert.equal(desktop.querySelectorAll(':scope > a')[0].getAttribute('aria-current'),'page','public pretty URL retains its current-page annotation');
 }
 
@@ -449,16 +427,16 @@ function runCommunityFallbackRuntime() {
   const recent = runCommunityRuntime(all, 3);
   const full = runCommunityRuntime(all);
   const titles = state => state.list.children.map(card => card.children[0].children[1].children[1].textContent);
-  assert.deepEqual(titles(recent), ['다섯 번째 환경정비 활동을 진행했습니다', '네 번째 환경정비 활동을 진행했습니다', '세 번째 환경정비 활동을 진행했습니다']);
+  assert.deepEqual(titles(recent), ['짝을 지어 함께 가꾼 팔용근린공원', '미담농원에서 수확과 정리 봉사를 함께했습니다', '환경정화와 버스킹 공연을 함께한 하루']);
   assert.equal(full.list.children.length, 5);
-  assert.equal(titles(full).at(-1), '첫 환경정비 활동을 진행했습니다');
+  assert.equal(titles(full).at(-1), '팔용근린공원에서 첫 환경정화 활동을 했습니다');
   assert.equal(recent.count.textContent, '전체 5건 중 최근 3건');
   assert.equal(full.count.textContent, '현재 공개된 활동 5건');
 }
 
 function assertInquiryFormContract() {
   const partnership = read('partnership.html');
-  assert.match(partnership, /<form class="inquiry-form" name="taejang-inquiry" method="POST" action="\/thanks\.html" data-netlify="true"/);
+  assert.match(partnership, /<form class="inquiry-form contact-form-card" name="taejang-inquiry" method="POST" action="\/thanks\.html" data-netlify="true"/);
   for (const name of ['inquiry-type', 'name', 'email', 'message', 'privacy-consent']) {
     assert.match(partnership, new RegExp(`name="${name}"[^>]*required|required[^>]*name="${name}"`), `문의폼 ${name} 필드는 브라우저 기본 필수 검증을 유지합니다`);
   }
@@ -469,7 +447,6 @@ function assertInquiryFormContract() {
 runSiteRuntime();
 runSiteRuntime('/resources');
 runSiteRuntime('/resources', true);
-runSiteRuntime('/index.html', false, false);
 runSiteRuntime('/about', true);
 runHeroRuntime();
 runCommunityFallbackRuntime();

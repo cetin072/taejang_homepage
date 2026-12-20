@@ -188,6 +188,198 @@
     }
   }
 
+  function adminRecordCard(item) {
+    const card = document.createElement('article');
+    card.className = 'admin-record-card';
+    if (item.id) card.dataset.recordId = item.id;
+    return card;
+  }
+
+  // Keep the list's loading/error visibility separate from the chosen view.
+  function bindAdminViews(key, form, list) {
+    const name = key === 'schedule' ? '일정' : '안내';
+    const editor = form.closest('details');
+    const preview = element(key + '-preview').closest('details');
+    const help = element(key + '-admin-panel').querySelector('.easy-writing-help');
+    const records = document.createElement('div');
+    const controls = text('div', '', 'admin-view-switch');
+    controls.setAttribute('role', 'group');
+    controls.setAttribute('aria-label', name + ' 화면 선택');
+    const browse = text('button', name + ' 목록');
+    const write = text('button', name + ' 작성');
+    browse.type = write.type = 'button';
+    browse.setAttribute('aria-controls', list.id);
+    write.setAttribute('aria-controls', form.id);
+    controls.append(browse, write);
+    help.before(controls);
+    list.before(records);
+    records.append(list);
+
+    function show(writing, focus = false) {
+      records.hidden = writing;
+      help.hidden = editor.hidden = preview.hidden = !writing;
+      if (writing) editor.open = true;
+      write.textContent = name + (element(key + '-id').value ? ' 수정' : ' 작성');
+      browse.setAttribute('aria-pressed', String(!writing));
+      write.setAttribute('aria-pressed', String(writing));
+      if (focus) {
+        (writing ? write : browse).focus({preventScroll: true});
+        controls.scrollIntoView({block: 'nearest'});
+      }
+      if (!writing) window.TaejangOperationsDeleteControls?.sync();
+    }
+    browse.addEventListener('click', () => { if (!form.inert) show(false); });
+    write.addEventListener('click', () => { if (!form.inert) show(true); });
+    show(false);
+    return show;
+  }
+
+  const recordRefresh = new WeakMap();
+  function refreshAdminList(list, success) {
+    return recordRefresh.get(list)?.(success);
+  }
+
+  // Schedule and guidance forms share one write boundary. After an acknowledged
+  // write, a failed list refresh is never a reason to submit the write again.
+  function bindAdminEditor({ key, rpc, payload, reset, load, afterSave, message, success, failure }) {
+    const form = element(key + '-form');
+    const list = element(key + '-admin-list');
+    const showView = bindAdminViews(key, form, list);
+    const submit = form.querySelector('button[type="submit"]');
+    const refresh = element('refresh-' + key + '-admin');
+    const status = element(key + '-admin-message');
+    const feedback = text('p', '', 'message');
+    feedback.hidden = true;
+    feedback.setAttribute('role', 'status');
+    submit.closest('.form-actions').before(feedback);
+    const label = submit.textContent;
+    const resend = text('button', '다시 저장', 'button button-quiet');
+    resend.type = 'button';
+    resend.hidden = true;
+    submit.after(resend);
+    let dirty = false;
+    let uncertain = false;
+
+    // A list can be truncated or contain identical titles. Never infer a
+    // committed write (or a failed one) from the list alone.
+    function clearRecovery() {
+      uncertain = false;
+      resend.hidden = true;
+      submit.formNoValidate = false;
+      submit.textContent = label;
+    }
+    async function send(owner, args) {
+      try {
+        return await owner.rpc(rpc, args);
+      } catch (error) {
+        const status = error?.status;
+        if (status >= 400 && status < 500 && status !== 408) throw error;
+        return null; // Timeout, connection loss or server error after dispatch.
+      }
+    }
+    async function checkList(owner, requested) {
+      uncertain = dirty = true;
+      submit.formNoValidate = true;
+      submit.textContent = '목록 확인 중…';
+      resend.hidden = true;
+      list.hidden = true;
+      showResult('저장 여부를 확인하기 위해 목록을 불러오고 있습니다.');
+      const loaded = await load({ preserveDraft: true });
+      if (owner !== window.TaejangApp) return;
+      if (!loaded) {
+        showView(true);
+        showResult('저장 여부를 확인하지 못했습니다. 입력은 그대로입니다. 연결을 확인한 뒤 ‘목록 확인’을 눌러 주세요.', true);
+        return;
+      }
+      resend.hidden = !requested;
+      showResult(requested
+        ? '중복 등록을 막으려면 변경 내용이 반영되지 않았을 때만 다시 저장하세요.'
+        : '저장 응답을 받지 못했습니다. ‘목록 확인’을 눌러 저장됐는지 먼저 확인하세요.', true);
+      showView(!requested, true);
+      if (requested) message('목록에서 저장 여부를 확인하세요. 입력 내용은 작성 화면에 남아 있습니다.');
+    }
+    resend.addEventListener('click', () => {
+      if (!uncertain || form.inert || resend.hidden || !form.reportValidity()) return;
+      if (!window.confirm('목록을 확인하셨나요? 이미 저장된 경우 중복될 수 있습니다. 다시 저장할까요?')) return;
+      clearRecovery();
+      form.requestSubmit(submit);
+    });
+    function showResult(value, error = false) {
+      feedback.textContent = value;
+      feedback.hidden = !value;
+      feedback.classList.toggle('error', error);
+    }
+    function warnStale(value) {
+      list.hidden = true;
+      message('');
+      status.hidden = false;
+      const retry = text('button', '목록 새로고침', 'button');
+      retry.type = 'button';
+      retry.addEventListener('click', () => refresh.click());
+      status.append(text('strong', value), text('span', '최신 목록을 불러오지 못했습니다.'), retry);
+      status.scrollIntoView({block: 'nearest'});
+    }
+    recordRefresh.set(list, async value => {
+      const owner = window.TaejangApp;
+      const loaded = await load({ preserveDraft: dirty });
+      if (loaded === undefined && window.TaejangApp === owner) warnStale(value);
+      return loaded;
+    });
+    form.addEventListener('input', () => {
+      dirty = true;
+      if (!form.inert && !uncertain) showResult('');
+    });
+    function replaceDraft(action) {
+      if (form.inert || (dirty && !window.confirm('저장하지 않은 입력을 버리고 계속할까요?'))) return;
+      action();
+      clearRecovery();
+      showResult('');
+      dirty = false;
+      showView(true, true);
+    }
+    element('reset-' + key + '-form').addEventListener('click', () => replaceDraft(reset));
+    refresh.addEventListener('click', () => uncertain ? submit.click() : load({ preserveDraft: dirty }));
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (submit.disabled) return;
+      const owner = window.TaejangApp;
+      submit.disabled = form.inert = list.inert = true;
+      let saved = false;
+      try {
+        if (uncertain) return await checkList(owner, true);
+        submit.textContent = '저장 중…';
+        showResult('저장하고 있습니다.');
+        const result = await send(owner, payload());
+        if (owner !== window.TaejangApp) return;
+        if (result?.ok === false) {
+          showResult(failure(result.code || 'SAVE_FAILED'), true);
+          return;
+        }
+        if (result?.ok !== true) return await checkList(owner, false);
+        saved = true;
+        dirty = false;
+        reset();
+        const loaded = await refreshAdminList(list, success);
+        if (owner !== window.TaejangApp) return;
+        showView(false, true);
+        if (loaded) message(success);
+        showResult(success);
+        await afterSave?.();
+      } catch (error) {
+        if (owner !== window.TaejangApp) return;
+        if (saved) {
+          showResult(success + ' 화면을 새로고침해 최신 내용을 확인하세요.');
+        } else {
+          showResult(failure(error?.message || ''), true);
+        }
+      } finally {
+        submit.textContent = uncertain ? '목록 확인' : label;
+        submit.disabled = form.inert = list.inert = false;
+      }
+    });
+    return replaceDraft;
+  }
+
   function appendDetail(container, label, value) {
     if (!value) return;
     const row = document.createElement('div');
@@ -198,7 +390,7 @@
 
   return {
     SCHEDULE_TYPES, NOTICE_KINDS, IMPORTANCE, GUIDANCE_CATEGORIES, STATUS, GROUP_ORDER, GROUP_LABELS,
-    element, array, text, message, formatDate, formatTime, formatDateTime, formatRange,
+    adminRecordCard, bindAdminEditor, refreshAdminList, element, array, text, message, formatDate, formatTime, formatDateTime, formatRange,
     kstDate, kstTime, toKstIso, scheduleGroup, setWorkerScreen, fillSelect,
     fillScopeSelect, fillTargetSelect, targetPayload, targetId, safeHttpsUrl, appendDetail
   };

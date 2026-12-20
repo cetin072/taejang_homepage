@@ -5,7 +5,6 @@
 }
 
 .btn,
-.nav-cta,
 .filter-btn,
 .archive-load-more,
 .content-filter-buttons button,
@@ -44,7 +43,6 @@ textarea:focus-visible {
 }
 
 .btn,
-.nav-cta,
 .filter-btn,
 .archive-load-more,
 .content-filter-buttons button {
@@ -61,11 +59,6 @@ textarea:focus-visible {
   gap: 24px;
 }
 
-.recent-activities-archive-cta {
-  display: flex;
-  justify-content: center;
-  margin-top: 36px;
-}
 
 .recent-activity-media {
   aspect-ratio: 4 / 3;
@@ -278,8 +271,8 @@ textarea:focus-visible {
   min-height: 44px;
   align-items: center;
   margin: 0;
-  color: rgba(255, 255, 255, .58);
-  font-size: 12px;
+  color: #e2ede6;
+  font-size: 13px;
   line-height: 1.4;
   white-space: nowrap;
 }
@@ -337,9 +330,6 @@ textarea:focus-visible {
     gap: 18px;
   }
 
-  .recent-activities-archive-cta {
-    margin-top: 28px;
-  }
 
   .content-photo-slot--detail {
     min-height: 220px;
@@ -378,7 +368,6 @@ textarea:focus-visible {
   select,
   textarea,
   .btn,
-  .nav-cta,
   .filter-btn,
   .archive-load-more,
   .content-filter-buttons button {

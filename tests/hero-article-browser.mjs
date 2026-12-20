@@ -15,7 +15,7 @@ const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 
 const server = http.createServer(async (req, res) => {
   try {
     const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
-    const file = path.resolve(root, '.' + (pathname.endsWith('/') ? pathname + 'index.html' : pathname));
+    const file = path.resolve(root, '.' + (pathname.endsWith('/') ? pathname + 'index.html' : path.extname(pathname) ? pathname : pathname + '.html'));
     if (!file.startsWith(root + path.sep)) throw new Error('Invalid path');
     res.setHeader('Content-Type', types[path.extname(file)] || 'application/octet-stream');
     res.end(await fs.readFile(file));
@@ -30,17 +30,24 @@ try {
     ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }) });
   for (const width of [320, 390, 1440]) {
     const context = await newPhotoSafeContext(browser, { viewport: { width, height: 1000 } });
-    // Test the actual click and iframe lifecycle without depending on third-party
-    // article/YouTube transport. This does not claim live video/audio playback.
-    await context.route('https://www.youtube-nocookie.com/**', route => route.fulfill({ body: '<title>Isolated video transport</title>', contentType: 'text/html' }));
+    // Verify the external article without depending on third-party transport.
     await context.route('https://www.gyeongnam.go.kr/**', route => route.fulfill({ body: '<title>Article link destination fixture</title>', contentType: 'text/html' }));
     const page = await context.newPage();
     await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
-    const slider = page.locator('[data-hero-video-slider]');
+    const slider = page.locator('.photo-lead');
     const article = slider.locator('.hero-article-link');
     const photo = article.locator('img');
+    const actions = page.locator('.hero-actions .btn');
+    assert.deepEqual(await actions.allTextContents(), ['공동출자 알아보기', '상품·용역 의뢰']);
+    assert.ok(await actions.evaluateAll(items => items.every(item => item.offsetHeight >= 44 && getComputedStyle(item).borderRadius === '8px')));
+    if (width <= 760) {
+      const actionBox = await page.locator('.hero-actions').boundingBox();
+      assert.ok(actionBox.y + actionBox.height <= (await slider.boundingBox()).y, 'mobile introduction and actions come before the slider');
+      const [intro, contact] = await Promise.all([actions.nth(0).boundingBox(), actions.nth(1).boundingBox()]);
+      assert.equal(intro.y, contact.y, 'mobile action links fit on the same row');
+    }
+    assert.equal(await page.locator('[data-hero-video-slider]').count(), 0);
     await photo.evaluate(img => img.decode());
-    assert.equal(await slider.getAttribute('data-hero-video-active'), '0');
     assert.equal(await article.isVisible(), true);
     assert.equal(await article.getAttribute('href'), articleUrl);
     assert.match(await article.getAttribute('rel'), /noopener/);
@@ -48,15 +55,25 @@ try {
     const geometry = await photo.evaluate(img => ({ width: img.width, height: img.height, naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight }));
     assert.ok(Math.abs(geometry.width / geometry.height - geometry.naturalWidth / geometry.naturalHeight) < .02, 'photo retains full uncropped aspect ratio');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no horizontal overflow');
-    if (width > 760) {
-      const heroBox = await page.locator('.hero--neutral').boundingBox();
-      const factsBox = await page.locator('.hero-facts').boundingBox();
-      const sliderBox = await slider.boundingBox();
-      assert.ok(Math.abs(heroBox.y + heroBox.height - factsBox.y - factsBox.height - 32) < 1,
-        'desktop facts retain 32px of green space before the next section');
-      assert.ok(factsBox.y >= sliderBox.y + sliderBox.height,
-        'desktop facts do not overlap the article or video slider');
+    const quick = page.locator('#quick-links a');
+    assert.equal(await quick.count(), 4);
+    assert.ok(await quick.evaluateAll(links => links.every(a => a.clientWidth >= a.scrollWidth - 1)));
+    assert.ok(await page.locator('.business-card-media > img').evaluateAll(images => images.every(img =>
+      Math.abs(img.getBoundingClientRect().width - img.parentElement.clientWidth) <= 1
+    )), 'business images fill their cards without a blank side strip');
+    const collaborationLinks = page.locator('.home-collaboration-grid a');
+    assert.equal(await collaborationLinks.count(), 4);
+    for (const href of await collaborationLinks.evaluateAll(links => links.map(link => link.getAttribute('href')))) {
+      const destination = await context.newPage();
+      const response = await destination.goto(new URL(href, base).href, { waitUntil: 'domcontentloaded' });
+      assert.equal(response.status(), 200, 'collaboration destination exists');
+      if (new URL(destination.url()).hash) assert.equal(await destination.locator(new URL(destination.url()).hash).count(), 1);
+      await destination.close();
     }
+
+    const facts = await page.locator('.photo-stats').boundingBox();
+    const photoBox = await slider.boundingBox();
+    assert.ok(facts.y >= photoBox.y + photoBox.height - 1);
     const caption = article.locator('figcaption');
     assert.equal(await caption.evaluate(el => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1), true);
     await article.focus();
@@ -71,54 +88,18 @@ try {
       assert.equal(popup.url(), articleUrl);
       await popup.close();
     }
-    const initialHeight = (await slider.boundingBox()).height;
-    await page.screenshot({ path: path.join(output, `hero-${width}.png`), fullPage: false });
-    for (const [indicator, id] of [[1, 'FbEOcteBSJ4'], [2, '8x7yg5YBK9g']]) {
-      await slider.locator(`[data-hero-video-indicator="${indicator}"]`).click();
-      const active = slider.locator(`[data-youtube-video="${id}"]`);
-      assert.equal(await active.isVisible(), true);
-      assert.ok(Math.abs((await slider.boundingBox()).height - initialHeight) < 1, 'slide changes do not shift card height');
-      const videoCaption = active.locator('.hero-video-caption');
-      assert.equal(await videoCaption.isVisible(), true, 'video has a visible caption below its poster');
-      assert.equal(await active.locator('.hero-video-poster').evaluate(el => getComputedStyle(el, '::after').backgroundImage), 'none', 'featured thumbnail has no dark overlay');
-      const posterBox = await active.locator('.hero-video-poster').boundingBox();
-      const captionBox = await videoCaption.boundingBox();
-      const indicatorBox = await slider.locator('.hero-video-indicators').boundingBox();
-      assert.ok(posterBox.height >= 100 && captionBox.y >= posterBox.y + posterBox.height - 1, 'caption does not cover thumbnail or play button');
-      const textBox = await videoCaption.locator('span').boundingBox();
-      assert.ok(textBox.y + textBox.height <= indicatorBox.y, 'caption text clears slide indicators');
-      await page.screenshot({ path: path.join(output, `hero-video-${indicator}-${width}.png`), fullPage: false });
-      await active.locator('[data-youtube-play]').click();
-      assert.equal(await videoCaption.isVisible(), true, 'caption persists during playback');
-      const playerUrl = new URL(await active.locator('iframe').getAttribute('src'));
-      assert.equal(playerUrl.pathname, `/embed/${id}`);
-      assert.equal(playerUrl.searchParams.get('autoplay'), '1');
-      await slider.locator('[data-hero-video-next]').click();
-      assert.equal(await slider.locator('iframe').count(), 0, 'leaving video destroys player to stop playback');
-      assert.equal(await active.locator('[data-youtube-play]').count(), 1);
-      assert.equal(await videoCaption.count(), 1, 'restoring poster preserves exactly one caption');
-    }
-    await slider.locator('[data-hero-video-indicator="0"]').click();
-    await article.focus();
-    await page.keyboard.press('ArrowRight');
-    assert.equal(await slider.getAttribute('data-hero-video-active'), '1');
-    assert.equal(await slider.evaluate(el => document.activeElement === el), true, 'focus leaves hidden article link');
-    await page.keyboard.press('ArrowLeft');
-    assert.equal(await slider.getAttribute('data-hero-video-active'), '0');
-    await slider.evaluate(el => {
-      const dispatch = (type, clientX) => el.dispatchEvent(new TouchEvent(type, {
-        changedTouches: [new Touch({ identifier: 1, target: el, clientX })], bubbles: true,
-      }));
-      dispatch('touchstart', 250);
-      dispatch('touchend', 100);
-    });
-    assert.equal(await slider.getAttribute('data-hero-video-active'), '1');
-    console.log(`PASS ${width}px: uncropped photo, readable caption, both link clicks, stable height, keyboard, swipe, two video iframe lifecycles`);
+    const more = page.locator('.photo-check');
+    await more.locator('summary').click();
+    assert.equal(await more.locator('img:visible').count(), 2);
+    await more.locator('summary').click();
+    assert.ok(await more.locator('img').first().isHidden());
+    console.log('PASS ' + width + 'px: photo, navigation, article and packing details');
     await context.close();
   }
   const context = await newPhotoSafeContext(browser, { javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
   const page = await context.newPage();
-  await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+  await page.goto(base + '/', { waitUntil: 'load' });
+  assert.equal(await page.locator('.hero-video-toolbar').isVisible(), false, 'inactive controls are hidden without JavaScript');
   assert.equal(await page.locator('.hero-article-link').isVisible(), true, 'article remains usable without JavaScript');
   assert.equal(await page.locator('.hero-article-link').getAttribute('href'), articleUrl);
   await context.close();

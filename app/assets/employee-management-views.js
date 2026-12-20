@@ -20,21 +20,39 @@
     return ids;
   }
 
+  const activeAfterDeparture = employee =>
+    employee.employment_status === 'departed' && employee.linked_profile?.account_status === 'active';
+
+  function canReviewDeparture(context) {
+    const route = window.TaejangApp?.getRoute?.();
+    return context.access_level === 'operations_manager' && (route === 'operations_manager'
+      || (route === 'promotion_lead' && window.TaejangMenuAuthority?.delegated?.('employee.manage')));
+  }
+
   function accountState(employee, reviewIds) {
     const profile = employee.linked_profile;
     const status = profile?.account_status;
     const linked = Boolean(profile);
-    const review = reviewIds.has(employee.id) || (linked && !['active', 'inactive', 'suspended', 'deleted'].includes(status));
+    if (activeAfterDeparture(employee)) {
+      return { linked, review: true, label: '퇴사 · 계정 활성' };
+    }
+    const review = reviewIds.has(employee.id) || (linked && !['active', 'inactive', 'suspended', 'departed', 'deleted'].includes(status));
     const label = !linked ? '앱 미연결' : status === 'active' ? '앱 연결됨'
+      : status === 'departed' ? '퇴사 · 접근 차단'
       : ['inactive', 'suspended', 'deleted'].includes(status) ? '계정 비활성' : '연결 확인 필요';
     return { linked, review, label };
+  }
+
+  function positionLabel(employee, fallback = '미지정') {
+    const title = employee.position_name || fallback;
+    return employee.concurrent_work_assistant && title !== '근로지원인' ? title + ' · 근로지원인' : title;
   }
 
   function filterEmployees(employees, state, reviewIds) {
     const query = state.search.trim().toLowerCase();
     return arr(employees).filter(employee => {
       const account = accountState(employee, reviewIds);
-      return (!query || [employee.full_name, employee.employee_id].some(value => String(value || '').toLowerCase().includes(query)))
+      return (!query || [employee.full_name, employee.employee_id, positionLabel(employee)].some(value => String(value || '').toLowerCase().includes(query)))
         && (!state.employment || (state.employment === 'departed' ? employee.employment_status === 'departed' : ['active', 'leave'].includes(employee.employment_status)))
         && (!state.account || (state.account === 'review' ? account.review : state.account === 'linked' ? account.linked : !account.linked))
         && (!state.photo || (state.photo === 'yes' ? Boolean(employee.profile_photo_path) : !employee.profile_photo_path));
@@ -43,13 +61,22 @@
 
   const compareText = (a, b) => String(a || '').localeCompare(String(b || ''), 'ko', { numeric: true });
 
+  function orderedPositions(positions) {
+    const rows = arr(positions).slice();
+    if (rows.every(p => Number.isFinite(p.sort_order))) {
+      return rows.sort((a, b) => a.sort_order - b.sort_order);
+    }
+    // Registration RPCs promote the default worker ahead of the DB order.
+    if (rows[0]?.code === 'general_worker') {
+      const worker = rows.shift();
+      const next = rows.findIndex(p => ['intern', 'work_assistant', 'external_guide'].includes(p.code));
+      rows.splice(next < 0 ? rows.length : next, 0, worker);
+    }
+    return rows;
+  }
+
   function positionRanks(positions) {
-    // The existing RPC orders positions by DB sort_order (with general_worker
-    // first for the new-hire default), but currently omits the numeric field.
-    const rows = arr(positions);
-    return new Map(rows.map((position, index) => [position.id, {
-      ...position, rank: Number.isFinite(position.sort_order) ? position.sort_order : index
-    }]));
+    return new Map(orderedPositions(positions).map((p, rank) => [p.id, { ...p, rank }]));
   }
 
   function positionIssue(employee, ranks) {
@@ -58,6 +85,10 @@
     if (!position || (employee.position_name && employee.position_name !== position.name)) return '직책 정보 확인 필요';
     return '';
   }
+
+  const workerPositions = new Set(['staff', 'general_worker', 'intern']);
+  const workShifts = ['오전반', '오후반', '근무반 미지정'];
+  const workShift = employee => workShifts.includes(employee.work_shift) ? employee.work_shift : '근무반 미지정';
 
   function sortEmployees(employees, positions, sort = 'position') {
     const ranks = positionRanks(positions);
@@ -75,13 +106,14 @@
       if (sort === 'employee_asc') return byId(a, b);
       if (positionIssue(a, ranks) || positionIssue(b, ranks)) return byId(a, b);
       const ap = ranks.get(a.position_id), bp = ranks.get(b.position_id);
-      return Number(ap?.code === 'general_worker') - Number(bp?.code === 'general_worker')
-        || (ap?.rank ?? Infinity) - (bp?.rank ?? Infinity) || byId(a, b);
+      if (ap.rank !== bp.rank) return ap.rank - bp.rank;
+      if (workerPositions.has(ap.code)) return workShifts.indexOf(workShift(a)) - workShifts.indexOf(workShift(b)) || byId(a, b);
+      return byId(a, b);
     });
   }
 
   // The controller owns state and all RPCs. Views only build DOM and call its actions.
-  function create({ el, button, input, select, field, setAvatar, statusLabel, listState, selectEmployee, backToList, makeEmployeeForm, photoPicker, sensitiveIdentityPanel, residentNumberPanel, insuranceDeductionPanel, nationalPensionAgeLabel, employmentInsuranceAgeLabel, requestLabel, requestSummary, saveEmployeeAppCheck, passwordResetPanel }) {
+  function create({ el, button, input, select, field, setAvatar, statusLabel, listState, selectEmployee, backToList, makeEmployeeForm, roleSummaryPanel, photoPicker, disabilityPanel, welfarePanel, sensitiveIdentityPanel, residentNumberPanel, insuranceDeductionPanel, nationalPensionAgeLabel, employmentInsuranceAgeLabel, requestLabel, requestSummary, saveEmployeeAppCheck, passwordResetPanel }) {
     function avatar(employee, path, label = '업무용 사진') {
       const placeholder = el('span', employee.full_name?.slice(0, 1) || '직', 'employee-avatar employee-avatar-placeholder');
       if (!path) return placeholder;
@@ -116,7 +148,7 @@
       const account = select([{ id:'', name:'전체' }, { id:'linked', name:'앱 연결' }, { id:'unlinked', name:'앱 미연결' }, { id:'review', name:'연결 확인 필요' }], listState.account);
       const photo = select([{ id:'', name:'전체' }, { id:'yes', name:'사진 있음' }, { id:'no', name:'사진 없음' }], listState.photo);
       const sort = select([
-        { id:'position', name:'직책 높은 순 (기본)' }, { id:'employee_asc', name:'직원번호 오름차순' },
+        { id:'position', name:'직책·근무반 순 (기본)' }, { id:'employee_asc', name:'직원번호 오름차순' },
         { id:'employee_desc', name:'직원번호 내림차순' }, { id:'name', name:'이름 가나다순' },
         { id:'department', name:'부서별' }, { id:'hired', name:'입사일 최신순' }
       ], listState.sort || 'position');
@@ -132,14 +164,22 @@
         let rows = null;
         const ordered = sortEmployees(filtered, context.positions, listState.sort);
         const ranks = positionRanks(context.positions);
-        ordered.forEach((employee, index) => {
+        let previousGroup = '';
+        ordered.forEach(employee => {
           const departed = employee.employment_status === 'departed';
           const issue = positionIssue(employee, ranks);
-          const previousIssue = ordered[index - 1] && positionIssue(ordered[index - 1], ranks);
-          if (!rows || departed !== (ordered[index - 1]?.employment_status === 'departed') || Boolean(issue) !== Boolean(previousIssue)) {
+          const worker = workerPositions.has(ranks.get(employee.position_id)?.code);
+          const groupByShift = (listState.sort || 'position') === 'position';
+          const shiftGroup = groupByShift && !issue && worker ? `${ranks.get(employee.position_id).name} · ${workShift(employee)}` : '';
+          const title = [departed ? '퇴직 직원' : !listState.employment ? '재직 직원' : '',
+            issue ? '직책 확인 필요' : shiftGroup].filter(Boolean).join(' · ');
+          const groupKey = [departed, Boolean(issue), shiftGroup].join('|');
+          if (!rows || previousGroup !== groupKey) {
             const group = el('section', null, departed ? 'employee-list-departed' : 'employee-list-employed');
-            if (!listState.employment || issue) group.append(el('h3', `${departed ? '퇴직 직원' : '재직 직원'}${issue ? ' · 직책 확인 필요' : ''}`, 'employee-list-group-title'));
+            if (shiftGroup) group.classList.add('employee-list-shift');
+            if (title) group.append(el('h3', title, 'employee-list-group-title'));
             rows = el('div'); rows.setAttribute('role', 'list'); group.append(rows); list.append(group);
+            previousGroup = groupKey;
           }
           const item = el('div'); item.setAttribute('role', 'listitem');
           const row = button('', () => selectEmployee(employee.id)); row.className = 'employee-list-row'; row.dataset.employeeId = employee.id;
@@ -148,7 +188,7 @@
           row.append(avatar(employee, employee.profile_photo_path));
           [
             [employee.employee_id, 'id'], [employee.full_name, 'name'], [employee.department_name || '미배정', 'department'],
-            [issue || employee.position_name || ranks.get(employee.position_id)?.name || '미지정', 'position'], [statusLabel(employee.employment_status), 'employment']
+            [issue || positionLabel(employee, ranks.get(employee.position_id)?.name), 'position'], [statusLabel(employee.employment_status), 'employment']
           ].forEach(([value, name]) => row.append(el('span', value, `employee-list-${name}`)));
           const accountCell = el('span', null, 'employee-list-account'); accountCell.append(badge(account.label, account.review)); row.append(accountCell);
           row.append(el('span', employee.attendance_required ? '근태 대상' : '근태 제외', 'employee-list-attendance'));
@@ -161,30 +201,76 @@
       [[search, 'search', 'input'], [employment, 'employment', 'change'], [account, 'account', 'change'], [photo, 'photo', 'change'], [sort, 'sort', 'change']].forEach(([control, key, event]) => {
         control.addEventListener(event, () => { listState[key] = control.value; render(); });
       });
+      // The default roster excludes departed staff. Check the original authorized
+      // list before applying personal filters, without requesting another directory.
+      if (canReviewDeparture(context)) {
+        const pending = employees.filter(activeAfterDeparture);
+        if (pending.length) {
+          const notice = el('div', null, 'employee-protected-note employee-toolbar employee-departure-alert');
+          notice.append(el('strong', `퇴사자 ${pending.length}명 · 앱 계정 활성`));
+          for (const employee of pending) {
+            const review = button(employee.full_name + ' 계정 확인', () => selectEmployee(employee.id, 'account'), true);
+            review.setAttribute('aria-label', review.textContent + ' · ' + employee.employee_id);
+            notice.append(review);
+          }
+          section.append(notice);
+        }
+      }
+      const instructors = arr(context.external_instructors);
+      if (instructors.length) {
+        const group = el('details', null, 'employee-protected-note');
+        group.append(el('summary', '외부 강사 · ' + instructors.length + '명'));
+        group.append(meta(instructors.map(person => [person.full_name, person.assignment])));
+        section.append(group);
+      }
       render(); section.append(count, filters, head, list); return section;
     }
 
-    function employeeProfile(context, employee) {
+    function employeeProfile(context, employee, expandedSections = new Set()) {
       const card = el('article', null, 'employee-profile'); card.dataset.employeeProfile = employee.id;
       const account = accountState(employee, connectionReviewIds(context.employees));
+      const profile = employee.linked_profile;
       const back = button('← 직원 목록', backToList, true);
       const head = el('header', null, 'employee-profile-head');
       const title = el('div'); const heading = el('h2', employee.full_name); heading.tabIndex = -1; heading.dataset.employeeHeading = '1';
-      title.append(heading, el('p', employee.employee_id), el('p', `${employee.department_name || '미배정'} · ${employee.position_name || '미지정'}`));
+      title.append(heading, el('p', employee.employee_id), el('p', `${employee.department_name || '미배정'} · ${positionLabel(employee)}`));
       const badges = el('div', null, 'employee-badges'); badges.append(badge(statusLabel(employee.employment_status)), badge(account.label), badge(employee.attendance_required ? '근태 대상' : '근태 제외'));
       if (account.review) badges.append(badge('연결 확인 필요', true)); title.append(badges);
       const photoActions = el('div', null, 'employee-photo-actions employee-profile-photo-actions');
       photoActions.append(el('p',employee.profile_photo_path?'업무용 사진 · 등록됨':'업무용 사진 · 미등록','employee-photo-status'),photoPicker(employee, 'profile', context));
       head.append(avatar(employee, employee.profile_photo_path), title, photoActions); card.append(back, head);
-      const section = (label, className = '') => {
-        const node = el('section', null, `employee-profile-section ${className}`); node.append(el('h3', label)); card.append(node); return node;
+      const section = (label, className, key, hint) => {
+        const node = el(key ? 'details' : 'section', null, `employee-profile-section ${className}`);
+        card.append(node);
+        if (!key) {
+          node.append(el('h3', label));
+          return node;
+        }
+        node.classList.add('employee-profile-fold');
+        node.dataset.employeeSection = key;
+        node.open = expandedSections.has(key);
+        const summary = el('summary');
+        summary.append(el('span', label));
+        if (hint) summary.append(el('small', hint));
+        const content = el('div', null, 'employee-profile-fold-body');
+        node.append(summary, content);
+        return content;
       };
 
       const basic = section('기본 인사정보', 'employee-section-basic');
+      const canShowEmail = context.access_level === 'operations_manager'
+        && window.TaejangApp?.getRoute?.() === 'operations_manager';
+      const canShowWorkTerms = ['operations_manager', 'promotion_lead_global'].includes(context.access_level);
       const values = meta([
-        ['이름', employee.full_name], ['직원번호', employee.employee_id], ['부서', employee.department_name || '미배정'], ['직책', employee.position_name],
-        ['입사일', employee.hired_on], ['퇴사일', employee.departed_on || '—'], ['재직상태', statusLabel(employee.employment_status)], ['근태대상', employee.attendance_required ? '대상' : '제외']
+        ['이름', employee.full_name], ['직원번호', employee.employee_id], ['부서', employee.department_name || '미배정'], ['직책', positionLabel(employee)],
+        ['근무지', employee.worksite_name || '미배정'], ['입사일', employee.hired_on], ['퇴사일', employee.departed_on || '—'], ['재직상태', statusLabel(employee.employment_status)], ['근태대상', employee.attendance_required ? '대상' : '제외'],
+        ...(canShowEmail ? [['이메일', profile?.work_email || '미등록']] : [])
       ]); basic.append(values);
+      if (canShowWorkTerms) {
+        const summary = window.TaejangEmployeeLeave?.workSummary(employee);
+        if (summary) values.append(summary);
+      }
+      if (roleSummaryPanel) basic.append(roleSummaryPanel(context, employee));
       const isGlobalLead = context.access_level === 'promotion_lead_global';
       const canEditInThisCard = context.access_level === 'operations_manager'
         || (!employee.protected
@@ -200,26 +286,48 @@
         basicTitle.append(basic.querySelector('h3'), edit); basic.prepend(basicTitle);
       } else basic.append(el('p', '관리자·보호 직원 또는 타 부서 직책 변경은 운영총괄에서 처리합니다.', 'employee-protected-note'));
 
-      if (context.access_level === 'operations_manager' || context.access_level === 'promotion_lead_global') {
-        const summary = window.TaejangEmployeeLeave?.workSummary(employee); if (summary) basic.append(summary);
+      const disability = disabilityPanel?.(context, employee);
+      if (disability) card.append(disability);
+      const welfare = welfarePanel?.(context, employee);
+      if (welfare) card.append(welfare);
+      if (context.access_level === 'operations_manager') {
+        const addressValue = el('dd', '불러오는 중'), remoteValue = el('dd', '불러오는 중');
+        const addressRow = el('div'), remoteRow = el('div');
+        addressRow.append(el('dt', '주소'), addressValue); remoteRow.append(el('dt', '재택근무자'), remoteValue);
+        values.append(addressRow, remoteRow);
+        window.TaejangEmployeeRemoteWork.load(employee).then(result => {
+          addressValue.textContent = result.address || '미등록';
+          remoteValue.textContent = result.approved ? '대상' : '아님';
+        }).catch(() => { addressValue.textContent = '불러오기 실패'; remoteValue.textContent = '확인 필요'; });
+      }
+
+      if (canShowWorkTerms) {
         const leavePanel = window.TaejangEmployeeLeave?.employeePanel(employee);
         if (leavePanel) card.append(leavePanel);
       }
-      const appSection = section('앱 계정', 'employee-section-account');
-      const profile = employee.linked_profile;
-      const profileStatus = ({ active:'활성', inactive:'비활성', suspended:'정지', deleted:'삭제', pending:'승인 대기' })[profile?.account_status] || '확인 필요';
+      const appSection = section('앱 계정', 'employee-section-account', 'account', account.label);
+      const profileStatus = ({ active:'활성', inactive:'비활성', suspended:'정지', departed:'퇴사', deleted:'삭제', pending:'승인 대기' })[profile?.account_status] || '확인 필요';
       appSection.append(meta([
         ['연결 상태', profile ? '앱 연결됨' : '앱 미연결'], ['앱 계정 상태', profile ? account.label : '연결 계정 없음'],
         ['연결된 Profile', profile?.display_name || '—'], ['Profile 상태', profile ? profileStatus : '—'],
         ['이메일', profile?.work_email || '표시 가능한 정보 없음'], ['연결 점검', account.review ? '연결 확인 필요' : '현재 조회 범위에서 추가 경고 없음']
       ]));
-      if (!profile) appSection.append(el('p','계정 발급 필요','help'));
-      else if (!account.review && profile.account_status==='active' && employee.employment_status==='active' && passwordResetPanel)
+      if (!profile && employee.employment_status !== 'departed') appSection.append(el('p','계정 발급 필요','help'));
+      else if (activeAfterDeparture(employee)) {
+        appSection.append(el('p','퇴사 기록에 활성 계정이 연결돼 있습니다. 계정 차단 상태를 확인해 주세요.','employee-protected-note'));
+        if (canReviewDeparture(context) && profile.id && window.TaejangIssue146?.openOperationsSafety) {
+          appSection.append(button('퇴사자 계정 관리', () => {
+            if (!canReviewDeparture(context)) return;
+            backToList();
+            if (!card.isConnected) window.TaejangIssue146.openOperationsSafety({ employeeId: employee.id, profileId: profile.id });
+          }, true));
+        }
+      } else if (!account.review && profile?.account_status==='active' && employee.employment_status==='active' && passwordResetPanel)
         appSection.append(passwordResetPanel(employee));
       // Keep the staff audit inside the existing card instead of a second menu.
       if ((context.access_level === 'promotion_lead_global'
            || context.access_level === 'operations_manager') && saveEmployeeAppCheck) {
-        const visit = section('앱 설치 및 현장 확인', 'employee-audit-inside-card employee-section-audit');
+        const visit = section('앱 설치 및 현장 확인', 'employee-audit-inside-card employee-section-audit', 'field-check');
         visit.append(el('p','계정 연결 및 출퇴근 기록만으로 실제 앱 설치를 확정하지 않습니다. 직원 휴대폰에서 확인해 주세요.','help'));
         const auditForm = el('form',null,'employee-app-audit-form employee-form app-compact-container app-authoring');
         const confirmation = input('checkbox');
@@ -253,7 +361,7 @@
 
       if (context.can_manage_resident_number) {
         if (context.access_level === 'promotion_lead_global') {
-          const resident = section('주민등록번호 등록·조회', 'employee-sensitive-section');
+          const resident = section('주민등록번호 등록·조회', 'employee-sensitive-section', 'resident');
           resident.append(el('p','지원사업 및 고용 인사확인용입니다. 번호는 저장 시 암호화하고, 필요 시 한 명씩 조회합니다. 급여는 조회할 수 없습니다.','help'));
           resident.append(residentNumberPanel(context,employee)
             || el('p','보호 직원의 주민번호는 운영총괄이 관리합니다.','help'));
@@ -261,7 +369,7 @@
       }
 
       if (context.can_manage_sensitive_identity || context.access_level === 'operations_manager') {
-        const sensitive = section('민감정보 / 보험', 'employee-sensitive-section');
+        const sensitive = section('민감정보 / 보험', 'employee-sensitive-section', 'sensitive');
         sensitive.append(el('p', '권한이 있는 담당자만 관리하는 정보입니다. 주민등록번호 원문은 다시 표시하지 않습니다.', 'help'));
         const tool = (label, createPanel) => {
           const details = el('details'); details.append(el('summary', label));
@@ -284,9 +392,11 @@
         if (context.access_level === 'operations_manager') tool('4대보험 공제 ON/OFF', () => insuranceDeductionPanel(employee));
       }
 
-      const record = section('기록 / 점검', 'employee-section-record');
+      const record = section('기록 / 점검', 'employee-section-record', 'records');
       record.append(el('p', `앱 계정: ${account.label}`));
-      if (account.review) record.append(el('p', '연결 확인 필요 — 같은 이름·입사일의 연결/미연결 기록 또는 확인되지 않은 계정 상태가 있습니다. 중복 확정이 아니며 별도 확인이 필요합니다.', 'employee-protected-note'));
+      if (activeAfterDeparture(employee)) {
+        record.append(el('p', '퇴사한 직원의 연결 계정이 활성 상태입니다. 운영총괄이 계정 상태를 확인해 주세요.', 'employee-protected-note'));
+      } else if (account.review) record.append(el('p', '연결 확인 필요 — 같은 이름·입사일의 연결/미연결 기록 또는 확인되지 않은 계정 상태가 있습니다. 중복 확정이 아니며 별도 확인이 필요합니다.', 'employee-protected-note'));
       else record.append(el('p', '현재 조회 가능한 정보에서 추가 연결 경고가 없습니다.', 'help'));
       const requests = arr(context.change_requests).filter(request => request.employee_uuid === employee.id);
       if (!requests.length) record.append(el('p', '현재 조회 가능한 직원정보 변경 요청이 없습니다.', 'help'));
@@ -296,13 +406,17 @@
       });
       if (context.access_level === 'operations_manager') {
         const tools = el('details'); tools.append(el('summary', '기존 변경 이력·직원 관리 도구'));
-        const actions = el('div', null, 'quick-links'); actions.dataset.employeeRecordActions = '1'; tools.append(actions); record.append(tools);
+        const actions = el('div', null, 'quick-links');
+        actions.dataset.employeeRecordActions = '1';
+        tools.append(actions);
+        record.append(tools);
+        window.TaejangRecoveryControls?.decorateEmployeeCard?.(employee, card, actions);
       }
       return card;
     }
     return { employeeList, employeeProfile };
   }
-  const api = { create, connectionReviewIds, accountState, filterEmployees, sortEmployees, positionRanks, positionIssue };
+  const api = { create, connectionReviewIds, accountState, filterEmployees, sortEmployees, orderedPositions, positionRanks, positionIssue };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.TaejangEmployeeViews = api;
 })();

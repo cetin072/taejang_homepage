@@ -2,7 +2,10 @@
 
 import assert from 'node:assert/strict';
 import { operationsOwnedPromotionChecks } from './operations-owned-promotion-auth.mjs';
+import { officialBlogPublicationChecks } from './promotion-official-blog-publication-auth.mjs';
 import { operationsPublicTextEditChecks } from './operations-public-text-edit-auth.mjs';
+import { promotionEditorialChecks } from './promotion-editorial-auth.mjs';
+import { operationsMissingPromotionPhotoChecks } from './operations-missing-promotion-photo-auth.mjs';
 import { execFileSync } from 'node:child_process';
 
 const apiUrl = process.env.SUPABASE_URL || process.env.API_URL;
@@ -285,7 +288,8 @@ const leadUpperDraft = await rpc('save_promotion_draft', lead.token, {
   p_summary: '중요 금액은 상위 검토 유지',
   p_public_body: '계약 관련 중요 금액 검토가 필요한 글',
   p_byline_kind: 'company',
-  p_public_media: [],
+  p_hero_image_url: canonicalPromotionMediaUrl,
+  p_public_media: [{ url: canonicalPromotionMediaUrl, kind: 'selected' }],
   p_people_photo: 'no',
   p_number_or_amount: 'yes',
   p_change_reason: 'CI 운영팀장 상위 검토 글',
@@ -298,6 +302,53 @@ equal(leadUpperSubmit.data?.next_stage, 'operations', 'upper-review lead submiss
 equal(sql(`select lifecycle::text from public.promotion_contents where id='${leadUpperDraft.data.content_id}'::uuid`), 'review_pending', 'upper-review article remains pending');
 equal(sql(`select count(*) from public.promotion_review_requests where revision_id='${leadUpperDraft.data.revision_id}'::uuid and stage='lead'`), '0', 'upper-review lead submission has no self-review row');
 equal(sql(`select count(*) from public.promotion_review_requests where revision_id='${leadUpperDraft.data.revision_id}'::uuid and stage='operations' and decision='pending'`), '1', 'upper-review lead submission creates the required operations review');
+
+const returnedContentId = leadUpperDraft.data.content_id;
+const originalRevisionId = leadUpperDraft.data.revision_id;
+const returnForPhotos = async () => {
+  const returned = await rpc('request_promotion_changes_via_lead', admin.token, {
+    p_content_id: returnedContentId, p_comment: 'CI 사진 추가 및 교체 요청',
+  });
+  check(returned.ok, `operations returns the article to its lead author: ${JSON.stringify(returned.data)}`);
+};
+await returnForPhotos();
+const nextPhotos = [];
+for (const filename of ['replacement.png', 'additional.png']) {
+  const imagePath = `${lead.id}/ci/${filename}`;
+  const uploaded = await binaryApi(`/storage/v1/object/promotion-media/${imagePath}`, {
+    method: 'POST', token: lead.token,
+    headers: { 'Content-Type': 'image/png', 'x-upsert': 'false' }, body: promotionPng,
+  });
+  check(uploaded.ok, `lead can upload revised photo: ${JSON.stringify(uploaded.data)}`);
+  nextPhotos.push({ url: `https://local-storage.example.test/storage/v1/object/public/promotion-media/${imagePath}`, kind: 'selected' });
+}
+const revisedPromotion = {
+  p_content_id: returnedContentId, p_expected_revision_id: originalRevisionId,
+  p_title: '사진 보충한 글',
+  p_public_body: 'TAEJANG_ARTICLE_V1\n' + JSON.stringify({type:'doc',content:[{type:'paragraph',content:[{type:'text',text:'사진을 보충한 본문'}]}]}),
+  p_summary: '사진을 보충한 본문', p_external_url: null, p_requested_publish_date: null,
+  p_public_media: nextPhotos, p_hero_image_url: nextPhotos[0].url,
+};
+const deniedPhotoEdit = await rpc('lead_replace_promotion_revision', worker.token, revisedPromotion);
+check(!deniedPhotoEdit.ok && deniedPhotoEdit.status === 403, 'ordinary worker cannot save as the lead reviewer');
+const invalidCover = await rpc('lead_replace_promotion_revision', lead.token, { ...revisedPromotion, p_hero_image_url: canonicalPromotionMediaUrl });
+equal(invalidCover.data?.message, 'PROMOTION_HERO_NOT_IN_MEDIA', 'cover must belong to the new attachment list');
+const editedPhotoResult = await rpc('lead_replace_promotion_revision', lead.token, revisedPromotion);
+check(editedPhotoResult.ok, `lead saves returned content with revised photos: ${JSON.stringify(editedPhotoResult.data)}`);
+equal(editedPhotoResult.data?.next_stage, 'operations', 'edited revision returns to operations before publication');
+const editedRevisionId = editedPhotoResult.data.revision_id;
+equal(sql(`select hero_image_url from public.promotion_content_revisions where id='${originalRevisionId}'::uuid`), canonicalPromotionMediaUrl, 'original submitted revision keeps its old photo');
+equal(sql(`select summary from public.promotion_content_revisions where id='${editedRevisionId}'::uuid`), revisedPromotion.p_summary, 'new revision stores the human-readable summary');
+equal(sql(`select public_media->1->>'url' from public.promotion_content_revisions where id='${editedRevisionId}'::uuid`), nextPhotos[1].url, 'new revision stores the additional photo');
+equal(sql(`select count(*) from public.promotion_review_requests where revision_id='${editedRevisionId}'::uuid and stage='lead' and decision='pending'`), '0', 'revised post avoids a self-review queue');
+const stalePhotoEdit = await rpc('lead_replace_promotion_revision', lead.token, revisedPromotion);
+equal(stalePhotoEdit.data?.message, 'PROMOTION_LEAD_EDIT_STALE', 'replayed edit cannot overwrite newer photos');
+await returnForPhotos();
+const clearedPhotos = await rpc('lead_replace_promotion_revision', lead.token, {
+  ...revisedPromotion, p_expected_revision_id: editedRevisionId, p_public_media: [], p_hero_image_url: null,
+});
+check(clearedPhotos.ok, 'lead can remove all attachments from a returned revision');
+equal(sql(`select jsonb_array_length(public_media) || ':' || (hero_image_url is null)::text from public.promotion_content_revisions where id='${clearedPhotos.data.revision_id}'::uuid`), '0:true', 'clearing photos clears the cover as well');
 
 const lowerRoleDraft = await rpc('save_promotion_draft', lead.token, {
   p_content_type: 'homepage_article', p_slug: 'ci-lower-role-draft', p_title: 'CI 운영팀장 초안',
@@ -326,7 +377,44 @@ const approvePromotionStaff = await rpc('approve_signup_request_with_employee', 
 });
 equal(approvePromotionStaff.data?.code, 'EMPLOYEE_ACCOUNT_APPROVED', 'operations manager approves and links a promotion-staff account');
 await operationsOwnedPromotionChecks({apiUrl,rpc,sql,signUp,admin,lead,staff:promotionStaff,departmentId:promotionDepartment.data[0].id,positionId:position.data[0].id,check,equal});
+await officialBlogPublicationChecks({apiUrl,rpc,sql,binaryApi,admin,lead,staff:promotionStaff,check,equal});
+
+if (['localhost', '127.0.0.1', '[::1]'].includes(new URL(apiUrl).hostname)) {
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SERVICE_ROLE_KEY;
+  check(serviceKey, 'isolated Supabase service role key is required for YouTube publication checks');
+  const name = 'publish_official_youtube_link';
+  const input = { p_actor_id: lead.id, p_video_id: 'CIyoutube01' };
+  const server = body => api('/rest/v1/rpc/' + name, {
+    method: 'POST', token: serviceKey, headers: { apikey: serviceKey }, body
+  });
+  check(!(await rpc(name, undefined, input)).ok, 'anonymous caller cannot invoke the trusted YouTube RPC');
+  check(!(await rpc(name, lead.token, input)).ok, 'even a promotion lead cannot bypass server metadata verification');
+  for (const user of [admin, promotionStaff]) {
+    equal((await server({ ...input, p_actor_id: user.id })).data?.message, 'PROMOTION_YOUTUBE_FORBIDDEN',
+      'the trusted server still requires an active promotion lead');
+  }
+  equal((await server(input)).data?.ok, true, 'the trusted server can check a lead and an unused video without publishing');
+  const videoUrl = 'https://www.youtube.com/watch?v=CIyoutube01';
+  equal(sql(`select count(*) from public.promotion_content_revisions where external_url='${videoUrl}'`), '0', 'preview authors no revision');
+  const details = { ...input, p_title: 'CI 태장 공식 유튜브 영상', p_source_published_on: '2026-10-22' };
+  const attempts = await Promise.all([server(details), server(details)]);
+  const result = attempts.find(attempt => attempt.ok);
+  check(result?.data?.content_id, `one concurrent publish succeeds: ${JSON.stringify(attempts)}`);
+  equal(attempts.filter(attempt => attempt.data?.message === 'PROMOTION_YOUTUBE_DUPLICATE').length, 1,
+    'the advisory lock rejects a duplicate concurrent publication');
+  const id = result.data.content_id;
+  assertUuid(id, 'published YouTube content id');
+  const feed = await rpc('list_public_promotion_feed', undefined, {});
+  const item = Array.isArray(feed.data) && feed.data.find(record => record.content_id === id);
+  equal(item?.official_youtube_published_on, '2026-10-22', 'public feed returns the verified original publication day');
+  equal(item?.external_url, videoUrl, 'public card opens the canonical YouTube watch link');
+  equal(item?.link_source_type, 'taejang_youtube', 'the new card is an official YouTube record');
+  equal(sql(`select count(*) from public.audit_logs where target_id='${id}' and actor_profile_id='${lead.id}' and action='promotion_official_youtube_link_published'`),
+    '1', 'the publication audit uses the verified promotion lead identity');
+}
+await promotionEditorialChecks({apiUrl,rpc,sql,admin,lead,staff:promotionStaff,check,equal});
 await operationsPublicTextEditChecks({apiUrl,rpc,sql,signUp,admin,lead,staff:promotionStaff,departmentId:promotionDepartment.data[0].id,positionId:position.data[0].id,check,equal});
+await operationsMissingPromotionPhotoChecks({apiUrl,rpc,sql,binaryApi,admin,lead,staff:promotionStaff,check,equal});
 const lowerRoleCrossDraftEdit = await rpc('save_promotion_draft', promotionStaff.token, {
   p_content_id: lowerRoleDraft.data.content_id, p_content_type: 'homepage_article', p_title: '권한 없는 수정',
   p_byline_kind: 'company', p_public_media: [], p_people_photo: 'unsure', p_number_or_amount: 'unsure', p_change_reason: 'CI 차단',
@@ -355,20 +443,29 @@ const leadArchiveAttempt = await rpc('archive_employee', lead.token, {
 });
 check(!leadArchiveAttempt.ok, 'promotion lead cannot perform final Employee archive');
 
-const ordinaryHomepageRequest = await rpc('create_homepage_slot_change_request', worker.token, {
-  p_slot_key: 'home.hero.title', p_proposed_text: '권한 없는 변경', p_reason: 'CI 일반직원 차단',
-});
-check(!ordinaryHomepageRequest.ok, 'ordinary worker cannot create a homepage slot request');
-const homepageRequest = await rpc('create_homepage_slot_change_request', lead.token, {
-  p_slot_key: 'home.hero.title', p_current_summary: '기존 제목', p_proposed_text: 'CI 승인된 홈페이지 제목', p_reason: 'CI 운영팀장 홈페이지 변경',
-});
-check(homepageRequest.ok && homepageRequest.data?.request_id, 'promotion lead creates an allow-listed homepage slot request');
-equal(sql("select count(*) from public.homepage_live_overrides where slot_key = 'home.hero.title'"), '0', 'homepage remains unchanged before operations approval');
+const homepageState = () => sql("select jsonb_build_array((select count(*) from public.homepage_change_requests), (select to_jsonb(o) from public.homepage_live_overrides o where slot_key = 'home.hero.title'))");
+const originalHomepage = homepageState();
+for (const actor of [worker, lead, admin]) {
+  const request = await rpc('create_homepage_slot_change_request', actor.token, {
+    p_slot_key: 'home.hero.title', p_current_summary: '기존 제목', p_proposed_text: 'CI 변경 차단', p_reason: 'CI 홈페이지 편집 종료',
+  });
+  check(!request.ok, 'retired homepage requests are blocked for workers, leads and operations');
+}
 const homepageApproval = await rpc('review_homepage_change_request', admin.token, {
-  p_request_id: homepageRequest.data.request_id, p_action: 'approve', p_comment: 'CI 승인',
+  p_request_id: '00000000-0000-0000-0000-000000000001', p_action: 'approve', p_comment: 'CI 차단',
 });
-equal(homepageApproval.data?.status, 'approved', 'operations manager approves the homepage slot request');
-equal(sql("select text_value from public.homepage_live_overrides where slot_key = 'home.hero.title'"), 'CI 승인된 홈페이지 제목', 'homepage approval writes the canonical live override source');
+check(!homepageApproval.ok, 'operations cannot approve retired homepage requests');
+const blockedProcedures = sql(`
+  select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace
+    and p.proname in ('get_homepage_content_slots', 'create_homepage_slot_change_request',
+      'get_homepage_change_requests', 'review_homepage_change_request', 'save_homepage_slot_override',
+      'delete_homepage_slot_override', 'save_homepage_live_override', 'delete_homepage_live_override',
+      'get_homepage_live_overrides_admin')
+    and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+    and not has_function_privilege('anon', p.oid, 'EXECUTE')`);
+equal(blockedProcedures, '9', 'all nine retired editor functions deny client execution');
+equal(homepageState(), originalHomepage, 'requests and the published hero remain unchanged');
+check((await rpc('get_public_homepage_overrides', null, {})).ok, 'public homepage values remain readable');
 
 const linkedUser = await signUp('phase1a-linked-employee@example.test', '테스트 연결 직원');
 const linkedEmployee = await rpc('create_employee', admin.token, {

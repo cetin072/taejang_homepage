@@ -1,3 +1,4 @@
+import { screenStyles } from '@/src/features/common/screen';
 import type { ReactNode } from 'react';
 import Constants from 'expo-constants';
 import * as Linking from 'expo-linking';
@@ -23,7 +24,7 @@ function SettingsGroup({ title, children }: { title: string; children: ReactNode
 }
 
 function SettingsRow({ title, label, onPress, disabled = false, expanded }: { title: string; label?: string; onPress(): void; disabled?: boolean; expanded?: boolean }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label || title} accessibilityState={expanded === undefined ? undefined : { expanded }} disabled={disabled} onPress={onPress} style={[styles.utilityButton, disabled ? styles.disabled : null]}>
+  return <Pressable accessibilityRole="button" accessibilityLabel={label || title} accessibilityState={{ disabled, expanded }} disabled={disabled} onPress={onPress} style={[styles.utilityButton, disabled ? styles.disabled : null]}>
     <Text style={styles.utilityButtonTitle}>{title}</Text>
     <Text accessibilityElementsHidden importantForAccessibility="no" style={styles.chevron}>{expanded ? '⌄' : '›'}</Text>
   </Pressable>;
@@ -91,9 +92,9 @@ export default function SettingsScreen() {
         <Pressable accessibilityRole="button" accessibilityLabel="홈으로 돌아가기" onPress={() => router.replace('/')} style={styles.back}>
           <Text style={styles.backText}>← 홈</Text>
         </Pressable>
-        <Text style={styles.title}>설정</Text>
+        <Text accessibilityRole="header" style={styles.title}>설정</Text>
         {session ? <SettingsGroup title="알림">
-          <SettingsRow title={notificationBusy ? '알림 확인 중…' : '공지 알림 설정'} label="공지 알림 설정" disabled={notificationBusy} onPress={() => void handleNotifications()} />
+          <SettingsRow title={notificationBusy ? '알림 확인 중…' : '팀 업무·공지 알림 설정'} disabled={notificationBusy} onPress={() => void handleNotifications()} />
         </SettingsGroup> : null}
         <SettingsGroup title="앱 정보">
           <SettingsRow title="업데이트·패치노트" label="패치노트 열기" onPress={() => router.push('/patch-notes')} />
@@ -119,6 +120,7 @@ export default function SettingsScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="로그아웃"
+            accessibilityState={{ busy, disabled: busy }}
             disabled={busy}
             onPress={() => void handleSignOut()}
             style={({ pressed }) => [styles.logout, busy ? styles.disabled : null, pressed && !busy ? styles.pressed : null]}
@@ -132,24 +134,20 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#f6f4ed' },
-  scroll: { gap: 16, padding: 22, paddingBottom: 40 },
-  back: { alignSelf: 'flex-start', minHeight: 42, justifyContent: 'center' },
-  backText: { color: '#35624d', fontSize: 16, fontWeight: '800' },
-  title: { color: '#173f31', fontSize: 32, fontWeight: '900' },
+  ...screenStyles,
   qaBanner: { gap: 4, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: '#d6bd65', backgroundColor: '#fff8d8' },
   qaBannerTitle: { color: '#6b5314', fontSize: 17, fontWeight: '900' },
-  qaBannerHelp: { color: '#7d692d', fontSize: 13, fontWeight: '700', lineHeight: 19 },
+  qaBannerHelp: { color: '#7d692d', fontSize: 15, fontWeight: '700', lineHeight: 19 },
   group: { gap: 8 },
-  groupTitle: { color: '#60746a', fontSize: 14, fontWeight: '800', paddingHorizontal: 4 },
+  groupTitle: { color: '#475e51', fontSize: 15, fontWeight: '800', paddingHorizontal: 4 },
   groupCard: { borderWidth: 1, borderColor: '#d7ded8', borderRadius: 18, backgroundColor: '#ffffff', overflow: 'hidden' },
-  accountSection: { gap: 56 },
+  accountSection: { gap: 20 },
   account: { padding: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#d7ded8' },
   name: { color: '#173f31', fontSize: 17, fontWeight: '800', lineHeight: 25 },
   links: { alignItems: 'flex-start', padding: 8 },
   versionRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: 16 },
   versionLabel: { color: '#344b40', fontSize: 16, fontWeight: '800' },
-  version: { color: '#60746a', fontSize: 15 },
+  version: { color: '#475e51', fontSize: 15 },
   utilityButton: { gap: 12, flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#d7ded8' },
   utilityButtonTitle: { flex: 1, color: '#173f31', fontSize: 16, fontWeight: '800' },
   chevron: { color: '#35624d', fontSize: 24 },

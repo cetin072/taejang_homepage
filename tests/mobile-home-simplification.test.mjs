@@ -21,6 +21,7 @@ const registry = load('mobile/src/features/common/employee-feature-registry.ts',
 const qaState = load('mobile/src/features/qa/qa-preview-state.ts', () => { throw new Error('unexpected QA state dependency'); });
 const jsx = (type, props) => ({ type, props });
 const native = Object.fromEntries(['View', 'Text', 'Pressable', 'ScrollView', 'Image', 'KeyboardAvoidingView', 'TextInput'].map(name => [name, name]));
+native.Platform = { OS: 'android' };
 native.StyleSheet = { create: styles => styles };
 native.useWindowDimensions = () => ({ width: 360, height: 800 });
 const brand = load('mobile/src/features/common/brand-loading-view.tsx', name => {
@@ -31,7 +32,7 @@ const brand = load('mobile/src/features/common/brand-loading-view.tsx', name => 
   throw new Error(`unexpected brand dependency: ${name}`);
 });
 
-function renderHome(access, phase = 'ready', qa = false, persona = 'operations_lead') {
+function renderHome(access, phase = 'ready', qa = false, persona = 'operations_lead', signedIn = true) {
   const home = load('mobile/app/index.tsx', name => {
     if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
     if (name === 'react') return {
@@ -42,11 +43,13 @@ function renderHome(access, phase = 'ready', qa = false, persona = 'operations_l
     if (name === 'expo-router') return { useRouter: () => ({ push: () => {} }) };
     if (name === 'react-native-safe-area-context') return { useSafeAreaInsets: () => ({ top: 24, bottom: 24 }) };
     if (name === 'expo-status-bar') return { StatusBar: 'StatusBar' };
-    if (name.endsWith('platform-provider')) return { usePlatform: () => ({ phase, session: { user: { id: 'fixture' } } }) };
+    if (name.endsWith('platform-provider')) return { usePlatform: () => ({ phase, client: {}, session: signedIn ? { user: { id: 'fixture' } } : null }) };
+    if (name.endsWith('team-home')) return { TeamHome: 'TeamHome' };
     if (name.endsWith('employee-feature-registry')) return registry;
     if (name.endsWith('qa-preview-state')) return qaState;
     if (name.endsWith('qa-preview-controls')) return { QaPreviewControls: 'QaPreviewControls' };
     if (name.endsWith('brand-loading-view')) return brand;
+    if (name === '@/src/notifications/attendance-notification-prompt') return { AttendanceNotificationPrompt: 'AttendanceNotificationPrompt' };
     if (name.endsWith('attendance-card')) return { AttendanceCard: 'AttendanceCard' };
     if (name.endsWith('employee-bottom-tabs')) return { EmployeeBottomTabs: 'EmployeeBottomTabs' };
     if (name.endsWith('notice-home-action')) return { NoticeHomeAction: 'NoticeHomeAction' };
@@ -138,4 +141,113 @@ test('staff and QA operations lead mount the same notice section without attenda
   const qa = renderHome(access, 'ready', true, 'operations_lead').find(node => node?.type === 'NoticeHomeAction');
   assert.deepEqual({ ...qa.props }, { ...staff.props });
   assert.equal(staff.props.minHeight, undefined);
+});
+
+test('notification onboarding only mounts on the active production employee home', () => {
+  const hasPrompt = nodes => nodes.some(node => node?.type === 'AttendanceNotificationPrompt');
+  const active = { account_status: 'active', capabilities: [] };
+  assert.equal(hasPrompt(renderHome(active)), true);
+  assert.equal(hasPrompt(renderHome(active, 'ready', true)), false);
+  assert.equal(hasPrompt(renderHome({ ...active, account_status: 'pending' })), false);
+  assert.equal(hasPrompt(renderHome(null, 'loading')), false);
+});
+
+test('only the active actor in a real management role can request team counts', () => {
+  const hasTeam = (access, qa = false) => renderHome(access, 'ready', qa).some(n => n?.type === 'TeamHome');
+  const actor = { id: 'fixture', account_status: 'active', actual_roles: [{ code: 'department_lead' }] };
+  assert.equal(hasTeam(actor), true);
+  assert.equal(hasTeam(actor, true), false);
+  assert.equal(hasTeam({ ...actor, role_simulation: { active: true } }), false);
+  assert.equal(hasTeam({ ...actor, id: 'other' }), false);
+  assert.equal(hasTeam({ ...actor, account_status: 'pending' }), false);
+  assert.equal(hasTeam({ ...actor, actual_roles: [{ code: 'general_worker' }], capabilities: ['employee.view_all'] }), false);
+});
+
+test('team entry shows only fresh counts and discards late replies after background or blur', async () => {
+  let summary, focus, stateChanged, removed = false;
+  const routes = [], requests = [];
+  const { TeamHome } = load('mobile/src/features/team/team-home.tsx', name => {
+    if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
+    if (name === 'react') return { useCallback: fn => fn, useState: () => [summary, next => { summary = next; }] };
+    if (name === 'react-native') return { ...native, AppState: {
+      currentState: 'active', addEventListener: (_, fn) => { stateChanged = fn; return { remove() { removed = true; } }; },
+    } };
+    if (name === 'expo-router') return { useRouter: () => ({ push: route => routes.push(route) }), useFocusEffect: fn => { focus = fn; } };
+    if (name === './desk') return {
+      loadInbox: () => new Promise((resolve, reject) => requests.push(Object.assign(resolve, { reject }))),
+    };
+    throw new Error('unexpected team home dependency: ' + name);
+  });
+  const render = () => TeamHome({ client: {} });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  assert.equal(render(), null);
+  const cleanup = focus();
+  stateChanged('background');
+  stateChanged('active');
+  stateChanged('active');
+  assert.equal(requests.length, 2);
+  requests[1]({ action: 3, late: 1, purchases: 1, fresh: 2, today: 1, title: 'private-task' });
+  await settle();
+  requests[0]({ action: 99, late: 2 });
+  await settle();
+  const button = render();
+  assert.match(button.props.accessibilityLabel, /처리할 일 3건.*기한 초과 1건/);
+  assert.match(button.props.accessibilityLabel,/구매 승인 1건.*인수 대기 2건.*오늘 마감 1건/);
+  assert.doesNotMatch(JSON.stringify(button), /private-task/);
+  button.props.onPress();
+  assert.deepEqual(routes, ['/team']);
+  stateChanged('background');
+  assert.equal(render(), null);
+  stateChanged('active');
+  requests[2](null);
+  await settle();
+  assert.equal(render(), null);
+  stateChanged('background');
+  stateChanged('active');
+  requests[3].reject(Error('offline'));
+  await settle();
+  const retry = render();
+  assert.match(retry.props.accessibilityLabel, /건수를 확인하지 못했습니다/);
+  assert.doesNotMatch(JSON.stringify(retry), /처리할 일|private-task/);
+  retry.props.onPress();
+  assert.deepEqual(routes, ['/team', '/team']);
+  stateChanged('background');
+  stateChanged('active');
+  cleanup();
+  requests[4]({ action: 7, late: 4 });
+  await settle();
+  assert.equal(removed, true);
+  assert.equal(render(), null);
+});
+
+test('staff attendance shortcut requires current account and attendance capability outside simulation and demo', () => {
+  const actor = { id: 'fixture', account_status: 'active', capabilities: ['attendance.admin_view'] };
+  const visible = (access, qa = false) => renderHome(access, 'ready', qa)
+    .some(n => n?.props?.accessibilityLabel === '직원 근태 현황');
+  assert.equal(visible(actor), true);
+  assert.equal(visible({ ...actor, id: 'other' }), false);
+  assert.equal(visible({ ...actor, capabilities: [], actual_roles: [{ code: 'operations_manager' }] }), false);
+  assert.equal(visible({ ...actor, role_simulation: { active: true } }), false);
+  assert.equal(visible(actor, true), false);
+});
+
+test('large type puts the password toggle below the secure input and keeps empty login disabled', () => {
+  const original = native.useWindowDimensions;
+  try {
+    for (const fontScale of [1, 2]) {
+      native.useWindowDimensions = () => ({ width: 320, height: 640, fontScale });
+      const nodes = renderHome(null, 'ready', false, 'operations_lead', false);
+      const toggle = nodes.find(n => n?.props?.accessibilityLabel === '비밀번호 보기');
+      assert.equal(toggle.props.accessibilityRole, 'button');
+      assert.ok(toggle.props.style.minHeight >= 48 && toggle.props.style.minWidth >= 48);
+      const row = nodes.find(n => n?.type === 'View' && Array.isArray(n.props.children) && n.props.children.includes(toggle));
+      assert.equal(Object.assign({}, ...row.props.style).flexDirection, fontScale === 2 ? 'column' : 'row');
+      assert.ok(nodes.some(n => n?.type === 'TextInput' && n.props.secureTextEntry));
+      assert.ok(nodes.some(n => n?.type === 'Pressable' && n.props.disabled && n.props.accessibilityState?.disabled));
+      const email = nodes.find(n => n?.type === 'TextInput' && n.props.accessibilityLabel === '이메일');
+      if (fontScale === 2) assert.equal(email.props.placeholder, '이메일 입력');
+    }
+  } finally {
+    native.useWindowDimensions = original;
+  }
 });

@@ -38,7 +38,9 @@ try {
       await context.route('https://fonts.*/**', route => route.abort());
       await context.route('https://taejang.co.kr/images/og-taejang.png', route => route.fulfill({ contentType: 'image/png', path: path.join(root, 'images/og-taejang.png') }));
       let releaseFeed; const feedReady = new Promise(resolve => { releaseFeed = resolve; });
+      let feedRequests = 0;
       await context.route('**/.netlify/functions/public-promotion-feed*', async route => {
+        feedRequests++;
         if (mode === 'slow') await feedReady;
         if (mode === 'failure') return route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"fixture"}' });
         return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: [fixture, { ...fixture, id: 'duplicate-same-link' }] }) });
@@ -49,13 +51,29 @@ try {
         if (mode === 'normal' || mode === 'early') await hubReady;
         return route.continue();
       });
+      let releaseContent;
+      if (mode === 'early') {
+        const contentReady = new Promise(resolve => { releaseContent = resolve; });
+        await context.route('**/assets/js/content.js', async route => {
+          await contentReady;
+          return route.continue();
+        });
+      }
       const page = await context.newPage(); const errors = []; page.on('pageerror', error => errors.push(error.message));
+      const earlyRequest = mode === 'early' ? page.waitForRequest('**/.netlify/functions/public-promotion-feed?format=json&media=browser', { timeout: 5000 }) : null;
       await page.goto(base + '/archive.html', { waitUntil: 'commit' });
+      if (earlyRequest) {
+        // Hold a script the old footer request depended on, including in dist.
+        try {
+          await earlyRequest;
+          assert.equal(await page.evaluate(() => typeof window.TAEJANG_CONTENT), 'undefined');
+        } finally { releaseContent(); }
+      }
       await page.locator('[data-hub-list] article').first().waitFor();
       if (mode === 'normal' || mode === 'early') {
         // Exact HTML and hydrated view must use the same first record and controls.
         const first = page.locator('[data-hub-list] article').first();
-        const title = await first.locator('h2').textContent();
+        assert.ok(await first.locator('h2').textContent());
         // The parser is deliberately waiting for content-hub.js. FontFaceSet.ready
         // can wait for parsing to finish, so capture the current paint directly.
         await page.evaluate(() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
@@ -69,7 +87,8 @@ try {
 
         releaseHub();
         await page.waitForFunction(() => window.TAEJANG_CONTENT_HUB && !document.querySelector('[data-archive-search-input]').disabled);
-        assert.equal(await page.locator('[data-hub-list] article').first().locator('h2').textContent(), title);
+        await page.getByRole('heading', { name: fixture.title, exact: true }).waitFor();
+        assert.equal(await first.locator('h2').textContent(), fixture.title);
         const shift = Math.abs((await page.locator('[data-hub-list] article').first().boundingBox()).y - top);
         metrics.push({ width, mode, firstCardTopShift: shift });
         assert.ok(shift <= 3, `first card moves ${shift}px at hydration`);
@@ -77,15 +96,24 @@ try {
       await page.waitForLoadState('domcontentloaded');
       if (mode === 'no-js' || mode === 'script-error') {
         assert.equal(await page.locator('[data-static-fallback-card]').count(), 12);
-        assert.equal(await page.locator('[data-hub-list] article').first().locator('time').getAttribute('datetime'), baseline[0].publishedAt);
-        const href = await page.locator('[data-hub-list] article a.card-link').first().getAttribute('href');
-        assert.match(href, /^(https:\/\/blog.naver.com\/taejang-official\/|\/?promotion(?:\.html)?\?id=)/);
+        const first = page.locator('[data-hub-list] article').first();
+        assert.equal(await first.locator('time').getAttribute('datetime'), baseline[0].publishedAt);
+        const href = await first.locator('a.card-link').getAttribute('href');
+        if (await first.getAttribute('data-source') === 'youtube') {
+          const id = await first.getAttribute('data-archive-id');
+          assert.match(id, /^youtube-[\w-]{11}$/);
+          assert.equal(href, `https://www.youtube.com/watch?v=${id.slice('youtube-'.length)}`);
+        } else {
+          assert.match(href, /^(https:\/\/blog.naver.com\/taejang-official\/|\/?promotion(?:\.html)?\?id=)/);
+        }
       } else if (mode === 'failure') {
-        await page.getByText('최신 소식을 불러오지 못했습니다.', { exact: false }).waitFor();
+        await page.waitForFunction(() => window.TAEJANG_ARCHIVE_FEED?.status === 'error');
+        assert.equal(await page.locator('[data-archive-feed-status]').textContent(), '');
         assert.ok(await page.locator('[data-hub-list] article').count() >= 6);
       } else {
         const search = page.locator('[data-archive-search-input]');
         await search.fill('민화');
+        await page.locator('.archive-filter-panel > summary').click();
         await page.locator('[data-source="naver-blog"].filter-btn').click();
         await page.locator('[data-category="회사소식"].filter-btn').click();
         await page.locator('#archive-year').selectOption('2026');
@@ -102,12 +130,12 @@ try {
             requestAnimationFrame(frame);
           }));
           releaseFeed();
-          await page.locator('[data-archive-apply-updates]').waitFor();
+          await page.waitForFunction(() => document.querySelector('[data-archive-feed-status]').textContent === '소식을 불러왔습니다');
           assert.deepEqual(await page.locator('[data-hub-list] article h2').allTextContents(), beforeArrival);
           assert.ok(Math.abs(await page.evaluate(() => scrollY) - scroll) <= 2, `feed arrival scroll changed from ${scroll} to ${await page.evaluate(() => scrollY)}`);
           assert.equal(await search.evaluate(input => document.activeElement === input), true);
         }
-        await page.locator('[data-archive-apply-updates]').click();
+        assert.equal(await page.locator('[data-archive-apply-updates]').count(), 0);
         assert.equal(await search.inputValue(), '민화');
         assert.equal(await page.locator('#archive-year').inputValue(), '2026');
         assert.equal(await page.locator('#archive-month').inputValue(), '10');
@@ -130,6 +158,7 @@ try {
       await page.evaluate(() => document.fonts.ready);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       assert.deepEqual(errors, []);
+      assert.equal(feedRequests, mode === 'no-js' ? 0 : 1, 'reuse the early request without a second public lookup');
       await page.screenshot({ path: path.join(output, `${mode}-${width}.png`), fullPage: false });
       if (process.env.ARCHIVE_QA_ROOT || process.env.ARCHIVE_QA_BASE) {
         const firstImage = page.locator('[data-hub-list] article img').first();

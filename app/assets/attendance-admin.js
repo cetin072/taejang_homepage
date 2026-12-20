@@ -4,6 +4,15 @@
   const legacyAllowed = new Set(['promotion_lead', 'operations_manager']);
   const EVIDENCE_SOURCE = 'fingerprint_excel';
   const ALIGNMENT_TOLERANCE_MINUTES = 5;
+  const FIELD_WORK_LABEL = '현장근무 내역·확인';
+  const FIELD_WORK_ERRORS = {
+    FIELD_WORK_ALREADY_RECORDED: '이미 현장 기록이 있습니다. 근태 보정에서 확인해주세요.',
+    FIELD_WORK_INELIGIBLE: '휴가·휴무 또는 근태 제외 직원이 포함돼 있습니다.',
+    FIELD_WORK_INVALID: '날짜와 시작·종료 시간을 확인해주세요.',
+    FIELD_WORK_INCOMPLETE: '현장 퇴근 기록 또는 보정 여부를 확인해주세요.',
+    DAY_ALREADY_CONFIRMED: '이미 확정된 출근부입니다.',
+    SELF_APPROVAL_FORBIDDEN: '본인 기록은 다른 관리자가 확인해야 합니다.'
+  };
   let currentWorkDate = null;
   let requestVersion = 0;
   let activeTab = 'daily';
@@ -36,6 +45,15 @@
     if (record.status === 'correction_invalidated') return '무효 처리';
     return record.status;
   };
+  const exceptionReason = record => {
+    if (!record?.status?.startsWith('exception_')) return '';
+    switch (record.failure_code) {
+      case 'POSITION_UNAVAILABLE': return 'GPS 위치 확인 실패';
+      case 'TIMEOUT': return 'GPS 위치 확인 시간 초과';
+      case 'LOCATION_UNCERTAIN': return 'GPS 위치 정확도 부족';
+      default: return '';
+    }
+  };
 
   const DAY_STATUS_LABELS = Object.freeze({
     work: '정상 근무',
@@ -53,30 +71,44 @@
     const style = document.createElement('style');
     style.dataset.attendanceAdmin = '1';
     style.textContent = `
-      .attendance-tabs{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}
+      .attendance-tabs{display:flex;align-items:center;gap:8px;margin:0 0 14px;flex-wrap:wrap}
+      .attendance-tabs .button,.attendance-toolbar :is(.button,input:not([type=checkbox]),select){box-sizing:border-box;min-height:44px}
+      .attendance-tabs .button,.attendance-toolbar .button{padding-block:8px;line-height:1.2}
       .attendance-tabs [aria-pressed="true"]{background:#2f6b57;color:white}
+      .attendance-heading{margin:0 0 8px;font-size:1.125rem}
       .attendance-compact{border-bottom:1px solid #d9e1dd;padding:8px 12px;background:white}
       .attendance-compact summary{cursor:pointer;display:flex;gap:12px;align-items:center;flex-wrap:wrap;min-height:40px}
       .attendance-compact summary strong{min-width:130px}
       .attendance-compact[data-review="true"]{border-left:4px solid #a56400}
+      .attendance-roster-group{display:grid;gap:6px;min-width:0}
+      .attendance-roster-heading{display:flex;align-items:center;gap:12px;margin:8px 0 2px;color:var(--app-text,#1b3026);font-size:1rem;font-weight:800}
+      .attendance-roster-heading::after{content:"";flex:1;border-top:1px solid #b3c6ba}
       .attendance-table-wrap{overflow:auto;max-height:65vh;border:1px solid #c8d5cd;position:relative}
       .attendance-matrix{border-collapse:separate;border-spacing:0;font-size:13px;background:white}
       .attendance-matrix th,.attendance-matrix td{border-bottom:1px solid #ddd;border-right:1px solid #ddd;padding:8px;min-width:110px;vertical-align:top}
       .attendance-matrix thead th{position:sticky;top:0;z-index:2;background:#edf5ef}
       .attendance-matrix th:first-child{position:sticky;left:0;z-index:1;background:#edf5ef;min-width:140px}
       .attendance-matrix thead th:first-child{z-index:3}
+      .attendance-matrix .attendance-roster-divider > *{background:#edf5ef;border-top:1px solid #c8d5cd}
       .attendance-matrix td[data-review="true"]{background:#fff4dc}
       .attendance-matrix td span{display:block;white-space:nowrap}
+      .attendance-matrix tbody th span{display:block;margin-top:3px}
       .attendance-detail-tools{margin:12px 0;border:1px solid #c8d5cd;border-radius:10px;padding:10px}
       .attendance-detail-tools>summary{cursor:pointer;font-weight:800;min-height:32px}
-      .attendance-toolbar input:not([type=checkbox]),.attendance-toolbar select{min-height:40px;max-width:100%;font:inherit;padding:6px}
+      .attendance-toolbar input:not([type=checkbox]),.attendance-toolbar select{max-width:100%;font:inherit;padding:6px 10px;border:1px solid var(--app-border,#c8d5cd);border-radius:8px;background:#fff}
       .attendance-toolbar input[type=checkbox]{width:18px;min-height:18px;height:18px}
       .attendance-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:18px 0; }
       .attendance-summary article { padding:16px; border:1px solid var(--app-border); border-radius:14px; background:#fff; }
       .attendance-summary strong { display:block; margin-top:6px; font-size:28px; }
-      .attendance-toolbar { display:flex; flex-wrap:wrap; gap:10px; align-items:end; margin:16px 0; padding:14px; border:1px solid var(--app-border); border-radius:14px; background:#fff; }
-      .attendance-toolbar label { display:grid; gap:6px; font-weight:800; }
-      .attendance-toolbar input[type="date"] { min-height:42px; padding:7px 10px; border:1px solid #ccc; border-radius:10px; font:inherit; }
+      .attendance-toolbar { display:flex; flex-wrap:wrap; gap:10px; align-items:end; margin:0 0 14px; padding:14px; border:1px solid var(--app-border); border-radius:12px; background:#fff; }
+      .attendance-toolbar label { display:grid; gap:6px; margin:0; min-width:0; font-weight:750; }
+      .attendance-toolbar .attendance-review-filter { display:flex; align-items:center; gap:8px; min-height:44px; }
+      .attendance-review-filter input { margin:0; }
+      .attendance-search-field { flex:1 1 200px; max-width:320px; }
+      .attendance-filter-options { flex-basis:100%; min-width:0; }
+      .attendance-filter-options summary { width:fit-content; padding:6px 0; color:var(--app-brand,#276247); cursor:pointer; font-weight:750; }
+      .attendance-filter-grid { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); margin-top:8px; }
+      .attendance-filter-note { grid-column:1/-1; }
       .attendance-evidence-help { flex:1 1 260px; margin:0; color:#60746a; font-size:13px; line-height:1.5; }
       .attendance-list { display:grid; gap:10px; }
       .attendance-row { display:grid; grid-template-columns:minmax(120px,1.15fr) 1fr 1fr minmax(150px,.9fr); gap:12px; align-items:center; padding:14px; border:1px solid var(--app-border); border-radius:14px; background:#fff; }
@@ -88,6 +120,7 @@
       .attendance-cell { font-size:15px; line-height:1.45; }
       .attendance-cell strong { display:block; font-size:17px; }
       .attendance-evidence-line { display:block; margin-top:4px; color:#60746a; font-size:13px; }
+      .attendance-review-reason { color:#854d0e; font-weight:700; word-break:keep-all; }
       .attendance-compare { font-size:14px; font-weight:800; line-height:1.45; }
       .attendance-compare[data-review="true"] { color:#9a5c09; }
       .attendance-review-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
@@ -115,18 +148,73 @@
       .attendance-ledger-row { padding:10px; border:1px solid var(--app-border); border-radius:10px; background:#fbfdfb; line-height:1.45; }
       .attendance-ledger-row[data-reopened="true"] { background:#fff8e9; border-color:#e2c68d; }
       .attendance-ledger-row strong { display:block; }
+      .attendance-person-day { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px 12px; }
+      .attendance-person-day .button { min-height:44px; padding-block:8px; }
+      .attendance-ledger .attendance-detail-tools p { overflow-wrap:anywhere; }
       .attendance-holiday-work { margin:14px 0; padding:16px; border:1px solid #e2c68d; border-radius:14px; background:#fff8e9; }
       .attendance-holiday-work h3 { margin:0; }
       .attendance-holiday-work p { margin:8px 0 12px; line-height:1.5; }
       .attendance-holiday-work-list { display:grid; gap:8px; }
+      .attendance-field-dialog { box-sizing:border-box; width:min(760px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); padding:clamp(12px,3vw,18px); border:1px solid var(--app-border,#cfdcd4); border-radius:16px; color:var(--app-text,#1b3026); }
+      .attendance-field-dialog::backdrop { background:rgba(15,23,42,.48); }
+      .attendance-field-dialog h2 { margin:0 0 6px; }
+      .attendance-field-dialog form,.attendance-field-settings { display:grid; gap:5px; }
+      .attendance-field-settings { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .attendance-field-mode { grid-column:1/-1; }
+      .attendance-field-dialog fieldset { min-width:0; margin:0; padding:4px 10px 8px; border:1px solid var(--app-border,#cfdcd4); border-radius:10px; }
+      .attendance-field-dialog legend { padding:0 4px; font-size:.92rem; font-weight:750; }
+      .attendance-field-participants { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:8px; max-height:clamp(176px,calc(100dvh - 514px),360px); overflow:auto; padding:4px; }
+      .attendance-field-participants small { display:block; font-size:12px; line-height:1.3; }
+      .attendance-field-participants label[hidden] { display:none !important }
+      .attendance-field-participants label:has(:checked) { background:#e5f3ec; border-radius:6px; }
+      .attendance-field-dialog .attendance-field-hint { font-size:13px; line-height:1.4; margin:0; }
+      .app-authoring-dialog.attendance-field-dialog .app-authoring-inline :is(input[type=date],input[type=time],input[type=search],input[type=text],input:not([type]),select) {
+        --authoring-field-height:38px; padding:5px 8px;
+      }
+      .app-authoring-dialog.attendance-field-dialog .app-authoring-inline .form-actions { position:sticky; bottom:0; background:white; margin:0; padding:4px 0; }
+      .attendance-field-dialog .field-help:not(:empty) { margin:4px 0; font-size:13px; }
+      .attendance-field-dialog .attendance-field-settings label { gap:2px; }
+      .attendance-field-dialog .error { margin:0; color:#862f29; }
+      .attendance-field-dialog .error:empty,.attendance-field-dialog .field-help:empty { position:absolute; clip-path:inset(50%); }
+      .attendance-field-dialog .form-actions { justify-content:flex-end; }
+      .attendance-field-dialog .form-actions .button { width:auto; }
+      @media(min-width:520px){.attendance-field-participants{grid-template-columns:repeat(3,minmax(0,1fr))}}
+      @media(min-width:700px){.attendance-field-participants{grid-template-columns:repeat(4,minmax(0,1fr))}}
+      @media(max-width:480px){
+        .attendance-field-settings .attendance-field-day,.attendance-field-settings .attendance-field-site{grid-column:1/-1}
+        .attendance-field-participants{max-height:clamp(148px,calc(100dvh - 573px),300px)}
+      }
+      @media(max-width:360px){
+        :is(#desktop-app-shell,.app-authoring-dialog) .app-authoring-inline .attendance-field-settings input[type="time"]:required { padding-inline:7px; font-size:.875rem; }
+      }
       .attendance-holiday-work-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 12px; border-radius:10px; background:#fff; }
       .attendance-holiday-work-row strong { display:block; }
       .attendance-holiday-work-row span { color:#60746a; font-size:13px; }
+      .attendance-field-work-row { flex-wrap:wrap; padding:12px 14px; }
+      .attendance-field-work-copy { display:grid; flex:1 1 220px; gap:4px; min-width:0; overflow-wrap:anywhere; }
+      .attendance-field-work-row strong { font-size:18px; line-height:1.35; }
+      .attendance-field-work-row span { font-size:15px; line-height:1.45; }
+      .attendance-field-work-row .attendance-field-work-times { color:var(--app-text,#173d30); font-weight:700; }
+      .attendance-field-work-row .attendance-field-work-state { min-height:32px; display:inline-flex; align-items:center; padding:2px 10px; color:#21583e; background:#eaf2ec; border-radius:8px; font-weight:750; }
+      .attendance-field-work-row .attendance-field-work-state[data-waiting] { color:#654717; background:#fbf1da; }
+      .attendance-field-work-row .attendance-field-work-select { display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:4px 10px; margin:0; border-radius:8px; background:#eaf2ec; font-size:16px; font-weight:750; cursor:pointer; }
+      .attendance-field-work-select input[type="checkbox"] { width:20px; height:20px; min-width:20px; min-height:20px; margin:0; padding:0; accent-color:#276247; }
+      .attendance-field-work-select:has(input:focus-visible) { outline:2px solid #276247; outline-offset:3px; }
+      .attendance-field-work-help, .attendance-field-work-message { margin:8px 0 12px; font-size:15px; line-height:1.5; }
+      .attendance-field-work-message:empty { margin:0; }
+      .attendance-field-work-submit { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin-bottom:10px; }
+
       .attendance-sync-required { margin:14px 0; padding:14px; border:1px solid #e2c68d; border-radius:14px; background:#fff8e9; line-height:1.5; }
       .attendance-sync-required h3,.attendance-sync-required p { margin:0; }
       .attendance-sync-required p { margin-top:7px; }
       @media(max-width:900px){.attendance-row{grid-template-columns:1fr 1fr}.attendance-person{grid-column:1/-1}}
-      @media(max-width:720px){.attendance-summary{grid-template-columns:repeat(2,1fr)}.attendance-row{grid-template-columns:1fr}.attendance-cell,.attendance-compare{padding-top:8px;border-top:1px solid #eee}.attendance-toolbar{display:grid;grid-template-columns:1fr}}
+      @media(max-width:480px){
+        .attendance-search-field{max-width:none;flex-basis:100%}
+        .attendance-period-toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+        .attendance-period-toolbar label{grid-column:1/-1}
+        .attendance-period-toolbar .button{align-self:stretch;padding-inline:8px}
+      }
+      @media(max-width:720px){.attendance-summary{grid-template-columns:repeat(2,1fr)}.attendance-row{grid-template-columns:1fr}.attendance-cell,.attendance-compare{padding-top:8px;border-top:1px solid #eee}}
     `;
     document.head.append(style);
   }
@@ -136,17 +224,40 @@
     document.getElementById('sidebar-toggle')?.setAttribute('aria-expanded', 'false');
   }
 
-  async function review(eventId, approve, button) {
+  function attendanceContext(source) {
+    const version = requestVersion;
+    const client = app();
+    return () => source.isConnected && version === requestVersion && client === app() && !main()?.hidden;
+  }
+
+  function bindDayAction(button, run, failure, progress) {
+    button.addEventListener('click', async () => {
+      if (!button.isConnected || button.disabled) return;
+      const current = attendanceContext(button);
+      const label = button.textContent;
+      const row = button.closest('.attendance-row');
+      const controls = row ? row.querySelectorAll('button:enabled, select:enabled') : [button];
+      controls.forEach(control => { control.disabled = true; });
+      button.textContent = progress || label + ' 중…';
+      button.setAttribute('aria-busy', 'true');
+      try {
+        const refresh = await run(current);
+        if (refresh && current()) await openAttendance(currentWorkDate);
+      } catch {
+        if (current()) window.alert(failure);
+      } finally {
+        controls.forEach(control => { control.disabled = false; });
+        button.textContent = label;
+        button.removeAttribute('aria-busy');
+      }
+    });
+  }
+
+  async function review(eventId, approve) {
     if (!can('attendance.exception_review')) return;
-    button.disabled = true;
-    try {
-      const result = await app().rpc('review_attendance_exception', { p_event_id: eventId, p_approve: approve });
-      if (!result?.ok) throw new Error(result?.code || 'REVIEW_FAILED');
-      await openAttendance(currentWorkDate);
-    } catch {
-      button.disabled = false;
-      window.alert('출근부 확인을 처리하지 못했습니다.');
-    }
+    const result = await app().rpc('review_attendance_exception', { p_event_id: eventId, p_approve: approve });
+    if (!result?.ok) throw new Error(result?.code || 'REVIEW_FAILED');
+    return true;
   }
 
   function reviewButtons(record) {
@@ -154,8 +265,8 @@
     const wrap = el('div', null, 'attendance-review-actions');
     const approve = el('button', '승인', 'button'); approve.type = 'button';
     const reject = el('button', '반려', 'button button-quiet'); reject.type = 'button';
-    approve.addEventListener('click', () => review(record.id, true, approve));
-    reject.addEventListener('click', () => review(record.id, false, reject));
+    bindDayAction(approve, () => review(record.id, true), '출근부 확인을 처리하지 못했습니다.');
+    bindDayAction(reject, () => review(record.id, false), '출근부 확인을 처리하지 못했습니다.');
     wrap.append(approve, reject);
     return wrap;
   }
@@ -166,13 +277,19 @@
       el('span', label, 'eyebrow'),
       el('strong', `${time(record?.event_at || record?.requested_at)} · ${statusText(record)}`)
     );
-    box.append(el('span', `지문 ${time(fingerprintValue)}`, 'attendance-evidence-line'));
+    if (fingerprintValue) box.append(el('span', `과거 외부 기록 ${time(fingerprintValue)}`, 'attendance-evidence-line'));
+    const reason = exceptionReason(record);
+    if (reason) {
+      const pending = record.status === 'exception_pending';
+      box.append(el('span', pending ? `${reason} · 관리자 승인 필요` : reason,
+        pending ? 'attendance-evidence-line attendance-review-reason' : 'attendance-evidence-line'));
+    }
     const actions = reviewButtons(record);
     if (actions) box.append(actions);
     return box;
   }
 
-  async function saveDayStatus(row, workDate, select, button, confirmed) {
+  async function saveDayStatus(row, workDate, select, confirmed, current) {
     if (!can('attendance.correct')) return;
     if (confirmed) {
       window.alert('확정된 날짜는 먼저 “확정 재개방”을 한 뒤 근태 상태를 바꿀 수 있습니다.');
@@ -192,8 +309,6 @@
       select.value = currentStatus;
       return;
     }
-    button.disabled = true;
-    select.disabled = true;
     try {
       const result = await app().rpc('set_attendance_day_status', {
         p_employee_uuid: row.employee_uuid,
@@ -202,6 +317,7 @@
         p_reason: reason.trim(),
         p_note: null,
       });
+      if (!current()) return;
       if (!result?.ok) {
         if (result?.code === 'LEAVE_SOURCE_MANAGED') {
           window.alert('승인된 연차에 연결된 근태입니다. 연차 관리에서 확인해주세요.');
@@ -213,13 +329,10 @@
         select.value = currentStatus;
         return;
       }
-      await openAttendance(workDate);
-    } catch {
-      window.alert('근태 상태를 저장하지 못했습니다.');
-      select.value = currentStatus;
-    } finally {
-      button.disabled = false;
-      select.disabled = false;
+      return true;
+    } catch (error) {
+      if (current()) select.value = currentStatus;
+      throw error;
     }
   }
 
@@ -245,9 +358,8 @@
     const editable = can('attendance.correct') && !confirmed && !leaveManaged;
     select.disabled = !editable;
     button.disabled = !editable;
-    button.addEventListener('click', () => {
-      saveDayStatus(row, workDate, select, button, confirmed);
-    });
+    bindDayAction(button, isCurrent => saveDayStatus(row, workDate, select, confirmed, isCurrent),
+      '근태 상태를 저장하지 못했습니다.', '저장 중…');
     wrap.append(select);
     if (can('attendance.correct')) wrap.append(button);
 
@@ -286,7 +398,7 @@
     if (status !== 'work') return { label: dayStatusLabel(status), needsReview: status === 'review_required' };
     const evidence = Array.isArray(evidenceRows) ? evidenceRows : [];
     if (!fingerprintImported) return { label: '앱 근태 기준', needsReview: false };
-    if (evidence.length > 1) return { label: `지문 중복 ${evidence.length}건 · 확인`, needsReview: true };
+    if (evidence.length > 1) return { label: `과거 외부 기록 중복 ${evidence.length}건 · 확인`, needsReview: true };
     const fingerprint = evidence[0] || null;
     const appIn = row.clock_in?.event_at || null;
     const appOut = row.clock_out?.event_at || null;
@@ -296,7 +408,7 @@
     const fpAny = Boolean(fpIn || fpOut);
 
     if (!appAny && !fpAny) return { label: '양쪽 기록 없음 · 확인', needsReview: true };
-    if (!appAny && fpAny) return { label: '지문만 있음 · 확인', needsReview: true };
+    if (!appAny && fpAny) return { label: '과거 외부 기록만 있음 · 확인', needsReview: true };
     if (appAny && !fpAny) return { label: '앱만 있음 · 확인', needsReview: true };
 
     const deltas = [minuteDelta(appIn, fpIn), minuteDelta(appOut, fpOut)]
@@ -306,9 +418,9 @@
 
     const maxDelta = Math.max(...deltas);
     if (maxDelta <= ALIGNMENT_TOLERANCE_MINUTES) {
-      return { label: `GPS·지문 대체로 일치 (최대 ${maxDelta}분)`, needsReview: false };
+      return { label: `앱·과거 외부 기록 대체로 일치 (최대 ${maxDelta}분)`, needsReview: false };
     }
-    return { label: `GPS·지문 시간차 ${maxDelta}분 · 확인`, needsReview: true };
+    return { label: `앱·과거 외부 기록 시간차 ${maxDelta}분 · 확인`, needsReview: true };
   }
 
   function makeToolbar(workDate) {
@@ -343,7 +455,7 @@
       p_source_system: item.source_system || EVIDENCE_SOURCE,
       p_source_employee_key: item.source_employee_key,
       p_employee_uuid: employeeUuid,
-      p_reason: automatic ? '운영팀장 이름 정확 일치 후보 확인 후 일괄 연결' : '운영팀장 지문 출근부 직원 연결 확인',
+      p_reason: automatic ? '운영팀장 이름 정확 일치 후보 확인 후 일괄 연결' : '운영팀장 과거 외부 근태 직원 연결 확인',
       p_work_date: workDate,
       p_expected_employee_uuid: item.identity?.mapping_employee_uuid || null,
       p_confirm_replace: replace,
@@ -353,6 +465,7 @@
 
   async function connectIdentities(items, workDate, automatic, panel) {
     if (identitySaving || !can('attendance.evidence_import')) return;
+    const current = attendanceContext(panel);
     identitySaving = true;
     const controls = [...panel.querySelectorAll('button,select')];
     controls.forEach(control => { control.disabled = true; });
@@ -365,6 +478,7 @@
       }
     } catch { failure = '통신 오류로 연결 결과가 불확실합니다. 새로 조회하여 확인해 주세요.'; }
     finally { identitySaving = false; controls.forEach(control => { control.disabled = false; }); }
+    if (!current()) return;
     window.alert('직원 연결 ' + saved + '명 완료 · 중지/미처리 ' + (items.length - saved) + '명' + (failure ? '\n' + failure : ''));
     if (saved > 0 || !failure) await openAttendance(workDate);
   }
@@ -374,8 +488,8 @@
     const evidenceRows = evidenceData.rows || unmatched;
     if (!evidenceRows.length) return null;
     const panel = el('section', null, 'attendance-unmatched');
-    panel.append(el('strong', '직원 미매칭 지문자료 ' + unmatched.length + '건 (현재 상태)'),
-      el('p', '사번/사용자번호를 태장 직원과 한 번 연결하면 다음 파일부터 같은 직원으로 인식합니다. 조회만으로 연결을 저장하지 않습니다.'));
+    panel.append(el('strong', '미연결 과거 외부 기록 ' + unmatched.length + '건 (현재 상태)'),
+      el('p', '저장된 과거 기록의 사번이나 사용자번호를 태장 직원과 연결할 수 있습니다.'));
     const batches = evidenceData.batches || [];
     panel.append(el('p', '원본 ' + (evidenceData.raw_row_count ?? evidenceRows.length) + '행 · 비교 근거 ' + evidenceRows.length + '건 · 원본 배치 ' + batches.length + '개. 동일 직원·날짜·시각의 원본은 함께 보존합니다.'));
     const provenance = el('details'); provenance.append(el('summary', '원본 배치와 수집 당시 수치'));
@@ -406,9 +520,9 @@
       const context = item.identity;
       const line = el('div', null, 'attendance-unmatched-row');
       line.append(el('span', (item.source_display_name || '이름 없음') + ' · ' + (item.source_employee_key || '외부번호 없음') + ' · 출근 ' + time(item.clock_in_at) + ' / 퇴근 ' + time(item.clock_out_at)));
-      if (!context) { line.append(el('span', '안전한 직원 연결 서버 동기화 필요')); list.append(line); return; }
+      if (!context) { line.append(el('span', '직원 명단을 불러오지 못했습니다.')); list.append(line); return; }
       if (context.name_reused || context.time_conflict) {
-        line.append(el('strong', context.name_reused ? '연결 중지: 같은 지문기 번호의 과거 이름이 다릅니다.' : '연결 중지: 같은 날짜의 출퇴근 시각이 충돌합니다. 자동 확정 불가.'));
+        line.append(el('strong', context.name_reused ? '연결 중지: 같은 외부 사용자번호의 과거 이름이 다릅니다.' : '연결 중지: 같은 날짜의 출퇴근 시각이 충돌합니다. 자동 확정 불가.'));
         list.append(line); return;
       }
       const currentEmployee = context.employees.find(employee => employee.employee_uuid === item.employee_uuid);
@@ -440,14 +554,14 @@
       missing_clock_in: '출근 시간이 없습니다',
       missing_clock_out: '퇴근 시간이 없습니다',
       pending_gps_exception: 'GPS 예외가 아직 처리되지 않았습니다',
-      fingerprint_import_missing: '이 날짜의 지문 Excel 자료를 아직 가져오지 않았습니다',
-      fingerprint_missing: '지문 근거가 없습니다',
-      fingerprint_ambiguous: '같은 직원의 지문 근거가 여러 건입니다',
-      fingerprint_clock_in_missing: '지문 출근 시간이 없습니다',
-      fingerprint_clock_out_missing: '지문 퇴근 시간이 없습니다',
-      clock_in_mismatch: 'GPS와 지문 출근 시간 차이가 5분을 넘습니다',
-      clock_out_mismatch: 'GPS와 지문 퇴근 시간 차이가 5분을 넘습니다',
-      external_identity_unmatched: '직원 미매칭 지문자료가 있습니다',
+      fingerprint_import_missing: '이 날짜의 과거 외부 기록을 확인해주세요',
+      fingerprint_missing: '과거 외부 기록이 없습니다',
+      fingerprint_ambiguous: '같은 직원의 과거 외부 기록이 여러 건입니다',
+      fingerprint_clock_in_missing: '과거 외부 기록의 출근 시간이 없습니다',
+      fingerprint_clock_out_missing: '과거 외부 기록의 퇴근 시간이 없습니다',
+      clock_in_mismatch: '앱 기록과 과거 외부 기록의 출근 시간 차이가 5분을 넘습니다',
+      clock_out_mismatch: '앱 기록과 과거 외부 기록의 퇴근 시간 차이가 5분을 넘습니다',
+      external_identity_unmatched: '직원과 연결되지 않은 과거 외부 기록이 있습니다',
       attendance_status_review_required: '근태 상태를 확인해야 합니다',
     };
     const owner = blocker?.display_name ? `${blocker.display_name} · ` : '';
@@ -470,7 +584,7 @@
       workDate,
       eventType: blocker.type === 'missing_clock_in' ? 'clock_in' : 'clock_out'
     });
-    if (saved) await openAttendance(workDate);
+    return saved;
   }
 
   async function resolveConfirmationBlocker(workDate, blocker) {
@@ -490,39 +604,40 @@
       p_reason: reason.trim(),
     });
     if (!result?.ok) throw new Error(result?.code || 'EXCEPTION_RESOLVE_FAILED');
-    await openAttendance(workDate);
+    return true;
   }
 
-  async function confirmAttendanceDay(workDate) {
+  async function confirmAttendanceDay(workDate, current) {
     if (!can('attendance.confirm')) return;
-    if (!window.confirm('이 날짜의 전체 출근부를 확정합니다. 확정된 v1은 변경되지 않으며, 이후 수정하려면 재개방 사유를 남겨야 합니다. 진행할까요?')) return;
+    if (!window.confirm('이 날짜의 출근부를 확정할까요? 나중에 수정하려면 확정을 풀고 사유를 남겨야 합니다.')) return;
     const result = await app().rpc('confirm_attendance_day', { p_work_date: workDate });
+    if (!current()) return;
     if (!result?.ok) {
       if (result?.code === 'CONFIRMATION_BLOCKED') {
         window.alert(`확정 전에 해결할 항목이 ${result.unresolved_count || 0}건 있습니다.`);
-        await openAttendance(workDate);
-        return;
+        return true;
       }
       throw new Error(result?.code || 'CONFIRMATION_FAILED');
     }
-    window.alert(`일일 출근부를 v${result.revision_no}로 확정했습니다.`);
-    await openAttendance(workDate);
+    window.alert(`출근부를 ${result.revision_no}차 확정했습니다.`);
+    return true;
   }
 
-  async function reopenAttendanceDay(workDate) {
+  async function reopenAttendanceDay(workDate, current) {
     if (!can('attendance.confirm')) return;
-    const reason = window.prompt('재개방 사유를 5자 이상 입력하세요. 이후 수정 후 새 revision으로 다시 확정해야 합니다.');
+    const reason = window.prompt('확정을 푸는 사유를 5자 이상 입력하세요.');
     if (!reason || reason.trim().length < 5) {
-      window.alert('재개방 사유를 5자 이상 입력해야 합니다.');
+      window.alert('사유를 5자 이상 입력하세요.');
       return;
     }
     const result = await app().rpc('reopen_attendance_confirmation', {
       p_work_date: workDate,
       p_reason: reason.trim(),
     });
+    if (!current()) return;
     if (!result?.ok) throw new Error(result?.code || 'REOPEN_FAILED');
-    window.alert(`v${result.revision_no} 확정을 재개방했습니다. 수정 후 새 revision으로 다시 확정하세요.`);
-    await openAttendance(workDate);
+    window.alert(`${result.revision_no}차 확정을 풀었습니다. 수정한 뒤 다시 확정하세요.`);
+    return true;
   }
 
   function confirmationPanel(status, workDate) {
@@ -534,14 +649,14 @@
     panel.dataset.blocked = String(!confirmed && pending.length > 0);
     const revision = status?.latest_revision;
     panel.append(
-      el('h3', confirmed ? `일일 근태 확정 v${revision?.revision_no || ''}` : '일일 근태 확정'),
+      el('h3', confirmed ? `일일 근태 확정 · ${revision?.revision_no || '-'}차` : '일일 근태 확정'),
       el('p', confirmed
         ? `확정 시각: ${revision?.confirmed_at ? new Date(revision.confirmed_at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '-'}`
         : pending.length
-          ? `확정 전 해결할 항목이 ${pending.length}건 있습니다. 출근·퇴근 누락은 실제 시간을 입력하고, 판단이 필요한 예외만 확인 사유를 남긴 뒤 하루 전체를 확정합니다.`
-          : '모든 필수 확인 항목이 해소되었습니다. 이 날짜의 전체 출근부를 한 번에 확정할 수 있습니다.'),
+          ? `확정 전 확인할 항목이 ${pending.length}건 있습니다.`
+          : '이 날짜의 출근부를 확정할 수 있습니다.'),
     );
-    if (confirmed) panel.append(folded('확정 원장 근거', el('p', 'snapshot ' + (revision?.snapshot_fingerprint || '-'))));
+    if (confirmed) panel.append(folded('확정본 검증 정보', el('p', '확정본 식별값 ' + (revision?.snapshot_fingerprint || '-'))));
     if (blockers.length) {
       const list = el('ul', null, 'attendance-confirmation-blockers');
       blockers.forEach(blocker => {
@@ -552,12 +667,9 @@
           const missingTime = isMissingTimeBlocker(blocker);
           const button = el('button', missingTime ? '누락 시간 입력' : '확인 사유 기록', 'button button-quiet');
           button.type = 'button';
-          button.addEventListener('click', () => {
-            const action = missingTime
-              ? fillMissingTimeBlocker(workDate, blocker)
-              : resolveConfirmationBlocker(workDate, blocker);
-            action.catch(() => window.alert(missingTime ? '누락 시간을 입력하지 못했습니다.' : '확정 예외를 기록하지 못했습니다.'));
-          });
+          const run = missingTime ? fillMissingTimeBlocker : resolveConfirmationBlocker;
+          bindDayAction(button, () => run(workDate, blocker),
+            missingTime ? '누락 시간을 입력하지 못했습니다.' : '확정 예외를 기록하지 못했습니다.');
           item.append(button);
         }
         list.append(item);
@@ -567,15 +679,15 @@
     if (can('attendance.confirm')) {
       const actions = el('div', null, 'attendance-confirmation-actions');
       if (confirmed) {
-        const reopen = el('button', '확정 재개방', 'button button-quiet');
+        const reopen = el('button', '확정 풀기', 'button button-quiet');
         reopen.type = 'button';
-        reopen.addEventListener('click', () => reopenAttendanceDay(workDate).catch(() => window.alert('확정을 재개방하지 못했습니다.')));
+        bindDayAction(reopen, current => reopenAttendanceDay(workDate, current), '확정을 풀지 못했습니다.', '확정 해제 중…');
         actions.append(reopen);
       } else {
         const confirm = el('button', '하루 전체 확정', 'button');
         confirm.type = 'button';
         confirm.disabled = pending.length > 0;
-        confirm.addEventListener('click', () => confirmAttendanceDay(workDate).catch(() => window.alert('일일 출근부를 확정하지 못했습니다.')));
+        bindDayAction(confirm, current => confirmAttendanceDay(workDate, current), '일일 출근부를 확정하지 못했습니다.');
         actions.append(confirm);
       }
       panel.append(actions);
@@ -600,9 +712,9 @@
     const historyLabel = el('label');
     const history = document.createElement('input');
     history.type = 'checkbox';
-    historyLabel.append(history, document.createTextNode('재개방된 이전 revision도 포함'));
-    const results = el('div', '조회 전입니다. 현재 대장은 재개방되지 않은 일일 확정본만 사용합니다.', 'attendance-ledger-results');
-    const query = el('button', '확정 근태 대장 조회', 'button button-quiet');
+    historyLabel.append(history, document.createTextNode('이전 확정본 포함'));
+    const results = el('div', null, 'attendance-ledger-results');
+    const query = el('button', '확정 이력 조회', 'button button-quiet');
     query.type = 'button';
     query.addEventListener('click', async () => {
       if (!start.value || !end.value || start.value > end.value) {
@@ -610,7 +722,7 @@
         return;
       }
       query.disabled = true;
-      results.replaceChildren(el('p', 'immutable 근태 대장을 불러오고 있습니다.', 'message'));
+      results.replaceChildren(el('p', '확정 이력을 불러오는 중입니다.', 'message'));
       try {
         const result = await app().rpc('get_confirmed_attendance_period', {
           p_period_start: start.value,
@@ -619,7 +731,7 @@
           p_include_reopened: history.checked,
         });
         const rows = Array.isArray(result?.rows) ? result.rows : [];
-        const summary = el('p', `${result?.active_confirmed_day_count || 0}일 · ${result?.employee_count || 0}명 · ${result?.revision_count || 0} revision · fingerprint ${result?.period_fingerprint || '-'}`);
+        const summary = el('p', `확정 ${result?.active_confirmed_day_count || 0}일 · 직원 ${result?.employee_count || 0}명 · 확정본 ${result?.revision_count || 0}건`);
         const list = el('div', null, 'attendance-ledger-results');
         if (!rows.length) list.append(el('p', '선택한 기간에는 확정된 근태가 없습니다.', 'empty'));
         rows.forEach(row => {
@@ -627,13 +739,14 @@
           line.dataset.reopened = String(Boolean(row?.is_reopened));
           const ledgerStatus = row?.record_snapshot?.attendance_status || 'work';
           line.append(
-            el('strong', `${row?.work_date || '-'} · ${row?.display_name_at_confirmation || '직원'} · v${row?.revision_no || '-'}`),
-            el('span', `${dayStatusLabel(ledgerStatus)} · 출근 ${time(row?.clock_in_at)} / 퇴근 ${time(row?.clock_out_at)} · record ${row?.record_fingerprint || '-'}`),
-            el('span', row?.is_reopened ? `재개방됨 · ${row?.reopen_reason || '사유 기록됨'}` : `현재 확정본 · snapshot ${row?.revision_snapshot_fingerprint || '-'}`, 'attendance-evidence-line')
+            el('strong', `${row?.work_date || '-'} · ${row?.display_name_at_confirmation || '직원'} · ${row?.revision_no || '-'}차`),
+            el('span', `${dayStatusLabel(ledgerStatus)} · 출근 ${time(row?.clock_in_at)} / 퇴근 ${time(row?.clock_out_at)}`),
+            el('span', row?.is_reopened ? `확정 풀림 · ${row?.reopen_reason || '사유 기록됨'}` : '현재 확정본', 'attendance-evidence-line'),
+            folded('검증 정보', el('p', `기록 ${row?.record_fingerprint || '-'} · 확정본 ${row?.revision_snapshot_fingerprint || '-'}`))
           );
           list.append(line);
         });
-        results.replaceChildren(summary, list);
+        results.replaceChildren(summary, list, folded('기간 검증 정보', el('p', '기간 식별값 ' + (result?.period_fingerprint || '-'))));
       } catch {
         results.replaceChildren(el('p', '확정 근태 대장을 불러오지 못했습니다.', 'message error'));
       } finally {
@@ -643,15 +756,14 @@
     const controls = el('div', null, 'attendance-ledger-controls');
     controls.append(startLabel, endLabel, historyLabel, query);
     panel.append(
-      el('h3', '확정 근태 대장'),
-      el('p', '주·월·연 데이터를 별도로 복제하지 않습니다. 일일 확정 revision과 GPS·지문·수기 보정 provenance를 기간별로 다시 읽습니다.'),
+      el('h3', '일일 확정 이력'),
       controls,
       results
     );
     return panel;
   }
 
-  async function toggleHolidayWork(row, workDate, enabled) {
+  async function toggleHolidayWork(row, workDate, enabled, current) {
     if (!can('attendance.correct')) return;
     const action = enabled ? '휴일근무 지정' : '휴일근무 지정 해제';
     const reason = window.prompt(action + ' 사유를 입력하세요.');
@@ -665,11 +777,12 @@
       p_enabled: enabled,
       p_reason: reason.trim()
     });
+    if (!current()) return;
     if (!result?.ok) {
       window.alert('휴일근무 지정을 처리하지 못했습니다. ' + (result?.code || ''));
       return;
     }
-    await openAttendance(workDate);
+    return true;
   }
 
   function holidayWorkPanel(dayStatus, assignmentData, rows, workDate) {
@@ -699,9 +812,8 @@
       if (can('attendance.correct')) {
         const action = el('button', isAssigned ? '지정 해제' : '휴일근무 지정', 'button button-quiet');
         action.type = 'button';
-        action.addEventListener('click', () => {
-          toggleHolidayWork(row, workDate, !isAssigned).catch(() => window.alert('휴일근무 지정을 처리하지 못했습니다.'));
-        });
+        bindDayAction(action, current => toggleHolidayWork(row, workDate, !isAssigned, current),
+          '휴일근무 지정을 처리하지 못했습니다.');
         line.append(action);
       }
       list.append(line);
@@ -712,12 +824,359 @@
     return panel;
   }
 
+  function fieldWorkRegistration(workDate, today, rows) {
+    const dialog = el('dialog', null, 'attendance-field-dialog app-authoring-dialog');
+    const title = el('h2', '현장근무 등록');
+    title.id = 'attendance-field-dialog-title';
+    dialog.setAttribute('aria-labelledby', title.id);
+    const form = el('form', null, 'app-authoring-inline');
+    const settings = el('div', null, 'attendance-field-settings');
+    const field = (label, control, className) => {
+      const wrapper = el('label', label, className);
+      wrapper.append(control);
+      return wrapper;
+    };
+    const date = el('input');
+    date.type = 'date'; date.required = true; date.min = today; date.autofocus = true;
+    date.defaultValue = workDate >= today ? workDate : today;
+    const site = el('input'); site.required = true; site.maxLength = 100;
+    const start = el('input'); start.type = 'time'; start.required = true; start.defaultValue = '09:00';
+    const end = el('input'); end.type = 'time'; end.required = true; end.defaultValue = '12:00';
+    const mode = el('select');
+    mode.append(new Option('평소 근무지 출근 → 현장 퇴근', 'out'), new Option('현장 출근 → 현장 퇴근', 'both'));
+    site.placeholder = '예: 환경정비';
+    const hint = el('p', '', 'attendance-field-hint');
+    function explain() {
+      const rule = mode.value === 'out' ? '출근은 평소대로, 퇴근은 본사·현장 어디서나' : '출근과 퇴근 모두 위치 제한 없이';
+      hint.textContent = '선택한 직원만 당일 ' + rule + ' 가능합니다. 퇴근은 종료 1시간 전부터 1시간 후까지입니다.';
+    }
+    mode.addEventListener('change', explain);
+    settings.append(
+      field('근무일', date, 'attendance-field-day'),
+      field('현장명', site, 'attendance-field-site'),
+      field('시작 시각', start),
+      field('종료 시각', end),
+      field('기록 방식', mode, 'attendance-field-mode')
+    );
+
+    const selection = el('fieldset');
+    const participants = el('div', null, 'attendance-field-participants');
+    const rosterMessage = el('p', '', 'field-help');
+    rosterMessage.setAttribute('role', 'status');
+    const retry = el('button', '직원 다시 조회', 'button button-quiet');
+    retry.type = 'button';
+    const legend = el('legend', '참여 직원');
+    legend.setAttribute('aria-live','polite');
+    const search = el('input', null, 'attendance-field-find');
+    search.type = 'search';
+    search.placeholder = '이름 · 사번 · 오전반 / 오후반 검색';
+    search.setAttribute('aria-label','참여 직원 검색');
+    search.addEventListener('keydown', event => { if (event.key === 'Enter') event.preventDefault(); });
+    selection.append(legend, search, rosterMessage, participants, retry);
+    const formMessage = el('p', '', 'error');
+    formMessage.setAttribute('role', 'status');
+    const save = el('button', '현장근무 저장', 'button'); save.type = 'submit';
+    const cancel = el('button', '취소', 'button button-quiet'); cancel.type = 'button';
+    const actions = el('div', null, 'form-actions');
+    actions.append(cancel, save);
+    form.append(settings, hint, selection, formMessage, actions);
+    dialog.append(title, form);
+
+    let rosterRequest = 0;
+    let rosterDate = null;
+    let saving = false;
+    const selectedEmployees = () => Array.from(
+      participants.querySelectorAll('input:checked'), input => input.value
+    );
+
+    function updateSelection() {
+      const query = search.value.trim().toLowerCase();
+      const checked = selectedEmployees();
+      legend.textContent = '참여 직원 · ' + checked.length + '명 선택';
+      let visible = 0;
+      const conflicts = [];
+      for (const label of participants.children) {
+        label.hidden = !label.textContent.toLowerCase().includes(query);
+        if (!label.hidden) visible++;
+        const box = label.querySelector('input');
+        if (box.checked && box.dataset.minutes && start.value && end.value &&
+          Number(box.dataset.minutes) !== (end.valueAsNumber - start.valueAsNumber) / 60000) {
+          conflicts.push(box.dataset.name);
+        }
+      }
+      if (!rosterDate) return;
+      const notices = [];
+      if (!visible && query) notices.push('검색 결과가 없습니다.');
+      const hidden = Array.from(participants.querySelectorAll('label[hidden] input:checked'), box => box.dataset.name);
+      if (hidden.length) notices.push('검색 외 선택 유지 · ' + hidden.join(', '));
+      if (conflicts.length) notices.push('기존 근무시간과 다릅니다. 휴게시간과 근무시간 확인 · ' + conflicts.join(', '));
+      rosterMessage.textContent = notices.join(' / ');
+    }
+    search.addEventListener('input', updateSelection);
+    participants.addEventListener('change', updateSelection);
+    start.addEventListener('input', updateSelection);
+    end.addEventListener('input', updateSelection);
+    function showEmployees(employeeRows, requestedDate) {
+      const selected = new Set(selectedEmployees());
+      const options = employeeRows.filter(row => row.employee_uuid).map(row => {
+        const checkbox = el('input');
+        checkbox.type = 'checkbox';
+        checkbox.value = row.employee_uuid;
+        const leave = Boolean(row.attendance_status?.leave_portion);
+        const unavailable = row.field_eligible === false || leave || row.account_active === false || row.account_linked === false;
+        checkbox.disabled = unavailable;
+        checkbox.checked = !unavailable && selected.has(checkbox.value);
+        checkbox.dataset.name = row.display_name || '직원';
+        checkbox.dataset.minutes = row.shift_minutes || '';
+        const label = el('label');
+        const name = el('span', row.display_name || '직원');
+        if (row.employee_id) name.append(el('small', row.employee_id));
+        const group = {morning:'오전반',afternoon:'오후반',full_day:'종일',remote:'자택'}[row.roster_group];
+        const hours = row.shift_start && row.shift_end ? time(row.shift_start) + '–' + time(row.shift_end) : '';
+        const detail = [group, hours, leave ? '휴가' : unavailable ? '배정 불가' : ''].filter(Boolean).join(' ');
+        if (detail) name.append(el('small',detail));
+        label.append(checkbox, name);
+        return label;
+      });
+      participants.replaceChildren(...options);
+      rosterDate = requestedDate;
+      updateSelection();
+      participants.hidden = !options.length;
+      save.disabled = !options.length;
+      if (!options.length) rosterMessage.textContent = '이 근무일에 선택할 수 있는 직원이 없습니다.';
+    }
+
+    async function loadEmployees() {
+      const version = ++rosterRequest;
+      const requestedDate = date.value;
+      rosterDate = null;
+      participants.hidden = true;
+      retry.hidden = true;
+      save.disabled = true;
+      formMessage.textContent = '';
+      rosterMessage.textContent = '';
+      if (!date.validity.valid) return;
+      if (requestedDate === workDate) {
+        showEmployees(rows, requestedDate);
+        return;
+      }
+      rosterMessage.textContent = '참여 직원 명단을 불러오는 중입니다.';
+      try {
+        const result = await app().rpc('get_attendance_admin_today', { p_work_date: requestedDate });
+        if (!dialog.open || version !== rosterRequest) return;
+        if (!Array.isArray(result?.rows)) throw new Error('ROSTER_UNAVAILABLE');
+        showEmployees(result.rows, requestedDate);
+      } catch {
+        if (!dialog.open || version !== rosterRequest) return;
+        rosterMessage.textContent = '직원 명단을 불러오지 못했습니다.';
+        retry.hidden = false;
+      }
+    }
+
+    date.addEventListener('change', loadEmployees);
+    retry.addEventListener('click', loadEmployees);
+    cancel.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (saving || date.value !== rosterDate) return;
+      const employeeIds = selectedEmployees();
+      if (!site.value.trim()) { formMessage.textContent = '현장명을 입력해주세요.'; site.focus(); return; }
+      if (start.value >= end.value) { formMessage.textContent = '종료 시각은 시작 시각보다 늦어야 합니다.'; end.focus(); return; }
+      if (!employeeIds.length) { formMessage.textContent = '직원을 한 명 이상 선택해주세요.'; return; }
+      const current = attendanceContext(form);
+      const selectedDate = date.value;
+      const data = {
+        p_work_date: selectedDate, p_employee_uuids: employeeIds, p_action: 'save',
+        p_site: site.value.trim(), p_starts_at: start.value, p_ends_at: end.value,
+        p_field_clock_in: mode.value === 'both'
+      };
+      const controls = [date, site, start, end, mode, selection, cancel, save];
+      saving = true;
+      controls.forEach(control => { control.disabled = true; });
+      save.textContent = '저장 중…';
+      formMessage.textContent = '';
+      try {
+        await app().rpc('manage_attendance_field_work', data);
+      } catch (error) {
+        formMessage.textContent = FIELD_WORK_ERRORS[error?.message] || '저장하지 못했습니다. 입력과 권한을 확인해주세요.';
+        return;
+      } finally {
+        saving = false;
+        controls.forEach(control => { control.disabled = false; });
+        save.textContent = '현장근무 저장';
+      }
+      if (!current()) return;
+      dialog.close();
+      activeTab = 'daily';
+      await openAttendance(selectedDate, { fieldWorkSaved: true });
+    });
+
+    const button = el('button', title.textContent, 'button');
+    button.type = 'button';
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.addEventListener('click', () => {
+      form.reset();
+      explain();
+      participants.replaceChildren();
+      dialog.showModal();
+      void loadEmployees();
+    });
+    return { button, dialog };
+  }
+
+  function fieldWorkPanel(assignments, rows, workDate, today, confirmed) {
+    const panel = el('section', null, 'attendance-holiday-work');
+    const scheduled = workDate > today;
+    const dateLabel = '근무일 ' + new Intl.DateTimeFormat('ko-KR', {
+      dateStyle: 'full', timeZone: 'Asia/Seoul'
+    }).format(new Date(workDate));
+    panel.append(el('h3', dateLabel));
+
+    const message = el('p', '', 'attendance-field-work-message');
+    message.setAttribute('role', 'status');
+    const roster = new Map(rows.map(row => [String(row.employee_uuid), row]));
+    const controls = [];
+    const selection = [];
+    const review = el('button', '선택한 출퇴근 확인', 'button');
+    review.type = 'button';
+    const count = el('span', '0명 선택');
+    count.setAttribute('aria-live', 'polite');
+    let busy = false;
+
+    function updateControls() {
+      const selected = selection.filter(input => input.checked).length;
+      count.textContent = selected + '명 선택';
+      review.disabled = busy || selected === 0;
+      controls.forEach(control => { control.disabled = busy; });
+    }
+
+    async function change(action, employeeIds) {
+      if (busy || !employeeIds.length) return;
+      const current = attendanceContext(message);
+      busy = true;
+      updateControls();
+      message.textContent = '처리 중입니다.';
+      try {
+        await app().rpc('manage_attendance_field_work', {
+          p_work_date: workDate, p_employee_uuids: employeeIds, p_action: action
+        });
+        if (!current()) return;
+        message.textContent = action === 'review' ? '출퇴근을 확인했습니다.' : '현장근무 지정을 해제했습니다.';
+        await openAttendance(workDate);
+        const updatedPanel = main()?.querySelector('[data-field-work-panel]');
+        if (updatedPanel) {
+          updatedPanel.open = true;
+          const updatedMessage = updatedPanel.querySelector('.attendance-field-work-message');
+          if (updatedMessage) updatedMessage.textContent = message.textContent;
+        }
+      } catch (error) {
+        message.textContent = FIELD_WORK_ERRORS[error?.message] || '처리하지 못했습니다. 입력과 권한을 확인해주세요.';
+      } finally {
+        busy = false;
+        updateControls();
+      }
+    }
+
+    const list = el('div', null, 'attendance-holiday-work-list');
+    for (const assignment of assignments) {
+      const line = el('div', null, 'attendance-holiday-work-row attendance-field-work-row');
+      const copy = el('div', null, 'attendance-field-work-copy');
+      const employee = roster.get(String(assignment.employee_uuid));
+      const name = employee?.display_name || '직원';
+      const recorded = Boolean(assignment.clock_in || assignment.clock_out);
+      const effectiveClockOut = employee ? employee.clock_out?.event_at : assignment.clock_out;
+      const clockIn = recorded ? employee?.clock_in?.event_at || assignment.clock_in : null;
+      const clockOut = recorded ? effectiveClockOut : null;
+      const waitingForCheckout = Boolean(employee && !effectiveClockOut);
+      const needsReview = recorded && !assignment.reviewed_at && !waitingForCheckout;
+      const clockInNote = employee?.clock_in?.status === 'corrected' ? ' (보정)' : assignment.late ? ' (지각)' : '';
+      const clockOutNote = employee?.clock_out?.status === 'corrected' ? ' (보정)' : assignment.early_leave && clockOut ? ' (조퇴 확인)' : '';
+      copy.append(
+        el('strong', name),
+        el('span', assignment.site + ' · ' + assignment.starts_at.slice(0, 5) + '–' + assignment.ends_at.slice(0, 5)
+          + ' · ' + (assignment.field_clock_in ? '현장 출퇴근' : '현장 퇴근')),
+        el('span', '출근 ' + (clockIn ? time(clockIn) + clockInNote : '미기록')
+          + '  /  퇴근 ' + (clockOut ? time(clockOut) + clockOutNote : '미기록'), 'attendance-field-work-times')
+      );
+      line.append(copy);
+      if (!confirmed && needsReview) {
+        const checkbox = el('input');
+        checkbox.type = 'checkbox';
+        checkbox.value = assignment.employee_uuid;
+        checkbox.setAttribute('aria-label', name + ' 확인할 기록 선택');
+        const label = el('label', null, 'attendance-field-work-select');
+        label.append(checkbox, '확인할 기록 선택');
+        checkbox.addEventListener('change', updateControls);
+        controls.push(checkbox);
+        selection.push(checkbox);
+        line.append(label);
+      } else {
+        let state = '확인 완료';
+        if (!assignment.reviewed_at) {
+          state = recorded ? (waitingForCheckout ? '퇴근 기록 필요' : '확인 필요')
+            : scheduled ? '근무 예정' : '기록 대기';
+        }
+        const status = el('span', state, 'attendance-field-work-state');
+        if (recorded && !assignment.reviewed_at) status.dataset.waiting = '';
+        line.append(status);
+        if (!confirmed && !recorded && !assignment.reviewed_at) {
+          const remove = el('button', '지정 해제', 'button button-quiet');
+          remove.type = 'button';
+          controls.push(remove);
+          remove.addEventListener('click', () => void change('remove', [assignment.employee_uuid]));
+          line.append(remove);
+        }
+      }
+      list.append(line);
+    }
+    if (selection.length) {
+      panel.append(el('p', '출퇴근 시간을 살펴보고 확인할 직원을 선택해 주세요.', 'attendance-field-work-help'));
+      const actions = el('div', null, 'attendance-field-work-submit');
+      review.addEventListener('click', () => void change('review', selection.filter(input => input.checked).map(input => input.value)));
+      actions.append(review, count);
+      panel.append(actions);
+      updateControls();
+    }
+    if (!assignments.length) list.append(el('p', '등록된 현장근무가 없습니다.', 'empty'));
+    panel.append(message);
+    panel.append(list);
+    const wrapper = folded(FIELD_WORK_LABEL, panel);
+    wrapper.dataset.fieldWorkPanel = '1';
+    return wrapper;
+  }
+
+  function revealFieldWork(panel) {
+    panel.open = true;
+    panel.querySelector('summary')?.focus({preventScroll:true});
+    panel.scrollIntoView({block:'nearest'});
+  }
+
+  function fieldWorkUnavailable(workDate) {
+    const notice = el('div', null, 'message error');
+    const retry = el('button', '현장근무 다시 조회', 'button button-quiet');
+    retry.type = 'button';
+    retry.addEventListener('click', async () => {
+      retry.disabled = true;
+      await openAttendance(workDate);
+      if (retry.isConnected) retry.disabled = false;
+      else if (currentWorkDate === workDate) {
+        const panel = main()?.querySelector('[data-field-work-panel]');
+        if (panel) revealFieldWork(panel);
+      }
+    });
+    notice.append(el('p', '현장근무를 불러오지 못했습니다. 직원 출근부는 계속 볼 수 있습니다.'), retry);
+    const panel = folded(FIELD_WORK_LABEL, notice, true);
+    panel.dataset.fieldWorkPanel = '1';
+    return panel;
+  }
+
   function syncRequiredPanel(feature) {
     const panel = el('section', null, 'attendance-sync-required');
     panel.dataset.serverSyncRequired = '1';
     panel.append(
-      el('h3', `${feature} 서버 동기화 필요`),
-      el('p', '직원 출근부는 계속 표시합니다. 이 보조 기능에 필요한 서버 RPC가 아직 배포되지 않았거나 일시적으로 응답하지 않았습니다. 서버 동기화 후 다시 시도해주세요.')
+      el('h3', `${feature} 조회 불가`),
+      el('p', '직원 출근부는 계속 표시합니다. 잠시 후 다시 조회해 주세요.')
     );
     return panel;
   }
@@ -730,15 +1189,66 @@
     return detail;
   }
 
-  function tabBar(panels) {
+  function appFailurePanel(workDate, rows) {
+    const reasons = {
+      READ_FAILED: '오늘 기록 조회 실패', UNCONFIRMED: '저장 결과 확인 실패',
+      LOCATION_DISABLED: '휴대폰 위치 꺼짐', PERMISSION_DENIED: '위치 권한 확인 필요',
+      POSITION_UNAVAILABLE: '위치 확인 실패', TIMEOUT: '위치 확인 시간 초과',
+      LOCATION_UNCERTAIN: '위치 정확도 부족', INVALID_LOCATION: '위치 정보 오류',
+      OUTSIDE_GEOFENCE: '등록 근무지 범위 밖', ATTENDANCE_LOCATION_UNAVAILABLE: '근무지 설정 확인 필요',
+      FIELD_WORK_OUTSIDE_WINDOW: '현장 기록 가능 시간 외', EXCEPTION_FAILED: '예외 요청 확인 실패',
+    };
+    const actions = { clock_in: '출근', clock_out: '퇴근', lookup: '조회' };
+    const body = el('div');
+    const panel = folded('직원앱 오류 내역', body);
+    const status = el('p');
+    status.setAttribute('role', 'status');
+    const refresh = el('button', '오류 내역 새로고침', 'button button-quiet');
+    refresh.type = 'button';
+    const list = el('ul');
+    body.append(el('p','휴대폰 시각 기준으로 같은 직원·동작·원인별 마지막 오류만 표시합니다. 실제 근태와 예외 승인에는 영향이 없습니다.'), status, refresh, list);
+    async function load() {
+      if (refresh.disabled || !can('attendance.admin_view')) return;
+      refresh.disabled = true;
+      status.textContent = '오류 내역을 확인하고 있습니다.';
+      list.replaceChildren();
+      try {
+        const reports = await app().rpc('get_attendance_app_failures', { p_work_date: workDate });
+        if (!panel.isConnected || !can('attendance.admin_view')) return;
+        if (!Array.isArray(reports)) throw new Error('DIAGNOSTICS_UNAVAILABLE');
+        for (const item of reports) {
+          const row = rows.find(r => r.employee_uuid === item.employee_uuid);
+          if (!row || !Object.hasOwn(actions, item.action)) continue;
+          const event = item.action === 'lookup' ? null : row[item.action];
+          const actual = item.action === 'lookup' ? '' : ' · 출근부 ' + (good(event) ? time(event.event_at) : statusText(event));
+          const entry = el('li');
+          entry.append(el('strong', [time(item.attempted_at), row.display_name, row.employee_id, actions[item.action]].filter(Boolean).join(' · ')),
+            el('div', (reasons[item.reason] || '기타 처리 오류') + actual));
+          list.append(entry);
+        }
+        status.textContent = list.childElementCount ? '오류 내역 ' + list.childElementCount + '건' : '이 날짜에 접수된 오류가 없습니다.';
+      } catch {
+        list.replaceChildren();
+        status.textContent = '오류 내역을 불러오지 못했습니다. 다시 조회해 주세요.';
+      } finally {
+        refresh.disabled = false;
+      }
+    }
+    refresh.addEventListener('click', load);
+    panel.addEventListener('toggle', () => { if (panel.open) void load(); });
+    return panel;
+  }
+
+  function tabBar(panels, registrationButton) {
     const bar = el('nav', null, 'attendance-tabs');
     bar.setAttribute('aria-label', '출근부 보기');
     const buttons = [];
-    [['daily', '일별'], ['monthly', '월별'], ['detail', '상세·보정 이력']].forEach(([key, label]) => {
+    [['daily', '일별'], ['monthly', '월별'], ['detail', '확정 이력·휴일근무']].forEach(([key, label]) => {
       const button = el('button', label, 'button button-quiet'); button.type = 'button';
       button.addEventListener('click', () => { activeTab = key; update(); if (key === 'monthly') panels.monthly.load(); });
       buttons.push([key, button]); bar.append(button);
     });
+    if (registrationButton) bar.append(registrationButton);
     function update() {
       buttons.forEach(([key, button]) => { button.setAttribute('aria-pressed', String(activeTab === key)); panels[key].hidden = activeTab !== key; if(activeTab===key)panels[key].querySelectorAll('.attendance-toolbar').forEach(bar=>bar.refresh?.()); });
     }
@@ -749,27 +1259,36 @@
 
   function searchToolbar(render, getRows = () => []) {
     const bar = el('section', null, 'attendance-toolbar');
-    const label = el('label', '이름·사번 검색'), search = document.createElement('input');
+    const label = el('label', '이름·사번 검색', 'attendance-search-field'), search = document.createElement('input');
     search.type = 'search'; search.value = filters.search;
     search.addEventListener('input', () => { filters.search = search.value; render(); });
     label.append(search);
-    const checkLabel = el('label'), check = document.createElement('input');
+    const checkLabel = el('label', null, 'attendance-review-filter'), check = document.createElement('input');
     check.type = 'checkbox'; check.checked = filters.reviewOnly;
     check.addEventListener('change', () => { filters.reviewOnly = check.checked; render(); });
     checkLabel.append(check, document.createTextNode('확인 필요만'));
 
-    bar.append(label, checkLabel);
+    const options = el('details', null, 'attendance-filter-options');
+    const summary = el('summary', '상세 필터');
+    const grid = el('div', null, 'attendance-filter-grid');
+    options.append(summary, grid);
+    bar.append(label, checkLabel, options);
     const controls = [];
-    [['department','부서'],['group','팀·작업반'],['leader','담당 팀장(배정 관계)'],['job','직무·직책(장애 여부 아님)'],['attendance','근태 대상'],['employment','재직상태'],['accounts','계정 표시']].forEach(([key,title])=>{
+    [['department','부서'],['group','팀·작업반'],['leader','담당 팀장'],['job','직무·직책'],['attendance','근태 대상'],['employment','재직 상태'],['accounts','계정 범위']].forEach(([key,title])=>{
       const field=el('label',title), select=document.createElement('select'); select.dataset.filterKey=key;
-      select.addEventListener('change',()=>{filters[key]=select.value;render();});field.append(select);bar.append(field);controls.push([key,select]);
+      select.addEventListener('change',()=>{filters[key]=select.value;updateFilterCount();render();});field.append(select);grid.append(field);controls.push([key,select]);
     });
-    bar.append(el('p','부서·직무·재직은 현재 직원정보, 작업반·팀장은 조회일(월별 말일)의 배정 기준입니다. 장애 여부: 보호 인사자료·별도 승인 필요. 테스트 여부는 명시적 표식만 사용하며 미확인 계정을 이름으로 추정하지 않습니다.','attendance-evidence-help'));
+    grid.append(el('p','팀·작업반과 담당 팀장은 조회한 날짜 기준입니다. 월별 화면은 해당 월 말일을 기준으로 표시합니다.','attendance-filter-note attendance-evidence-help'));
+    function updateFilterCount() {
+      const count = controls.filter(([key]) => key === 'accounts' ? filters[key] !== 'normal' : Boolean(filters[key])).length;
+      summary.textContent = count ? `상세 필터 (${count})` : '상세 필터';
+    }
     bar.refresh = () => {
       search.value=filters.search;check.checked=filters.reviewOnly;
+      updateFilterCount();
+      const rows=getRows();
       controls.forEach(([key,select])=>{
-        const rows=getRows();
-        const values= key==='accounts' ? [['normal','정상 명단(비활성·확인된 테스트 숨김)'],['all','전체 이력 포함']] : [['','전체'],...([...new Set(rows.flatMap(r=>key==='group' ? (r.groups?.length?r.groups:[r.groupState]) : key==='leader' ? (r.leaders?.length?r.leaders:[r.leaderState]) : [r[key]]).filter(Boolean))].sort().map(v=>[v,v]))];
+        const values= key==='accounts' ? [['normal','기본 명단'],['all','전체 계정 이력']] : [['','전체'],...([...new Set(rows.flatMap(r=>key==='group' ? (r.groups?.length?r.groups:[r.groupState]) : key==='leader' ? (r.leaders?.length?r.leaders:[r.leaderState]) : [r[key]]).filter(Boolean))].sort().map(v=>[v,v]))];
         select.replaceChildren(...values.map(([value,text])=>new Option(text,value,false,value===filters[key])));
         if(filters[key] && !values.some(([value])=>value===filters[key]))select.append(new Option(filters[key],filters[key],true,true));
       });
@@ -784,10 +1303,11 @@
     if (can('employee.view_all') || can('employee.view_scoped')) {
       try {
         const context=await app().rpc('get_employee_management_context');
+        const positionOrders=window.TaejangAttendanceRosterSort.positionOrders(context);
         for(const employee of context?.employees || []) {
           // Select ordinary organization fields; never retain protected HR values.
           const {id,department_name,position_name,employment_status,attendance_required,hired_on,departed_on}=employee;
-          metadata.set(String(id),{id,department_name,position_name,employment_status,attendance_required,hired_on,departed_on,linked_profile:employee.linked_profile?{account_status:employee.linked_profile.account_status}:null});
+          metadata.set(String(id),{id,department_name,position_name,position_order:positionOrders.get(String(id)) ?? null,employment_status,attendance_required,hired_on,departed_on,linked_profile:employee.linked_profile?{account_status:employee.linked_profile.account_status}:null});
         }
       } catch { /* Unavailable scoped metadata stays explicitly unconfirmed. */ }
     }
@@ -816,10 +1336,10 @@
 
   function monthlyPanel(workDate) {
     const panel = el('section'); panel.dataset.attendanceMonthly = '1';
-    const toolbar = el('div', null, 'attendance-toolbar'), label = el('label', '확인 월');
+    const toolbar = el('div', null, 'attendance-toolbar attendance-period-toolbar'), label = el('label', '조회 월');
     const month = document.createElement('input'); month.type = 'month'; month.value = workDate.slice(0, 7); label.append(month);
-    const query = el('button', '월간 조회', 'button'); query.type = 'button';
-    const excel = el('button', '월간 출근부 Excel', 'button button-quiet'); excel.type = 'button'; excel.disabled = true;
+    const query = el('button', '월별 조회', 'button'); query.type = 'button';
+    const excel = el('button', '엑셀 다운로드', 'button button-quiet'); excel.type = 'button'; excel.disabled = true;
     const results = el('div'), detail = el('div'); detail.setAttribute('aria-live', 'polite');
     let model = null, loading = false, loaded = false;
     function visibleRows() { return (model?.rows || []).filter(r => matchesSearch(r) && (!filters.reviewOnly || r.reviewDays > 0)); }
@@ -835,16 +1355,40 @@
     }
     function exportRows(rows, scope, personal=false) {
       if(!model || !loaded || loading || model.month!==month.value || model.failedDays.length) {
-        window.alert('현재 선택한 월을 다시 조회한 뒤 Excel을 내려받으세요.');
+        window.alert('선택한 월을 먼저 조회하세요.');
         return;
       }
       try { window.TaejangAttendanceMonthly.download(model, rows, window.TaejangAttendanceMonthlyXlsx, scope, personal); }
-      catch { window.alert('Excel을 만들지 못했습니다. 조회한 내용은 유지됩니다. 다시 시도하세요.'); }
+      catch { window.alert('엑셀 파일을 만들지 못했습니다. 다시 시도해 주세요.'); }
     }
     excel.addEventListener('click', () => {
-      const rows=visibleRows();
+      const rows=window.TaejangAttendanceRosterSort.groupRows(visibleRows()).flatMap(group=>group.rows);
       exportRows(rows, exportScope(rows));
     });
+    function monthlyEmployeeRow(row) {
+      const line = el('tr'), person = el('th'); person.scope = 'row';
+      const button = el('button', row.display_name || '미등록', 'button button-quiet'); button.type = 'button';
+      button.addEventListener('click', () => {
+        const list = el('div', null, 'attendance-ledger-results');
+        const personal = el('button', '개인 엑셀 다운로드', 'button'); personal.type = 'button'; personal.addEventListener('click', () => exportRows([row], '선택 직원', true));
+        list.append(el('h3', row.display_name || '직원'), personal);
+        row.cells.forEach((cell, index) => {
+          const day = el('div', null, 'attendance-ledger-row attendance-person-day');
+          const copy = el('div');
+          const open = el('button', model.dates[index] + ' 출근부 보기', 'button button-quiet'); open.type = 'button';
+          open.addEventListener('click', () => { activeTab = 'daily'; void openAttendance(model.dates[index]); });
+          copy.append(el('strong', cell.label + ' ' + (cell.clockIn || '-') + '~' + (cell.clockOut || '-')));
+          if (cell.record) copy.append(el('span', cell.record.revision_no + '차 확정', 'attendance-evidence-line'));
+          day.append(copy, open);
+          list.append(day);
+        });
+        detail.replaceChildren(list); detail.scrollIntoView({block:'nearest'});
+      });
+      person.append(button, el('span', row.employee_id || '사번 미등록'));
+      person.append(el('span', row.department + ' · ' + row.account)); line.append(person);
+      row.cells.forEach(cell => { const td = el('td'); td.dataset.review = String(cell.review); td.append(el('span', cell.label), el('span', (cell.clockIn || '-') + '~' + (cell.clockOut || '-'))); line.append(td); });
+      return line;
+    }
     function render() {
       if (!model) return;
       filterBar.refresh();
@@ -852,32 +1396,19 @@
       table.append(el('caption', model.month + ' 직원별 월간 근태'));
       const head = el('thead'), tr = el('tr'); tr.append(el('th', '직원'));
       model.dates.forEach(date => { const th = el('th', date.slice(8)); th.scope = 'col'; tr.append(th); }); head.append(tr);
-      const body = el('tbody');
-      rows.forEach(row => {
-        const line = el('tr'), person = el('th'); person.scope = 'row';
-        const button = el('button', row.display_name || '미등록', 'button button-quiet'); button.type = 'button';
-        button.addEventListener('click', () => {
-          const list = el('div');
-          const personal = el('button', '개인 월간 Excel', 'button'); personal.type = 'button'; personal.addEventListener('click', () => exportRows([row], '선택 직원', true));
-          list.append(el('h3', row.display_name || '직원'), personal);
-          row.cells.forEach((cell, index) => {
-            const day = el('div', null, 'attendance-ledger-row');
-            const open = el('button', model.dates[index] + ' 일별 근거·보정', 'button button-quiet'); open.type = 'button';
-            open.addEventListener('click', () => { activeTab = 'daily'; void openAttendance(model.dates[index]); });
-            day.append(el('strong', cell.label + ' ' + (cell.clockIn || '-') + '~' + (cell.clockOut || '-')), open);
-            if (cell.record) day.append(el('p', '확정 v' + cell.record.revision_no + ' · 원장 ' + cell.record.record_fingerprint));
-            list.append(day);
-          });
-          detail.replaceChildren(list); detail.scrollIntoView({block:'nearest'});
-        });
-        person.append(button, el('span', row.employee_id || '사번 미등록'));
-        person.append(el('span', row.department + ' · ' + row.account)); line.append(person);
-        row.cells.forEach(cell => { const td = el('td'); td.dataset.review = String(cell.review); td.append(el('span', cell.label), el('span', (cell.clockIn || '-') + '~' + (cell.clockOut || '-'))); line.append(td); });
-        body.append(line);
-      });
-      table.append(head, body);
+      table.append(head);
+      for (const group of window.TaejangAttendanceRosterSort.groupRows(rows)) {
+        const body = el('tbody');
+        const divider = el('tr', null, 'attendance-roster-divider');
+        const title = el('th', group.label);
+        title.scope = 'rowgroup';
+        const fill = el('td'); fill.colSpan = model.dates.length;
+        divider.append(title, fill);
+        body.append(divider, ...group.rows.map(monthlyEmployeeRow));
+        table.append(body);
+      }
       const wrap = el('div', null, 'attendance-table-wrap'); wrap.tabIndex = 0; wrap.setAttribute('aria-label', '월간 근태표 가로 스크롤'); wrap.append(table);
-      results.replaceChildren(el('p', rows.length + '명 · 출근 / 누락 / 결근 / 유급휴가 / 유급휴일 / 비대상 / 재직기간 밖 · 미확정은 급여 계산 전 확인 필요'), wrap);
+      results.replaceChildren(el('p', rows.length + '명 · 미확정 기록은 급여 계산 전에 확인하세요.'), wrap);
       if (!rows.length) results.append(el('p', '선택한 월·조건에 직원 기록이 없습니다.'));
       if (model.failedDays.length) results.prepend(el('p', '조회 실패: ' + model.failedDays.join(', ') + ' · 다시 조회하세요.', 'message error'));
     }
@@ -910,7 +1441,7 @@
         if (!panel.isConnected) return;
         detail.replaceChildren();
         model = helper.buildMonth({month:selectedMonth,ledger,daily,employees:[...metadata.values()]});
-        model.rows=model.rows.map(row=>helper.classify(row,metadata.get(String(row.employee_uuid))));loaded = true;
+        model.rows=window.TaejangAttendanceRosterSort.sortRows(model.rows.map(row=>helper.classify(row,metadata.get(String(row.employee_uuid)))));loaded = true;
         render(); excel.disabled = model.failedDays.length > 0;
       } catch {
         results.prepend(el('p', '월간 출근부를 불러오지 못했습니다. 선택 월과 이전 조회 내용은 유지됩니다.', 'message error'));
@@ -925,27 +1456,33 @@
     return panel;
   }
 
-  async function openAttendance(workDate = null) {
+  async function openAttendance(workDate = null, { fieldWorkSaved = false } = {}) {
     if (!can('attendance.admin_view')) return;
     closeSidebar();
     const target = main();
     document.getElementById('desktop-page-title').textContent = '출근부';
     target.hidden = false;
-    const version = ++requestVersion;
+    ++requestVersion;
+    // A different menu replaces the contents of the same dashboard element.
+    const marker = document.createComment('attendance-request');
+    target.append(marker);
+    const current = attendanceContext(marker);
     // Keep the last screen and any selected inputs until the read succeeds.
     try {
-      const requestedWorkDate = workDate || new Intl.DateTimeFormat('en-CA', {
+      const today = new Intl.DateTimeFormat('en-CA', {
         timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit'
       }).format(new Date());
-      const [rosterResult, evidenceResult, confirmationResult, dayStatusResult, holidayAssignmentsResult] = await Promise.allSettled([
+      const requestedWorkDate = workDate || today;
+      const [rosterResult, evidenceResult, confirmationResult, dayStatusResult, holidayAssignmentsResult, fieldWorkResult] = await Promise.allSettled([
         app().rpc('get_attendance_admin_today', { p_work_date: requestedWorkDate }),
         app().rpc('get_attendance_external_evidence', { p_work_date: requestedWorkDate }),
         app().rpc('get_attendance_confirmation_status', { p_work_date: requestedWorkDate }),
         app().rpc('get_attendance_workday_status', { p_work_date: requestedWorkDate }),
         app().rpc('get_attendance_holiday_work_assignments', { p_work_date: requestedWorkDate }),
+        can('attendance.correct') ? app().rpc('get_attendance_field_work', { p_work_date: requestedWorkDate }) : Promise.resolve(null),
       ]);
       if (rosterResult.status !== 'fulfilled') throw rosterResult.reason || new Error('ATTENDANCE_ROSTER_UNAVAILABLE');
-      if (version !== requestVersion) return;
+      if (!current()) return;
       const data = rosterResult.value;
       if (!Array.isArray(data?.rows)) throw new Error('ROSTER_UNAVAILABLE');
       const evidenceAvailable = evidenceResult.status === 'fulfilled';
@@ -956,10 +1493,13 @@
       const confirmation = confirmationAvailable ? confirmationResult.value : null;
       const dayStatus = workdayAvailable ? dayStatusResult.value : null;
       const holidayAssignments = holidayAssignmentsAvailable ? holidayAssignmentsResult.value : null;
-      currentWorkDate = data?.work_date || requestedWorkDate;
-      const metadata=await classificationMetadata(currentWorkDate);
-      if(version!==requestVersion)return;
-      const rows=data.rows.map(row=>window.TaejangAttendanceMonthly.classify(row,metadata.get(String(row.employee_uuid))));
+      const loadedDate = data?.work_date || requestedWorkDate;
+      const metadata=await classificationMetadata(loadedDate);
+      if (!current()) return;
+      currentWorkDate = loadedDate;
+      const rows=window.TaejangAttendanceRosterSort.sortRows(data.rows.map(row=>window.TaejangAttendanceMonthly.classify(row,metadata.get(String(row.employee_uuid)))));
+      const fieldWork = Array.isArray(fieldWorkResult.value) ? fieldWorkResult.value : [];
+      const fieldByEmployee = new Map(fieldWork.map(item => [String(item.employee_uuid), item]));
       const evidenceRows = Array.isArray(evidenceData?.rows) ? evidenceData.rows : [];
       const fingerprintImported = evidenceRows.some(item => item.source_system === EVIDENCE_SOURCE);
       const byEmployee = new Map();
@@ -973,24 +1513,21 @@
 
       const comparisons = evidenceAvailable
         ? rows.map(row => {
+          const fieldWork = fieldByEmployee.get(String(row.employee_uuid));
+          if (fieldWork && currentWorkDate > today && !row.clock_in && !row.clock_out && dayStatusCode(row) === 'work') {
+            return {label:'현장근무 예정', needsReview:false};
+          }
+          if (fieldWork && !fieldWork.reviewed_at && (fieldWork.clock_in || fieldWork.clock_out)) {
+            return {label:'현장근무 · 확인 필요',needsReview:true};
+          }
           const comparison = compareEvidence(row, byEmployee.get(String(row.employee_uuid)) || [], fingerprintImported);
           const assigned=(holidayAssignments?.rows || []).some(r=>String(r.employee_uuid)===String(row.employee_uuid));
           if(dayStatus?.is_workday===false && !assigned && !row.clock_in?.event_at && !row.clock_out?.event_at && dayStatusCode(row)==='work')return {label:'휴일',needsReview:false};
           const missing = dayStatusCode(row) === 'work' && (!good(row.clock_in) || !good(row.clock_out));
           return missing ? { label: '출퇴근 누락 · 확인', needsReview: true } : comparison;
         })
-        : rows.map(() => ({ label: '지문 근거자료 서버 동기화 필요', needsReview: true }));
+        : rows.map(() => ({ label: '과거 외부 기록 조회 불가', needsReview: true }));
       const reviewCount = rows.filter((row,index)=>comparisons[index].needsReview || row.clock_in?.status==='exception_pending' || row.clock_out?.status==='exception_pending').length;
-
-      const intro = el('header', null, 'dashboard-intro');
-      const back = el('button', '대시보드로', 'button button-quiet'); back.type = 'button';
-      back.addEventListener('click', () => document.dispatchEvent(new CustomEvent('taejang-dashboard-refresh')));
-      intro.append(
-        el('p', '근태 관리', 'eyebrow'),
-        el('h2', `${currentWorkDate || '오늘'} 출근부`),
-        el('p', '앱 GPS와 보안업체 지문 Excel을 근거자료로 비교하고, 차이·누락만 우선 확인합니다. 원본 근거는 서로 덮어쓰지 않습니다.'),
-        back
-      );
 
       const summary = el('section', null, 'attendance-summary');
       summary.append(
@@ -1002,7 +1539,6 @@
 
       const list = el('section', null, 'attendance-list');
       const dayConfirmed = Boolean(confirmation?.is_confirmed);
-      if (!rows.length) list.append(el('p', '현재 출퇴근 대상 직원 계정이 없습니다.', 'empty'));
 
       const dailyEntries = [];
       rows.forEach((row,index)=>{
@@ -1016,34 +1552,72 @@
         line.append(person,cell('출근',row.clock_in,fingerprint?.clock_in_at),cell('퇴근',row.clock_out,fingerprint?.clock_out_at),compare);
         const compact=el('details',null,'attendance-compact');compact.dataset.review=String(comparison.needsReview);
         const heading=el('summary');heading.append(el('strong',row.display_name || '직원'),el('span',row.employee_id || '사번 미등록'),el('span',time(row.clock_in?.event_at)+'~'+time(row.clock_out?.event_at)),el('span',comparison.label));
+        const shift = fieldByEmployee.get(String(row.employee_uuid));
+        if (shift?.starts_at && shift.ends_at) {
+          heading.append(el('span', shift.site + ' · ' + shift.starts_at.slice(0,5) + '–' + shift.ends_at.slice(0,5) + ' · 어디서나 퇴근'));
+        }
         compact.append(heading,line);dailyEntries.push({row,comparison,compact});
       });
       function renderDaily(){
         const entries=dailyEntries.filter(({row,comparison})=>matchesSearch(row)&&(!filters.reviewOnly||comparison.needsReview));
-        entries.sort((a,b)=>Number(b.comparison.needsReview)-Number(a.comparison.needsReview));
-        list.replaceChildren(...entries.map(item=>item.compact));
-        if(!entries.length)list.append(el('p','조건에 맞는 직원이 없습니다.','empty'));
+        const groups=window.TaejangAttendanceRosterSort.groupRows(entries, entry=>entry.row);
+        list.replaceChildren(...groups.map(group=>{
+          const section=el('section',null,'attendance-roster-group');
+          section.append(el('h3',group.label,'attendance-roster-heading'),...group.rows.map(item=>item.compact));
+          return section;
+        }));
+        if(!entries.length)list.append(el('p',rows.length?'조건에 맞는 직원이 없습니다.':'현재 출퇴근 대상 직원 계정이 없습니다.','empty'));
       }
       renderDaily();
       const dailyPanel=el('section'),detailPanel=el('section'),monthly=monthlyPanel(currentWorkDate);
-      const tabs=tabBar({daily:dailyPanel,monthly,detail:detailPanel});
-      const pieces=[intro,tabs];
-      dailyPanel.append(makeToolbar(currentWorkDate),summary,searchToolbar(renderDaily,()=>rows));
-      if(!evidenceAvailable)dailyPanel.append(syncRequiredPanel('지문 근거자료'));
+      const canManageFieldWork = can('attendance.correct');
+      const registration = canManageFieldWork ? fieldWorkRegistration(currentWorkDate, today, rows) : null;
+      const tabs=tabBar({daily:dailyPanel,monthly,detail:detailPanel}, registration?.button);
+      const pieces=[tabs];
+      const fieldPanel = canManageFieldWork
+        ? (Array.isArray(fieldWorkResult.value)
+          ? fieldWorkPanel(fieldWork, rows, currentWorkDate, today, dayConfirmed)
+          : fieldWorkUnavailable(currentWorkDate))
+        : null;
+      if (fieldWorkSaved) {
+        const notice = el('p', '현장근무를 등록했습니다.', 'message');
+        notice.setAttribute('role', 'status');
+        dailyPanel.append(notice);
+      }
+      dailyPanel.append(el('h2', `${currentWorkDate || '오늘'} 출근부`, 'attendance-heading'), makeToolbar(currentWorkDate));
+      if (fieldPanel) dailyPanel.append(fieldPanel);
+      dailyPanel.append(summary,searchToolbar(renderDaily,()=>rows));
+      if(!evidenceAvailable)dailyPanel.append(syncRequiredPanel('과거 외부 기록'));
       if(!workdayAvailable||!holidayAssignmentsAvailable)detailPanel.append(syncRequiredPanel('휴일근무 지정'));
       else { const holidayPanel=holidayWorkPanel(dayStatus,holidayAssignments,rows,currentWorkDate);if(holidayPanel)detailPanel.append(folded('휴일근무 지정',holidayPanel)); }
       dailyPanel.append(confirmationAvailable?confirmationPanel(confirmation,currentWorkDate):syncRequiredPanel('일일 근태 확정'));
-      detailPanel.append(folded('확정 원장·이전 revision 조회',confirmedLedgerPanel(currentWorkDate)));
-      const correction=el('button','근태 시간 보정·보정 이력','button');correction.type='button';
-      correction.addEventListener('click',()=>window.TaejangAttendanceIntegrity?.openCorrectionScreen());
-      if(can('attendance.correct'))detailPanel.append(correction);
+      detailPanel.append(confirmedLedgerPanel(currentWorkDate));
       const unmatchedNode=unmatchedPanel(unmatched,rows,currentWorkDate,evidenceData);
-      if(unmatchedNode)dailyPanel.append(folded('미매칭 지문자료 '+unmatched.length+'건',unmatchedNode,true));
+      if(unmatchedNode)dailyPanel.append(folded('과거 외부 기록 · 미연결 '+unmatched.length+'건',unmatchedNode,true));
+      if (currentWorkDate >= new Date(Date.parse(today) - 29 * 86400000).toISOString().slice(0,10) && currentWorkDate <= today) {
+        dailyPanel.append(appFailurePanel(currentWorkDate, rows));
+      }
       dailyPanel.append(list);pieces.push(dailyPanel,monthly,detailPanel);
+      if (registration) pieces.push(registration.dialog);
       target.replaceChildren(...pieces);
+      if (fieldWorkSaved && fieldPanel) revealFieldWork(fieldPanel);
     } catch {
-      if (version !== requestVersion) return;
-      target.prepend(el('p', '출근부를 불러오지 못했습니다. 이전 조회와 입력 상태는 유지됩니다.', 'message error'));
+      if (!current()) return;
+      const message = fieldWorkSaved ? '현장근무를 등록했습니다. 내역을 보려면 해당 근무일을 다시 조회해주세요.'
+        : '출근부를 불러오지 못했습니다. 이전 조회와 입력 상태는 유지됩니다.';
+      target.querySelector('[data-attendance-retry]')?.remove();
+      const recovery = el('div');
+      recovery.dataset.attendanceRetry = '1';
+      const retry = el('button', '출근부 다시 조회', 'button button-quiet');
+      retry.type = 'button';
+      retry.addEventListener('click', () => {
+        retry.disabled = true;
+        void openAttendance(workDate, { fieldWorkSaved });
+      });
+      recovery.append(el('p', message, 'message error'), retry);
+      target.prepend(recovery);
+    } finally {
+      marker.remove();
     }
   }
 
@@ -1059,7 +1633,7 @@
     card.append(
       el('span', '현재 담당 업무', 'status-label'),
       el('h3', '오늘 출근부'),
-      el('p', '앱 GPS와 지문 출근부의 차이·누락을 우선 확인합니다.')
+      el('p', '오늘 출퇴근과 현장근무 기록을 확인합니다.')
     );
     const button = el('button', '출근부 열기', 'button button-quiet');
     button.type = 'button';

@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { loadNavigationContract } = require('./helpers/navigation-contract');
 const { execFileSync } = require('node:child_process');
 
 const root = path.resolve(__dirname, '..');
@@ -135,6 +136,13 @@ test('an early app-ready event is held until all dynamically loaded feature modu
 
   assert.equal(delivered, 1, 'ready must be replayed exactly once after feature modules load');
   assert.equal(deliveredDetail.route, 'operations_manager');
+  const editors = () => document.nodes.filter(node => node.src === 'assets/promotion-visual-editor.js');
+  assert.equal(editors().length, 0, 'dashboard is ready without the article editor');
+  const first = window.TaejangLoadArticleEditor();
+  const second = window.TaejangLoadArticleEditor();
+  assert.equal(editors().length, 1, 'concurrent editor opens reuse the same request');
+  window.TaejangArticleEditor = { mount() {} };
+  assert.deepEqual(await Promise.all([first, second]), [true, true]);
   const loadedScripts = document.nodes.filter(node => node.tagName === 'SCRIPT');
   assert.ok(loadedScripts.length >= 20, 'all feature modules should have been scheduled before replay');
   assert.ok(loadedScripts.every(node => node.dataset.loaded === '1'));
@@ -205,25 +213,22 @@ test('employee management uses canonical sidebar labels and capability-driven ex
   assert.match(dashboardShell, /dataKey: 'employee-new'/);
   assert.match(dashboardShell, /label: '직원 관리'/);
   assert.match(dashboardShell, /label: '신규 직원 등록'/);
-  assert.match(dashboardShell, /employee\.view_all/);
-  assert.match(dashboardShell, /employee\.view_scoped/);
-  assert.match(dashboardShell, /employee\.create/);
-  assert.match(dashboardShell, /employee\.request_change/);
+  const {registry,plain}=loadNavigationContract();
+  assert.deepEqual(plain(registry.byKey('employee.manage').capabilities), ['employee.view_all','employee.view_scoped']);
+  assert.deepEqual(plain(registry.byKey('employee.new').capabilities), ['employee.create','employee.request_change']);
   assert.match(dashboardShell, /openEmployee\('new'\)/);
   assert.match(source, /\.employee-view-tabs \{ display:none !important; \}/);
 });
 
-test('master sidebar keeps signup approval and recovery inside the shared employee/account section', () => {
-  const order = roleNavigation.slice(
-    roleNavigation.indexOf('const MASTER_ORDER'),
-    roleNavigation.indexOf('const MASTER_SECTIONS')
-  );
-  assert.ok(order.indexOf("'직원 관리'") >= 0);
-  assert.ok(order.indexOf("'신규 직원 등록'") >= 0);
-  assert.ok(order.indexOf("'가입 승인'") > order.indexOf("'신규 직원 등록'"));
-  assert.equal(order.includes("'복구·계정 관리'"), false);
-  assert.equal(order.includes("'작업 매뉴얼'"), false);
-  assert.match(roleNavigation, /label: '직원·계정', items: \['직원 관리', '신규 직원 등록', '가입 승인'\]/);
+test('master sidebar keeps signup approval and recovery inside the shared people section', () => {
+  const { registry, order } = loadNavigationContract();
+  for (const label of ['직원 관리', '신규 직원 등록', '직원앱 가입 승인']) assert.ok(order.includes(label));
+  assert.ok(order.indexOf('직원앱 가입 승인') > order.indexOf('신규 직원 등록'));
+  assert.equal(order.includes('복구·계정 관리'), false);
+  assert.equal(order.includes('작업 매뉴얼'), false);
+  for (const key of ['employee.manage', 'employee.new', 'account.approval']) {
+    assert.equal(registry.sectionForItem(registry.byKey(key)).key, 'people-attendance');
+  }
 });
 
 test('manager shell shows one logout header while general worker keeps the legacy header', () => {
@@ -236,7 +241,7 @@ test('mobile employee screen experience remains available normally but never cov
   assert.match(roleSimulation, /\.role-simulation-switcher\s*\{[\s\S]*position:\s*fixed;/);
   assert.match(shellCss, /\.desktop-app-shell\.sidebar-open \.role-simulation-switcher\s*\{\s*display:\s*none;/);
   assert.match(roleSimulation, /직원 화면 체험/);
-  assert.match(roleSimulation, /👤 내 계정 ▾/);
+  assert.match(roleSimulation, /직원 화면 미리보기/);
   assert.match(roleSimulation, /dataset\.personaLauncher/);
   assert.doesNotMatch(roleSimulation, /홍보직원 보기|운영팀장 보기|운영총괄 복귀/);
 });

@@ -19,7 +19,7 @@ test('About shows the latest three milestones and links to the complete static h
   assert.match(about, /href="history\.html">태장 전체 연혁 보기/);
   assert.match(history, /href="about\.html#history-title"/);
   assert.match(await readFile(path.join(root, 'scripts/build-netlify-publish.mjs'), 'utf8'), /'history\.html'/);
-  assert.match(await readFile(path.join(root, 'sitemap.xml'), 'utf8'), /https:\/\/taejang\.co\.kr\/history\.html/);
+  assert.match(await readFile(path.join(root, 'sitemap.xml'), 'utf8'), /https:\/\/taejang\.co\.kr\/history/);
 });
 
 test('About introduction uses approved portrait and preserves photo slot contract', async () => {

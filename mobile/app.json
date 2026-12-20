@@ -2,7 +2,7 @@
   "expo": {
     "name": "태장",
     "slug": "taejang-employee-mobile",
-    "version": "0.1.8",
+    "version": "0.1.15",
     "orientation": "portrait",
     "scheme": "taejangstaff",
     "icon": "./assets/taejang-launcher-icon.png",
@@ -16,7 +16,11 @@
     "android": {
       "package": "com.cetin072.taejang.staff",
       "softwareKeyboardLayoutMode": "resize",
-      "versionCode": 9,
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ],
+      "versionCode": 16,
       "adaptiveIcon": {
         "foregroundImage": "./assets/taejang-adaptive-foreground.png",
         "backgroundColor": "#FDFCFD"
@@ -24,6 +28,7 @@
     },
     "plugins": [
       "./plugins/with-release-upload-signing",
+      "./plugins/with-release-r8",
       "expo-router",
       [
         "expo-splash-screen",
@@ -36,6 +41,14 @@
       ],
       "expo-secure-store",
       "expo-notifications",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": false,
+          "microphonePermission": false,
+          "photosPermission": false
+        }
+      ],
       [
         "expo-location",
         {

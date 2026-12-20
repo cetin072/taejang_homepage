@@ -5,10 +5,6 @@
   let syncing = false;
   const app = () => window.TaejangApp;
   const route = () => app()?.getRoute?.();
-  const can = (capability, legacyRoles = []) => app()?.hasCapabilityContract?.()
-    ? app()?.can?.(capability) === true
-    : legacyRoles.includes(route());
-  const canAny = (capabilities, legacyRoles = []) => capabilities.some(capability => can(capability, legacyRoles));
   const main = () => document.getElementById('dashboard-main');
   const text = (tag, value, className) => {
     const node = document.createElement(tag);
@@ -42,33 +38,6 @@
   function openPromotion(mode) {
     closeSidebar();
     document.dispatchEvent(new CustomEvent('taejang-open-promotion-workspace', { detail: { mode } }));
-  }
-
-  function navButton(label, handler, key, capabilities = []) {
-    const node = document.createElement('button');
-    node.type = 'button';
-    node.textContent = label;
-    node.dataset.phaseCNav = key;
-    if (capabilities.length) node.dataset.capabilityAny = capabilities.join('|');
-    node.addEventListener('click', handler);
-    return node;
-  }
-
-  function insertBeforeHomepage(nav, node) {
-    const homepage = [...nav.querySelectorAll('a')].find(link => link.textContent.trim() === '홈페이지');
-    if (homepage) nav.insertBefore(node, homepage);
-    else nav.append(node);
-  }
-
-  function openHomepageContent() {
-    closeSidebar();
-    if (window.TaejangHomepageContent?.open) window.TaejangHomepageContent.open();
-    else document.dispatchEvent(new Event('taejang-open-homepage-content'));
-    setTimeout(enhanceHomepageCatalog, 220);
-  }
-
-  function syncNavigation() {
-    // Compatibility no-op. Sidebar ownership belongs to dashboard-shell.
   }
 
   function sectionByHeading(target, heading) {
@@ -251,48 +220,12 @@
     } catch { /* dashboard core remains usable */ }
   }
 
-  const homepageCatalog = {
-    '메인 페이지': ['첫 화면 소개', '태장 소개 요약', '지금 태장이 하는 일', '태장의 일터', '활동 기록', '협력 안내', '문의'],
-    '태장 소개': ['페이지 상단 소개', '태장 한눈에 보기', '태장이라는 이름', '대표 인사말', '태장이 일하는 기준', '태장의 발걸음', '협력·문의 안내'],
-    '하는 일': ['페이지 상단 소개', '현재 운영 사업', '협력 검토 흐름', '개발 중인 사업'],
-    '우리의 일터': ['페이지 상단 소개', '직무와 작업 방식', '일터 이야기'],
-    '소식·기록': ['페이지 상단 소개', '기록 목록 안내'],
-    '협력·문의': ['페이지 상단 소개', '함께 출발한 기업', '함께하는 방법', '지역사회공헌·ESG 협력', '자주 묻는 협력 질문', '협력 문의']
-  };
-
-  function enhanceHomepageCatalog() {
-    const target = main();
-    if (!target || target.querySelector('[data-phase-c-homepage-catalog]')) return;
-    const heading = target.querySelector('.dashboard-intro h2')?.textContent || '';
-    if (!['글·사진 수정 요청', '홈페이지 수정 최종 승인'].includes(heading)) return;
-    const section = document.createElement('section');
-    section.className = 'dashboard-section phase-c-homepage-catalog';
-    section.dataset.phaseCHomepageCatalog = '1';
-    section.append(text('h2', '관리 가능한 홈페이지 영역'));
-    section.append(text('p', '홈페이지 전체 구조를 편집하는 CMS가 아니라, 아래에 정해진 페이지·섹션의 글과 사진만 수정 요청할 수 있습니다.', 'help'));
-    const grid = document.createElement('div');
-    grid.className = 'phase-c-workflow-grid';
-    Object.entries(homepageCatalog).forEach(([page, sections]) => {
-      const card = document.createElement('article');
-      card.className = 'dashboard-card';
-      card.append(text('h3', page));
-      const list = document.createElement('ul');
-      sections.forEach(name => list.append(text('li', name)));
-      card.append(list);
-      grid.append(card);
-    });
-    section.append(grid);
-    const intro = target.querySelector(':scope > .dashboard-intro');
-    intro?.after(section);
-  }
-
   async function syncAll() {
     if (syncing) return;
     syncing = true;
     try {
       await syncDashboard();
       await applyPromotionMode();
-      enhanceHomepageCatalog();
     } finally { syncing = false; }
   }
 
@@ -303,7 +236,6 @@
     promotionMode = event.detail?.mode || 'review';
     setTimeout(syncAll, 420);
   });
-  document.addEventListener('taejang-open-homepage-content', () => setTimeout(syncAll, 280));
 
   const observer = new MutationObserver(() => setTimeout(syncAll, 80));
   const start = () => {

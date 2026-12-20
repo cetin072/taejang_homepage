@@ -32,8 +32,9 @@ export function createHandler({ env = process.env, fetchImpl = fetch, now = () =
       if (req.headers.has('x-worklog-authorization')) throw fail(400, 'SECONDARY_SESSION_NOT_SUPPORTED');
       if (env.WORKLOG_UNIFIED_READ_ENABLED !== 'true') throw fail(503, 'WORKLOG_MIGRATION_PENDING');
       const params = new URL(req.url).searchParams;
-      if ([...params.keys()].some(k => k !== 'month')) throw fail(400, 'UNSUPPORTED_PARAMETER');
-      const range = monthRange(params.get('month'));
+      const titlesOnly = params.size === 1 && params.get('view') === 'titles';
+      if (!titlesOnly && [...params.keys()].some(k => k !== 'month')) throw fail(400, 'UNSUPPORTED_PARAMETER');
+      const range = titlesOnly ? null : monthRange(params.get('month'));
       const user = erpUser;
       const worklogRead = path => read(url, key, token, path, 'WORKLOG_READ_FAILED', { headers: { 'Accept-Profile': 'worklog' } });
       const query = (table, values) => worklogRead(`/rest/v1/${table}?${new URLSearchParams(values)}`);
@@ -42,6 +43,18 @@ export function createHandler({ env = process.env, fetchImpl = fetch, now = () =
       const workspaceId = spaces[0].id;
       const members = await query('workspace_members', { select: 'user_id,role', workspace_id: `eq.${workspaceId}`, user_id: `eq.${user.id}`, role: 'eq.owner', limit: '2' });
       if (members.length !== 1 || members[0].user_id !== user.id || members[0].role !== 'owner') throw fail(403, 'PERSONAL_WORKSPACE_UNAVAILABLE');
+      const unfinished = (select, limit) => query('work_records', {
+        select, workspace_id: `eq.${workspaceId}`, created_by_user_id: `eq.${user.id}`, status: 'in.(in_progress,waiting,needs_review)',
+        // Match Worklog's journal projection: a Schedule's source WorkRecord
+        // is not another unfinished task. Keep legacy rows with no kind.
+        and: '(or(action_kind.is.null,action_kind.eq.task),or(metadata->actionEngine->>kind.is.null,metadata->actionEngine->>kind.neq.schedule))',
+        order: 'updated_at.desc,id.asc', limit
+      });
+      if (titlesOnly) {
+        const rows = await unfinished('title', '51');
+        if (!Array.isArray(rows) || rows.some(row => typeof row?.title !== 'string')) throw fail(502, 'WORKLOG_READ_FAILED');
+        return json(200, { connected: true, titles: rows.slice(0, 50).map(row => row.title), limited: rows.length > 50 });
+      }
       const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now());
       const tomorrow = new Date(Date.parse(`${today}T00:00:00+09:00`) + 86400000).toISOString();
       const schedulesFor = (start, end) => query('schedules', {
@@ -51,7 +64,7 @@ export function createHandler({ env = process.env, fetchImpl = fetch, now = () =
       });
       const [schedules, todaySchedules, tasks] = await Promise.all([
         schedulesFor(range.start, range.end), schedulesFor(`${today}T00:00:00+09:00`, tomorrow),
-        query('work_records', { select: 'id,title,status,due_at,next_attention_at', workspace_id: `eq.${workspaceId}`, created_by_user_id: `eq.${user.id}`, status: 'in.(in_progress,waiting,needs_review)', or: '(action_kind.is.null,action_kind.eq.task)', order: 'updated_at.desc,id.asc', limit: '501' })
+        unfinished('id,title,status,due_at,next_attention_at', '501')
       ]);
       if (![schedules, todaySchedules, tasks].every(Array.isArray)) throw fail(502, 'WORKLOG_READ_FAILED');
       return json(200, { connected: true, month: params.get('month'), today, schedules: schedules.slice(0,500), todaySchedules: todaySchedules.slice(0,500), tasks: tasks.slice(0,500), limited: [schedules,todaySchedules,tasks].some(rows => rows.length > 500), fetchedAt: now().toISOString() });

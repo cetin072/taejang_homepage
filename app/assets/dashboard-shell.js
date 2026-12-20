@@ -10,13 +10,13 @@
   const text = (tag, value, className) => { const node = document.createElement(tag); node.textContent = value; if (className) node.className = className; return node; };
   const array = value => Array.isArray(value) ? value : [];
   const routeCopy = {
-    super_admin: ['대시보드', '계정 승인과 현재 운영 정보를 안전하게 확인하세요.'],
-    ceo: ['대시보드', '중요 홍보 상신 안건과 핵심 운영 정보를 간결하게 확인하세요.'],
-    operations_manager: ['대시보드', '승인과 오늘 처리할 핵심 항목부터 확인하세요.'],
-    department_lead: ['대시보드', '우리 부서의 직원·업무 현황과 필요한 관리 기능을 확인하세요.'],
-    field_lead: ['대시보드', '오늘 필요한 현장 업무 정보를 확인하세요.'],
-    promotion_lead: ['대시보드', '출근부·홍보 검토·홍보 작성 등 오늘의 우선 업무부터 확인하세요.'],
-    promotion_staff: ['대시보드', '보완 요청받은 글과 태장 소식 작성·승인 요청을 한 화면에서 처리하세요.']
+    super_admin: ['대시보드', '계정 승인과 운영 현황'],
+    ceo: ['대시보드', '홍보 승인과 주요 현황'],
+    operations_manager: ['대시보드', '오늘 처리할 업무'],
+    department_lead: ['대시보드', '부서 직원과 업무 현황'],
+    field_lead: ['대시보드', '오늘의 현장 업무'],
+    promotion_lead: ['대시보드', '출근부와 홍보 업무'],
+    promotion_staff: ['대시보드', '홍보 글 작성과 보완 요청']
   };
   const topbarCopy = {
     super_admin: '시스템 관리',
@@ -38,9 +38,7 @@
     '근태·급여관리':'payroll.manage',
     '직원관리 요청':'employee.change-requests',
     '팀 직원 관리':'employee.team',
-    '홈페이지 수정 승인':'homepage.change-approval',
     '오늘 출근부':'attendance.view',
-    '지원사업 레이더':'support.radar',
     '공지 등록':'notice.manage',
     '공지 관리':'notice.manage'
   });
@@ -89,18 +87,6 @@
     if (typeof api === 'function') return api();
     window.TaejangFeatureHealth?.showFailure?.('기존 글 관리 기능');
   }
-  function openHomepageManagement() {
-    closeSidebar();
-    const canonical = window.TaejangIssue146?.openHomepageSlots;
-    if (typeof canonical === 'function') return canonical();
-    window.TaejangFeatureHealth?.showFailure?.('홈페이지 내용 관리 기능');
-  }
-  function openHomepageDirect() {
-    closeSidebar();
-    const api = window.TaejangOperationsHomepageDirect?.open;
-    if (typeof api === 'function') return api();
-    window.TaejangFeatureHealth?.showFailure?.('홈페이지 직접 수정 기능');
-  }
   function openAttendance() {
     closeSidebar();
     const api = window.TaejangAttendanceAdmin?.openAttendance;
@@ -113,26 +99,21 @@
     if (typeof api === 'function') return api();
     window.TaejangFeatureHealth?.showFailure?.('근태 보정 기능');
   }
-  function openSupport(view) {
-    closeSidebar();
-    if (view === 'mywork') {
-      if (featureUnavailable('support-radar-my-work', '내 지원사업 기능')) return;
-      const openMyWork = window.TaejangSupportRadarMyWork?.renderList;
-      if (typeof openMyWork === 'function') return openMyWork();
-      return window.TaejangFeatureHealth?.showFailure?.('내 지원사업 기능');
-    }
-    if (featureUnavailable('support-radar', '지원사업 기능')) return;
-    const open = window.TaejangSupportRadar?.open;
-    if (typeof open === 'function') return open(view === 'profile' ? 'profile' : 'dashboard');
-    window.TaejangFeatureHealth?.showFailure?.('지원사업 기능');
-  }
   function button(label, action) { const node = text('button', label, 'button button-quiet'); node.type = 'button'; node.addEventListener('click', action); return node; }
-  function closeSidebar() { const shell = el('desktop-app-shell'); if (!shell) return; shell.classList.remove('sidebar-open'); el('sidebar-toggle')?.setAttribute('aria-expanded', 'false'); }
+  function closeSidebar() {
+    el('desktop-app-shell')?.classList.remove('sidebar-open');
+    const toggle = el('sidebar-toggle');
+    toggle?.setAttribute('aria-expanded', 'false');
+    toggle?.setAttribute('aria-label', '메뉴 열기');
+  }
   function card(title, body, { value, action, state } = {}) {
     const node = document.createElement('article'); node.className = 'dashboard-card';
     node.dataset.dashboardCardKey = DASHBOARD_CARD_KEYS[title] || `dashboard.${title}`;
     if (state) node.dataset.state = state;
-    node.append(text('span', state === 'error' || state === 'forbidden' ? '확인 필요' : '현재 정보', 'status-label'), text('h3', title));
+    const failed = state === 'error' || state === 'forbidden';
+    const pending = value && value !== '0건';
+    if (pending) node.dataset.pending = '1';
+    node.append(text('span', failed ? '확인 필요' : pending ? '처리 대기' : value ? '대기 없음' : '바로가기', 'status-label'), text('h3', title));
     if (value) node.append(text('p', value, 'dashboard-value'));
     node.append(text('p', body)); if (action) node.append(button(action.label, action.run)); return node;
   }
@@ -168,6 +149,11 @@
     closeSidebar();
     const route = window.TaejangApp?.getRoute?.();
     if (route) setDashboardTopbar(route);
+    const workspace = document.querySelector('.app-workspace');
+    if (workspace) {
+      workspace.scrollTop = 0;
+      workspace.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+    }
     document.dispatchEvent(new CustomEvent('taejang-dashboard-refresh'));
     return dashboardRender;
   }
@@ -189,9 +175,7 @@
     const menuKey = item.key || registryItem?.key;
     if (menuKey) node.dataset.menuKey = menuKey;
     node.dataset.masterMenuItem = '1';
-    const capabilities = Array.isArray(item.capabilities) && item.capabilities.length
-      ? item.capabilities
-      : (registryItem?.capabilities || []);
+    const capabilities = registryItem?.capabilities || [];
     if (capabilities.length) {
       node.dataset.capabilityAny = capabilities.join('|');
     }
@@ -226,56 +210,67 @@
   }
 
   function masterMenuItems() {
+    const registry = window.TaejangPlatformNavigationRegistry;
     return [
+      { key:'logistics.manage', label:'물류 관리', run:async () => {
+        await import('/app/assets/logistics.js');
+        return window.TaejangLogistics.open();
+      } },
       { key: 'dashboard', label: '대시보드', run: goDashboard, current: true },
+      { key:'daily_work.manage', label:'일일 업무일지', run:async () => {
+        const daily = await import('/app/assets/daily-work-log.mjs');
+        window.TaejangDailyWork = daily;
+        daily.mountDailyWork(el('dashboard-main'));
+      } },
       {
         key: 'employee.manage', label: '직원 관리',
         run: () => openEmployee('existing'),
-        dataKey: 'employee-management',
-        capabilities: ['employee.view_all', 'employee.view_scoped']
+        dataKey: 'employee-management'
+      },
+      {
+        key: 'employee.organization', label: '조직도',
+        run: () => {
+          if (featureUnavailable('employee-organization', '조직도')) return;
+          const root = text('section', '', 'dashboard-section employee-organization');
+          el('dashboard-main').replaceChildren(root);
+          return window.TaejangEmployeeOrganization.open(root, () => openView('dashboard', 'push'), '대시보드로');
+        }
       },
       {
         key: 'leave.manage', label: '연차 관리',
-        run: () => { if (!featureUnavailable('employee-leave', '연차 관리 기능')) window.TaejangEmployeeLeave?.open(); },
-        capabilities: ['leave.manage']
+        run: () => { if (!featureUnavailable('employee-leave', '연차 관리 기능')) window.TaejangEmployeeLeave?.open(); }
       },
       {
         key: 'employee.new', label: '신규 직원 등록',
         run: () => openEmployee('new'),
-        dataKey: 'employee-new',
-        capabilities: ['employee.create', 'employee.request_change']
+        dataKey: 'employee-new'
       },
       {
         key: 'account.approval', label: '가입 승인',
         run: openSignupApproval,
-        dataKey: 'account-approval',
-        capabilities: ['employee.onboard', 'account.approve', 'account.reject']
+        dataKey: 'account-approval'
       },
       {
         key: 'promotion.write',
         label: '홍보 글 작성',
         run: openPromotionWrite,
-        dataKey: 'promotion-write',
-        capabilities: ['promotion.write','promotion.edit_any_unpublished']
+        dataKey: 'promotion-write'
       },
       {
         key: 'promotion.revision',
         label: '보완 요청받은 글',
         run: () => openPromotion('revision'),
-        dataKey: 'promotion-returned',
-        capabilities: ['promotion.edit_own','promotion.edit_any_unpublished']
+        dataKey: 'promotion-returned'
       },
       {
         key: 'promotion.sent',
         label: '보낸 글',
-        run: openSentPromotion,
-        capabilities: ['promotion.write']
+        run: openSentPromotion
       },
       {
         key: 'promotion.review',
         label: '홍보 검토',
-        run: () => openPromotion('review'),
-        capabilities: ['promotion.review_lead', 'promotion.review_operations', 'promotion.review_ceo']
+        run: () => openPromotion('review')
       },
       {
         key: 'promotion.publication',
@@ -285,123 +280,329 @@
       {
         key: 'promotion.existing',
         label: '공개 홍보글 관리',
-        run: openExistingPromotion,
-        capabilities: ['promotion.manage_recent_public','promotion.archive','promotion.restore']
-      },
-      {
-        key: 'homepage.content',
-        label: '홈페이지 내용 관리',
-        run: openHomepageManagement,
-        capabilities: ['homepage.draft','homepage.review','homepage.approve_apply']
-      },
-      {
-        key: 'homepage.direct',
-        label: '홈페이지 직접 수정',
-        run: openHomepageDirect,
-        capabilities: ['homepage.direct_edit']
+        run: openExistingPromotion
       },
       {
         key: 'notice.manage',
         label: '공지 관리',
-        run: () => openPanel('notice-admin-panel', 'manage'),
-        capabilities: ['notice.manage']
+        run: () => openPanel('notice-admin-panel', 'manage')
+      },
+      {
+        key: 'strategy.sites',
+        label: '자동화 사이트 현황',
+        run: async () => {
+          const sites = await import('/app/assets/site-dashboard.mjs');
+          return sites.mount(el('dashboard-main'), window.TaejangApp);
+        }
+      },
+      {
+        key: 'strategy.reports',
+        label: '내 전략보고',
+        run: async () => {
+          const reports = await import('/app/assets/strategy-reports.mjs');
+          window.TaejangStrategyReports = reports;
+          return reports.mountStrategyReports(el('dashboard-main'));
+        }
+      },
+      {
+        key: 'daily_briefing.manage',
+        label: '일일 브리핑',
+        run: async () => {
+          const briefing = await import('/app/assets/daily-briefing.mjs');
+          window.TaejangDailyBriefing = briefing;
+          return briefing.mountDailyBriefing(el('dashboard-main'));
+        }
       },
       {
         key: 'erp_sales.manage',
         label: '기준정보·매출 관리',
-        run: () => window.TaejangErpSalesLoader?.(),
-        capabilities: ['erp_sales.read']
+        run: () => window.TaejangErpSalesLoader?.()
+      },
+      {
+        key: 'erp_sales.quotation',
+        label: '공용 견적서',
+        run: async () => {
+          const {mountGeneralQuotation} = await import('/app/assets/general-quotation.mjs');
+          mountGeneralQuotation(el('dashboard-main'));
+        }
+      },
+      {
+        key: 'erp_sales.contracts',
+        label: '계약·월 매출',
+        run: () => window.TaejangErpSalesLoader?.('contracts')
       },
       {
         key: 'monthly_client_documents.manage',
-        label: '거래처 문서 관리',
-        run: () => window.TaejangMonthlyClientDocumentsLoader?.(),
-        capabilities: ['monthly_client_documents.manage']
+        label: '용역 서류',
+        run: address => {
+          const params = new URL(address, location.origin).searchParams;
+          return window.TaejangMonthlyClientDocumentsLoader?.({
+            companyId: params.get('serviceCompany'), month: params.get('serviceMonth')
+          });
+        }
       },
       {
         key: 'attendance.view',
         label: '출근부',
-        run: openAttendance,
-        capabilities: ['attendance.admin_view']
+        run: openAttendance
       },
       {
         key: 'attendance.correct',
         label: '근태 보정',
-        run: openAttendanceCorrection,
-        capabilities: ['attendance.correct']
+        run: openAttendanceCorrection
       },
       {
+        key: 'payroll.manage',
         label: '근태·급여관리',
-        href: 'payroll/live.html',
-        dataKey: 'payroll-mvp',
-        capabilities: ['payroll.manage'],
-        newTab: true
+        run: () => window.TaejangMonthEndPayrollLoader?.(true)
       },
       {
-        key: 'support.profile',
-        label: '기업 프로필',
-        run: () => openSupport('profile'),
-        capabilities: ['support_radar.management_view', 'support_radar.management_edit']
+        key: 'payslip.issue',
+        label: '급여명세서',
+        run: () => window.TaejangMonthEndPayrollLoader?.(false)
       },
-      {
-        key: 'support.radar',
-        label: '지원사업 레이더',
-        run: () => openSupport('radar'),
-        capabilities: ['support_radar.management_view']
-      },
-      {
-        key: 'support.mywork',
-        label: '내 지원사업',
-        run: () => openSupport('mywork'),
-        capabilities: ['support_radar.assigned_work']
-      },
-    ];
+    ].filter(item => {
+      // Never expose an unregistered action if the registry fails to load.
+      if (item.key === 'dashboard') return true;
+      return registry?.availableToAccount(registry.byKey(item.key), window.TaejangApp);
+    });
   }
 
-  let activeView = null, openingView = false, viewDirty = false, dashboardRender = null;
-  const viewUrl = key => { const url = new URL(location.href); url.searchParams.set('view', key); return url.pathname + url.search + url.hash; };
+  let activeView = null, openingView = false, pendingView = null, activeViewAddress = null, viewDirty = false, dashboardRender = null;
+  function syncSettingsActionAvailability() {
+    const action = document.querySelector('[data-platform-settings-action]');
+    if (action) action.disabled = openingView;
+  }
+  const viewMenuKey = key => window.TaejangPlatformNavigationRegistry?.byKey(key)?.authorityKey || key;
+  function viewUrl(key, serviceDocument) {
+    const url = new URL(location.href);
+    url.searchParams.set('view', key);
+    url.searchParams.delete('serviceCompany');
+    url.searchParams.delete('serviceMonth');
+    url.searchParams.delete('billingStep');
+    if (serviceDocument && (key === 'monthly_client_documents.manage'||key === 'erp_sales.contracts')) {
+      if(key==='erp_sales.contracts')url.searchParams.set('billingStep',serviceDocument.step);
+      url.searchParams.set('serviceCompany', serviceDocument.companyId);
+      url.searchParams.set('serviceMonth', serviceDocument.month);
+    }
+    return url.pathname + url.search + url.hash;
+  }
   function currentViewDirty() {
-    return activeView === 'erp_sales.manage' ? (window.TaejangErpSales?.hasUnsavedChanges?.() ?? viewDirty) : viewDirty;
+    if(window.TaejangEmployeeCalendar?.hasUnsavedChanges?.())return true;
+    if(activeView === 'monthly_client_documents.manage')return window.MonthlyClientDocuments?.hasUnsavedChanges?.() ?? viewDirty;
+    if(activeView === 'payroll.manage')return window.TaejangMonthEndPayroll?.hasUnsavedChanges?.() ?? viewDirty;
+    if(activeView === 'daily_work.manage')return window.TaejangDailyWork?.dailyWorkDirty?.() ?? viewDirty;
+    if(activeView === 'daily_briefing.manage')return window.TaejangDailyBriefing?.briefingDirty?.() ?? viewDirty;
+    if(activeView === 'strategy.reports')return window.TaejangStrategyReports?.strategyReportsDirty?.() ?? viewDirty;
+    if(activeView === 'logistics.manage')return window.TaejangLogistics?.hasUnsavedChanges?.() ?? viewDirty;
+    return activeView === 'erp_sales.manage' || activeView === 'erp_sales.contracts'
+      ? (window.TaejangErpSales?.hasUnsavedChanges?.() ?? viewDirty) : viewDirty;
   }
   function mayLeaveView() {
     return !currentViewDirty() || window.confirm('저장하지 않은 입력이 있을 수 있습니다. 현재 화면을 떠날까요?');
   }
-  async function openView(key, historyMode = 'none') {
-    if (openingView || !window.TaejangApp?.getRoute?.()) return;
-    if (key === activeView) return;
-    if (!mayLeaveView()) { if (historyMode === 'pop') history.pushState({taejangMenuView:true}, '', viewUrl(activeView || 'dashboard')); return; }
+  function selectView(key, title) {
+    const search = el('menu-search');
+    if (search?.value) {
+      search.value = '';
+      search.dispatchEvent(new Event('input'));
+    }
+    const settings = document.querySelector('[data-platform-settings-action]');
+    if (key === 'settings') settings?.setAttribute('aria-current', 'page');
+    else settings?.removeAttribute('aria-current');
+    document.querySelectorAll('#app-nav [data-menu-key]').forEach(node => {
+      if (node.dataset.menuKey === key) node.setAttribute('aria-current', 'page');
+      else node.removeAttribute('aria-current');
+    });
+    if (el('desktop-page-title')) el('desktop-page-title').textContent = title;
+  }
+  function currentAddress() { return location.pathname + location.search + location.hash; }
+  async function openView(key, historyMode = 'none', serviceDocument) {
+    if (!window.TaejangApp?.getRoute?.()) return;
+    const address = historyMode === 'push' ? viewUrl(key, serviceDocument) : currentAddress();
+    if (openingView) {
+      // The most recent click or history move wins. Do not start overlapping
+      // feature renders, since they share the same workspace surface.
+      pendingView = { key, historyMode, serviceDocument, address };
+      return;
+    }
+    await navigateView({ key, historyMode, serviceDocument, address });
+  }
+  function roleAllows(item, role) {
+    const registry = window.TaejangPlatformNavigationRegistry;
+    return item?.key === 'dashboard' || Boolean(item && registry?.roleAllows(registry.byKey(item.key), role, window.TaejangApp));
+  }
+  function showAccessNotice(message, retry) {
+    const notice = text('section', '', 'dashboard-section');
+    notice.setAttribute('role', 'status');
+    notice.append(text('h2', message));
+    const actions = text('div', '', 'quick-links');
+    if (retry) {
+      const retryButton = button('다시 시도', retry);
+      retryButton.classList.remove('button-quiet');
+      actions.append(retryButton);
+    }
+    actions.append(button('대시보드로', () => openView('dashboard', 'push')));
+    notice.append(actions);
+    el('dashboard-main').replaceChildren(notice);
+  }
+  const accessUnavailable = '일시적으로 권한을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+  function showRevokedView(key) {
+    if (key === 'payroll.manage' || key === 'payslip.issue') window.TaejangMonthEndPayroll?.close();
+    activeView = null;
+    activeViewAddress = null;
+    viewDirty = false;
+    window.TaejangAppWorkspaceSurface?.showDashboard?.();
+    selectView(null, '업무 접근 안내');
+    if (window.TaejangMenuAuthority?.getSnapshot?.()?.unavailable) {
+      showAccessNotice(accessUnavailable, () => openView(key));
+    } else {
+      showAccessNotice('이 메뉴의 접근 권한이 변경되었습니다.');
+    }
+  }
+  async function navigateView({ key, historyMode, serviceDocument, address }) {
+    const leaveBilling = key==='erp_sales.contracts' && !serviceDocument && historyMode==='push'
+      && new URL(activeViewAddress||location.href,location.origin).searchParams.has('billingStep');
+    if (!leaveBilling && key === activeView && (!serviceDocument && historyMode !== 'pop' || address === activeViewAddress)) {
+      closeSidebar();
+      if (historyMode === 'push' && activeViewAddress && currentAddress() !== activeViewAddress) {
+        history.pushState({taejangMenuView:true}, '', activeViewAddress);
+      }
+      return;
+    }
+    if (!mayLeaveView()) {
+      if (activeViewAddress && currentAddress() !== activeViewAddress) {
+        history.pushState({taejangMenuView:true}, '', activeViewAddress);
+      }
+      return;
+    }
     const item = masterMenuItems().find(candidate => candidate.key === key && candidate.run);
     const registryItem = window.TaejangPlatformNavigationRegistry?.byKey(key);
     const role = window.TaejangApp.getRoute();
-    const legacyAllowed = item && window.TaejangPlatformNavigationRegistry?.visibleForRole(registryItem || item, role) !== false
-      && (!item.capabilities?.length || (window.TaejangApp.hasCapabilityContract?.() && item.capabilities.some(code => window.TaejangApp.can?.(code) === true)));
+    const app = window.TaejangApp;
+    const checkRole = () => roleAllows(item, role);
+    const progress = el('menu-loading-status');
+    let committed = false;
     openingView = true;
+    syncSettingsActionAvailability();
     try {
+      if (progress) progress.textContent = '화면을 여는 중…';
       const allowed = item && (window.TaejangMenuAuthority
-        ? await window.TaejangMenuAuthority.beforeOpen(key, legacyAllowed) : legacyAllowed);
+        ? await window.TaejangMenuAuthority.beforeOpen(viewMenuKey(key), checkRole(), checkRole) : checkRole());
+      if (pendingView || app !== window.TaejangApp || role !== app.getRoute()) return;
+      if (historyMode === 'push' && currentAddress() !== address) history.pushState({taejangMenuView:true}, '', address);
+      if (activeView === 'payroll.manage' || activeView === 'payslip.issue') window.TaejangMonthEndPayroll?.close();
       closeSidebar();
-      if (historyMode === 'push') history.pushState({taejangMenuView:true}, '', viewUrl(key));
-      viewDirty = false; activeView = key;
+      const main = el('dashboard-main');
+      // Retire the previous view before showing/selecting the next. In
+      // particular, an ignored/cancelled click must never reset this surface.
+      main.replaceChildren();
       window.TaejangAppWorkspaceSurface?.showDashboard?.();
+      viewDirty = false;
+      // A denied URL is not a mounted view. Never suppress its first allowed click.
+      activeView = allowed ? key : null;
+      activeViewAddress = allowed ? address : null;
+      committed = true;
+      const title = allowed ? (registryItem?.roleLabels?.[role] || registryItem?.label || item.label) : '업무 접근 안내';
+      selectView(activeView, title);
       if (!allowed) {
-        const notice = text('section', '', 'dashboard-section');
-        notice.append(text('h2', item ? '이 화면에 접근할 권한이 없습니다.' : '찾을 수 없는 업무 주소입니다.'), button('대시보드로', () => openView('dashboard', 'push')));
-        el('dashboard-main').replaceChildren(notice);
-      } else { await item.run(); }
-      document.querySelectorAll('#app-nav [data-menu-key]').forEach(node => {
-        if (node.dataset.menuKey === key) node.setAttribute('aria-current', 'page'); else node.removeAttribute('aria-current');
-      });
-      if (el('desktop-page-title')) el('desktop-page-title').textContent = allowed ? (registryItem?.roleLabels?.[role] || item.label) : '업무 접근 안내';
-    } catch (error) {
-      activeView = null;
-      el('dashboard-main').replaceChildren(text('p', '권한을 확인하지 못했습니다. 다시 열어 주세요.', 'message error'));
-    } finally { openingView = false; }
+        showAccessNotice(item ? '이 화면에 접근할 권한이 없습니다.' : '찾을 수 없는 업무 주소입니다.');
+      } else {
+        await item.run(address);
+        if (app !== window.TaejangApp) return;
+        if (activeView === key) selectView(key, title);
+        else if (!activeView) showRevokedView(key);
+      }
+    } catch {
+      if (app !== window.TaejangApp) return;
+      if (!pendingView || committed) {
+        activeView = null;
+        activeViewAddress = null;
+        viewDirty = false;
+        window.TaejangAppWorkspaceSurface?.showDashboard?.();
+        selectView(null, '업무 접근 안내');
+        showAccessNotice(committed ? '화면을 불러오지 못했습니다.' : accessUnavailable,
+          () => openView(key, historyMode, serviceDocument));
+      }
+    } finally {
+      if (progress) progress.textContent = '';
+      openingView = false;
+      syncSettingsActionAvailability();
+      const next = pendingView;
+      pendingView = null;
+      if (next) await navigateView(next);
+    }
   }
   document.addEventListener('input', event => {
     if (activeView && (document.querySelector('.app-workspace') || el('dashboard-main'))?.contains(event.target)) viewDirty = true;
   });
   window.addEventListener('beforeunload', event => { if (currentViewDirty()) { event.preventDefault(); event.returnValue = ''; } });
+  document.addEventListener('taejang-open-service-sales', event => {
+    const {companyId,month,step}=event.detail||{};
+    if(![4,5].includes(step)||typeof companyId!=='string'||!/^[a-z0-9-]{1,80}$/.test(companyId)||
+      typeof month!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return;
+    void openView('erp_sales.contracts','push',{companyId,month,step});
+  });
+  document.addEventListener('taejang-open-service-documents', event => {
+    const { companyId, month } = event.detail || {};
+    if (typeof companyId !== 'string' || !/^[a-z0-9-]{1,80}$/.test(companyId)
+        || typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return;
+    void openView('monthly_client_documents.manage', 'push', { companyId, month });
+  });
+  document.addEventListener('taejang-open-payroll', () => void openView('payroll.manage', 'push'));
   window.addEventListener('popstate', () => openView(new URL(location.href).searchParams.get('view') || 'dashboard', 'pop'));
+
+  function bindMenuSearch() {
+    const input = el('menu-search');
+    const nav = el('app-nav');
+    if (!input || !nav) return;
+    const normalize = value => value.replace(/[\s·]+/g, '').toLowerCase();
+    function filter() {
+      const query = normalize(input.value);
+      const sections = new Set();
+      let count = 0, folded = false, result;
+      for (const link of nav.querySelectorAll('[data-menu-key]')) {
+        const section = link.dataset.navSection;
+        const collapsed = link.dataset.sectionCollapsed === '1';
+        const available = (!link.hidden || collapsed) && !link.dataset.capabilityDenied
+          && link.dataset.roleHidden !== '1' && link.dataset.navSuppressed !== '1';
+        const match = available && normalize(link.textContent).includes(query);
+        link.classList.toggle('menu-filtered', Boolean(query && !match));
+        if (match) {
+          count++;
+          result = link;
+          sections.add(section);
+          folded ||= collapsed;
+        }
+      }
+      for (const group of nav.querySelectorAll('[data-nav-section-toggle]')) {
+        group.classList.toggle('menu-filtered', Boolean(query && !sections.has(group.dataset.sectionKey)));
+      }
+      const single = query && count === 1 && !folded && result.dataset.dashboardView === '1' && !result.hidden
+        && result.getAttribute('aria-disabled') !== 'true' && result.getClientRects().length;
+      el('menu-search-status').textContent = !query ? '' : !count ? '일치하는 메뉴가 없습니다.'
+        : folded ? '접힌 항목을 펼쳐 확인하세요.' : single ? 'Enter로 열기' : '검색 결과 ' + count + '개';
+      return single ? result : null;
+    }
+    input.addEventListener('input', filter);
+    input.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.isComposing && !event.repeat) {
+        event.preventDefault();
+        filter()?.click();
+      }
+      if (event.key === 'Escape' && input.value) {
+        event.preventDefault();
+        event.stopPropagation();
+        input.value = '';
+        filter();
+      }
+    });
+    // Use only existing links. Never change visibility permissions or saved collapse state.
+    new MutationObserver(() => { if (input.value) filter(); }).observe(nav, {
+      childList: true, subtree: true, attributes: true,
+      attributeFilter: ['hidden', 'data-section-collapsed', 'data-role-hidden', 'data-capability-denied']
+    });
+  }
 
   function menu(_route) {
     const nav = el('app-nav');
@@ -409,14 +610,15 @@
 
     masterMenuItems().forEach(item => {
       const authority = window.TaejangMenuAuthority;
-      if (authority?.allowed(item.key, true) === false) return;
-      const delegated = authority?.delegated(item.key);
+      if (authority?.allowed(viewMenuKey(item.key), true) === false) return;
+      const delegated = authority?.delegated(viewMenuKey(item.key));
       // Deny stale capability contexts and role previews before rendering payroll links.
-      if (!delegated && item.capabilities?.some(code => code.startsWith('payroll.')) && _route !== 'operations_manager') return;
+      if (!delegated && item.key === 'payroll.manage' && (_route !== 'operations_manager' || window.TaejangApp?.can?.('payroll.manage') !== true)) return;
+      if (item.key === 'payslip.issue' && (_route !== 'promotion_lead' || window.TaejangApp?.can?.('payslip.issue') !== true)) return;
       const registry = window.TaejangPlatformNavigationRegistry;
       const registryItem = item.key ? registry?.byKey?.(item.key) : null;
       if (!delegated && registryItem && registry?.visibleForRole?.(registryItem, _route) === false) return;
-      const label = registryItem?.roleLabels?.[_route] || item.label;
+      const label = registryItem?.roleLabels?.[_route] || registryItem?.label || item.label;
       const node = document.createElement('a');
       if (item.href) {
         node.href = item.href;
@@ -427,6 +629,7 @@
         }
       } else {
         node.href = viewUrl(item.key);
+        node.dataset.dashboardView = '1';
         node.textContent = label;
         node.addEventListener('click', event => {
           if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -434,7 +637,7 @@
         });
       }
       markMenuNode(node, item);
-      if (item.current) node.setAttribute('aria-current', 'page');
+      if (item.key === activeView) node.setAttribute('aria-current', 'page');
       nav.append(node);
     });
 
@@ -456,53 +659,69 @@
     return { pending, promotion };
   }
   async function render() {
-    const route = window.TaejangApp?.getRoute?.(); if (!route || (route === worker && !window.TaejangMenuAuthority?.hasDelegatedMenus())) return;
-    const main = el('dashboard-main'); main.replaceChildren(text('p', '현재 정보를 불러오고 있습니다.', 'message'));
+    const app = window.TaejangApp;
+    const route = app?.getRoute?.();
+    if (!route || (route === worker && !window.TaejangMenuAuthority?.hasDelegatedMenus())) return;
+    const main = el('dashboard-main');
+    const loading = text('p', '현재 정보를 불러오고 있습니다.', 'message');
+    main.replaceChildren(loading);
     const { pending, promotion } = await dashboardData(route);
+    // A different menu or a newer dashboard refresh owns the workspace now.
+    if (loading.parentNode !== main || main !== el('dashboard-main')
+      || app !== window.TaejangApp || route !== app.getRoute()) return;
     const [heading, copy] = routeCopy[route] || ['대시보드', '현재 사용할 수 있는 업무 정보를 확인하세요.'];
     setDashboardTopbar(route);
     main.replaceChildren();
-    const intro = document.createElement('header'); intro.className = 'dashboard-intro';
-    intro.append(text('p', new Intl.DateTimeFormat('ko-KR', { dateStyle: 'full', timeZone: 'Asia/Seoul' }).format(new Date()), 'eyebrow'), text('h2', heading), text('p', copy));
+    const intro = document.createElement('header'); intro.className = 'dashboard-intro dashboard-home-heading';
+    intro.append(text('p', new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short', timeZone: 'Asia/Seoul' }).format(new Date()).replace(/ ([월화수목금토일])$/, ' ($1)'), 'eyebrow'), text('h2', heading), text('p', copy));
     main.append(intro);
+    if (["operations_manager","department_lead","promotion_lead","logistics_lead","field_lead","worker_support_lead"].includes(route)) {
+      import("/app/assets/team-desk.mjs").then(mod => mod.mountDesk(intro)).catch(() => {
+        if (intro.isConnected) intro.append(text("p","업무 현황을 불러오지 못했습니다.","message"));
+      });
+    }
     // Optional personal reader has its own failure boundary; operations remain usable.
     const personal = document.createElement('section');
     main.append(personal);
-    try { window.TaejangPersonalWorklog?.mount(personal); }
-    catch { personal.replaceChildren(text('p', '업무수첩 연결을 확인해 주세요.', 'message')); }
+    try { (window.TaejangEmployeeCalendar || window.TaejangPersonalWorklog)?.mount(personal); }
+    catch { personal.replaceChildren(text('p', '개인 캘린더를 다시 확인해 주세요.', 'message')); }
     const grid = document.createElement('section'); grid.className = 'dashboard-grid'; grid.setAttribute('aria-label', '현재 업무 요약');
 
-    if (route === 'promotion_lead') {
-      if (promotion.status === 'success') {
-        const reviewCount = array(promotion.value?.review_items).length;
-        grid.append(card('홍보 검토 대기', reviewCount ? '직원이 올린 검토 안건이 있습니다. 운영팀장의 우선 업무입니다.' : '현재 검토 대기 안건이 없습니다.', {
-          value: reviewCount ? `${reviewCount}건` : undefined,
-          action: { label: '홍보 검토 열기', run: () => openPromotion('review') }
+    if (['operations_manager', 'ceo', 'promotion_lead'].includes(route)) {
+      const title = route === 'operations_manager' ? '중요 홍보 승인' : route === 'ceo' ? '홍보 상신 검토' : '홍보 검토 대기';
+      const items = promotion.value?.review_items;
+      if (promotion.status === 'success' && Array.isArray(items)) {
+        grid.append(card(title, items.length ? '새로 올라온 글이 있습니다.' : '현재 검토 대기 안건이 없습니다.', {
+          value: `${items.length}건`,
+          action: { label: '홍보 검토 열기', run: () => openView('promotion.review', 'push') }
         }));
       } else {
-        grid.append(card('홍보 검토 대기', failureCopy(promotion.status, '홍보 검토 정보'), { state: promotion.status, action: { label: '다시 불러오기', run: goDashboard } }));
+        grid.append(card(title, '검토 건수를 확인하지 못했습니다.', {
+          state: promotion.status === 'success' ? 'error' : promotion.status,
+          action: { label: '홍보 검토 열기', run: () => openView('promotion.review', 'push') }
+        }));
       }
-      grid.append(card('홍보자료 작성', '필요하면 운영팀장도 직접 홍보자료를 작성할 수 있습니다.', { action: { label: '홍보 작성 열기', run: () => openPromotion('write') } }));
+    }
+    if (route === 'promotion_lead') {
+      grid.append(card('홍보자료 작성', '홍보 글을 작성합니다.', { action: { label: '홍보 작성 열기', run: () => openView('promotion.write', 'push') } }));
     }
     if (route === 'promotion_staff') {
-      if (promotion.status === 'success') {
+      if (promotion.status === 'success' && Array.isArray(promotion.value?.my_items)) {
         const mine = array(promotion.value?.my_items);
         const revisionCount = mine.filter(item => item.lifecycle === 'needs_revision').length;
         grid.append(card(
           '보완 요청받은 글',
           revisionCount ? '운영팀장 검토에서 돌아온 글이 있습니다. 내용을 확인하고 수정한 뒤 다시 승인 요청하세요.' : '현재 보완 요청받은 글이 없습니다.',
           {
-            value: revisionCount ? `${revisionCount}건` : undefined,
-            action: { label: '보완 글 확인', run: () => openPromotion('revision') }
+            value: `${revisionCount}건`,
+            action: { label: '보완 글 확인', run: () => openView('promotion.revision', 'push') }
           }
         ));
       } else {
-        grid.append(card('보완 요청받은 글', failureCopy(promotion.status, '보완 요청받은 글 정보'), { state: promotion.status, action: { label: '다시 불러오기', run: goDashboard } }));
+        grid.append(card('보완 요청받은 글', failureCopy(promotion.status, '보완 요청받은 글 정보'), { state: promotion.status === 'success' ? 'error' : promotion.status, action: { label: '다시 불러오기', run: goDashboard } }));
       }
-      grid.append(card('홍보자료 작성', '태장 소식을 작성해 운영팀장에게 승인 요청합니다.', { action: { label: '새 태장 소식 작성', run: () => openPromotion('write') } }));
+      grid.append(card('홍보자료 작성', '태장 소식을 작성해 운영팀장에게 승인 요청합니다.', { action: { label: '새 태장 소식 작성', run: () => openView('promotion.write', 'push') } }));
     }
-    if (route === 'operations_manager') grid.append(card('중요 홍보 승인', '중요 콘텐츠와 대표이사 상신이 필요한 안건을 우선 확인합니다.', { action: { label: '홍보 검토 열기', run: () => openPromotion('review') } }));
-    if (route === 'ceo') grid.append(card('홍보 상신 검토', '운영총괄이 실제로 상신한 중요 콘텐츠를 확인합니다.', { action: { label: '홍보 검토 열기', run: () => openPromotion('review') } }));
     if (route === 'super_admin') {
       if (pending.status === 'success') {
         grid.append(card('계정 승인 확인', pending.value.length ? '보호된 계정 승인 화면에서 확인하세요.' : '현재 승인 대기 항목이 없습니다.', { value: pending.value.length ? `${pending.value.length}건` : undefined, action: { label: '계정 승인 열기', run: () => { window.location.href = '../staff/?admin=1'; } } }));
@@ -536,6 +755,7 @@
     if (current) return;
     const node = document.createElement('button');
     node.type = 'button';
+    node.disabled = openingView;
     node.className = 'button button-quiet';
     node.textContent = '설정';
     node.dataset.platformSettingsAction = '1';
@@ -544,8 +764,10 @@
       // Settings replaces the current surface outside openView. Invalidate its
       // cached view so returning to that same menu renders it again.
       activeView = null;
+      activeViewAddress = null;
       viewDirty = false;
       closeSidebar();
+      selectView('settings', '설정');
       document.dispatchEvent(new CustomEvent('taejang-open-platform-settings'));
     });
     actions.insertBefore(node, actions.querySelector('[data-homepage-action]') || el('desktop-logout-button'));
@@ -559,6 +781,7 @@
     });
   }
   async function setup(event) {
+    el('worker-menu-status')?.remove();
     const route = event.detail.route; if (route === worker && !window.TaejangMenuAuthority?.hasDelegatedMenus()) return;
     el('desktop-app-shell').hidden = false;
     if (route === worker) {
@@ -574,21 +797,24 @@
     if (!shell.dataset.ready) {
       shell.dataset.ready = 'true';
       const toggle = el('sidebar-toggle'); toggle.addEventListener('click', () => { const open = shell.classList.toggle('sidebar-open'); toggle.setAttribute('aria-expanded', String(open)); toggle.setAttribute('aria-label', open ? '메뉴 닫기' : '메뉴 열기'); });
+      bindMenuSearch();
+      el('sidebar-close')?.addEventListener('click', () => { closeSidebar(); toggle.focus(); });
       el('desktop-logout-button').addEventListener('click', () => el('logout-button').click());
     }
-    activeView = null; viewDirty = false;
+    activeView = null; activeViewAddress = null; viewDirty = false;
     // Allow all feature ready handlers and their microtasks to finish before restoring a deep link.
     await new Promise(resolve => window.setTimeout(resolve, 0));
     await openView(new URL(location.href).searchParams.get('view') || 'dashboard');
   }
-  document.addEventListener('taejang-menu-authority-changed', () => {
+  function refreshNavigation() {
     const authority = window.TaejangMenuAuthority;
     const route = window.TaejangApp?.getRoute?.();
     if (!route) return;
-    if (activeView && authority?.allowed(activeView, true) === false) {
-      viewDirty = false;
-      activeView = null;
-      el('dashboard-main')?.replaceChildren(text('p', '메뉴 권한이 회수되었거나 확인되지 않습니다.', 'message'));
+    const previousView = activeView;
+    if (activeView) {
+      const item = masterMenuItems().find(candidate => candidate.key === activeView);
+      const allowed = roleAllows(item, route);
+      if (!(authority?.allowed(viewMenuKey(activeView), allowed) ?? allowed)) showRevokedView(activeView);
     }
     if (route !== worker) menu(route);
     else if (authority?.hasDelegatedMenus()) {
@@ -597,12 +823,38 @@
     } else {
       el('app-nav')?.replaceChildren();
       if (el('desktop-app-shell')) el('desktop-app-shell').hidden = true;
-      if (el('general-worker-board')) el('general-worker-board').hidden = false;
+      const board = el('general-worker-board');
+      if (board) {
+        board.hidden = false;
+        // The administrator's access notice is inside the now hidden shell.
+        if (previousView && !activeView) {
+          const message = authority?.getSnapshot?.()?.unavailable ? accessUnavailable : '접근 권한을 다시 확인해 주세요.';
+          const status = text('p', message, 'message error');
+          status.id = 'worker-menu-status';
+          status.setAttribute('role', 'status');
+          el(status.id)?.remove();
+          board.prepend(status);
+        }
+      }
       document.body.classList.add('general-worker-mode');
       document.body.classList.remove('desktop-app-mode');
     }
+  }
+  // Let each feature clear its own in-memory state before detaching its panel.
+  document.addEventListener('taejang-menu-authority-changed', () => queueMicrotask(refreshNavigation));
+  document.addEventListener('taejang-capabilities-ready', () => {
+    if (el('desktop-app-shell')?.dataset.ready) queueMicrotask(refreshNavigation);
   });
   document.addEventListener('taejang-app-ready', setup);
-  document.addEventListener('taejang-dashboard-refresh', () => { dashboardRender = render(); });
-  window.TaejangDashboard = { render, dashboardData, classifyFailure };
+  document.addEventListener('taejang-dashboard-refresh', () => {
+    if (window.TaejangEmployeeCalendar?.hasUnsavedChanges?.()) return;
+    dashboardRender = render();
+  });
+  function returnToDashboard() {
+    // Employee home can temporarily cover a mounted dashboard. Refresh it
+    // without duplicating history, but route a real view change normally.
+    if (activeView === 'dashboard' && !openingView) return goDashboard();
+    return openView('dashboard', 'push');
+  }
+  window.TaejangDashboard = { render, dashboardData, classifyFailure, returnToDashboard, openMenu: key => openView(key, 'push') };
 })();

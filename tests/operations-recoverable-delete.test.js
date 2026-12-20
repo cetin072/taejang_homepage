@@ -109,7 +109,9 @@ test('recovery UI requires confirmation and reason, supports restore, and expose
 });
 
 test('recovery observer avoids repeatedly reloading the archive section it just rendered', () => {
-  assert.match(controls, /archivedSection && cards\.every/);
+  assert.match(controls, /busy\.has\(config\.key\) \|\| list\.querySelector/);
+  assert.match(controls, /card\.dataset\.recordId/);
+  assert.doesNotMatch(controls, /activeItems\[index\]|list_manageable_schedules|list_manageable_staff_guidance/);
   assert.match(controls, /data-ops-archive-schedule/);
   assert.match(controls, /data-ops-archive-notice/);
   assert.match(controls, /data-ops-archive-guidance/);

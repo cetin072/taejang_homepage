@@ -4,7 +4,8 @@
   const LINKS = Object.freeze({
     homepage: Object.freeze({ id: 'homepage', label: '홈페이지', href: '../index.html' }),
     blog: Object.freeze({ id: 'blog', label: '공식 블로그', href: 'https://blog.naver.com/taejang-official' }),
-    youtube: Object.freeze({ id: 'youtube', label: '공식 유튜브', href: 'https://youtube.com/@taejangofficial' })
+    youtube: Object.freeze({ id: 'youtube', label: '공식 유튜브', href: 'https://youtube.com/@taejangofficial' }),
+    baromulryu: Object.freeze({ id: 'baromulryu', label: '바로물류', href: 'https://baromulryu.pages.dev/' })
   });
 
   const OFFICIAL_BLOG_ID = 'taejang-official';
@@ -99,7 +100,7 @@
 
   window.TaejangOfficialChannels = Object.freeze({
     links: LINKS,
-    list: Object.freeze([LINKS.homepage, LINKS.blog, LINKS.youtube]),
+    list: Object.freeze([LINKS.homepage, LINKS.blog, LINKS.youtube, LINKS.baromulryu]),
     blogId: OFFICIAL_BLOG_ID,
     youtubeHandle: OFFICIAL_YOUTUBE_HANDLE,
     isOfficialBlogUrl,

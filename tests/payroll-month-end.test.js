@@ -1,0 +1,129 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const core = require('../app/assets/payroll-month-end-core.js');
+
+function payrollReply() {
+  const header = [
+    [null,'사원번호','성  명','기본급','직책수당','월차수당','식대','자가운전보조금','야간근로수당','기타수당','국민연금','건강보험','장기요양보험','소득세','지방소득세','미제출비과세'],
+    [null,'입 사 일','직  위','보육수당',null,null,null,null,null,null,'고용보험','국민연금정산',null,null,null,'공제합계'],
+    [null,'퇴 사 일','부  서',null,null,null,null,null,null,'지급합계',null,null,null,null,'농특세','차인지급액'],
+  ];
+  const row = (id,name) => [
+    [null,id,name,'1,200,000',null,null,'50,000',null,null,null,null,'35,000'],
+    [null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,'35,000'],
+    [null,null,null,null,null,null,null,null,null,'1,250,000',null,null,null,null,null,'1,215,000'],
+  ];
+  return [{matrix:[[null,'2026년 10월분 급여대장'],[null,'지급일 : 2026년 10월 31일'],
+    ...header,...row('0017','가상 직원'),[],...header,...row('0018','가상 퇴사자')]}];
+}
+
+test('tax reply supports its three-line layout and repeated print headers', () => {
+  const reply = core.parseTaxLedger(payrollReply(),'2026-10');
+  assert.deepEqual(reply[0],{tax_id:'17',name:'가상 직원',gross:1250000,deduction:35000,net:1215000,
+    earnings:[{label:'기본급',amount:1200000},{label:'식대',amount:50000}],deductions:[{label:'건강보험',amount:35000}]});
+  assert.equal(reply.length,2);
+  assert.throws(() => core.parseTaxLedger(payrollReply(),'2026-09'),/급여월/);
+  const inconsistent = payrollReply();
+  inconsistent[0].matrix[5][6] = '50,001';
+  assert.throws(() => core.parseTaxLedger(inconsistent,'2026-10'),/합계/);
+  const duplicate = payrollReply();
+  duplicate[0].matrix[12][1] = '017';
+  assert.throws(() => core.parseTaxLedger(duplicate,'2026-10'),/중복/);
+});
+
+test('comparison puts amount, identity and missing recipients ahead of matches', () => {
+  const reply = core.parseTaxLedger(payrollReply(),'2026-10');
+  const correct = {tax_id:'17',name:'가상 직원',gross:1250000,deduction:35000};
+  const changed = {...reply[1],deduction:36000};
+  assert.deepEqual(core.compare([correct,changed],reply).map(row => row.status),['금액 차이','일치']);
+  assert.deepEqual(core.compare([{...correct,name:'다른 직원'}],reply).map(row => row.status),['이름 불일치','ERP 대상 없음']);
+});
+
+test('past payroll ledger fills blanks without overwriting current ERP values or operator edits', () => {
+  const reference = core.parsePriorTaxLedger(payrollReply(),'2026-11');
+  assert.equal(reference.month,'2026-10');
+  assert.equal(core.previousMonth('2027-01'),'2026-12');
+  assert.throws(() => core.parsePriorTaxLedger(payrollReply(),'2026-10'),/이전 달/);
+  const attendance = [{employee_id:'TJ-17',name:'가상 직원',hired_on:'2025-05-01',gross:1300000,deduction:null,basis:'',
+    days:[{date:'2026-10-31',label:'근무 기록'},{date:'2026-11-02',label:'근무 기록'},
+      {date:'2026-11-28',label:'예정 근무'}]}];
+  const [row] = core.prepareDraftRows(attendance,[],reference,'2026-11-26');
+  assert.equal(row.tax_id,'17');
+  assert.equal(row.gross,1300000);
+  assert.equal(row.deduction,35000);
+  assert.equal(row.referenceMonth,'2026-10');
+  assert.match(row.basis,/당월 ERP 산출 지급합계.*2026-10 세무대장 공제합계 참고/);
+  assert.match(row.basis,/출근부 2026-11-26 기준 \(근무 1일 · 예정 근무 1일\)/);
+  const [edited] = core.prepareDraftRows(attendance,[{...row,selected:false,deduction:'0',basis:'직접 입력',
+    edited:new Set(['deduction','basis'])}],reference,'2026-11-27');
+  assert.equal(edited.deduction,'0');
+  assert.equal(edited.basis,'직접 입력');
+  assert.equal(edited.selected,false);
+  const [zero] = core.prepareDraftRows([{...attendance[0],deduction:0}],[],reference,'2026-11-26');
+  assert.equal(zero.deduction,0);
+  assert.equal(zero.referenceMonth,'');
+});
+
+test('previous payroll leaves ambiguous identities and new hires for review', () => {
+  const reference = core.parsePriorTaxLedger(payrollReply(),'2026-11');
+  const employee = {employee_id:'TJ-17',name:'가상 직원',days:[]};
+  const [namesake, other] = core.prepareDraftRows([employee,{...employee,employee_id:'TJ-23'}],[],reference,'2026-11-26');
+  assert.equal(namesake.tax_id,undefined);
+  assert.equal(other.gross,undefined);
+  const [newHire] = core.prepareDraftRows([{...employee,hired_on:'2026-11-01'}],[],reference,'2026-11-26');
+  assert.equal(newHire.tax_id,undefined);
+  const [conflict] = core.prepareDraftRows([{...employee,tax_id:'99'}],[],reference,'2026-11-26');
+  assert.equal(conflict.tax_id,'99');
+  assert.equal(conflict.gross,undefined);
+  const [play] = core.prepareDraftRows([{...employee,name:'[PLAY-REVIEW] Google Play Reviewer',gross:10}],[],reference,'2026-11-26');
+  assert.equal(play.selected,false);
+  const revision = {draft:{rows:[{...employee,tax_id:'17'}]},review:{reply:reference.rows}};
+  assert.equal(core.confirmedReference('2026-10',revision),null);
+  const confirmed = core.confirmedReference('2026-10',{...revision,confirmed_at:'2026-11-01'});
+  const matched = core.prepareDraftRows([employee,{...employee,employee_id:'TJ-23'}],[],confirmed,'2026-11-26');
+  assert.equal(matched[0].tax_id,'17');
+  assert.equal(matched[1].tax_id,undefined);
+});
+
+test('Excel preserves the cutoff and separates planned attendance from unresolved attendance', () => {
+  const capture = {buildTableWorkbookXlsx: sheets => sheets};
+  const draft = {cutoff:'2026-10-28',rows:[{employee_id:'TJ-000017',tax_id:'17',name:'가상 직원',staff:true,
+    gross:1250000,deduction:35000,basis:'기본급과 식대',
+    days:[{date:'2026-10-27',label:'확인 필요'},{date:'2026-10-29',label:'예정 근무',minutes:240}]}]};
+  const [ledger,attendance]=core.draftWorkbook('2026-10',draft,1,capture);
+  assert.match(ledger.note,/2026-10-28/);
+  assert.equal(ledger.rows[0][6],1215000);
+  assert.deepEqual(attendance.rows[0].slice(2),['확인 필요','예정 근무 (240)']);
+});
+
+test('payroll board separates bank confirmation, staff issuance and draft revisions',()=>{
+ const row={employee_id:'one',name:'가상',tax_id:'1',days:[],gross:12,deduction:2};
+ const publication={id:'a',revision:1,issued:{one:'issued',other:'ignored'},slips:[row,{employee_id:'two'}]};
+ const latest={id:'a',revision:1,confirmed_at:'2026-12-31',draft:{rows:[row]},review:{reply:[row]}};
+ const args={latest,publication,month:'2026-12',selected:[row],loaded:true};
+ const steps=core.payrollProgress(args);
+ assert.equal(steps.length,6);
+ assert.equal(steps[4].status,'이체 별도 확인');
+ assert.equal(steps[5].status,'1/2명 교부');
+ const revised=core.payrollProgress({...args,latest:{...latest,id:'b',confirmed_at:null},review:{reply:[{...row,gross:22}]}});
+ assert.equal(revised[3].tone,'alert');
+ assert.equal(revised[4].tone,'wait');
+ assert.match(revised[5].status,/이전 v1/);
+});
+
+test('급여 요약은 잘못된 금액을 부분 합계로 표시하지 않는다',()=>{
+  const row={gross:'1,000',deduction:-20};
+  assert.deepEqual(core.payTotals([row]),{gross:1000,deduction:-20,net:1020,invalid:0});
+  for(const extra of [{deduction:''},{gross:'12,00'},{deduction:1001},{net:0}])
+    assert.deepEqual(core.payTotals([row,{...row,...extra}]),{invalid:1});
+  assert.equal(core.payTotals([]).net,undefined);
+});
+
+test('전월 대비는 사번으로 동명이인을 구분하고 실지급이 같은 지급·공제 변동도 표시한다',()=>{
+  const row={employee_id:'a',name:'가상',gross:100,deduction:10};
+  const old=[row,{...row,employee_id:'b'}];
+  const current=[{...row,gross:110,deduction:20},{...row,employee_id:'c'}];
+  assert.deepEqual(core.payChanges(current,old).map(r=>r.kind),['금액 변동','당월만','전월만']);
+  assert.deepEqual(core.payChanges(old,old),[]);
+  assert.equal(core.payChanges([row,row],old),null);
+});

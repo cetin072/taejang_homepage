@@ -28,7 +28,9 @@ test('promotion lead operational capabilities appear through the shared master s
     assert.match(gates, new RegExp(`'${capability.replace('.', '\\.')}'`));
   }
   assert.doesNotMatch(dashboard, /label: '일정 관리'/);
-  assert.match(dashboard, /label: '공지 관리'[\s\S]*notice-admin-panel[\s\S]*notice\.manage/);
+  assert.match(dashboard, /key: 'notice\.manage',[\s\S]*label: '공지 관리'[\s\S]*notice-admin-panel/);
+  const {registry,plain}=require('./helpers/navigation-contract').loadNavigationContract();
+  assert.deepEqual(plain(registry.byKey('notice.manage').capabilities), ['notice.manage']);
   assert.match(dashboard, /function masterMenuItems\(\)/);
   assert.doesNotMatch(migration, /payroll\.manage|payroll\.operator|payroll\.draft/i);
 });
@@ -104,7 +106,7 @@ test('attendance correction uses an accessible time dialog and explains server c
 test('attendance roster remains visible when secondary RPCs are unavailable', () => {
   assert.match(attendance, /await Promise\.allSettled\(\[/);
   assert.match(attendance, /rosterResult\.status !== 'fulfilled'/);
-  assert.match(attendance, /지문 근거자료 서버 동기화 필요/);
+  assert.match(attendance, /과거 외부 기록 조회 불가/);
   assert.match(attendance, /syncRequiredPanel\('일일 근태 확정'\)/);
   assert.match(attendance, /직원 출근부는 계속 표시합니다/);
 });

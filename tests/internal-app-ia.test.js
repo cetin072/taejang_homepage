@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { loadNavigationContract } = require('./helpers/navigation-contract');
 
 const ROOT = path.resolve(__dirname, '..');
 const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8').replace(/\r\n/g, '\n');
@@ -46,15 +47,15 @@ test('team lead new employee requests are server-limited to strictly subordinate
   assert.doesNotMatch(updateBlock, /private_team_lead_can_assign_position/);
 });
 
-test('canonical Issue 146 owner owns homepage compare, upload, and approval UX', () => {
-  assert.match(homepage, /function openHomepageSlots/);
-  assert.match(homepage, /document\.createElement\('iframe'\)/);
-  assert.match(homepage, /'변경 전'/);
-  assert.match(homepage, /'변경 후'/);
-  assert.match(homepage, /수정 이유/);
-  assert.match(homepage, /create_homepage_slot_change_request/);
-  assert.match(homepage, /운영총괄에게 상신/);
-  assert.match(homepage, /review_homepage_change_request/);
+test('ERP page editing is retired and shared archive and account tools remain', () => {
+  assert.doesNotMatch(homepage, /openHomepageSlots|uploadHomepageImage|create_homepage_slot_change_request|review_homepage_change_request/);
+  assert.match(homepage, /openPromotionArchive/);
+  assert.match(homepage, /openOperationsSafety/);
+  const { registry } = loadNavigationContract();
+  for (const key of ['homepage.content', 'homepage.direct']) assert.ok(!registry.byKey(key));
+  for (const key of ['promotion.write', 'promotion.review', 'promotion.revision', 'promotion.sent', 'promotion.publication', 'promotion.existing', 'public.homepage']) {
+    assert.ok(registry.byKey(key), key);
+  }
   assert.doesNotMatch(workspace, /openHomepageManagement|HOMEPAGE_PAGES/);
 });
 
@@ -68,30 +69,21 @@ test('publication admin explains the lightweight existing-content scope and esca
   assert.doesNotMatch(publication, /초안·검토 중인 글은 `홍보 작성`과 `홍보 검토`/);
 });
 
-test('promotion staff and lead use the same master sidebar order with capability-filtered promotion and notice slots', () => {
-  const master = nav.slice(nav.indexOf('const MASTER_ORDER'), nav.indexOf('const MASTER_SECTIONS'));
-  const sections = nav.slice(nav.indexOf('const MASTER_SECTIONS'), nav.indexOf('const DESKTOP_ROLES'));
-
-  assert.match(master, /'홍보 글 작성', '보완 요청받은 글', '보낸 글', '홍보 검토'/);
-  assert.match(master, /공지 관리/);
-  assert.match(sections, /label: '홍보'/);
-  assert.doesNotMatch(sections, /공지·안내/);
-  assert.match(nav, /DESKTOP_ROLES\.map\(role => \[role, MASTER_ORDER\]\)/);
-  assert.match(nav, /DESKTOP_ROLES\.map\(role => \[role, MASTER_SECTIONS\]\)/);
+test('promotion staff and lead share canonical categories with capability-filtered promotion and notice slots', () => {
+  const { registry, navigation, plain } = loadNavigationContract();
+  assert.deepEqual(plain(navigation.ROLE_ORDER.promotion_staff), plain(navigation.ROLE_ORDER.promotion_lead));
+  assert.equal(registry.sectionForItem(registry.byKey('promotion.write')).label, '홍보·홈페이지');
+  assert.equal(registry.sectionForItem(registry.byKey('notice.manage')).label, '업무·일정관리');
   assert.doesNotMatch(nav, /promotion_staff:\s*\[/);
   assert.doesNotMatch(nav, /promotion_lead:\s*\[/);
 });
 
-test('operations master sidebar is grouped by the shared final work categories', () => {
-  const sections = nav.slice(nav.indexOf('const MASTER_SECTIONS'), nav.indexOf('const DESKTOP_ROLES'));
-  assert.match(sections, /label: '직원·계정', items: \['직원 관리', '신규 직원 등록', '가입 승인'\]/);
-  assert.match(sections, /label: '홍보'/);
-  assert.match(sections, /label: '홈페이지'/);
-  assert.match(sections, /label: '업무 운영'/);
-  assert.doesNotMatch(sections, /공지·안내/);
-  assert.match(sections, /label: '근태·급여'/);
+test('operations master sidebar preserves functional grouping and official channels', () => {
+  const { registry, sections, plain } = loadNavigationContract();
+  const group = key => plain(registry.items()).filter(item => registry.sectionForItem(item)?.key === key).map(item => item.key);
+  assert.deepEqual(group('people-attendance').slice(0, 4), ['employee.manage', 'employee.organization', 'employee.new', 'account.approval']);
+  assert.deepEqual(group('official_channels'), ['public.homepage', 'public.blog', 'public.youtube', 'public.baromulryu']);
+  assert.equal(sections.at(-1).key, 'official_channels');
   assert.doesNotMatch(nav, /작업 매뉴얼/);
-  assert.match(sections, /key: 'official_channels', label: '공식 채널', items: \['홈페이지', '공식 블로그', '공식 유튜브'\]/);
-  assert.doesNotMatch(nav, /navSection === 'official_channels'\) return 9000/);
   assert.match(nav, /return 10000/);
 });
