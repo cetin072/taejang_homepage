@@ -14,7 +14,6 @@ window.TaejangMonthlyClientDocumentsLoader=selection=>{window.serviceSelection=s
 window.TaejangAppWorkspaceSurface={showDashboard:()=>{window.surfaceResets=(window.surfaceResets||0)+1;}};
 window.TaejangAttendanceAdmin={openAttendance:()=>show('attendance.view')};window.TaejangAttendanceIntegrity={openCorrectionScreen:()=>show('attendance.correct')};
 window.TaejangIssue207Ux={openSent:()=>show('promotion.sent')};window.TaejangPublicationAdmin={openPublicationAdmin:()=>show('promotion.existing')};
-window.TaejangIssue146={openHomepageSlots:()=>show('homepage.content')};window.TaejangOperationsHomepageDirect={open:()=>show('homepage.direct')};
 document.addEventListener('taejang-open-app-panel',e=>show(e.detail.id));
 </script><script src="/app/assets/platform-navigation-registry.js"></script><script src="/app/assets/dashboard-shell.js"></script><script>if(!new URL(location.href).searchParams.has('login'))document.dispatchEvent(new CustomEvent('taejang-app-ready',{detail:{route:role,label:'합성 역할'}}));</script>`;
 try{
@@ -58,7 +57,6 @@ for (const width of [1440,390]) {
         }
         return {change_requests:Array(probe.requests).fill({})};
       }
-      if(name==='get_homepage_change_requests')return [{status:'pending'}];
       if(name==='get_management_attention_cards')return {leave_allowed:true,pending_leaves:[{name:'검수 직원',kind:'application',work_date:'2026-12-18'}]};
       return [];
     };
@@ -93,14 +91,16 @@ for (const width of [1440,390]) {
   });
   await leave.waitFor();
   await p.evaluate(async()=>{
-    probe.decisions=[{menu_key:'homepage.content',allowed:false}];
+    probe.decisions=[{menu_key:'employee.manage',allowed:false}];
     await TaejangMenuAuthority.refresh();
   });
-  assert.equal(await homepage.count(),0,'revoked summary removed');
+  assert.equal(await employee.count(),0,'revoked summary removed');
   await p.evaluate(async()=>{probe.decisions=[];await TaejangMenuAuthority.refresh();});
-  await homepage.getByRole('button').click();
+  assert.equal(await homepage.count(),0,'retired homepage approval stays absent');
+  assert.equal(await p.locator('[data-menu-key="homepage.content"],[data-menu-key="homepage.direct"]').count(),0);
+  await employee.getByRole('button').click();
   await input.waitFor();
-  assert.equal(new URL(p.url()).searchParams.get('view'),'homepage.content');
+  assert.equal(new URL(p.url()).searchParams.get('view'),'employee.manage');
   await p.goBack();
   await employee.waitFor();
   await p.evaluate(async()=>{
@@ -366,7 +366,7 @@ await p.evaluate(()=>{window.asked=[];let release;
   window.TaejangMenuAuthority={beforeOpen:async(key,allowed)=>{asked.push(key);if(key==='promotion.review')await gate;return allowed;}};
 });
 await p.locator('[data-menu-key="promotion.review"]').click();
-await p.locator('[data-menu-key="homepage.content"]').click();
+await p.locator('[data-menu-key="promotion.sent"]').click();
 await p.locator('[data-menu-key="attendance.view"]').click();
 assert.equal(await p.locator('main h2').innerText(),'employee.existing','in-flight access check does not retire the open view');
 await p.evaluate(()=>releaseAuthority());
@@ -396,11 +396,11 @@ await p.getByRole('heading',{name:'attendance.view',exact:true}).waitFor();
 // A committed view may still be fetching. Old content is retired, and a
 // later action cannot race a feature which is settling into the shared DOM.
 await p.evaluate(()=>{let release;const gate=new Promise(resolve=>{release=resolve;});window.releaseRender=release;
-  const original=TaejangIssue146.openHomepageSlots;
-  TaejangIssue146.openHomepageSlots=async()=>{await gate;original();};
+  const original=TaejangIssue207Ux.openSent;
+  TaejangIssue207Ux.openSent=async()=>{await gate;original();};
 });
-await p.locator('[data-menu-key="homepage.content"]').click();
-await p.getByRole('heading',{name:'내용 수정 요청',exact:true}).waitFor();
+await p.locator('[data-menu-key="promotion.sent"]').click();
+await p.getByRole('heading',{name:'보낸 글',exact:true}).waitFor();
 assert.equal(await p.locator('main h2').count(),0,'new title never sits above the old body');
 await p.evaluate(()=>document.dispatchEvent(new CustomEvent('taejang-open-service-documents',{detail:{companyId:'sample-42',month:'2026-11'}})));
 await p.evaluate(()=>releaseRender());

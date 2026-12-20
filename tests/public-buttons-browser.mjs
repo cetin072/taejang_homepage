@@ -154,7 +154,7 @@ try {
     } finally { await context.close(); }
   }
   console.log('PASS delayed fonts: heading, desktop/mobile menu and footer keep their first-paint typography');
-  // Serve an isolated ERP preview with local pages and synthetic read-only data.
+  // Preserve public rendering of previously approved overrides with synthetic data.
   const context = await browser.newContext({ viewport: { width: 390, height: 850 } });
   await context.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
   const preview = await context.newPage();
@@ -188,36 +188,14 @@ try {
   }));
   await preview.route('**/.netlify/functions/public-homepage-overrides', route => route.fulfill({ json: { items: [] } }));
   await preview.goto(base + '/app/local-preview.html');
-  await preview.evaluate(async slots => {
-    window.TaejangApp = {
-      getRoute: () => 'operations_manager',
-      rpc: async name => {
-        if (name === 'get_homepage_content_slots') return slots;
-        if (name === 'get_homepage_change_requests') return [];
-        throw new Error('Unexpected write');
-      }
-    };
-    await window.TaejangIssue146.openHomepageSlots();
-  }, [{ ...intro, live_value: '사업 소개' }, { ...intro, slot_key: 'home.contact.intro' }, photo, { ...intro, slot_key: 'home.missing' }].map(slot => ({ ...slot, label: slot.slot_key, page_key: 'home' })));
-  const draft = preview.locator('.issue146-form textarea').first();
-  await preview.frameLocator('.issue146-preview').locator('[data-erp-preview]').waitFor({ state: 'attached' });
-  assert.equal(await draft.inputValue(), '사업 소개');
-  await draft.fill('초안 문구');
-  const frame = preview.frameLocator('.issue146-preview');
-  assert.equal(await frame.locator('[data-erp-slot="home.business.intro"]').innerText(), '초안 문구');
-  const select = preview.locator('.issue146-form select').last();
-  await select.selectOption('home.contact.intro');
-  await frame.locator('[data-erp-slot="home.contact.intro"][data-erp-preview]').waitFor({ state: 'attached' });
-  assert.equal(await draft.inputValue(), '');
-  await draft.fill('새로운 문의 안내');
-  assert.equal(await frame.locator('[data-erp-slot="home.contact.intro"]').innerText(), '새로운 문의 안내');
-  await select.selectOption('home.missing');
-  await preview.getByText('대상 요소를 찾지 못했습니다.', { exact: false }).waitFor({ timeout: 5000 });
-  assert.ok(await draft.isHidden());
-  assert.equal(await draft.inputValue(), '');
+  assert.deepEqual(await preview.evaluate(() => [
+    typeof window.TaejangIssue146.openHomepageSlots,
+    typeof window.TaejangIssue146.openPromotionArchive,
+    typeof window.TaejangIssue146.openOperationsSafety
+  ]), ['undefined', 'function', 'function']);
   await preview.close();
   await context.close();
-  console.log('PASS public live photo, fallback, isolated text, ERP preview and missing target');
+  console.log('PASS public live photo, fallback, isolated text and retired editor boundary');
   // Capture the normal JS-enabled page, including lazy photos and the collapsed mobile menu.
   for (const width of [390, 1440]) {
     const context = await browser.newContext({ reducedMotion: 'reduce', viewport: { width, height: 900 } });
