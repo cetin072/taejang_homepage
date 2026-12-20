@@ -116,6 +116,7 @@ jobs:
       - name: Record collection and review status
         if: always()
         env:
+          ARCHIVE_STOP: ${{ steps.proposal.outputs.stop }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: node scripts/official-archive-status.mjs

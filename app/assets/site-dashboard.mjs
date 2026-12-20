@@ -11,6 +11,9 @@ export function overdue(at,now=Date.now()){
 }
 export function warnings(data,s){
   const issues=new Set(s.alerts);
+  if(s.repo && s.stock===0)issues.add('원고 소진');
+  if(s.run.status==='실패')issues.add('자동화 실패');
+  if(s.publication.status==='발행 지연')issues.add('발행 지연');
   if(s.health.status==='실패')issues.add('접속 실패');
   else issues.delete('접속 실패');
   if(s.repo){
@@ -28,6 +31,16 @@ export function warnings(data,s){
   const manual=review(data,s,'schedule');
   if(s.id==='tistory' && (!manual||manual.value==='미확인'||Date.parse(manual.value)<Date.now()))issues.add('예약 재확인');
   return [...issues];
+}
+export function followUp(s,issues){
+  const has=pattern=>issues.some(w=>pattern.test(w));
+  if(has(/접속 실패|사이트맵 확인 실패/))return '접속과 사이트맵을 다시 확인하세요.';
+  if(has(/미수신|갱신 지연|실행 확인 실패/))return '발행 기록의 수신 시각과 최근 실행을 대조하세요.';
+  if(has(/자동화 실패|발행 지연/))return '운영 글과 실행 이력을 대조한 뒤 누락 단계만 복구하세요.';
+  if(has(/승인 대기|검수 대기/))return '대기 중인 버전의 검수 결과를 확인하세요.';
+  if(has(/원고 소진|원고 부족/))return '검수한 원고를 보충하고 다음 발행일을 확인하세요.';
+  if(has(/판매자|심사/))return '판매자 정보와 광고 심사 기록을 확인하세요.';
+  return '사이트 상세에서 확인 항목과 다음 예약을 대조하세요.';
 }
 function el(tag,value,cls){
   const e=document.createElement(tag);
@@ -161,12 +174,28 @@ export function mount(target,app){
     const filter=button(only?'전체 보기':'확인 필요만 보기',()=>{only=!only;draw()});
     actions.append(filter,link('애드센스 ↗','https://www.google.com/adsense/'),link('검색 실적 ↗','https://search.google.com/search-console'));
     body.replaceChildren(metrics,actions);
+    const pending=items.filter(([,w])=>w.length);
+    if(pending.length||stale){
+      const tasks=el('section',null,'sw-tasks');
+      tasks.append(el('h3','먼저 확인할 업무'));
+      if(stale)tasks.append(el('p','정기 점검이 늦어졌습니다. 마지막 수신 시각을 확인하세요.'));
+      for(const [s,w] of pending){
+        const item=button(s.name+' · '+w.join(' / '),()=>{
+          const row=[...body.querySelectorAll('.sw-row')].find(r=>r.dataset.site===s.id);
+          if(row){row.open=true;row.querySelector('summary').focus();row.scrollIntoView({block:'nearest'})}
+        });
+        const line=el('div');
+        line.append(item,el('span',followUp(s,w)));
+        tasks.append(line);
+      }
+      body.append(tasks);
+    }
     if(!items.length)body.append(el('p','표시할 수 있는 사이트가 없습니다.'));
     if(only&&!items.some(([,w])=>w.length))body.append(el('p','사이트별 확인 항목이 없습니다.'));
     for(const [s,w] of items){
       if(only&&!w.length)continue;
       const row=el('details',null,'sw-row'),head=el('summary'),detail=el('div',null,'sw-detail');
-      row.open=openId===s.id;
+      row.dataset.site=s.id;row.open=openId===s.id;
       const stock=s.stock==null?'미확인':s.stock+'편 · '+(s.stock>=4?'충분':s.stock>=2?'보충 예정':s.stock?'보충 필요':'소진');
       const badge=cell('사이트',s.name,s.health.status+' · '+s.health.ms+'ms'+(s.healthAt&&Date.parse(s.healthAt)!==Date.parse(d.checkedAt)?' · '+when(s.healthAt):''));
       badge.className=s.health.status==='정상'?'sw-good':'sw-warn';

@@ -23,6 +23,18 @@ if (report.collectedAt && process.env.GITHUB_EVENT_NAME === 'schedule') {
 state.pendingReview = pending;
 const collectionStatus = report.status || state.lastCollection?.status;
 state.status = operationStatus(collectionStatus, pending.length);
+if (process.env.GITHUB_EVENT_NAME === 'schedule') {
+  const reason = process.env.ARCHIVE_STOP;
+  if (reason) {
+    const key = JSON.stringify([reason, pending.map(p => p.number).sort()]);
+    const attempts = state.stop?.key === key ? state.stop.attempts + 1 : 1;
+    state.stop = {key, attempts};
+    state.status = reason.startsWith('PENDING_REVIEW:') ? 'WAITING_APPROVAL' : 'FAILED';
+    if (attempts === 2) console.log('::warning::Repeated archive stop. Review the pending Draft before retrying.');
+  } else if (report.collectedAt) {
+    delete state.stop;
+  }
+}
 await writeFile(process.env.ARCHIVE_STATE, JSON.stringify(state, null, 2));
 await writeFile(process.env.GITHUB_STEP_SUMMARY,
   '\n### Official archive operation status\n\n```json\n' + JSON.stringify(state, null, 2) + '\n```\n', { flag: 'a' });

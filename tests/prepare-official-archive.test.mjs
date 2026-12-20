@@ -51,3 +51,21 @@ test('November recovery preserves all ten verified Naver IDs and reruns add no d
   assert.equal(rerun.added.length, 0);
   assert.deepEqual(new Map(rerun.merged.map(item => [item.id,item])), new Map(items.map(item => [item.id,item])));
 });
+
+test('Diagnostics identify every rejection without logging personal data', () => {
+  assert.throws(() => validateProposal({...pr,isDraft:false,state:'CLOSED',author:null,
+    headRepository:null,headRefName:'main'}, [], [], 'owner/repo'),
+    /NOT_DRAFT, NOT_OPEN, AUTHOR, REPOSITORY, BRANCH, FILES, COMMIT_AUTHOR/);
+});
+test('Merge errors stop before any remote write', () => {
+  const run=(cmd,args)=>{
+    if(cmd==='gh') return JSON.stringify(args[1]==='list'?[pr]:pr);
+    if(args[0]==='rev-parse') return pr.headRefOid;
+    if(args[0]==='diff') return DATA;
+    if(args[0]==='log') return bot;
+    if(args[0]==='merge') throw Error('conflict');
+    assert.notEqual(args[0],'push');
+    return '';
+  };
+  assert.throws(()=>prepare(run,{GITHUB_REPOSITORY:'owner/repo'}), /MERGE_FAILED/);
+});
