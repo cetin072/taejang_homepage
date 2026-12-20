@@ -45,21 +45,6 @@
   color: var(--app-muted);
   font-size: .88rem;
 }
-.phase-c-homepage-catalog {
-  margin-top: 20px;
-}
-.phase-c-homepage-catalog .phase-c-workflow-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.phase-c-homepage-catalog .dashboard-card {
-  min-height: 0;
-}
-.phase-c-homepage-catalog ul {
-  margin: 4px 0 0;
-  padding-left: 18px;
-  color: var(--app-muted);
-  line-height: 1.65;
-}
 .pilot-review-section.phase-c-review-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -80,11 +65,9 @@
 }
 @media (max-width: 900px) {
   .phase-c-workflow-grid,
-  .pilot-review-section.phase-c-review-grid,
-  .phase-c-homepage-catalog .phase-c-workflow-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pilot-review-section.phase-c-review-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 620px) {
   .phase-c-workflow-grid,
-  .pilot-review-section.phase-c-review-grid,
-  .phase-c-homepage-catalog .phase-c-workflow-grid { grid-template-columns: 1fr; }
+  .pilot-review-section.phase-c-review-grid { grid-template-columns: 1fr; }
 }

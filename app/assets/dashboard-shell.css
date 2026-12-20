@@ -208,7 +208,6 @@
    Remove inherited 16px staff-page label margins without redesigning editors. */
 #desktop-app-shell .dashboard-main :is(
   .phase-c-board-form,
-  .operations-homepage-form form,
   .operations-writer form
 ) label {
   min-width: 0;
@@ -227,10 +226,10 @@
 #desktop-app-shell .app-compact-fields > :is(.app-check-field,.phase-c-signup-check) { align-self:end; }
 #desktop-app-shell .dashboard-main :is(.check-label,.phase-c-signup-check) { margin:0; min-height:44px; align-items:center; line-height:1.5; }
 #desktop-app-shell .dashboard-main :is(.check-label,.phase-c-signup-check) input[type="checkbox"] { flex:0 0 22px; width:22px; height:22px; min-height:22px; margin:0; padding:0; accent-color:var(--app-brand); }
-#desktop-app-shell .dashboard-main :is(.employee-form,.promotion-form,.phase-c-board-form,.operations-homepage-form form,.operations-writer form,.phase-c-signup-approval-form) :is(input,select,textarea) { color:var(--app-text); }
-#desktop-app-shell .dashboard-main :is(.employee-form,.promotion-form,.phase-c-board-form,.operations-homepage-form form,.operations-writer form,.phase-c-signup-approval-form) :is(input,select,textarea):focus-visible { outline:3px solid var(--focus,#e2a700); outline-offset:2px; }
-#desktop-app-shell .dashboard-main :is(.phase-c-board-form,.operations-homepage-form form,.operations-writer form,.phase-c-signup-approval-form) label { line-height:1.5; }
-#desktop-app-shell .dashboard-main :is(.promotion-form,.phase-c-board-form,.operations-homepage-form form,.operations-writer form,.phase-c-signup-approval-card) .quick-links { padding-top:12px; border-top:1px solid var(--app-border); }
+#desktop-app-shell .dashboard-main :is(.employee-form,.promotion-form,.phase-c-board-form,.operations-writer form,.phase-c-signup-approval-form) :is(input,select,textarea) { color:var(--app-text); }
+#desktop-app-shell .dashboard-main :is(.employee-form,.promotion-form,.phase-c-board-form,.operations-writer form,.phase-c-signup-approval-form) :is(input,select,textarea):focus-visible { outline:3px solid var(--focus,#e2a700); outline-offset:2px; }
+#desktop-app-shell .dashboard-main :is(.phase-c-board-form,.operations-writer form,.phase-c-signup-approval-form) label { line-height:1.5; }
+#desktop-app-shell .dashboard-main :is(.promotion-form,.phase-c-board-form,.operations-writer form,.phase-c-signup-approval-card) .quick-links { padding-top:12px; border-top:1px solid var(--app-border); }
 #desktop-app-shell .dashboard-main .quick-links > .button { white-space:normal; overflow-wrap:anywhere; line-height:1.45; }
 @media (max-width:760px) {
   #desktop-app-shell .app-summary-list { grid-template-columns:minmax(0,1fr); }

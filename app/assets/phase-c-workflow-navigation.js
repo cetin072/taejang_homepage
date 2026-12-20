@@ -5,10 +5,6 @@
   let syncing = false;
   const app = () => window.TaejangApp;
   const route = () => app()?.getRoute?.();
-  const can = (capability, legacyRoles = []) => app()?.hasCapabilityContract?.()
-    ? app()?.can?.(capability) === true
-    : legacyRoles.includes(route());
-  const canAny = (capabilities, legacyRoles = []) => capabilities.some(capability => can(capability, legacyRoles));
   const main = () => document.getElementById('dashboard-main');
   const text = (tag, value, className) => {
     const node = document.createElement(tag);
@@ -42,26 +38,6 @@
   function openPromotion(mode) {
     closeSidebar();
     document.dispatchEvent(new CustomEvent('taejang-open-promotion-workspace', { detail: { mode } }));
-  }
-
-  function navButton(label, handler, key, capabilities = []) {
-    const node = document.createElement('button');
-    node.type = 'button';
-    node.textContent = label;
-    node.dataset.phaseCNav = key;
-    if (capabilities.length) node.dataset.capabilityAny = capabilities.join('|');
-    node.addEventListener('click', handler);
-    return node;
-  }
-
-  function insertBeforeHomepage(nav, node) {
-    const homepage = [...nav.querySelectorAll('a')].find(link => link.textContent.trim() === '홈페이지');
-    if (homepage) nav.insertBefore(node, homepage);
-    else nav.append(node);
-  }
-
-  function syncNavigation() {
-    // Compatibility no-op. Sidebar ownership belongs to dashboard-shell.
   }
 
   function sectionByHeading(target, heading) {
