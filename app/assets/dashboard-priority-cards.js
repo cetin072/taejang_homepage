@@ -2,7 +2,7 @@
   'use strict';
 
   const CARD_ORDER = {
-    operations_manager: ['근태·급여관리', '가입 승인', '직원관리 요청', '중요 홍보 승인', '홈페이지 수정 승인'],
+    operations_manager: ['근태·급여관리', '가입 승인', '직원관리 요청', '중요 홍보 승인'],
     promotion_lead: ['팀 직원 관리', '홍보 검토 대기', '홍보자료 작성'],
     department_lead: ['팀 직원 관리'],
     field_lead: [],
@@ -23,13 +23,12 @@
     '홍보자료 작성':'promotion.write',
     '보완 요청받은 글':'promotion.revision',
     '홍보 상신 검토':'promotion.review',
-    '홈페이지 수정 승인':'homepage.content',
     '오늘 출근부':'attendance.view',
     '공지 등록':'notice.manage',
     '공지 관리':'notice.manage'
   });
   const DEFAULT_CARD_KEY_ORDER = Object.freeze({
-    operations_manager: ['payroll.manage','account.approval','employee.manage','promotion.review','homepage.content'],
+    operations_manager: ['payroll.manage','account.approval','employee.manage','promotion.review'],
     promotion_lead: ['employee.manage','promotion.review','promotion.write','attendance.view'],
     department_lead: ['employee.manage','attendance.view'],
     field_lead: ['attendance.view'],
@@ -59,7 +58,7 @@
     const node = el('article', null, 'dashboard-card');
     node.dataset.priorityDashboardCard = title;
     node.dataset.dashboardCardKey = PRIORITY_CARD_KEYS[title] || `dashboard.${title}`;
-    const pending = title === '직원관리 요청' || title === '홈페이지 수정 승인';
+    const pending = title === '직원관리 요청';
     if (pending) node.dataset.pending = '1';
     node.append(el('span', pending ? '확인 필요' : title === '근태·급여관리' ? '월말 업무' : '바로가기', 'status-label'), el('h3', title));
     if (value) node.append(el('p', value, 'dashboard-value'));
@@ -203,7 +202,6 @@
   }
 
   const checkedEmployeeCards = new WeakSet();
-  const checkedHomepageCards = new WeakSet();
 
   async function addEmployeeCard(currentRoute, grid) {
     if (!['operations_manager', 'promotion_lead', 'department_lead'].includes(currentRoute)
@@ -224,22 +222,6 @@
         run: () => window.TaejangDashboard.openMenu('employee.manage')
       }));
     } catch { /* Dashboard remains usable if employee summary is unavailable. */ }
-  }
-
-  async function addHomepageApprovalCard(currentRoute, grid) {
-    if (checkedHomepageCards.has(grid) || currentRoute !== 'operations_manager' || !canAddSummaryCard(currentRoute, grid, 'homepage.content')
-      || [...grid.children].some(node => cardKey(node) === 'homepage.content')) return;
-    try {
-      const requests = await app().rpc('get_homepage_change_requests');
-      const pending = (Array.isArray(requests) ? requests : []).filter(item =>
-        item.status === 'pending' && item.page_key !== 'home' && !item.slot_key?.startsWith('home.'));
-      if (!pending.length) { checkedHomepageCards.add(grid); return; }
-      if (!canAddSummaryCard(currentRoute, grid, 'homepage.content')) return;
-      grid.append(card('홈페이지 수정 승인', '운영팀장이 요청한 홈페이지 글·사진 변경을 확인하세요.', `${pending.length}건`, {
-        label: '홈페이지 요청 검토',
-        run: () => window.TaejangDashboard.openMenu('homepage.content')
-      }));
-    } catch { /* Optional summary only. */ }
   }
 
   function syncCustomizedOperationsCards(currentRoute, grid) {
@@ -340,7 +322,6 @@
       removeLowPriorityOperationsCards(currentRoute, grid);
       addPayrollCard(currentRoute, grid);
       await addEmployeeCard(currentRoute, grid);
-      await addHomepageApprovalCard(currentRoute, grid);
       if (grid.isConnected) {
         removeLowPriorityOperationsCards(currentRoute, grid);
         syncCustomizedOperationsCards(currentRoute, grid);

@@ -22,16 +22,17 @@ test('operations optional tools keep one canonical promotion writer without the 
   assert.doesNotThrow(() => new Function(publicClient));
 });
 
-test('front page editing is retired without removing promotion or other page requests', () => {
+test('all page editors are retired without removing promotion', () => {
   assert.equal(fs.existsSync(path.join(root, 'app/assets/operations-homepage-direct.js')), false);
+  assert.equal(fs.existsSync(path.join(root, 'app/assets/homepage-change-requests.js')), false);
   const shell = read('app/assets/dashboard-shell.js');
   assert.doesNotMatch(shell, /openHomepageDirect|TaejangOperationsHomepageDirect|homepage[.]direct/);
-  assert.match(shell, /openHomepageManagement/);
+  assert.doesNotMatch(shell, /openHomepageManagement/);
   assert.match(shell, /openExistingPromotion/);
   const requests = read('app/assets/issue-146-end-to-end.js');
-  assert.match(requests, /slot.page_key !== 'home'/);
-  assert.match(requests, /request.page_key !== 'home'/);
-  assert.match(requests, /create_homepage_slot_change_request/);
+  assert.doesNotMatch(requests, /openHomepageSlots|create_homepage_slot_change_request/);
+  assert.match(requests, /openPromotionArchive/);
+  assert.match(requests, /openOperationsSafety/);
 });
 
 test('operations can optionally author through the canonical writer and submission still enters lead review', () => {
@@ -108,11 +109,17 @@ test('public override Netlify function uses only publishable Supabase credential
   assert.match(publicFunction, /'Cache-Control': 'no-store, max-age=0'/);
 });
 
-test('retirement preserves approved values and leaves shared page and promotion RPCs available', () => {
-  const retired = read('supabase/migrations/20261220113000_retire_erp_front_page_editor.sql');
-  assert.match(retired, /homepage_live_overrides where slot_key like 'home[.]%'/);
+test('retirement closes only the nine page editor RPCs and preserves public data', () => {
+  const retired = read('supabase/migrations/20261220113000_retire_erp_homepage_editing.sql');
   assert.match(retired, /status = 'pending'[\s\S]*raise exception/);
-  assert.match(retired, /set active = false[\s\S]*where page_key = 'home' and active/);
-  assert.match(retired, /revoke execute on function public[.]save_homepage_live_override/);
-  assert.doesNotMatch(retired, /delete from|drop table|public[.](get_public_homepage_overrides|save_homepage_slot_override|review_homepage_change_request|promotion_)/i);
+  assert.match(retired, /revoke execute on function[\s\S]*from public, anon, authenticated/);
+  const names = Array.from(retired.matchAll(/public[.](\w+)\(/g), match => match[1]);
+  assert.deepEqual(names.sort(), [
+    'get_homepage_content_slots', 'create_homepage_slot_change_request',
+    'get_homepage_change_requests', 'review_homepage_change_request',
+    'save_homepage_slot_override', 'delete_homepage_slot_override',
+    'save_homepage_live_override', 'delete_homepage_live_override',
+    'get_homepage_live_overrides_admin'
+  ].sort());
+  assert.doesNotMatch(retired, /delete from|drop table|update public|truncate|public[.]get_public_homepage_overrides/i);
 });

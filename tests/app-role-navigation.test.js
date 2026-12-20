@@ -308,7 +308,6 @@ test('menu regrouping preserves every active canonical destination and restricte
     'employee.new', 'account.approval', 'attendance.view', 'attendance.correct', 'leave.manage',
     'payroll.manage', 'payslip.issue', 'notice.manage', 'daily_briefing.manage', 'promotion.write',
     'promotion.review', 'promotion.revision', 'promotion.sent', 'promotion.publication', 'promotion.existing',
-    'homepage.content',
     'platform.settings', 'public.homepage', 'public.blog', 'public.youtube', 'public.baromulryu'
   ];
   assert.deepEqual(plain(registry.items()).map(item => item.key).sort(), expectedKeys.sort());
@@ -401,13 +400,13 @@ test('dashboard removes low-priority manual and preparing cards', () => {
 });
 
 test('operations dashboard is approval-focused and hides routine lookup cards', () => {
-  assertOrdered(dashboardPriority, ['가입 승인', '직원관리 요청', '중요 홍보 승인', '홈페이지 수정 승인']);
+  assertOrdered(dashboardPriority, ['가입 승인', '직원관리 요청', '중요 홍보 승인']);
   assert.match(dashboardPriority, /OPERATIONS_DASHBOARD_HIDDEN = new Set\(\['오늘 출근부'\]\)/);
   assert.match(dashboardPriority, /currentRoute === 'operations_manager' && !requests\.length/);
   assert.match(dashboardPriority, /get_employee_management_context/);
-  assert.match(dashboardPriority, /get_homepage_change_requests/);
-  assert.match(source, /TaejangIssue146\?\.openHomepageSlots/);
-  assert.match(dashboardPriority, /TaejangDashboard\.openMenu\('homepage\.content'\)/);
+  assert.doesNotMatch(dashboardPriority, /get_homepage_change_requests/);
+  assert.doesNotMatch(source, /TaejangIssue146\?\.openHomepageSlots/);
+  assert.doesNotMatch(dashboardPriority, /TaejangDashboard\.openMenu\('homepage\.content'\)/);
   assert.match(dashboardPriority, /TaejangDashboard\.openMenu\('employee\.manage'\)/);
   assert.doesNotMatch(dashboardPriority, /TaejangHomepageContent\?\.open/);
 });
@@ -428,7 +427,7 @@ test('optional authoring remains capability-driven but do not own sidebar DOM', 
   const {registry,plain}=loadNavigationContract();
   assert.deepEqual(plain(registry.byKey('promotion.write').capabilities), ['promotion.write','promotion.edit_any_unpublished']);
   assert.ok(!registry.byKey('homepage.direct'));
-  assert.ok(registry.byKey('homepage.content'));
+  assert.ok(!registry.byKey('homepage.content'));
 });
 
 test('attendance navigation is capability-driven with legacy role fallback only', () => {

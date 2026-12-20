@@ -95,7 +95,7 @@ test('Goal 327 prevents feature modules from re-owning canonical sidebar entries
   assert.doesNotMatch(issue207, /nav\.append\(|insertBefore\(/);
   assert.doesNotMatch(workflowNavigation, /navButton\('일정 캘린더'/);
   assert.match(shell, /key: 'notice\.manage'[\s\S]*공지 관리/);
-  assert.match(shell, /key: 'homepage\.content'[\s\S]*홈페이지 내용 관리/);
+  assert.doesNotMatch(shell, /key: 'homepage\.content'[\s\S]*홈페이지 내용 관리/);
   assert.match(shell, /key: 'attendance\.view'[\s\S]*출근부/);
 });
 

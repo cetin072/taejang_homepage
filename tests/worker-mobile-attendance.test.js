@@ -13,7 +13,6 @@ test('worker mobile and optional operations scripts parse', () => {
     'app/assets/attendance-admin.js',
     'app/assets/attendance-integrity-ui.js',
     'app/assets/operations-promotion-writer.js',
-    'app/assets/operations-homepage-direct.js',
     'assets/js/homepage-live-overrides.js'
   ]) {
     assert.doesNotThrow(() => new Function(read(file)), file);
@@ -29,7 +28,7 @@ test('app UI uses one production employee-home renderer while keeping shared PWA
   assert.match(source, /attendance-integrity-ui\.js/);
   assert.doesNotMatch(source, /operations-promotion-writer\.js/);
   assert.match(source, /phase-c-workspace-v2\.js/);
-  assert.match(source, /operations-homepage-direct\.js/);
+  assert.doesNotMatch(source, /operations-homepage-direct\.js/);
 });
 
 test('PWA install card owns one role-independent visual contract', () => {

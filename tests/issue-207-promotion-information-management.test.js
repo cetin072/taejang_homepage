@@ -69,14 +69,14 @@ test('promotion writing uses canonical shared sidebar labels owned by dashboard 
   assert.doesNotMatch(ux, /nav\.append\(|insertBefore\(/);
 });
 
-test('promotion and homepage management sidebar slots are capability-driven by the canonical shell', () => {
+test('promotion remains available without the site editor', () => {
   const {registry,plain}=loadNavigationContract();
   assert.deepEqual(plain(registry.byKey('promotion.existing').capabilities), ['promotion.manage_recent_public','promotion.archive','promotion.restore']);
-  assert.deepEqual(plain(registry.byKey('homepage.content').capabilities), ['homepage.draft','homepage.review','homepage.approve_apply']);
+  assert.ok(!registry.byKey('homepage.content'));
   assert.match(dashboardShell, /function openExistingPromotion\(\)/);
-  assert.match(dashboardShell, /function openHomepageManagement\(\)/);
+  assert.doesNotMatch(dashboardShell, /function openHomepageManagement\(\)/);
   assert.match(ux, /openInformationHub/);
-  assert.match(dashboardShell, /window\.TaejangIssue146\?\.openHomepageSlots/);
+  assert.doesNotMatch(dashboardShell, /window\.TaejangIssue146\?\.openHomepageSlots/);
   assert.doesNotMatch(dashboardShell, /TaejangPromotionWorkspaceV2Api\?\.openHomepageManagement/);
   assert.match(dashboardShell, /window\.TaejangPublicationAdmin\?\.openPublicationAdmin/);
   assert.doesNotMatch(ux, /nav\.append\(|insertBefore\(/);

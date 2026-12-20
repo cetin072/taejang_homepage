@@ -39,15 +39,11 @@ test('operations manager has the final recoverable promotion archive authority w
   assert.match(fn, /promotion_review_requests/);
 });
 
-test('homepage requests remain allow-listed and offer current-state plus desktop/mobile preview', () => {
+test('historical allow-list is preserved but homepage editing is retired', () => {
+  assert.doesNotMatch(homepageUi, /openHomepageSlots|create_homepage_slot_change_request/);
   for (const page of ['activities', 'greeting', 'why_minhwa', 'location', 'resources']) assert.match(migration, new RegExp(`page_key = '${page}'`));
   assert.match(migration, /create or replace function public\.create_homepage_change_request/);
   assert.match(migration, /current_user_has_role\('promotion_lead'\) or public\.private_is_operations_manager/);
-  assert.match(homepageUi, /'변경 전'/);
-  assert.match(homepageUi, /PC Preview/);
-  assert.match(homepageUi, /Mobile Preview/);
-  assert.match(homepageUi, /p_current_summary: currentValue \|\| null/);
-  assert.match(homepageUi, /create_homepage_slot_change_request/);
 });
 
 test('employee and promotion workspace browser modules parse after the superset changes', () => {
