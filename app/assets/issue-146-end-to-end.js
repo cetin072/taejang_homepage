@@ -1,20 +1,11 @@
 (() => {
   'use strict';
 
-  // Retry the same selected file at the same non-upsert key, including lost responses.
-  const uploadPaths = new WeakMap();
-
   const SESSION_KEY = 'taejang-staff-session-v1';
   const app = () => window.TaejangApp;
   const route = () => app()?.getRoute?.();
   const main = () => document.getElementById('dashboard-main');
   const arr = value => Array.isArray(value) ? value : [];
-  const PAGE_LABELS = {
-    home: '메인', about: '태장 소개', business: '하는 일', workplace: '우리의 일터',
-    archive: '소식·기록', activities: '활동', partnership: '협력·문의', greeting: '대표 인사말',
-    why_minhwa: '왜 민화인가', location: '오시는 길', community_esg: '지역사회공헌·ESG', resources: '자료 안내'
-  };
-
   let cachedConfig = null;
   let navSyncQueued = false;
 
@@ -66,14 +57,11 @@
       .issue146-shell{display:grid;gap:20px}.issue146-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
       .issue146-card{display:grid;gap:10px;padding:16px;border:1px solid var(--app-border);border-radius:14px;background:#fff}
       .issue146-card h3,.issue146-card p{margin:0}.issue146-muted{color:var(--app-muted);font-size:.92rem}
-      .issue146-section{display:grid;gap:14px}.issue146-form{display:grid;gap:12px;padding:18px;border:1px solid var(--app-border);border-radius:14px;background:#fff}
+      .issue146-section{display:grid;gap:14px}
 
-      .issue146-form textarea{min-height:150px;resize:vertical}.issue146-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-      .issue146-preview{width:100%;height:560px;border:1px solid var(--app-border);border-radius:12px;background:#fff}.issue146-preview.mobile{width:390px;max-width:100%;margin-inline:auto;height:680px}
-      .issue146-compare{display:grid;grid-template-columns:1fr 1fr;gap:12px}.issue146-compare>div{padding:14px;border:1px solid var(--app-border);border-radius:12px;background:#fafcfb;white-space:pre-wrap}
       .issue146-checkboxes{display:flex;flex-wrap:wrap;gap:8px}.issue146-checkboxes label{display:flex;align-items:center;gap:5px;padding:6px 8px;border:1px solid var(--app-border);border-radius:8px;font-weight:700}.issue146-checkboxes input{width:auto;min-height:0}
       .issue146-badge{display:inline-flex;width:fit-content;padding:4px 8px;border-radius:999px;background:#eef4ef;color:#315a3f;font-size:.8rem;font-weight:800}
-      @media(max-width:760px){.issue146-grid,.issue146-row,.issue146-compare{grid-template-columns:1fr}.issue146-preview{height:460px}}
+      @media(max-width:760px){.issue146-grid{grid-template-columns:1fr}}
     `;
     document.head.append(style);
   }
@@ -588,7 +576,7 @@
   }
 
   // -------------------------------------------------------------------------
-  // Canonical safe homepage slot workflow.
+  // Media cleanup for the promotion archive.
   // -------------------------------------------------------------------------
   function session() {
     const live = app()?.getSession?.();
@@ -608,14 +596,6 @@
     if (!response.ok) throw new Error('사진 저장 설정을 불러오지 못했습니다.');
     cachedConfig = await response.json();
     return cachedConfig;
-  }
-
-  function jwtSubject(token) {
-    try {
-      const part = token.split('.')[1].replaceAll('-', '+').replaceAll('_', '/');
-      const padded = part.padEnd(Math.ceil(part.length / 4) * 4, '=');
-      return JSON.parse(atob(padded)).sub || null;
-    } catch { return null; }
   }
 
   async function deletePromotionMediaObjects(paths) {
@@ -651,330 +631,6 @@
     }
   }
 
-  async function uploadHomepageImage(file) {
-    const optimizer = await import('./photo-optimizer.mjs');
-    const optimized = await optimizer.optimizeForUpload(file);
-    const auth = session();
-    const userId = jwtSubject(auth.access_token || '');
-    if (!auth.access_token || !userId) throw new Error('로그인 정보를 다시 확인해 주세요.');
-    const extension = ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' })[optimized.type];
-    let savedPath = uploadPaths.get(file);
-    if (savedPath?.owner !== userId) {
-      savedPath = { owner: userId, path: `${userId}/${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.${extension}` };
-      uploadPaths.set(file, savedPath);
-    }
-    const path = savedPath.path;
-    const encodedPath = path.split('/').map(encodeURIComponent).join('/');
-    const cfg = await config();
-    const response = await fetch(`${cfg.url}/storage/v1/object/promotion-media/${encodedPath}`, {
-      method: 'POST',
-      headers: { apikey: cfg.publishableKey, Authorization: `Bearer ${auth.access_token}`, 'Content-Type': optimized.type, 'x-upsert': 'false' },
-      body: optimized
-    });
-    if (!response.ok) {
-      const payload = await response.json().catch(() => null);
-      throw new Error(payload?.message || payload?.error || '사진을 업로드하지 못했습니다.');
-    }
-    return `${cfg.url}/storage/v1/object/public/promotion-media/${encodedPath}`;
-  }
-
-  function previewSetText(target, value) {
-    target.hidden = !value.trim();
-    target.replaceChildren();
-    String(value || '').split(/\r?\n/).forEach((part, index) => {
-      if (index) target.append(document.createElement('br'));
-      target.append(document.createTextNode(part));
-    });
-  }
-
-  async function openHomepageSlots(selectedSlotKey = null) {
-    closeSidebar();
-    const currentRoute = route();
-    if (!['promotion_lead', 'operations_manager'].includes(currentRoute)) return;
-    setPageTitle('홈페이지 내용 관리');
-    const target = showLoading('홈페이지 안전 편집 항목을 불러오고 있습니다.');
-    if (!target) return;
-
-    try {
-      const [slots, requests] = await Promise.all([
-        app().rpc('get_homepage_content_slots'),
-        app().rpc('get_homepage_change_requests')
-      ]);
-      // These sections no longer exist. Preserve their history without offering new edits.
-      const retired = new Set(['business.development.title', 'community_esg.current.title', 'community_esg.current.body']);
-      const slotList = arr(slots).filter(slot => !retired.has(slot.slot_key));
-      const shell = el('section', null, 'issue146-shell');
-      const intro = el('header', null, 'dashboard-intro');
-      intro.append(
-        el('p', '공개 홈페이지 안전 편집', 'eyebrow'),
-        el('h2', '현재 공개본과 비교한 뒤 수정합니다'),
-        el('p', currentRoute === 'operations_manager'
-          ? '운영팀장 요청을 승인하면 즉시 공개 슬롯에 반영됩니다. 운영총괄은 필요할 때 같은 안전 슬롯을 직접 수정할 수도 있습니다.'
-          : '편집 영역에서 글과 사진을 수정할 수 있습니다.')
-      );
-      shell.append(intro);
-
-      const form = el('section', null, 'issue146-form app-authoring');
-      form.append(el('h2', '수정 초안'));
-      const pageSelect = document.createElement('select');
-      const pageKeys = [...new Set(slotList.map(slot => slot.page_key))];
-      pageKeys.forEach(key => { const option = document.createElement('option'); option.value = key; option.textContent = `${PAGE_LABELS[key] || key}${key === 'resources' ? ' · noindex' : ''}`; pageSelect.append(option); });
-      const slotSelect = document.createElement('select');
-      const currentBox = el('div', '현재 공개 내용을 읽는 중입니다.', 'issue146-card');
-      const proposedBox = el('div', '수정 초안을 입력하면 여기에 표시됩니다.', 'issue146-card');
-      const compare = el('div', null, 'issue146-compare');
-      const currentWrap = el('div'); currentWrap.append(el('strong', '변경 전'), currentBox);
-      const proposedWrap = el('div'); proposedWrap.append(el('strong', '변경 후'), proposedBox);
-      compare.append(currentWrap, proposedWrap);
-      const textArea = document.createElement('textarea'); textArea.rows = 7;
-      const file = document.createElement('input'); file.type = 'file'; file.accept = 'image/jpeg,image/png,image/webp,image/gif';
-      const imageAlt = document.createElement('input'); imageAlt.type = 'text'; imageAlt.maxLength = 300; imageAlt.placeholder = '사진을 설명하는 대체텍스트';
-      const imageStatus = el('p', '', 'issue146-muted');
-      const reason = document.createElement('textarea'); reason.rows = 3; reason.maxLength = 1000; reason.placeholder = '수정 이유';
-      const preview = document.createElement('iframe'); preview.className = 'issue146-preview'; preview.title = '홈페이지 수정 미리보기';
-      const previewActions = el('div', null, 'quick-links');
-      let uploadedImageUrl = null;
-      let currentValue = '';
-      let currentImageAlt = '';
-      let activeSlot = null;
-      let previewNode = null;
-      let previewOriginal = null;
-      let selection = 0;
-      let draftMode = true;
-      let resetButton = null;
-
-      const slotsForPage = () => slotList.filter(slot => slot.page_key === pageSelect.value);
-      const refreshSlotSelect = () => {
-        slotSelect.replaceChildren();
-        slotsForPage().forEach(slot => {
-          const option = document.createElement('option'); option.value = slot.slot_key; option.textContent = slot.label; slotSelect.append(option);
-        });
-        if (selectedSlotKey && slotsForPage().some(slot => slot.slot_key === selectedSlotKey)) slotSelect.value = selectedSlotKey;
-        refreshActiveSlot();
-      };
-      const hasTarget = () => previewNode && previewNode.ownerDocument === preview.contentDocument;
-      const applyDraftToFrame = () => {
-        if (!hasTarget()) return;
-        if (activeSlot.slot_kind === 'text') {
-          previewSetText(previewNode, draftMode ? textArea.value || currentValue : currentValue);
-          return;
-        }
-        const useDraft = draftMode && uploadedImageUrl;
-        for (const [name, value] of Object.entries(previewOriginal)) {
-          if (useDraft || !value) previewNode.removeAttribute(name);
-          else previewNode.setAttribute(name, value);
-        }
-        previewNode.src = useDraft || currentValue;
-        previewNode.alt = useDraft ? imageAlt.value || currentImageAlt : currentImageAlt;
-      };
-      const readCurrentFromFrame = () => {
-        if (!activeSlot) return;
-        const doc = preview.contentDocument;
-        const nodes = doc?.querySelectorAll(`[data-erp-slot="${CSS.escape(activeSlot.slot_key)}"]`);
-        const node = nodes?.length === 1 && nodes[0];
-        if (!node || (activeSlot.slot_kind === 'image') !== (node.tagName === 'IMG')) {
-          previewNode = null;
-          textArea.hidden = file.hidden = imageAlt.hidden = imageStatus.hidden = true;
-          currentBox.textContent = '대상 요소를 찾지 못했습니다. 이 항목은 개발 검수가 필요합니다.';
-          return;
-        }
-        if (activeSlot.slot_kind === 'text') {
-          currentValue = activeSlot.live_value || (node.innerText || node.textContent || '').trim();
-          textArea.value = currentValue;
-          currentBox.textContent = currentValue || '(빈 문구)';
-          proposedBox.textContent = textArea.value || '(빈 문구)';
-        } else {
-          // The public iframe loads its live override asynchronously; use the
-          // authenticated slot snapshot as the source of current applied data.
-          currentValue = activeSlot.live_value || node.getAttribute('src') || '';
-          currentImageAlt = activeSlot.live_image_alt || node.getAttribute('alt') || '';
-          previewOriginal = {
-            sizes: !activeSlot.live_value && node.getAttribute('sizes'),
-            srcset: !activeSlot.live_value && node.getAttribute('srcset')
-          };
-          currentBox.textContent = `${currentValue}\n대체텍스트: ${currentImageAlt || '(없음)'}`;
-          proposedBox.textContent = uploadedImageUrl ? `${uploadedImageUrl}\n대체텍스트: ${imageAlt.value}` : '새 사진을 선택해 주세요.';
-        }
-        // The authenticated snapshot owns this one field even if the public feed arrives later.
-        node.dataset.erpPreview = '';
-        previewNode = node;
-        textArea.hidden = activeSlot.slot_kind !== 'text';
-        file.hidden = activeSlot.slot_kind !== 'image';
-        imageAlt.hidden = activeSlot.slot_kind !== 'image';
-        imageStatus.hidden = activeSlot.slot_kind !== 'image';
-        file.disabled = false;
-        applyDraftToFrame();
-      };
-      const refreshActiveSlot = () => {
-        selection++;
-        previewNode = null;
-        draftMode = true;
-        currentValue = currentImageAlt = textArea.value = imageAlt.value = file.value = reason.value = '';
-        textArea.hidden = file.hidden = imageAlt.hidden = imageStatus.hidden = true;
-        retryUpload.hidden = true;
-        currentBox.textContent = '현재 공개 내용을 읽는 중입니다.';
-        proposedBox.textContent = '';
-        activeSlot = slotList.find(slot => slot.slot_key === slotSelect.value) || slotsForPage()[0] || null;
-        if (resetButton) resetButton.hidden = !activeSlot?.live_value;
-        if (!activeSlot) return;
-        uploadedImageUrl = null;
-        imageStatus.textContent = '';
-        preview.src = `../${activeSlot.public_path}`;
-      };
-
-      pageSelect.addEventListener('change', () => { selectedSlotKey = null; refreshSlotSelect(); });
-      slotSelect.addEventListener('change', refreshActiveSlot);
-      textArea.addEventListener('input', () => { proposedBox.textContent = textArea.value || '(빈 문구)'; draftMode = true; applyDraftToFrame(); });
-      imageAlt.addEventListener('input', () => { if (uploadedImageUrl) { proposedBox.textContent = `${uploadedImageUrl}\n대체텍스트: ${imageAlt.value}`; draftMode = true; applyDraftToFrame(); } });
-      const retryUpload = button('사진 다시 시도', () => uploadSelected());
-      retryUpload.hidden = true;
-      async function uploadSelected() {
-        retryUpload.hidden = true;
-        const selected = file.files?.[0]; if (!selected) return;
-        const started = selection;
-        uploadedImageUrl = null;
-        applyDraftToFrame();
-        proposedBox.textContent = '';
-        imageStatus.textContent = '사진 업로드 중'; file.disabled = true;
-        try {
-          const url = await uploadHomepageImage(selected);
-          if (selection !== started) return;
-          uploadedImageUrl = url;
-          imageAlt.value = selected.name.replace(/\.[^.]+$/, '');
-          imageStatus.textContent = '사진 업로드 완료'; file.value = '';
-          proposedBox.textContent = `${uploadedImageUrl}\n대체텍스트: ${imageAlt.value}`;
-          draftMode = true; applyDraftToFrame();
-        } catch (error) {
-          if (selection !== started) return;
-          imageStatus.textContent = friendly(error, '사진 업로드 실패');
-          retryUpload.hidden = false;
-        } finally {
-          if (selection === started && hasTarget()) file.disabled = false;
-        }
-      }
-      file.addEventListener('change', uploadSelected);
-      preview.addEventListener('load', readCurrentFromFrame);
-      previewActions.append(
-        button('PC Preview', () => preview.classList.remove('mobile'), true),
-        button('Mobile Preview', () => preview.classList.add('mobile'), true),
-        button('현재 공개본 보기', () => { draftMode = false; applyDraftToFrame(); }, true),
-        button('수정 초안 보기', () => { draftMode = true; applyDraftToFrame(); }, true)
-      );
-
-      const row = el('div', null, 'issue146-row');
-      const pageLabel = document.createElement('label'); pageLabel.append(el('span', '페이지'), pageSelect);
-      const slotLabel = document.createElement('label'); slotLabel.append(el('span', '수정 항목'), slotSelect);
-      row.append(pageLabel, slotLabel);
-      form.append(row, previewActions, preview, compare, textArea, file, imageAlt, imageStatus, retryUpload, reason);
-      const validateDraft = () => {
-        if (!hasTarget()) return window.alert('편집할 위치를 확인한 후 다시 시도해 주세요.');
-        if (activeSlot.slot_kind === 'text' && !textArea.value.trim()) return window.alert('새 문구를 입력해 주세요.');
-        if (activeSlot.slot_kind === 'image' && (!uploadedImageUrl || !imageAlt.value.trim())) return window.alert('새 사진과 사진 설명을 준비해 주세요.');
-        return true;
-      };
-      const formActions = el('div', null, 'quick-links');
-      formActions.append(button(currentRoute === 'operations_manager' ? '승인 요청으로 저장' : '운영총괄에게 상신', async () => {
-        if (!validateDraft()) return;
-        if (!reason.value.trim()) { window.alert('수정 이유를 적어주세요.'); return; }
-        try {
-          await app().rpc('create_homepage_slot_change_request', {
-            p_slot_key: activeSlot.slot_key,
-            p_current_summary: currentValue || null,
-            p_proposed_text: activeSlot.slot_kind === 'text' ? textArea.value.trim() : null,
-            p_proposed_image_url: activeSlot.slot_kind === 'image' ? uploadedImageUrl : null,
-            p_image_alt: activeSlot.slot_kind === 'image' ? imageAlt.value.trim() : null,
-            p_reason: reason.value.trim()
-          });
-          await openHomepageSlots(activeSlot.slot_key);
-        } catch (error) { window.alert(friendly(error, '홈페이지 수정 요청을 저장하지 못했습니다.')); }
-      }));
-      if (currentRoute === 'operations_manager') formActions.append(button('운영총괄 직접 반영', async () => {
-        if (!validateDraft()) return;
-        const directReason = reason.value.trim() || promptReason('직접 반영 사유를 입력해 주세요.');
-        if (!directReason) return;
-        if (!window.confirm('승인 요청 없이 이 안전 슬롯에 직접 반영하시겠습니까?')) return;
-        try {
-          await app().rpc('save_homepage_slot_override', {
-            p_slot_key: activeSlot.slot_key,
-            p_text_value: activeSlot.slot_kind === 'text' ? textArea.value.trim() : null,
-            p_image_url: activeSlot.slot_kind === 'image' ? uploadedImageUrl : null,
-            p_image_alt: activeSlot.slot_kind === 'image' ? imageAlt.value.trim() : null,
-            p_reason: directReason
-          });
-          await openHomepageSlots(activeSlot.slot_key);
-        } catch (error) { window.alert(friendly(error, '홈페이지에 직접 반영하지 못했습니다.')); }
-      }));
-      if (currentRoute === 'operations_manager') {
-        resetButton = button('기본 홈페이지 내용으로 되돌리기', async () => {
-          if (!activeSlot?.live_value) return;
-          if (!window.confirm('현재 적용한 수정값을 해제하고 기존 공개 홈페이지 기본값으로 되돌릴까요?')) return;
-          const resetReason = promptReason('기본값으로 되돌리는 사유를 입력해 주세요.');
-          if (!resetReason) return;
-          resetButton.disabled = true;
-          try {
-            await app().rpc('delete_homepage_slot_override', {
-              p_slot_key: activeSlot.slot_key, p_reason: resetReason
-            });
-            await openHomepageSlots(activeSlot.slot_key);
-          } catch (error) {
-            window.alert(friendly(error, '홈페이지 기본값 복구에 실패했습니다.'));
-            resetButton.disabled = false;
-          }
-        }, true);
-        resetButton.hidden = true;
-        formActions.append(resetButton);
-      }
-      form.append(formActions);
-      shell.append(form);
-
-      const requestsSection = el('section', null, 'issue146-section');
-      requestsSection.append(el('h2', `수정 요청 · ${arr(requests).length}건`));
-      const requestGrid = el('div', null, 'issue146-grid');
-      if (!arr(requests).length) requestGrid.append(el('p', '현재 수정 요청이 없습니다.', 'message'));
-      arr(requests).forEach(request => {
-        const card = el('article', null, 'issue146-card app-authoring-inline');
-        card.append(el('span', request.status, 'issue146-badge'), el('h3', request.slot_label || `${request.page_key} · ${request.section_key}`));
-        if (request.current_summary) card.append(el('p', `변경 전: ${request.current_summary}`));
-        if (request.proposed_text) card.append(el('p', `변경 후: ${request.proposed_text}`));
-        if (request.reason) card.append(el('p', `사유: ${request.reason}`, 'issue146-muted'));
-        if (request.applied_at) card.append(el('p', `공개 반영: ${new Date(request.applied_at).toLocaleString('ko-KR')}`, 'issue146-muted'));
-        const actions = el('div', null, 'quick-links');
-        if (request.public_path) {
-          const link = document.createElement('a'); link.href = `../${request.public_path}`; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.className = 'button button-quiet'; link.textContent = '현재 공개 페이지'; actions.append(link);
-        }
-        if (currentRoute === 'operations_manager' && request.status === 'pending') {
-          actions.append(button('승인하고 공개 반영', async () => {
-            if (!window.confirm('승인과 동시에 공개 홈페이지 슬롯에 반영됩니다. 진행하시겠습니까?')) return;
-            try { await app().rpc('review_homepage_change_request', { p_request_id: request.id, p_action: 'approve', p_comment: null }); await openHomepageSlots(request.slot_key); }
-            catch (error) { window.alert(friendly(error, '승인하지 못했습니다.')); }
-          }));
-          actions.append(button('보완 요청', async () => {
-            const comment = promptReason('보완할 내용을 적어주세요.'); if (!comment) return;
-            try { await app().rpc('review_homepage_change_request', { p_request_id: request.id, p_action: 'changes_requested', p_comment: comment }); await openHomepageSlots(request.slot_key); }
-            catch (error) { window.alert(friendly(error, '보완 요청을 저장하지 못했습니다.')); }
-          }, true));
-          actions.append(button('반려', async () => {
-            const comment = promptReason('반려 이유를 적어주세요.'); if (!comment) return;
-            try { await app().rpc('review_homepage_change_request', { p_request_id: request.id, p_action: 'reject', p_comment: comment }); await openHomepageSlots(request.slot_key); }
-            catch (error) { window.alert(friendly(error, '반려하지 못했습니다.')); }
-          }, true));
-        }
-        card.append(actions); requestGrid.append(card);
-      });
-      requestsSection.append(requestGrid); shell.append(requestsSection);
-      target.replaceChildren(shell);
-
-      if (selectedSlotKey) {
-        const selected = slotList.find(slot => slot.slot_key === selectedSlotKey);
-        if (selected) pageSelect.value = selected.page_key;
-      }
-      refreshSlotSelect();
-    } catch (error) {
-      target.replaceChildren(el('p', friendly(error, '홈페이지 편집 정보를 불러오지 못했습니다.'), 'message error'));
-    }
-  }
-
-  // -------------------------------------------------------------------------
   // Sidebar integration is intentionally centralized in dashboard-shell.
   // This compatibility hook now enhances employee forms only.
   // -------------------------------------------------------------------------
@@ -998,7 +654,6 @@
   scheduleNavSync();
 
   window.TaejangIssue146 = {
-    openHomepageSlots,
     openPromotionArchive,
     openOperationsSafety
   };

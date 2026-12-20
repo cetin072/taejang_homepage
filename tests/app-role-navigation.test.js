@@ -23,7 +23,6 @@ const accountApproval = fs.readFileSync(path.join(root, 'app/assets/phase-c-acco
 const signupRejection = fs.readFileSync(path.join(root, 'supabase/migrations/20260904121000_signup_rejection_soft_delete.sql'), 'utf8');
 const attendanceAdmin = fs.readFileSync(path.join(root, 'app/assets/attendance-admin.js'), 'utf8');
 const operationsWriter = fs.readFileSync(path.join(root, 'app/assets/operations-promotion-writer.js'), 'utf8');
-const operationsHomepage = fs.readFileSync(path.join(root, 'app/assets/operations-homepage-direct.js'), 'utf8');
 
 class Hub {
   constructor() { this.listeners = new Map(); }
@@ -309,7 +308,6 @@ test('menu regrouping preserves every active canonical destination and restricte
     'employee.new', 'account.approval', 'attendance.view', 'attendance.correct', 'leave.manage',
     'payroll.manage', 'payslip.issue', 'notice.manage', 'daily_briefing.manage', 'promotion.write',
     'promotion.review', 'promotion.revision', 'promotion.sent', 'promotion.publication', 'promotion.existing',
-    'homepage.content', 'homepage.direct',
     'platform.settings', 'public.homepage', 'public.blog', 'public.youtube', 'public.baromulryu'
   ];
   assert.deepEqual(plain(registry.items()).map(item => item.key).sort(), expectedKeys.sort());
@@ -402,13 +400,13 @@ test('dashboard removes low-priority manual and preparing cards', () => {
 });
 
 test('operations dashboard is approval-focused and hides routine lookup cards', () => {
-  assertOrdered(dashboardPriority, ['가입 승인', '직원관리 요청', '중요 홍보 승인', '홈페이지 수정 승인']);
+  assertOrdered(dashboardPriority, ['가입 승인', '직원관리 요청', '중요 홍보 승인']);
   assert.match(dashboardPriority, /OPERATIONS_DASHBOARD_HIDDEN = new Set\(\['오늘 출근부'\]\)/);
   assert.match(dashboardPriority, /currentRoute === 'operations_manager' && !requests\.length/);
   assert.match(dashboardPriority, /get_employee_management_context/);
-  assert.match(dashboardPriority, /get_homepage_change_requests/);
-  assert.match(source, /TaejangIssue146\?\.openHomepageSlots/);
-  assert.match(dashboardPriority, /TaejangDashboard\.openMenu\('homepage\.content'\)/);
+  assert.doesNotMatch(dashboardPriority, /get_homepage_change_requests/);
+  assert.doesNotMatch(source, /TaejangIssue146\?\.openHomepageSlots/);
+  assert.doesNotMatch(dashboardPriority, /TaejangDashboard\.openMenu\('homepage\.content'\)/);
   assert.match(dashboardPriority, /TaejangDashboard\.openMenu\('employee\.manage'\)/);
   assert.doesNotMatch(dashboardPriority, /TaejangHomepageContent\?\.open/);
 });
@@ -420,18 +418,16 @@ test('checking business planning is clearly marked, remains last and keeps role 
   assert.match(navPriority, /CHECKING = new Set\(\['신규 사업 기획'\]\)/);
 });
 
-test('optional authoring and direct homepage editing are capability-driven but do not own sidebar DOM', () => {
+test('optional authoring remains capability-driven but do not own sidebar DOM', () => {
   assert.doesNotMatch(appUi, /operations-promotion-writer\.js/);
   assert.doesNotMatch(source, /TaejangOperationsPromotionWriter/);
   assert.match(operationsWriter, /hasCapabilityContract/);
   assert.match(operationsWriter, /promotion\.edit_any_unpublished/);
   assert.doesNotMatch(operationsWriter, /new MutationObserver\(addNavigation\)/);
-  assert.match(operationsHomepage, /hasCapabilityContract/);
-  assert.match(operationsHomepage, /homepage\.direct_edit/);
-  assert.doesNotMatch(operationsHomepage, /new MutationObserver/);
   const {registry,plain}=loadNavigationContract();
   assert.deepEqual(plain(registry.byKey('promotion.write').capabilities), ['promotion.write','promotion.edit_any_unpublished']);
-  assert.deepEqual(plain(registry.byKey('homepage.direct').capabilities), ['homepage.direct_edit']);
+  assert.ok(!registry.byKey('homepage.direct'));
+  assert.ok(!registry.byKey('homepage.content'));
 });
 
 test('attendance navigation is capability-driven with legacy role fallback only', () => {

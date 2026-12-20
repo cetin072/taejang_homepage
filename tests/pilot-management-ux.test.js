@@ -27,7 +27,6 @@ test('only current Phase C workspace modules are used for active UX assertions',
   checkSyntax(workspacePath);
   checkSyntax(issue146Path);
   checkSyntax(appUiPath);
-  checkSyntax(directHomepagePath);
   checkSyntax(metaPath);
 
   const appUi = fs.readFileSync(appUiPath, 'utf8');
@@ -115,7 +114,7 @@ test('current V2 separates writing, revision, review and operations handoff', ()
   assert.match(workflowSql, /revoke all on function public\.request_promotion_changes_via_lead\(uuid, text\) from public, anon, authenticated/i);
 });
 
-test('current homepage content management uses guarded existing-section requests and live preview', () => {
+test('historical homepage request migrations keep their original scope', () => {
   for (const marker of [
     'homepage_change_requests',
     "change_kind in ('text', 'image')",
@@ -136,29 +135,13 @@ test('current homepage content management uses guarded existing-section requests
     'service_role'
   ]) assert.ok(homepageBoundarySql.includes(marker), `missing homepage boundary marker: ${marker}`);
 
-  const homepage = fs.readFileSync(issue146Path, 'utf8');
-  for (const marker of [
-    '홈페이지 내용 관리',
-    '현재 공개본과 비교한 뒤 수정합니다',
-    'get_homepage_content_slots',
-    'create_homepage_slot_change_request',
-    'PC Preview',
-    'Mobile Preview',
-    '새 사진을 선택해 주세요.',
-    '수정 이유',
-    '운영총괄에게 상신',
-    '승인하고 공개 반영'
-  ]) assert.ok(homepage.includes(marker), `missing canonical homepage UX marker: ${marker}`);
-  assert.match(homepage, /document\.createElement\('iframe'\)/);
-  assert.match(homepage, /file\.type = 'file'/);
-  assert.match(homepage, /uploadHomepageImage/);
-  assert.doesNotMatch(homepage, /section_content/);
+  const shared = fs.readFileSync(issue146Path, 'utf8');
+  assert.doesNotMatch(shared, /openHomepageSlots|uploadHomepageImage|create_homepage_slot_change_request/);
+  assert.match(shared, /deletePromotionMediaObjects/);
+  assert.match(shared, /openOperationsSafety/);
 });
 
-test('operations-manager direct homepage editing remains a separate explicit privileged surface', () => {
-  const direct = fs.readFileSync(directHomepagePath, 'utf8');
-  assert.match(direct, /운영총괄 전용/);
-  assert.match(direct, /홈페이지에 바로 반영/);
-  assert.match(direct, /변경이력은 감사로그에 남/);
-  assert.match(direct, /홈페이지 내용 관리/);
+test('retired homepage editor no longer ships in the ERP', () => {
+  assert.equal(fs.existsSync(directHomepagePath), false);
+  assert.doesNotMatch(fs.readFileSync(appUiPath, 'utf8'), /operations-homepage-direct/);
 });

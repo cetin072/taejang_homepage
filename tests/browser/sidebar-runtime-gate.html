@@ -137,7 +137,6 @@
   <script src="../../app/assets/phase-c-workspace-v2.js"></script>
   <script src="../../app/assets/phase-c-publication-admin.js"></script>
   <script src="../../app/assets/operations-promotion-writer.js"></script>
-  <script src="../../app/assets/operations-homepage-direct.js"></script>
   <script src="../../app/assets/issue-146-end-to-end.js"></script>
   <script src="../../app/assets/promotion-approved-delete-ux.js"></script>
   <script src="../../app/assets/role-navigation-priority.js"></script>
@@ -324,6 +323,7 @@
     ];
 
     function assertRetiredAbsent(current, role) {
+      for (const label of ['내용 수정 요청', '직접 편집']) assert(!current.includes(label), '삭제한 홈페이지 메뉴 노출 ' + label);
       for (const label of retiredLabels) {
         assert(!current.includes(label), `${role}: retired menu reappeared: ${label}`);
       }
@@ -371,7 +371,7 @@
     }
 
     function assertLeadContract(current) {
-      for (const required of ['대시보드', '홍보 글 작성', '승인 검토', '발행 관리', '공개 글 관리', '내용 수정 요청', '직원 관리', '신규 직원 등록', '출근부', '보낸 글']) {
+      for (const required of ['대시보드', '홍보 글 작성', '승인 검토', '발행 관리', '공개 글 관리', '직원 관리', '신규 직원 등록', '출근부', '보낸 글']) {
         assert(current.includes(required), `운영팀장 필수 메뉴 누락: ${required}`);
       }
       for (const hidden of ['보완 요청받은 글', '외부 급여초안 상신', '외부 급여초안 검토', '급여 관리']) assert(!current.includes(hidden), `운영팀장 1차 메뉴에 직원 상태 메뉴가 노출됨: ${hidden}`);
@@ -383,7 +383,6 @@
       for (const required of [
         '대시보드', '직원 관리', '신규 직원 등록', '직원앱 가입 승인',
         '홍보 글 작성', '보낸 글', '승인 검토', '발행 현황', '공개 글 관리',
-        '내용 수정 요청', '직접 편집',
         '공지 관리', '급여 관리', '출근부', '근태 기록 보정',
       ]) {
         assert(current.includes(required), `운영총괄 필수 메뉴 누락: ${required}`);
@@ -402,7 +401,7 @@
       assert(find('물류 견적·거래')?.dataset.navSection === 'sales-settlement', '물류 메뉴가 매출·정산관리 아래에서 누락됨');
       assert(find('일일 브리핑')?.dataset.navSection === 'work-schedule', '일일 브리핑이 업무·일정관리에서 누락됨');
       assert(find('월간 용역 서류')?.dataset.navSection === 'services', '월간 용역 서류가 용역에 속해야 함');
-      assertOrdered(current, ['매출·정산', '물류 견적·거래', '용역 계약·월 매출', '월간 용역 서류', '직원 관리', '출근부', '근태 기록 보정', '연차 관리', '급여 관리', '공지 관리', '승인 검토', '내용 수정 요청'], '운영총괄 기본 메뉴 순서');
+      assertOrdered(current, ['매출·정산', '물류 견적·거래', '용역 계약·월 매출', '월간 용역 서류', '직원 관리', '출근부', '근태 기록 보정', '연차 관리', '급여 관리', '공지 관리', '승인 검토'], '운영총괄 기본 메뉴 순서');
       assertOrdered(current, ['출근부', '근태 기록 보정', '급여 관리'], '운영총괄 근태·급여');
       assert(!document.getElementById('desktop-user-label').textContent.includes('undefined'), '운영총괄 상단 사용자 역할명이 undefined로 표시됨');
     }
@@ -474,7 +473,7 @@
       items = await selectRole('operations_manager');
       keys = items.map(item => item.key);
       for (const key of ['promotion.write', 'promotion.sent', 'promotion.review', 'promotion.publication', 'promotion.existing']) assert(keys.includes(key), `운영총괄 설정에 ${key} 누락`);
-      for (const [key, label] of [['daily_work.manage', '업무·일정관리'], ['strategy.reports', '전략·경영관리'], ['logistics.manage', '매출·정산관리'], ['employee.manage', '인사·근태관리'], ['homepage.content', '홍보·홈페이지']]) {
+      for (const [key, label] of [['daily_work.manage', '업무·일정관리'], ['strategy.reports', '전략·경영관리'], ['logistics.manage', '매출·정산관리'], ['employee.manage', '인사·근태관리'], ['promotion.write', '홍보·홈페이지']]) {
         const group = checklist.querySelector(`input[value="${key}"]`)?.closest('fieldset');
         assert(group?.querySelector('legend')?.textContent === label, `설정의 ${label} 분류에 ${key} 누락`);
       }

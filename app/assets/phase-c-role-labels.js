@@ -25,7 +25,6 @@
   document.addEventListener('taejang-app-ready', () => setTimeout(sync, 0));
   document.addEventListener('taejang-dashboard-refresh', () => setTimeout(sync, 0));
   document.addEventListener('taejang-open-promotion-workspace', () => setTimeout(sync, 0));
-  document.addEventListener('taejang-open-homepage-content', () => setTimeout(sync, 0));
 
   const start = () => {
     const shell = document.getElementById('desktop-app-shell');

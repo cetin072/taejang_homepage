@@ -25,25 +25,6 @@
 .dashboard-intro--duplicate-title h2 { display: none; }
 .dashboard-intro--duplicate-title .eyebrow { margin-bottom: 8px; }
 
-.homepage-change-form-wrap { max-width: 920px; }
-.homepage-change-card { min-height: auto; }
-.homepage-change-card .homepage-change-proposed,
-.homepage-change-decision {
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: #f4f7f4;
-  white-space: pre-wrap;
-}
-.homepage-change-image {
-  display: block;
-  width: min(100%, 520px);
-  max-height: 340px;
-  object-fit: cover;
-  border-radius: 12px;
-  border: 1px solid var(--app-border);
-}
-.homepage-change-form-wrap .quick-links { margin: 4px 0; }
-
 @media (max-width: 900px) {
   .role-simulation-switcher {
     left: max(14px, env(safe-area-inset-left)) !important;
@@ -108,9 +89,4 @@
     font-weight: 850 !important;
   }
   .qa-account-dialog__actions [data-persona-open] { order: -1; }
-}
-
-@media (max-width: 620px) {
-  .homepage-change-form-wrap { padding: 16px; }
-  .homepage-change-image { width: 100%; }
 }

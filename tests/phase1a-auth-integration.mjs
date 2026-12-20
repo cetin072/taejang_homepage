@@ -443,20 +443,29 @@ const leadArchiveAttempt = await rpc('archive_employee', lead.token, {
 });
 check(!leadArchiveAttempt.ok, 'promotion lead cannot perform final Employee archive');
 
-const ordinaryHomepageRequest = await rpc('create_homepage_slot_change_request', worker.token, {
-  p_slot_key: 'home.hero.title', p_proposed_text: '권한 없는 변경', p_reason: 'CI 일반직원 차단',
-});
-check(!ordinaryHomepageRequest.ok, 'ordinary worker cannot create a homepage slot request');
-const homepageRequest = await rpc('create_homepage_slot_change_request', lead.token, {
-  p_slot_key: 'home.hero.title', p_current_summary: '기존 제목', p_proposed_text: 'CI 승인된 홈페이지 제목', p_reason: 'CI 운영팀장 홈페이지 변경',
-});
-check(homepageRequest.ok && homepageRequest.data?.request_id, 'promotion lead creates an allow-listed homepage slot request');
-equal(sql("select count(*) from public.homepage_live_overrides where slot_key = 'home.hero.title'"), '0', 'homepage remains unchanged before operations approval');
+const homepageState = () => sql("select jsonb_build_array((select count(*) from public.homepage_change_requests), (select to_jsonb(o) from public.homepage_live_overrides o where slot_key = 'home.hero.title'))");
+const originalHomepage = homepageState();
+for (const actor of [worker, lead, admin]) {
+  const request = await rpc('create_homepage_slot_change_request', actor.token, {
+    p_slot_key: 'home.hero.title', p_current_summary: '기존 제목', p_proposed_text: 'CI 변경 차단', p_reason: 'CI 홈페이지 편집 종료',
+  });
+  check(!request.ok, 'retired homepage requests are blocked for workers, leads and operations');
+}
 const homepageApproval = await rpc('review_homepage_change_request', admin.token, {
-  p_request_id: homepageRequest.data.request_id, p_action: 'approve', p_comment: 'CI 승인',
+  p_request_id: '00000000-0000-0000-0000-000000000001', p_action: 'approve', p_comment: 'CI 차단',
 });
-equal(homepageApproval.data?.status, 'approved', 'operations manager approves the homepage slot request');
-equal(sql("select text_value from public.homepage_live_overrides where slot_key = 'home.hero.title'"), 'CI 승인된 홈페이지 제목', 'homepage approval writes the canonical live override source');
+check(!homepageApproval.ok, 'operations cannot approve retired homepage requests');
+const blockedProcedures = sql(`
+  select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace
+    and p.proname in ('get_homepage_content_slots', 'create_homepage_slot_change_request',
+      'get_homepage_change_requests', 'review_homepage_change_request', 'save_homepage_slot_override',
+      'delete_homepage_slot_override', 'save_homepage_live_override', 'delete_homepage_live_override',
+      'get_homepage_live_overrides_admin')
+    and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+    and not has_function_privilege('anon', p.oid, 'EXECUTE')`);
+equal(blockedProcedures, '9', 'all nine retired editor functions deny client execution');
+equal(homepageState(), originalHomepage, 'requests and the published hero remain unchanged');
+check((await rpc('get_public_homepage_overrides', null, {})).ok, 'public homepage values remain readable');
 
 const linkedUser = await signUp('phase1a-linked-employee@example.test', '테스트 연결 직원');
 const linkedEmployee = await rpc('create_employee', admin.token, {

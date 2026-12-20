@@ -113,7 +113,6 @@
   document.addEventListener('taejang-dashboard-refresh', showDashboard, true);
   document.addEventListener('taejang-open-employee-management', showDashboard, true);
   document.addEventListener('taejang-open-promotion-workspace', showDashboard, true);
-  document.addEventListener('taejang-open-homepage-content', showDashboard, true);
   document.addEventListener('taejang-open-account-approval', showDashboard, true);
   document.addEventListener('taejang-open-platform-settings', showDashboard, true);
 

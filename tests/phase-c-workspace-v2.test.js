@@ -140,20 +140,15 @@ test('highest-authority role preset remains server-enforced inside employee scre
   assert.doesNotMatch(sql, /update public\.profile_roles/);
 });
 
-test('promotion and homepage image uploads use declarative restricted promotion-media storage', () => {
+test('promotion image uploads use declarative restricted promotion-media storage', () => {
   const source = fs.readFileSync(v2Path, 'utf8');
-  const homepage = fs.readFileSync(issue146Path, 'utf8');
+  const shared = fs.readFileSync(issue146Path, 'utf8');
+  assert.doesNotMatch(shared, /openHomepageSlots|uploadHomepageImage/);
+  assert.match(shared, /deletePromotionMediaObjects/);
   assert.match(source, /storage\/v1\/object\/promotion-media/);
   assert.match(source, /storage\/v1\/object\/public\/promotion-media/);
   assert.match(source, /await optimizer\.optimizeForUpload\(file\)/);
   assert.doesNotMatch(source, /openHomepageManagement|HOMEPAGE_PAGES/);
-  assert.match(homepage, /openHomepageSlots/);
-  assert.match(homepage, /storage\/v1\/object\/promotion-media/);
-  assert.match(homepage, /storage\/v1\/object\/public\/promotion-media/);
-  assert.match(homepage, /await optimizer\.optimizeForUpload\(file\)/);
-  assert.match(homepage, /file\.accept = 'image\/jpeg,image\/png,image\/webp,image\/gif'/);
-  assert.match(homepage, /create_homepage_slot_change_request/);
-
   const config = fs.readFileSync(configPath, 'utf8');
   assert.match(config, /\[storage\]\s+enabled = true/s);
   assert.match(config, /\[storage\.buckets\.promotion-media\]/);

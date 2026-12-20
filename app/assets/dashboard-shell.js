@@ -38,7 +38,6 @@
     '근태·급여관리':'payroll.manage',
     '직원관리 요청':'employee.change-requests',
     '팀 직원 관리':'employee.team',
-    '홈페이지 수정 승인':'homepage.change-approval',
     '오늘 출근부':'attendance.view',
     '공지 등록':'notice.manage',
     '공지 관리':'notice.manage'
@@ -87,18 +86,6 @@
     const api = window.TaejangPublicationAdmin?.openPublicationAdmin;
     if (typeof api === 'function') return api();
     window.TaejangFeatureHealth?.showFailure?.('기존 글 관리 기능');
-  }
-  function openHomepageManagement() {
-    closeSidebar();
-    const canonical = window.TaejangIssue146?.openHomepageSlots;
-    if (typeof canonical === 'function') return canonical();
-    window.TaejangFeatureHealth?.showFailure?.('홈페이지 내용 관리 기능');
-  }
-  function openHomepageDirect() {
-    closeSidebar();
-    const api = window.TaejangOperationsHomepageDirect?.open;
-    if (typeof api === 'function') return api();
-    window.TaejangFeatureHealth?.showFailure?.('홈페이지 직접 수정 기능');
   }
   function openAttendance() {
     closeSidebar();
@@ -294,16 +281,6 @@
         key: 'promotion.existing',
         label: '공개 홍보글 관리',
         run: openExistingPromotion
-      },
-      {
-        key: 'homepage.content',
-        label: '홈페이지 내용 관리',
-        run: openHomepageManagement
-      },
-      {
-        key: 'homepage.direct',
-        label: '홈페이지 직접 수정',
-        run: openHomepageDirect
       },
       {
         key: 'notice.manage',

@@ -42,7 +42,6 @@
     '근태·급여관리':'payroll.manage',
     '직원관리 요청':'employee.manage', 'employee.change-requests':'employee.manage',
     '팀 직원 관리':'employee.manage', 'employee.team':'employee.manage',
-    '홈페이지 수정 승인':'homepage.content', 'homepage.change-approval':'homepage.content',
     '오늘 출근부':'attendance.view', 'attendance.today':'attendance.view',
     '공지 등록':'notice.manage',
     '공지 관리':'notice.manage'
