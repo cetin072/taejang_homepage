@@ -51,7 +51,11 @@ try{
   assert.equal(await page.locator('.sw-row[open]').getAttribute('data-site'),'baromulryu');
   await btn('확인 필요만 보기').click();assert.equal(await page.locator('.sw-row').count(),2);
   await btn('전체 보기').click();
-  await btn('지금 점검').click();
+  await page.locator('.sw-tasks button').filter({hasText:'초코팡팡'}).click();
+  assert.equal(await page.getByRole('link',{name:/티스토리 글 관리/}).getAttribute('href'),'https://chocoff.tistory.com/manage/posts/');
+  assert.equal(await page.getByRole('link',{name:/정기 점검 실행 내역/}).count(),1);
+  assert.equal(await page.locator('a[href$="scheduled-publish.yml"]').count(),3);
+  await btn('접속 상태 점검').click();
   await page.getByText(/접속 상태 갱신 완료/).waitFor();
   await page.getByText(/실패 · 873ms · /).waitFor();
   await page.locator('.sw-row>summary').first().click();
@@ -63,8 +67,9 @@ try{
   if(process.env.SITE_QA_DIR)await page.screenshot({path:process.env.SITE_QA_DIR+'/'+width+'.png',fullPage:true});
   data.owner=false;
   await btn('저장값 다시 보기').click();
-  await btn('지금 점검').waitFor({state:'hidden'});
+  await btn('접속 상태 점검').waitFor({state:'hidden'});
   assert.equal(await btn('확인 기록 저장').count(),0);
+  assert.equal(await page.locator('a[href*="manage/posts"],a[href*="actions/workflows/"],a[href*="knowledge-drafts"]').count(),0);
   assert.deepEqual(errors,[]);
   console.log('PASS',width);
   await page.close();
