@@ -10,7 +10,15 @@ export function validateProposal(pr, files, authors, repository) {
       !/^automation\/official-archive-[\w-]+$/.test(pr.headRefName) ||
       files.some(file => file !== DATA) || !files.length ||
       !authors.length || authors.some(author => author !== BOT)) {
-    throw Error('PENDING_REVIEW: archive PR has human changes, is Ready, or is not a bot-only data proposal; leave it untouched.');
+    const failures = [];
+    if (!pr.isDraft) failures.push('NOT_DRAFT');
+    if (pr.state !== 'OPEN') failures.push('NOT_OPEN');
+    if (pr.author?.login !== 'github-actions[bot]') failures.push('AUTHOR');
+    if (pr.headRepositoryOwner?.login + '/' + pr.headRepository?.name !== repository) failures.push('REPOSITORY');
+    if (!/^automation\/official-archive-[\w-]+$/.test(pr.headRefName)) failures.push('BRANCH');
+    if (files.some(file => file !== DATA) || !files.length) failures.push('FILES');
+    if (!authors.length || authors.some(author => author !== BOT)) failures.push('COMMIT_AUTHOR');
+    throw Error('PENDING_REVIEW: ' + failures.join(', ') + '; leave it untouched.');
   }
 }
 export function prepare(run = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8' }).trim(), env = process.env) {
@@ -30,11 +38,23 @@ export function prepare(run = (cmd, args) => execFileSync(cmd, args, { encoding:
   run('git', ['config', 'user.email', BOT]);
   run('git', ['switch', '-c', pr.headRefName, pr.headRefOid]);
   // Keep current collector/tests and all pending archive entries. Conflicts fail closed.
-  run('git', ['merge', '--no-edit', 'origin/main']);
+  try {
+    run('git', ['merge', '--no-edit', 'origin/main']);
+  } catch (cause) {
+    throw Error('PENDING_REVIEW: MERGE_FAILED; inspect the pending Draft and main before retrying.', { cause });
+  }
   return { branch: pr.headRefName, number: pr.number, head: pr.headRefOid };
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const result = prepare();
+  let result;
+  try { result = prepare(); }
+  catch (error) {
+    const reason = error.message.startsWith('PENDING_REVIEW:') ? error.message.split(';')[0] : 'PREPARE_FAILED';
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+      '### Archive preparation stopped\n' + reason + '\nCollection not started. Existing Draft preserved.\n');
+    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'stop=' + reason + '\n');
+    throw error;
+  }
   if (process.env.GITHUB_OUTPUT) for (const [key, value] of Object.entries(result)) {
     appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${value}\n`);
   }

@@ -119,6 +119,7 @@ export const testGroups = Object.freeze({
     'tests/naver-blog-archive.test.js',
     'tests/official-archive-sync.test.mjs',
     'tests/prepare-official-archive.test.mjs',
+    'tests/official-archive-status.test.mjs',
     'tests/localize-official-thumbnails.test.mjs',
     'tests/public-static-fallback.test.js',
     'tests/featured-stories.test.mjs',

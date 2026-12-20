@@ -140,3 +140,15 @@ test('OIDC scope binds owner, workflow and branch, payload cannot override site'
  assert.equal(validate('barogyesan',data).id,undefined);
  assert.throws(()=>validate('barogyesan',{...data,latest:{url:'https://example.com/',title:'wrong',at:'2026-12-18'}}));
 });
+
+test('A successful run cannot hide zero stock, delayed publication or missing source',async()=>{
+ const {followUp}=await import('../app/assets/site-dashboard.mjs');
+ const site={alerts:['원고 소진'],health:{status:'정상'},sitemap:{},run:{status:'완료'},publication:{status:'예약 없음'},ads:{},latest:{},stock:0,repo:'x',sourceAt:new Date().toISOString()};
+ const list=()=>warnings({reviews:[]},site);
+ assert.deepEqual(list(),['원고 소진']);
+ assert.match(followUp(site,list()),/보충/);
+ site.publication.status='발행 지연';
+ assert.match(followUp(site,list()),/누락/);
+ site.sourceAt=null;
+ assert.match(followUp(site,list()),/수신/);
+});

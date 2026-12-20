@@ -47,6 +47,8 @@ try{
   });
   const btn=name=>page.getByRole('button',{name,exact:true});
   assert.equal(await page.locator('.sw-row').count(),5);
+  await page.locator('.sw-tasks button').filter({hasText:'바로물류'}).click();
+  assert.equal(await page.locator('.sw-row[open]').getAttribute('data-site'),'baromulryu');
   await btn('확인 필요만 보기').click();assert.equal(await page.locator('.sw-row').count(),2);
   await btn('전체 보기').click();
   await btn('지금 점검').click();
