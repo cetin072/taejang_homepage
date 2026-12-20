@@ -47,15 +47,15 @@ test('team lead new employee requests are server-limited to strictly subordinate
   assert.doesNotMatch(updateBlock, /private_team_lead_can_assign_position/);
 });
 
-test('canonical Issue 146 owner owns homepage compare, upload, and approval UX', () => {
-  assert.match(homepage, /function openHomepageSlots/);
-  assert.match(homepage, /document\.createElement\('iframe'\)/);
-  assert.match(homepage, /'변경 전'/);
-  assert.match(homepage, /'변경 후'/);
-  assert.match(homepage, /수정 이유/);
-  assert.match(homepage, /create_homepage_slot_change_request/);
-  assert.match(homepage, /운영총괄에게 상신/);
-  assert.match(homepage, /review_homepage_change_request/);
+test('ERP page editing is retired and shared archive and account tools remain', () => {
+  assert.doesNotMatch(homepage, /openHomepageSlots|uploadHomepageImage|create_homepage_slot_change_request|review_homepage_change_request/);
+  assert.match(homepage, /openPromotionArchive/);
+  assert.match(homepage, /openOperationsSafety/);
+  const { registry } = loadNavigationContract();
+  for (const key of ['homepage.content', 'homepage.direct']) assert.ok(!registry.byKey(key));
+  for (const key of ['promotion.write', 'promotion.review', 'promotion.revision', 'promotion.sent', 'promotion.publication', 'promotion.existing', 'public.homepage']) {
+    assert.ok(registry.byKey(key), key);
+  }
   assert.doesNotMatch(workspace, /openHomepageManagement|HOMEPAGE_PAGES/);
 });
 
