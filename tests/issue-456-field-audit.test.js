@@ -16,7 +16,7 @@ test('staff management has one surface: no redundant survey entry or loading',()
   assert.doesNotThrow(()=>new vm.Script(read('app/assets/employee-management-views.js')));
   assert.doesNotMatch(controller,/📋 직원 현장 전수조사|TaejangEmployeeFieldAudit\?\.open/);
   assert.doesNotMatch(boot,/assets\/employee-field-audit\.js', 'employee-field-audit'/);
-  assert.match(controller,/TaejangEmployeeManagement = \{ openEmployeeManagement, uploadEmployeePhoto \}/);
+  assert.match(controller,/TaejangEmployeeManagement = \{ openEmployeeManagement, openSupportWorkspace, uploadEmployeePhoto \}/);
   assert.match(boot,/assets\/employee-management\.js', 'employee-management'/);
   assert.match(read('app/assets/employee-management-views.js'),/앱 설치 및 현장 확인/);
   assert.match(read('app/assets/employee-management-views.js'),/주민등록번호 등록·조회/);
@@ -74,3 +74,4 @@ test('lead resident access is single-employee and Vault-backed without salary es
   assert.match(controller,/update_employee_field_audit_basic/);
   assert.match(read('app/assets/employee-management-views.js'),/현장 확인 저장/);
 });
+
