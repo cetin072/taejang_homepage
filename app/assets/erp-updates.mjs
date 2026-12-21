@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:"20261222-sidebar", date:"2026-12-22", title:"사이드바 접기", roles:updateRoles,
+    summary:"PC는 왼쪽 위 « 버튼으로 메뉴를 접고, 모바일은 카테고리만 보기를 누르세요. 원하는 카테고리를 선택하면 하위 메뉴가 펼쳐집니다.",
+    menu:"erp.updates", menuLabel:"ERP 업데이트"
+  },
+  {
     key:'20261221-update-center', date:'2026-12-21', title:'업데이트 센터 사용법',
     roles:updateRoles, summary:'할 일은 처리 후 완료 보고를, 안내는 읽고 확인을 누르세요. 제목을 누르면 세부 내용이 열립니다.',
     menu:'erp.updates', menuLabel:'ERP 업데이트'
