@@ -148,8 +148,8 @@ try {
   const mobileOrder = () => mobile.locator('#app-nav > [data-nav-section="work-schedule"]').evaluateAll(
     rows=>rows.map(row=>row.dataset.menuKey)
   );
-  const reordered = ['notice.manage','daily_work.manage','daily_briefing.manage'];
-  assert.deepEqual(await mobileOrder(),reordered,'touch should move the first item after the target');
+  const reordered = ['erp.updates','notice.manage','daily_work.manage','daily_briefing.manage'];
+  assert.deepEqual(await mobileOrder(),reordered,'touch should move daily work after notices while preserving updates');
   await mobile.keyboard.press('Escape');
   await mobile.locator('#sidebar-toggle[aria-expanded="false"]').waitFor({state:'attached'});
   await mobile.getByRole('button',{name:'메뉴 순서 저장'}).tap();
