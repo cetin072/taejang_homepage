@@ -830,12 +830,13 @@ async function browserPass(){
    };
    await mount(director);
    const tools=page.getByRole('button',{name:'업무 도구'});
-   if(width===360){
+   {
     assert.equal(await tools.getAttribute('aria-expanded'),'false');
     await tools.click();await fits();
     assert.equal(await page.getByRole('button',{name:'경영분석'}).isVisible(),true);
     await tools.click();
-   }else assert.equal(await page.getByRole('button',{name:'경영분석'}).isVisible(),true);
+    assert.equal(await page.getByRole('button',{name:'경영분석'}).isVisible(),false);
+   }
    const dateAfter=days=>new Date(Date.parse(baseDay)+days*86400000).toISOString().slice(0,10);
    const baseDay=(await call('board')).today;
    const count=()=>page.locator('[data-kind=all] strong').innerText();

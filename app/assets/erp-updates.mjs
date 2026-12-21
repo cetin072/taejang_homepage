@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261222-director-queue', date:'2026-12-22', title:'대시보드 우선 업무', roles:['operations_manager'],
+    summary:'상태별 건수를 눌러 업무를 골라 보세요. 경영분석과 업무 보고는 업무 도구에 있습니다.',
+    menu:'dashboard', menuLabel:'대시보드'
+  },
+  {
     key:"20261222-sidebar", date:"2026-12-22", title:"사이드바 접기", roles:updateRoles,
     summary:"PC는 왼쪽 위 « 버튼으로 메뉴를 접고, 모바일은 카테고리만 보기를 누르세요. 원하는 카테고리를 선택하면 하위 메뉴가 펼쳐집니다.",
     menu:"erp.updates", menuLabel:"ERP 업데이트"
