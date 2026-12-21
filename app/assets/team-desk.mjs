@@ -157,7 +157,7 @@ export async function mountDesk(anchor){
   root.dataset.ready='true';
   draw();
  }
- let filter='all',team='all';
+ let filter='all',team='all',toolsOpen=false;
  // Browser preference only. No task content or RPC changes.
  const pinKey=id=>'team-desk:always:'+uid+':'+id;
  function pinned(id){
@@ -248,7 +248,9 @@ export async function mountDesk(anchor){
   if(!director)row.append(button('구매 요청',()=>buyForm('request')));
   if(director||board.seat==='office')row.append(button('인사·행정',officeDesk));
   const tip=el('span','구매 현황 확인 중…');
-  row.append(tip);bar.querySelector('.td-metrics').before(row);
+  row.append(tip);
+  if(director)bar.querySelector('.td-rows').after(row);
+  else bar.querySelector('.td-metrics').before(row);
   if(director){
    const usage=el('span','사진 용량 확인 중…','td-note');
    usage.setAttribute('role','status');row.append(usage);
@@ -258,7 +260,7 @@ export async function mountDesk(anchor){
     const size=(value.bytes/1000000).toFixed(1);
     usage.textContent='사진 '+size+' / 500MB'+(value.blocked?' · 신규 사진 중단':value.warning?' · 용량 주의, 450MB부터 사진 제한':'');
     if(value.retry)usage.textContent+=' · 사진 저장소 재시도 중';
-    if(value.warning||value.retry)usage.className='td-attention';
+    if(value.warning||value.retry||value.blocked)usage.className='td-attention';
    }).catch(()=>{usage.textContent='사진 용량 확인 불가'});
   }
   const snapshot=board;
@@ -266,6 +268,11 @@ export async function mountDesk(anchor){
   snapshot.buyCounts.then(counts=>{
    if(!valid()||!row.isConnected)return;
    const {pending,approved,held}=counts;
+   if(director&&pending>0){
+    const approvals=button('구매 승인 '+pending+'건',openPurchases);
+    approvals.classList.add('td-buy-alert');
+    bar.querySelector('.td-tools h3').after(approvals);
+   }
    tip.textContent=[pending&&(director?'구매 승인 필요 ':'구매 승인 대기 ')+pending+'건',approved&&'구매 진행 '+approved+'건',held&&'카드 미반납 '+held+'건'].filter(Boolean).join('  ·  ')||'진행 중인 구매 없음';
    if(director&&pending||!director&&approved||held)tip.className='td-attention';
   }).catch(()=>{tip.textContent='구매 현황 미확인 · 새로고침해 주세요.'});
@@ -668,15 +675,33 @@ export async function mountDesk(anchor){
   ];
   const head=el('div','','td-head'),metrics=el('div','','td-metrics'),rows=el('div','','td-rows');
   const title=el('h2',director?'팀 업무 현황':seats[board.seat]+' 업무');
-  head.append(title,button('새로고침',refresh),button('업무 보고',()=>run(async()=>{
+  root.classList.toggle('td-director',director);
+  const tools=director?el('div','','td-utilities'):head;
+  head.append(title);
+  tools.append(button('새로고침',refresh),button('업무 보고',()=>run(async()=>{
    await update();if(valid())reportDesk();
-  })),button('반복 업무',rules),button('업무 등록',()=>create(),true));
-  if(director)head.insertBefore(button('경영분석',()=>run(openFlow)),head.children[3]);
-  if(director)head.insertBefore(button('전무 비서',()=>run(openAssistant)),head.lastElementChild);
+  })));
+  if(director)tools.append(button('경영분석',()=>run(openFlow)));
+  tools.append(button('반복 업무',rules));
+  if(director){
+   tools.append(button('전무 비서',()=>run(openAssistant)));
+   const toggle=button('업무 도구',()=>{
+    toolsOpen=!toolsOpen;
+    toggle.setAttribute('aria-expanded',String(toolsOpen));
+   });
+   toggle.classList.add('td-tools-toggle');
+   toggle.setAttribute('aria-expanded',String(toolsOpen));
+   head.append(toggle,tools);
+  }
+  head.append(button('업무 등록',()=>create(),true));
+  metrics.setAttribute('role','group');
+  metrics.setAttribute('aria-label','업무 상태별 보기');
   for(const [id,label,items] of filters){
    const b=button('',()=>{filter=id;draw();bar.querySelector('[aria-pressed=true]')?.focus({preventScroll:true})});
    b.className='td-metric';b.dataset.kind=id;b.setAttribute('aria-pressed',String(filter===id));
-   b.append(el('span',label),el('strong',String(items.filter(t=>team==='all'||t.seat===team).length)));
+   const count=items.filter(t=>team==='all'||t.seat===team).length;
+   b.classList.toggle('td-zero',!count);
+   b.append(el('span',label),el('strong',String(count)));
    metrics.append(b);
   }
   const toolbar=el('div','','td-tools');
@@ -1275,6 +1300,14 @@ export async function mountDesk(anchor){
   board.careCounts.then(s=>{
    if(!s||!valid()||!footer.isConnected)return;
    weekly.textContent='주간 면담 · '+(s.total-s.pending)+'/'+s.total+'명';
+   if(director&&s.total>0&&s.pending>=0&&s.pending<=s.total){
+    const progress=el('span','','td-flow-track');
+    const fill=el('span');
+    fill.style.width=((s.total-s.pending)*100/s.total)+'%';
+    progress.setAttribute('aria-hidden','true');
+    progress.append(fill);
+    weekly.append(progress);
+   }
    next.textContent='후속 조치 · '+s.open+'건';
    if(s.due){next.append(el('span','오늘까지 '+s.due+'건','td-deadline'))}
   });

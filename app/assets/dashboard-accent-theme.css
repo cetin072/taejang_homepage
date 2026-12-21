@@ -159,10 +159,6 @@
 }
 @media screen {
   .dashboard-pending-links { display:flex; grid-column:1/-1; flex-wrap:wrap; gap:8px; margin-top:6px; }
-  #desktop-app-shell .dashboard-pending-links button.button {
-    min-height:44px; padding:8px 12px; color:#79400b; background:#fff6e8; border:1px solid #e4bd83; font-size:.94rem;
-  }
-  #desktop-app-shell .dashboard-pending-links .button:hover { background:#ffe7bf; }
   .dashboard-home-heading:has(.dashboard-layout-actions button + button) .dashboard-pending-links { display:none; }
 }
 @media screen and (max-width:620px) {
@@ -171,4 +167,41 @@
   }
   #desktop-app-shell .dashboard-home-heading > .eyebrow { word-break:keep-all; }
   #desktop-app-shell .dashboard-pending-links .button { flex:1 1 auto; width:auto; }
+}
+
+/* Keep the task name and its count on one scan line, even on narrow screens. */
+@media screen {
+  #desktop-app-shell .dashboard-pending-links {
+    align-items:center; gap:8px; color:var(--app-text);
+  }
+  #desktop-app-shell .dashboard-pending-links strong { margin-right:4px; font-size:.94rem; }
+  #desktop-app-shell .dashboard-pending-links button.button {
+    display:inline-flex; align-items:center; justify-content:space-between; gap:12px;
+    min-height:44px; padding:8px 12px; font-size:.94rem; background:#fff; border:1px solid var(--app-border); color:var(--app-text);
+  }
+  #desktop-app-shell .dashboard-pending-links button.button:hover { background:#fff6e8; }
+  #desktop-app-shell .dashboard-pending-links b {
+    border-radius:6px; background:#fff0d8; color:#834006; padding:2px 8px; white-space:nowrap;
+  }
+  #desktop-app-shell .dashboard-grid:not([data-layout-editing="1"]) > .dashboard-card[data-dashboard-card-key]:is([data-pending="1"],[data-state="error"],[data-state="forbidden"]) {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
+    gap:6px 12px; padding:16px; min-height:0; grid-template-rows:auto auto 1fr auto;
+  }
+  #desktop-app-shell .dashboard-grid > .dashboard-card:is([data-pending="1"],[data-state="error"],[data-state="forbidden"]) {
+    & > .status-label { justify-self:start; }
+    & > h3 { grid-column:1; word-break:keep-all; overflow-wrap:anywhere; }
+    & > .dashboard-value { grid-area:1/2/3/3; font-size:1.75rem; font-variant-numeric:tabular-nums; }
+    & > p:not(.dashboard-value) { grid-column:1/-1; font-size:.94rem; word-break:keep-all; }
+    & > button.button { grid-column:1/-1; margin-top:5px; width:100%; min-height:44px; }
+  }
+  #desktop-app-shell .dashboard-grid > .dashboard-card[data-dashboard-card-key="payroll.manage"] > button.button { width:100%; }
+  #desktop-app-shell .dashboard-grid > .dashboard-card:is([data-state="error"],[data-state="forbidden"]) {
+    border-top:3px solid #b43b38;
+    & > .status-label { background:#fff0ee; color:#9d302a; }
+    & > h3 { grid-column:1/-1; }
+  }
+}
+@media screen and (max-width:620px) {
+  #desktop-app-shell .dashboard-pending-links strong { flex-basis:100%; }
+  #desktop-app-shell .dashboard-pending-links button.button { flex:1 1 9rem; gap:6px; padding-inline:8px; }
 }

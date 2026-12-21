@@ -7,7 +7,7 @@
   const canOnboard = () => app()?.hasCapabilityContract?.()
     ? Boolean(app()?.can?.('employee.onboard'))
     : ['promotion_lead', 'operations_manager'].includes(route());
-  let dashboardSyncing = false;
+  const syncingGrids = new WeakSet();
 
   const el = (tag, text, className) => {
     const node = document.createElement(tag);
@@ -353,7 +353,8 @@
       );
 
       const grid = el('section', null, 'phase-c-signup-approval-grid');
-      const rows = Array.isArray(requests) ? requests : [];
+      if (!Array.isArray(requests)) throw new Error('Invalid signup request list');
+      const rows = requests;
       if (!rows.length) grid.append(el('p', '현재 승인할 신입 가입 요청이 없습니다.', 'empty'));
       rows.forEach(profile => grid.append(requestCard(profile, { ...(options || {}), existing_employees: existingEmployees || [] })));
       target.replaceChildren(intro, grid);
@@ -364,17 +365,20 @@
 
   async function syncDashboard() {
     const target = main();
-    if (!target || !canOnboard() || dashboardSyncing) return;
+    if (!target || !canOnboard()) return;
     const heading = target.querySelector('.dashboard-intro h2')?.textContent || '';
     if (!heading.includes('대시보드') || target.querySelector('[data-phase-c-account-approval-card]')) return;
     const grid = target.querySelector('.dashboard-grid');
-    if (!grid) return;
-
-    dashboardSyncing = true;
+    if (!grid || syncingGrids.has(grid)) return;
+    const visible = () => grid.isConnected && canOnboard()
+      && window.TaejangMenuAuthority?.allowed('account.approval', true) !== false;
+    if (!visible()) return;
+    syncingGrids.add(grid);
     try {
       const requests = await app().rpc('list_employee_signup_requests');
-      const rows = Array.isArray(requests) ? requests : [];
-      if (!rows.length || !grid.isConnected || !canOnboard()) return;
+      if (!Array.isArray(requests)) throw new Error('Invalid signup request list');
+      const rows = requests;
+      if (!rows.length || !visible()) return;
       const card = el('article', null, 'dashboard-card');
       card.dataset.phaseCAccountApprovalCard = '1';
       card.dataset.pending = '1';
@@ -382,12 +386,25 @@
       card.append(el('span', '승인 필요', 'status-label'), el('h3', '신입 가입 승인'));
       card.append(el('p', rows.length + '건', 'dashboard-value'));
       card.append(el('p', '기존 직원번호와 신청 정보를 대조하고, 직원 기록 중복 없이 앱 계정을 연결합니다.'));
-      card.append(button('가입 승인 열기', openAccountApproval, true));
+      card.append(button('가입 승인 열기', () => window.TaejangDashboard.openMenu('account.approval'), true));
       grid.prepend(card);
     } catch {
-      // Dashboard remains usable if signup summary is unavailable.
+      if (!visible()) return;
+      const warning = el('article', null, 'dashboard-card');
+      warning.dataset.state = 'error';
+      warning.dataset.phaseCAccountApprovalCard = '1';
+      warning.dataset.dashboardCardKey = 'account.signup-requests';
+      warning.append(el('span', '조회 실패', 'status-label'), el('h3', '신입 가입 승인'));
+      const message = el('p', '가입 요청을 불러오지 못했습니다.');
+      message.setAttribute('role', 'status');
+      warning.append(message, button('다시 조회', () => {
+        warning.remove();
+        void syncDashboard();
+      }, true));
+      warning.querySelector('button').setAttribute('aria-label', '가입 요청 다시 조회');
+      grid.prepend(warning);
     } finally {
-      dashboardSyncing = false;
+      syncingGrids.delete(grid);
     }
   }
 
