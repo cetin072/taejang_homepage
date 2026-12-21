@@ -292,10 +292,10 @@ test('central navigation derives one order and the seven work categories from th
   const inSection = key => plain(registry.items()).filter(item => registry.sectionForItem(item)?.key === key).map(item => item.key);
   assert.deepEqual(inSection('sales-settlement'), ['erp_sales.manage', 'erp_sales.quotation', 'logistics.manage']);
   assert.deepEqual(inSection('people-attendance'), [
-    'employee.manage', 'employee.organization', 'employee.new', 'account.approval', 'attendance.view', 'attendance.correct',
+    'employee.manage', 'employee.support_assignments', 'employee.organization', 'employee.new', 'account.approval', 'attendance.view', 'attendance.correct',
     'leave.manage', 'payroll.manage', 'payslip.issue'
   ]);
-  assert.deepEqual(inSection('work-schedule'), ['daily_work.manage', 'notice.manage', 'daily_briefing.manage']);
+  assert.deepEqual(inSection('work-schedule'), ['erp.updates', 'daily_work.manage', 'notice.manage', 'daily_briefing.manage']);
   assert.deepEqual(inSection('strategy'), ['strategy.sites', 'strategy.reports']);
   assert.deepEqual(inSection('crm'), [], 'planned CRM must not create unusable menu entries');
 });
@@ -303,8 +303,8 @@ test('central navigation derives one order and the seven work categories from th
 test('menu regrouping preserves every active canonical destination and restricted role contract', () => {
   const { registry, plain } = loadNavigationContract();
   const expectedKeys = [
-    'dashboard', 'daily_work.manage', 'strategy.sites', 'strategy.reports', 'erp_sales.manage', 'erp_sales.quotation',
-    'logistics.manage', 'erp_sales.contracts', 'monthly_client_documents.manage', 'employee.manage', 'employee.organization',
+    'dashboard', 'erp.updates', 'daily_work.manage', 'strategy.sites', 'strategy.reports', 'erp_sales.manage', 'erp_sales.quotation',
+    'logistics.manage', 'erp_sales.contracts', 'monthly_client_documents.manage', 'employee.manage', 'employee.support_assignments', 'employee.organization',
     'employee.new', 'account.approval', 'attendance.view', 'attendance.correct', 'leave.manage',
     'payroll.manage', 'payslip.issue', 'notice.manage', 'daily_briefing.manage', 'promotion.write',
     'promotion.review', 'promotion.revision', 'promotion.sent', 'promotion.publication', 'promotion.existing',
@@ -315,6 +315,10 @@ test('menu regrouping preserves every active canonical destination and restricte
   assert.deepEqual(plain(registry.byKey('erp_sales.manage').visibleRoles), ['operations_manager']);
   assert.deepEqual(plain(registry.byKey('payroll.manage').visibleRoles), ['operations_manager']);
   assert.deepEqual(plain(registry.byKey('logistics.manage').visibleRoles), ['department_lead', 'promotion_lead', 'operations_manager', 'ceo']);
+  assert.deepEqual(plain(registry.byKey('employee.support_assignments').visibleRoles), ['operations_manager']);
+  assert.deepEqual(plain(registry.byKey('employee.support_assignments').capabilities), []);
+  assert.equal(registry.visibleForRole('erp.updates','promotion_lead'), true);
+  assert.equal(registry.visibleForRole('erp.updates','general_worker'), false);
   assert.equal(registry.byKey('promotion.publication').roleLabels.operations_manager, '발행 현황');
   assert.equal(registry.byKey('platform.settings').locked, true);
   assert.ok(plain(registry.items()).filter(item => item.public).every(item => item.locked));
@@ -434,4 +438,31 @@ test('attendance navigation is capability-driven with legacy role fallback only'
   assert.match(attendanceAdmin, /attendance\.admin_view/);
   assert.match(attendanceAdmin, /hasCapabilityContract/);
   assert.match(attendanceAdmin, /'출근부'/);
+});
+
+
+test('ERP update catalog separates read status from action completion by staff role', async () => {
+  const {erpUpdates,updateRoles}=await import('../app/assets/erp-updates.mjs');
+  const {entriesForRole,receiptState,pendingCounts}=await import('../app/assets/erp-update-center.mjs');
+  const {registry}=loadNavigationContract();
+  assert.equal(new Set(erpUpdates.map(u=>u.key)).size,erpUpdates.length);
+  for(const update of erpUpdates){
+    assert.match(update.key,/^[0-9]{8}-[a-z0-9-]{1,64}$/);
+    assert.ok(update.roles.every(role=>updateRoles.includes(role)));
+    assert.ok(registry.byKey(update.menu));
+    assert.match(update.date,/^\d{4}-\d{2}-\d{2}$/);
+  }
+  const lead=entriesForRole(['promotion_lead']);
+  const staff=entriesForRole(['promotion_staff']);
+  const manager=entriesForRole(['operations_manager'],true);
+  const matching=lead.find(u=>u.key==='20261221-support-matching');
+  assert.ok(matching?.action);
+  assert.ok(!staff.includes(matching));
+  assert.ok(manager.includes(matching));
+  const before=pendingCounts(lead,[]);
+  const receipt={key:matching.key,acknowledged_at:'2026-12-21T00:00:00Z'};
+  assert.equal(receiptState(matching,receipt),'조치 필요');
+  assert.deepEqual(pendingCounts(lead,[receipt]),{unread:before.unread-1,action:before.action});
+  const done={...receipt,completed_at:'2026-12-21T00:01:00Z'};
+  assert.deepEqual(pendingCounts(lead,[done]),{unread:before.unread-1,action:before.action-1});
 });
