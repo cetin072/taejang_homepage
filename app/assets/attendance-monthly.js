@@ -101,6 +101,7 @@
     const knownAccount = linked?.account_status || (row.account_linked === true ? (row.account_active === true ? 'active' : row.account_active === false ? 'inactive' : null) : null);
     return {
       ...row,
+      hired_on: row.hired_on || metadata.hired_on,
       department: metadata.department_name || (Object.hasOwn(metadata,'department_name') ? '미배정' : '미확인'),
       job: metadata.position_name || '미확인',
       position_order: Number.isFinite(row.position_order) ? row.position_order : (Number.isFinite(metadata.position_order) ? metadata.position_order : null),

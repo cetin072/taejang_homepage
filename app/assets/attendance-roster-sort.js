@@ -44,6 +44,12 @@
     return (Array.isArray(rows) ? rows : []).slice().sort((a, b) => {
       const first = rank(a), second = rank(b);
       if (first !== second) return first < second ? -1 : 1;
+      if (a.hired_on || b.hired_on) {
+        const byDate = (a.hired_on || '9999-12-31').localeCompare(b.hired_on || '9999-12-31');
+        if (byDate) return byDate;
+        if (a.hired_on) return korean.compare(a.employee_id || '', b.employee_id || '')
+          || korean.compare(a.employee_uuid || '', b.employee_uuid || '');
+      }
       return korean.compare(a.display_name || '\uffff', b.display_name || '\uffff')
         || korean.compare(a.employee_id || '', b.employee_id || '')
         || String(a.employee_uuid || '').localeCompare(String(b.employee_uuid || ''));

@@ -640,10 +640,13 @@
     return true;
   }
 
-  function confirmationPanel(status, workDate) {
+  function confirmationPanel(status, workDate, rows) {
     const panel = el('section', null, 'attendance-confirmation');
     const confirmed = Boolean(status?.is_confirmed);
-    const blockers = Array.isArray(status?.blockers) ? status.blockers : [];
+    const order = new Map(rows.map((row, index) => [row.employee_uuid, index]));
+    const blockers = (Array.isArray(status?.blockers) ? status.blockers : []).slice().sort(
+      (a, b) => (order.get(a.employee_uuid) ?? rows.length) - (order.get(b.employee_uuid) ?? rows.length)
+    );
     const pending = blockers.filter(item => !item?.resolved);
     panel.dataset.confirmed = String(confirmed);
     panel.dataset.blocked = String(!confirmed && pending.length > 0);
@@ -1590,7 +1593,7 @@
       if(!evidenceAvailable)dailyPanel.append(syncRequiredPanel('과거 외부 기록'));
       if(!workdayAvailable||!holidayAssignmentsAvailable)detailPanel.append(syncRequiredPanel('휴일근무 지정'));
       else { const holidayPanel=holidayWorkPanel(dayStatus,holidayAssignments,rows,currentWorkDate);if(holidayPanel)detailPanel.append(folded('휴일근무 지정',holidayPanel)); }
-      dailyPanel.append(confirmationAvailable?confirmationPanel(confirmation,currentWorkDate):syncRequiredPanel('일일 근태 확정'));
+      dailyPanel.append(confirmationAvailable?confirmationPanel(confirmation,currentWorkDate,rows):syncRequiredPanel('일일 근태 확정'));
       detailPanel.append(confirmedLedgerPanel(currentWorkDate));
       const unmatchedNode=unmatchedPanel(unmatched,rows,currentWorkDate,evidenceData);
       if(unmatchedNode)dailyPanel.append(folded('과거 외부 기록 · 미연결 '+unmatched.length+'건',unmatchedNode,true));

@@ -33,6 +33,14 @@ try{for(const width of [1440,768,390,320]){
    else assert.ok(loadBounds.y>=dateBounds.y+dateBounds.height,'the lookup button follows the date on narrow screens');
  }
  if(!baseline) assert.equal(await page.locator('.attendance-row').first().getAttribute('data-employee-uuid'),'synthetic-21','lead appears ahead of general worker and other employees');
+ if(!baseline){
+   const search=page.getByLabel("직원 찾기");
+   await search.fill("qa-012");
+   assert.equal(await page.locator(".attendance-row:visible").count(),1);
+   await search.fill("가상 직원 12");
+   assert.equal(await page.locator(".attendance-row:visible").getAttribute("data-employee-uuid"),"synthetic-11");
+   await search.fill("");
+ }
  await page.locator('.attendance-row').first().evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
  await page.evaluate(()=>{const first=document.querySelector('.attendance-row'),header=document.querySelector('.app-topbar'),w=document.querySelector('.app-workspace');const scroller=getComputedStyle(w).overflowY==='auto'?w:document.scrollingElement;const overlap=header.getBoundingClientRect().bottom-first.getBoundingClientRect().top;if(overlap>=0)scroller.scrollBy({top:-overlap-8,behavior:'instant'});});
  const stats=await page.evaluate(()=>{const cards=[...document.querySelectorAll('.attendance-row')],w=document.querySelector('.app-workspace').getBoundingClientRect();return {height:cards[0].getBoundingClientRect().height,visible:cards.filter(c=>{const b=c.getBoundingClientRect();return b.top>=Math.max(0,w.top,document.querySelector('.app-topbar').getBoundingClientRect().bottom)&&b.bottom<=Math.min(innerHeight,w.bottom);}).length,overflow:document.documentElement.scrollWidth>innerWidth,cellOverflow:cards.some(c=>c.scrollWidth>c.clientWidth+1)};});
