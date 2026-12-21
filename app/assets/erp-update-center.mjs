@@ -74,7 +74,7 @@ export async function mountUpdateSummary(anchor){
   if(!anchor?.isConnected)return;
   const root=el('section','','dashboard-section');root.setAttribute('aria-label','ERP 업데이트 요약');
   // Both panels load independently. Keep the director's queue first in either order.
-  const desk=anchor.nextElementSibling;
+  const desk=anchor.parentElement?.querySelector(':scope > .tdesk');
   const afterDesk=window.TaejangApp?.getRoute?.()==='operations_manager'&&desk?.matches('.tdesk');
   (afterDesk?desk:anchor).after(root);
   const s=session(root);
