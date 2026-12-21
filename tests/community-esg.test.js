@@ -20,7 +20,7 @@ const firstRecord = activities.find((item) => item.id === 'environment-cleanup-f
 const secondRecord = activities.find((item) => item.id === 'environment-cleanup-second');
 const thirdRecord = activities.find((item) => item.id === 'environment-cleanup-third');
 
-assert.deepEqual(Array.from(activities.filter((item) => item.series === 'community-esg'), (item) => item.id), ['environment-cleanup-first', 'environment-cleanup-second', 'environment-cleanup-third', 'environment-cleanup-fourth', 'environment-cleanup-fifth']);
+assert.deepEqual(Array.from(activities.filter((item) => item.series === 'community-esg'), (item) => item.id), ['environment-cleanup-first', 'environment-cleanup-second', 'environment-cleanup-third', 'environment-cleanup-fourth', 'environment-cleanup-fifth', 'environment-cleanup-sixth']);
 assert.equal(firstRecord.date, '2026.07.24');
 assert.equal(firstRecord.series, 'community-esg');
 assert.equal(firstRecord.hub.category, 'ESG·사회공헌');
@@ -54,14 +54,14 @@ assert.equal((communityPage.match(/data-static-fallback-card/g) || []).length, 3
 const archivePage = read('community-esg-records.html');
 const previewIds = [...communityPage.matchAll(/<article class="community-esg-record"[\s\S]*?href="activities\/([^"/]+)\.html"/g)].map(match => match[1]);
 const archiveIds = [...archivePage.matchAll(/<article class="community-esg-record"[\s\S]*?href="activities\/([^"/]+)\.html"/g)].map(match => match[1]);
-assert.deepEqual(previewIds, ['environment-cleanup-fifth', 'environment-cleanup-fourth', 'environment-cleanup-third']);
-assert.deepEqual(archiveIds, [...previewIds, 'environment-cleanup-second', 'environment-cleanup-first']);
+assert.deepEqual(previewIds, ['environment-cleanup-sixth', 'environment-cleanup-fifth', 'environment-cleanup-fourth']);
+assert.deepEqual(archiveIds, [...previewIds, 'environment-cleanup-third', 'environment-cleanup-second', 'environment-cleanup-first']);
 assert.equal((communityPage.match(/href="community-esg-records\.html"/g)||[]).length, 2, 'top and bottom links open the full archive');
 assert.match(communityPage, /data-community-esg-limit="3"/);
-assert.match(communityPage, /전체 5건 중 최근 3건/);
-assert.match(archivePage, /현재 공개된 활동 5건/);
+assert.match(communityPage, /전체 6건 중 최근 3건/);
+assert.match(archivePage, /현재 공개된 활동 6건/);
 assert.match(archivePage, /canonical" href="https:\/\/taejang\.co\.kr\/community-esg-records\.html/);
-for (const [word,date] of [['fourth','2026.10.14'],['fifth','2026.10.23']]) {
+for (const [word,date] of [['fourth','2026.10.14'],['fifth','2026.10.23'],['sixth','2026.11.20']]) {
   const item = activities.find(item => item.id === 'environment-cleanup-'+word);
   assert.equal(item.date, date);
   assert.equal(item.thumbnailDetail,'natural');
@@ -101,7 +101,8 @@ const resourcePairs = [
   ['second', '224388330726', 'mIb0wN_Wi8w'],
   ['third', '224419679827', 'P5L1XvxFA_Q'],
   ['fourth', '224446386346', 'AyF2Qjmir_c'],
-  ['fifth', '224451351676', '6igM9R9rE-I']
+  ['fifth', '224451351676', '6igM9R9rE-I'],
+  ['sixth', '224484930992', 'RroJCP5UYLE']
 ];
 for (const [name, blog, video] of resourcePairs) {
   const record = activities.find(item => item.id === 'environment-cleanup-' + name);

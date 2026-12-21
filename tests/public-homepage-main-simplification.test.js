@@ -532,8 +532,9 @@ const actualWindow = {};
 vm.runInNewContext(contentData, { window: actualWindow });
 vm.runInNewContext(externalContent, { window: actualWindow });
 const actualHubItems = createHubApi(actualWindow.TAEJANG_CONTENT).orderedItems();
-assert.equal(actualHubItems.length, 16, '소식은 다섯 환경정화 활동과 환경정화 브이로그를 포함한 공개 콘텐츠를 함께 표시합니다');
+assert.equal(actualHubItems.length, 17, '소식은 여섯 환경정화 활동과 환경정화 브이로그를 포함한 공개 콘텐츠를 함께 표시합니다');
 assert.deepEqual(Array.from(actualHubItems, item => item.id), [
+  'activity-environment-cleanup-sixth',
   'activity-environment-cleanup-fifth',
   'activity-environment-cleanup-fourth',
   'activity-environment-cleanup-third',
@@ -552,6 +553,7 @@ assert.deepEqual(Array.from(actualHubItems, item => item.id), [
   'activity-standard-workplace-certification'
 ]);
 assert.deepEqual(Array.from(actualHubItems, item => item.title), [
+  '팔용어울림운동장 주변을 함께 청소했습니다',
   '짝을 지어 함께 가꾼 팔용근린공원',
   '미담농원에서 수확과 정리 봉사를 함께했습니다',
   '환경정화와 버스킹 공연을 함께한 하루',
@@ -578,10 +580,11 @@ assert.equal(contentData.includes('id: "internal-packing"'), false);
 const actualRecentItems = actualHubItems.slice(0, 8);
 assert.equal(actualRecentItems.length, 8, '메인 활동 기록은 최신 공개 콘텐츠 최대 8개를 표시합니다');
 assert.deepEqual(Array.from(actualRecentItems, item => item.id), [
+  'activity-environment-cleanup-sixth',
   'activity-environment-cleanup-fifth', 'activity-environment-cleanup-fourth',
   'activity-environment-cleanup-third', 'activity-environment-cleanup-second',
   'youtube-mIb0wN_Wi8w', 'activity-terrarium-business-start-2026-08',
-  'youtube-qvqNyeyfQsA', 'youtube-8x7yg5YBK9g'
+  'youtube-qvqNyeyfQsA'
 ]);
 for (const video of ['FbEOcteBSJ4','8x4Rf3knAb8']) {
   assert.equal(actualHubItems.find(item => item.id === 'youtube-'+video).thumbnail, 'https://i.ytimg.com/vi/'+video+'/hqdefault.jpg');

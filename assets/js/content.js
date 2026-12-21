@@ -452,6 +452,38 @@
       ]
     },
     {
+      id: "environment-cleanup-sixth",
+      status: "published",
+      category: "환경·사회공헌",
+      date: "2026.11.20",
+      title: "팔용어울림운동장 주변을 함께 청소했습니다",
+      summary: "팔용동 작업장에서 안전교육을 마친 뒤 운동장 주변에 버려진 작은 쓰레기까지 주웠습니다.",
+      searchDescription: "2026년 11월 20일 태장 직원들이 창원 팔용동 작업장에서 안전교육을 받고 팔용어울림운동장 주변을 청소했습니다. 현장 사진과 활동 영상을 함께 소개합니다.",
+      series: "community-esg",
+      thumbnail: "assets/images/archive/environment-cleanup-sixth.webp",
+      thumbnailSrcset: "assets/images/archive/environment-cleanup-sixth-720.webp 720w, assets/images/archive/environment-cleanup-sixth.webp 1440w",
+      thumbnailAlt: "팔용어울림운동장 관람석 앞에서 지역사회 환경정비 현수막을 들고 선 태장 직원들",
+      thumbnailDetail: "natural",
+      hub: { category: "ESG·사회공헌", featured: true },
+      thumb: null,
+      hero: null,
+      gallery: [],
+      resources: {"blogPost": "224484930992", "youtubeId": "RroJCP5UYLE"},
+      sections: [
+        {
+          "paragraphs": [
+            "2026년 11월 20일 금요일, 태장 직원들은 창원 팔용동 작업장에서 안전교육을 받았습니다. 작업 중 나와 동료를 보호하기 위해 지켜야 할 수칙을 확인하고 팔용어울림운동장으로 향했습니다."
+          ]
+        },
+        {
+          "heading": "주민들이 운동하고 쉬는 곳을 살폈습니다",
+          "paragraphs": [
+            "직원들은 운동장 주변을 걸으며 곳곳에 버려진 쓰레기를 주웠습니다. 지나치기 쉬운 작은 쓰레기도 하나씩 찾아 모았습니다. 청소를 마친 뒤에는 함께 작업장으로 돌아왔습니다."
+          ]
+        }
+      ]
+    },
+    {
       id: "standard-workplace-certification",
       status: "published",
       category: "회사 소식",
