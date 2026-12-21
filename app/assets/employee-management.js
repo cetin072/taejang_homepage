@@ -383,7 +383,7 @@
     }
     if (roleEdit) {
       form.append(roleEdit.panel);
-      const placementHint = el('p', '조직도에 직접 지정한 배치는 유지됩니다. 직접 배치가 없으면 인사 부서와 직책이 조직도에 표시됩니다.', 'help');
+      const placementHint = el('p', '조직도의 기존 배치는 유지됩니다. 직접 배치가 없으면 인사 부서와 직책이 조직도에 표시됩니다.', 'help');
       const syncPlacementHint = () => {
         placementHint.hidden = status.value === 'departed' ||
           (department.value === (employee.department_id || '') && position.value === employee.position_id);
