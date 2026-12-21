@@ -127,3 +127,10 @@ test('전월 대비는 사번으로 동명이인을 구분하고 실지급이 �
   assert.deepEqual(core.payChanges(old,old),[]);
   assert.equal(core.payChanges([row,row],old),null);
 });
+
+test('이체 대조는 직급·입사일순 초안을 따르며 세무 회신과 미연결 행을 보존한다',()=>{
+  const draft=[{tax_id:'9'},{tax_id:'1'}];
+  const reply=[{tax_id:'1',net:100},{tax_id:'009',net:200},{tax_id:'20',net:300}];
+  assert.deepEqual(core.inDraftOrder(draft,reply).map(r=>r.net),[200,100,300]);
+  assert.deepEqual(reply.map(r=>r.net),[100,200,300]);
+});

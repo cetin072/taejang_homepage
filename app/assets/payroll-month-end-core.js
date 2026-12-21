@@ -179,6 +179,13 @@
     });
   }
 
+  // Use the ordered draft for display; keep the accountant's original file intact.
+  function inDraftOrder(rows, reply) {
+    const order = new Map(rows.map((r,i) => [taxId(r.tax_id),i]));
+    const rank = r => order.get(taxId(r.tax_id)) ?? rows.length;
+    return reply.slice().sort((a,b)=>rank(a)-rank(b));
+  }
+
   function compare(rows, reply) {
     const taxRows = new Map(reply.map(row => [taxId(row.tax_id), row]));
     const result = rows.map(expected => {
@@ -286,7 +293,7 @@
     ];
   }
 
-  const api = { payTotals, payChanges, payrollProgress, parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
+  const api = { inDraftOrder, payTotals, payChanges, payrollProgress, parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
     draftFields, attendanceSummary, previousMonth, compare, monthEnd, won, compact, taxId, draftWorkbook };
   root.TaejangMonthEndPayrollCore = api;
   if (typeof module !== 'undefined') module.exports = api;
