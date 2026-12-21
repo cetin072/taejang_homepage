@@ -179,9 +179,15 @@
         return activityLetter(s,content.activities,{bundle,basis,section:pages.length>1?template.noticeSection:''});
       }
       let xml=template[page].replace(/<w:p\b(?:(?!<\/w:p>)[\s\S])*?<\/w:p>/g, paragraph=>{
-        // Keep the compact closing in the older, longer fixed safety form.
-        if(!rows && page==='Rlast' && paragraph.includes('수행하였음을 보고합니다.'))
-          return paragraph.replace('w:after="920"','w:after="340"');
+        // Lower the signature on everyday reports. Preserve the compact gap
+        // when the activity list is long so the report remains a single A4 page.
+        if(page==='Rlast' && paragraph.includes('수행하였음을 보고합니다.')){
+          const detailLength=content.listR.join('').length;
+          const gap=rows
+            ? (rows.length===1 && detailLength<=130 ? 1760 : rows.length<=2 && detailLength<=160 ? 1280 : 920)
+            : 340;
+          return paragraph.replace('w:after="920"','w:after="'+gap+'"');
+        }
         if(rows && page==='Rlast'){
           if(/이동 구간 전원|인솔 관리자|작업지시서 및 안전교육/.test(paragraph))return '';
           if(!common.safetySummary?.trim() && /안전관리 조치|{{R_SAFE}}/.test(paragraph))return '';
