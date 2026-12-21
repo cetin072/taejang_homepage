@@ -100,6 +100,46 @@ try {
     await supportDialog.getByText('가상 대상 1 담당 근로지원인을 저장했습니다.',{exact:true}).waitFor();
     await supportDialog.getByRole('button',{name:'닫기',exact:true}).click();
     console.log('EMPLOYEE_SUPPORT_ASSIGNMENTS_PASS:'+device);
+    // Independent matching menu: a delegated lead never loads the employee master.
+    await page.evaluate(()=>{
+      fixtureRoute='promotion_lead';
+      window.TaejangMenuAuthority={allowed:(key,base)=>key==='employee.support_assignments'?true:base};
+      const prior=TaejangApp.rpc;
+      window.matchCalls=[];
+      TaejangApp.rpc=async(name,...args)=>{matchCalls.push(name);return prior(name,...args);};
+      TaejangEmployeeManagement.openSupportWorkspace();
+    });
+    await supportDialog.getByLabel('가상 대상 1 담당 근로지원인').waitFor();
+    assert.deepEqual(await page.evaluate(()=>matchCalls),['get_employee_support_assignments']);
+    await page.evaluate(()=>{
+      TaejangMenuAuthority.allowed=(key,base)=>key==='employee.support_assignments'?false:base;
+      document.dispatchEvent(new Event('taejang-menu-authority-changed'));
+    });
+    await supportDialog.waitFor({state:'detached'});
+    await page.getByRole('button',{name:'근로지원인 매칭 열기'}).click();
+    assert.equal(await supportDialog.count(),0);
+    console.log('EMPLOYEE_SUPPORT_DELEGATION_PASS:'+device);
+    // The release center is role-scoped and preview mode has no write RPC.
+    await page.evaluate(async()=>{
+      const app=TaejangApp;
+      app.getAccessContext=()=>({id:'fixture-lead',account_status:'active',actual_roles:['promotion_lead']});
+      app.rpc=async name=>{matchCalls.push(name);throw Error('unexpected preview RPC');};
+      window.TaejangMenuAuthority={allowed:(key,base)=>key==='employee.support_assignments'||base};
+      window.TaejangDashboard={openMenu:key=>{window.chosenMenu=key;}};
+      const mod=await import('/app/assets/erp-update-center.mjs');
+      await mod.mountUpdateCenter(document.getElementById('dashboard-main'));
+    });
+    await page.getByText('직원 기본정보 및 인턴 구분 확인',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'조치 완료 보고'}).first().isEnabled(),false);
+    assert.equal(await page.getByRole('button',{name:'업무지시 작성'}).count(),0);
+    await page.getByRole('button',{name:'근로지원인 매칭 열기'}).click();
+    assert.equal(await page.evaluate(()=>chosenMenu),'employee.support_assignments');
+    await page.getByRole('button',{name:'전체 기록'}).click();
+    assert.equal(await page.locator('[data-erp-update-key]').count(),4);
+    assert.deepEqual(await page.evaluate(()=>matchCalls),['get_employee_support_assignments']);
+    await fits();
+    console.log('ERP_UPDATE_PREVIEW_PASS:'+device);
+
     // Missing roster options must not silently substitute an active department or position.
     await load();
     await page.addScriptTag({url:(preview || 'http://127.0.0.1:'+server.address().port)+'/app/assets/issue-146-end-to-end.js'});
