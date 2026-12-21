@@ -4,6 +4,15 @@
   const SESSION_KEY = 'taejang-staff-session-v1';
   const QA_PREVIEW_MARKER_KEY = 'taejang-qa-account-preview-v1';
   const MANAGER_ROLES = new Set(['super_admin', 'operations_manager', 'department_lead', 'field_lead']);
+  const rosterFields = new Map([
+    ['get_employee_management_context',['employees']],
+    ['get_employee_field_audit',['employees']],
+    ['get_employee_support_assignments',['workers','assistants']],
+    ['get_field_assignment_roster',['employees']],
+    ['get_payroll_attendance_editor_context',['employees']],
+    ['get_operations_employee_screen_personas',['personas']]
+  ]);
+
   const PANEL_CAPABILITIES = Object.freeze({
     'schedule-admin-panel': 'schedule.manage',
     'notice-admin-panel': 'notice.manage',
@@ -137,15 +146,6 @@
     }
     return payload;
   }
-
-  const rosterFields = new Map([
-    ['get_employee_management_context',['employees']],
-    ['get_employee_field_audit',['employees']],
-    ['get_employee_support_assignments',['workers','assistants']],
-    ['get_field_assignment_roster',['employees']],
-    ['get_payroll_attendance_editor_context',['employees']],
-    ['get_operations_employee_screen_personas',['personas']]
-  ]);
 
   async function rpc(name, body = {}) {
     const result = await request(`/rest/v1/rpc/${name}`, { method: 'POST', body });
