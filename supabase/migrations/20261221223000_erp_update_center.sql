@@ -4,7 +4,7 @@ begin;
 insert into public.menu_authority_catalog(menu_key,label,scope_summary,sensitive_fields,capabilities,adapter_ready)
 values ('employee.support_assignments','근로지원인 매칭',
  '재직 장애인 근로자와 근로지원인 성명·근무반·현재 배정 조회 및 매칭 변경만. 인사 상세·연차·급여·계정 변경 제외.',
- array['성명','근무반','매칭 대상 여부'],array[]::text[],true);
+ array['성명','근무반','매칭 대상 여부'],array[]::text[],false);
 
 create or replace function private.assert_employee_support_manager()
 returns void language plpgsql stable security definer set search_path='' as $$
