@@ -1732,7 +1732,9 @@
     }
     const requests = isOps ? [...arr(context.change_requests), ...arr(context.self_service_contact_requests)] : arr(context.change_requests);
     if (requests.length) {
-      const review = el('details'); review.append(el('summary', isOps ? '팀장·직원 요청 · ' + requests.length + '건' : '내 요청 상태 · ' + requests.length + '건'));
+      const review = el('details');
+      review.dataset.employeeRequests = '1';
+      review.append(el('summary', isOps ? '팀장·직원 요청 · ' + requests.length + '건' : '내 요청 상태 · ' + requests.length + '건'));
       const grid = el('div', null, 'employee-request-grid');
       requests.forEach(request => {
         if (isOps) grid.append(reviewRequestCard(context, request));

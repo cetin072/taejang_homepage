@@ -235,3 +235,59 @@
  .td-flow .td-flow-rate strong{grid-column:2;grid-row:1/3}
  .td-flow .td-flow-rate span+span{text-align:left}
 }
+
+/* Director dashboard: work queue first, then administrative tools. */
+@media screen {
+ .td-director .td-utilities{display:flex;flex-wrap:wrap;gap:6px}
+ .td-director .td-head .td-tools-toggle{display:none}
+ .td-director .td-metrics{gap:8px;margin:16px 0 20px}
+ .td-director .td-metric{flex-direction:column;align-items:flex-start;gap:5px;min-height:44px;padding:12px 14px;border-radius:9px;border:1px solid var(--td-line);background:white;color:var(--td-ink);font-size:.94rem;word-break:keep-all}
+ .td-director .td-metric strong{margin:0;font-size:1.8rem}
+ .td-director .td-metric[data-kind=issue]:not(.td-zero){background:#fff3ec;color:#9c3719;border-color:#f4d3be}
+ .td-director .td-metric[data-kind=done]:not(.td-zero) strong{color:#126a59}
+ .td-director .td-metric[data-kind].td-zero{background:#f6f8fb;color:var(--td-dim)}
+ .td-director .td-metric[data-kind][aria-pressed=true]{background:#204c85;color:white;border-color:#204c85;box-shadow:none}
+ .td-director .td-metric[aria-pressed=true] strong{color:white}
+ .td-director .td-metric:hover{box-shadow:inset 0 0 0 1px currentColor}
+ .td-director .td-tools .td-buy-alert{color:#88400b;background:#fff5e7;border-color:#ecd0ac}
+ .td-director .td-tools h3{font-size:1.1rem}
+ .td-director .td-row{padding:11px 0}
+ .td-director .td-detail strong{line-height:1.45}
+ .td-director .td-office{margin-top:12px;border-top:1px solid var(--td-line);padding-top:12px}
+ .td-director .td-office .td-note{padding:4px 0;background:none;font-variant-numeric:tabular-nums}
+ .td-director .td-stats button{min-height:44px}
+ .td-director .td-stats .td-flow-track{display:block;height:5px;margin-top:5px;background:#d6e1e7}
+ .td-director~.employee-calendar.td-agenda{margin:16px 0;padding:18px}
+ .td-director~.td-agenda .worklog-sidebar>.worklog-list{background:white;border:0;padding:0}
+ .td-director~.td-agenda .worklog-sidebar>.worklog-list ul{padding:0;margin:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+ .td-director~.td-agenda .worklog-sidebar>.worklog-list li{display:flex;flex-direction:column-reverse;justify-content:flex-end;align-items:start;padding:10px 14px;border-left:3px solid #6485ae}
+ .td-director~.td-agenda .worklog-sidebar>.worklog-list small{font-size:.92rem}
+ .td-director~.td-agenda .agenda-time{color:#1d4e86;font-weight:750;font-variant-numeric:tabular-nums}
+ #desktop-app-shell .td-director~.employee-calendar.td-agenda .worklog-sidebar>.worklog-list button.button{font-size:1rem;min-height:44px;white-space:normal;background:none;border:0;width:100%;color:#204c85}
+ #desktop-app-shell .td-director~.employee-calendar.td-agenda .worklog-sidebar>.worklog-list button.button:hover{text-decoration:underline}
+ @container personal-worklog (max-width:480px){
+  .td-director~.td-agenda .worklog-controls{width:100%;gap:6px}
+  .td-director~.td-agenda .worklog-controls button.button{padding-inline:6px;flex:auto;font-size:.88rem;min-height:44px}
+ }
+ @container (max-width:930px){
+  .td-director .td-head h2{width:auto;font-size:1.12rem}
+  .td-director .td-head .button{flex:0 0 auto;padding-inline:10px;min-height:44px}
+  .td-director .td-head .td-tools-toggle{display:inline-flex;align-items:center;gap:6px}
+  .td-tools-toggle::after{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+  .td-tools-toggle[aria-expanded=true]::after{transform:translateY(2px) rotate(225deg)}
+  .td-director .td-utilities{order:1;flex-basis:100%}
+  .td-director .td-tools-toggle[aria-expanded=false]+.td-utilities{display:none}
+  .td-director .td-utilities .button{flex:1 1 auto}
+  .td-director .td-metrics{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0 16px}
+  .td-director .td-metric{padding:8px;gap:3px;font-size:.88rem;align-items:center}
+  .td-director .td-metric strong{font-size:1.35rem}
+  .td-director .td-tools{gap:6px}
+  .td-director .td-tools button,.td-director .td-tools select{padding-inline:8px;font-size:.87rem;min-height:44px}
+  .td-director .td-meta{flex-wrap:wrap}
+ }
+ @container (max-width:315px){
+  .td-director .td-head h2{width:100%}
+  .td-director .td-head>.button{flex:1}
+  .td-director .td-metric{padding-inline:3px}
+ }
+}

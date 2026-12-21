@@ -815,6 +815,10 @@ async function browserPass(){
    }
    const click=async name=>{
     const active=page.locator('dialog[open]');
+    if(!await active.count()&&await page.locator('.td-utilities').getByRole('button',{name,exact:true,includeHidden:true}).count()
+      &&!await page.locator('.td-utilities').isVisible()){
+     await page.getByRole('button',{name:'업무 도구'}).click();
+    }
     await (await active.count()?active:page).getByRole('button',{name,exact:true}).first().click();
    };
    const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&
@@ -825,6 +829,13 @@ async function browserPass(){
     await page.getByText('저장했습니다.').waitFor();await click('닫기');
    };
    await mount(director);
+   const tools=page.getByRole('button',{name:'업무 도구'});
+   if(width===360){
+    assert.equal(await tools.getAttribute('aria-expanded'),'false');
+    await tools.click();await fits();
+    assert.equal(await page.getByRole('button',{name:'경영분석'}).isVisible(),true);
+    await tools.click();
+   }else assert.equal(await page.getByRole('button',{name:'경영분석'}).isVisible(),true);
    const dateAfter=days=>new Date(Date.parse(baseDay)+days*86400000).toISOString().slice(0,10);
    const baseDay=(await call('board')).today;
    const count=()=>page.locator('[data-kind=all] strong').innerText();
