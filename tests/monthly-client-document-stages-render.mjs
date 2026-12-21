@@ -105,3 +105,25 @@ for(const stage of ['noticeReport','quoteReport','resend']){
   if(stage!=='noticeReport')assert.match(pages.at(-2),/견적일자:2026\.11\.13\..*수행예정.*25/);
   assert.doesNotMatch(pages.slice(0,-1).join(''),/식탁정리/);
 }
+
+// The ordinary one-activity result report leaves more breathing room before
+// the company/representative block, in Word and the PDF made from it.
+const shortActivity={...mixed,activities:[activities[0]],perfDates:[activities[0].date],
+  actualPerfDates:['2026-11-20'],completedActivities:[activities[0]]};
+for(const stage of ['report','resend']){
+  const pair=await renderCompanyDocuments({common:shortActivity,company:companies[0],stage,plan:'three_step',settings});
+  const count=stage==='resend'?3:1;
+  const bbox=execFileSync('pdftotext',['-f',String(count),'-l',String(count),'-bbox','-','-'],
+    {input:pair.pdf,encoding:'utf8'});
+  const words=[...bbox.matchAll(/<word xMin="[\d.]+" yMin="([\d.]+)" xMax="[\d.]+" yMax="([\d.]+)">([^<]+)<\/word>/g)]
+    .map(([,top,bottom,text])=>({top:Number(top),bottom:Number(bottom),text}));
+  const closing=words.find(w=>w.text==='보고합니다.');
+  const company=words.filter(w=>w.text==='주식회사').at(-1);
+  const representative=words.find(w=>w.text==='대표이사');
+  assert.ok(closing && company && representative,'report closing and identity are visible');
+  assert.ok(company.top-closing.bottom>=75,'signature should be lower on the short report');
+  assert.ok(representative.top>company.bottom && representative.bottom<805,'signature block fits on A4');
+  const stem=path.join(output,'closing-gap-'+stage);
+  await writeFile(stem+'.docx',pair.word);
+  await writeFile(stem+'.pdf',pair.pdf);
+}
