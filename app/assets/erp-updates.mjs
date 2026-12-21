@@ -24,6 +24,11 @@ export const erpUpdates = Object.freeze([
     key:'20261221-briefing-linked', date:'2026-12-21', title:'데일리 브리핑 근로지원인 현황',
     roles:['promotion_lead','operations_manager'], summary:'승인된 연차·반차와 매칭을 대조해 지원 일정 확인이 필요한 경우를 안내합니다. 지원인의 실제 휴무는 따로 확인해야 하며 자동 연차·급여 처리는 하지 않습니다.',
     menu:'daily_briefing.manage', menuLabel:'일일 브리핑'
+  },
+  {
+    key:'20261222-daily-work-controls', date:'2026-12-22', title:'업무일지 저장과 인쇄',
+    roles:['department_lead','promotion_lead','operations_manager','ceo'],
+    summary:'작성 중에는 일지 저장 또는 저장 후 인쇄를 선택하세요. 저장한 일지를 열면 Word 다운로드와 PDF 저장 / 인쇄를 사용할 수 있습니다.',
+    menu:'daily_work.manage', menuLabel:'일일 업무일지'
   }
 ]);
-
