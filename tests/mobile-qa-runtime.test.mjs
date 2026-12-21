@@ -67,6 +67,7 @@ async function attendance({
   previewScenario = 'today',
   calendarDay = { work_date: '2026-10-09', is_workday: false, reason: '한글날' },
   result = { ok: true, writes_attendance: false, server_time: '2026-10-08T01:00:00Z' },
+  locationGate = null,
   locationFailure = false,
   locationCode = 'TIMEOUT',
   locationSettings,
@@ -177,8 +178,10 @@ async function attendance({
           locationBlocker.code, '가상 위치 설정 안내', locationBlocker.settings, locationBlocker.canRequestPermission,
         );
       },
-      getBestAttendancePosition: async () => {
+      getBestAttendancePosition: async ({ onStage }) => {
         locationRequests++;
+        onStage('locating');
+        if (locationGate) await locationGate;
         if (locationFailure) throw new AttendanceLocationError(locationCode, '가상 위치 실패 안내', locationSettings);
         return { latitude: 1, longitude: 1, accuracy: 5 };
       },
@@ -621,7 +624,7 @@ test('retry after uncertain clock-in or clock-out never repeats a write, GPS or 
     const f = await attendance({ mode: 'record', required: true, remoteWork, initialClockIn, persistRecord: true, result: { ok: true }, refreshFailure: true });
     if (remoteWork && !checkout) assert.ok(f.render().includes('재택근무 출근을 기록해 주세요.'));
     await f.press();
-    assert.ok(f.render().includes('다시 확인'));
+    assert.ok(f.render().includes('기록 다시 확인'));
     await f.press();
     assert.ok(f.render().includes(checkout ? '✓ 오늘 근무 완료' : '퇴근하기'));
     assert.equal(mutations(f).length, 1);
@@ -634,7 +637,7 @@ test('retry after uncertain clock-in or clock-out never repeats a write, GPS or 
 test('a missing event still needs a deliberate new tap after a read-only refresh', async () => {
   const f = await attendance({ mode: 'record', required: true, result: { ok: true } });
   await f.press();
-  assert.ok(f.render().includes('다시 확인'));
+  assert.ok(f.render().includes('기록 다시 확인'));
   await f.press();
   assert.equal(mutations(f).length, 1);
   assert.ok(f.render().includes('출근하기'));
@@ -752,7 +755,7 @@ test('supporting attendance chips only show present events, wrap large text and 
   await f.press();
   assert.equal(chips().length, 1); assert.match(chips()[0].props.accessibilityLabel, /가상 출근.*실제 기록 아님/);
   assert.ok(!f.render().some(n => typeof n === 'string' && n.includes('아직 기록 없음')));
-  const chipText = f.render().find(n => n.type === 'Text' && n.props?.style?.fontSize === 15 && n.props?.style?.fontWeight === '600');
+  const chipText = f.render().find(n => n.type === 'Text' && n.props?.style?.fontSize === 19 && n.props?.style?.fontWeight === '800');
   assert.equal(chipText.props.numberOfLines, undefined); assert.equal(chipText.props.allowFontScaling, undefined);
   assert.equal(chips()[0].props.style.maxWidth, '100%');
   await f.press(); assert.equal(chips().length, 2);
@@ -840,4 +843,39 @@ test('team push opens once after login and ignores invalid event references or Q
   await render();listener(response(eventId));listener(response('../outside'));await settle();
   assert.deepEqual(routes,qa?[]:[{pathname:'/team',params:{alert:eventId}}]);
  }
+});
+
+test('location and server progress replace stale instructions during a single recording', async () => {
+  let located, recorded;
+  const f = await attendance({ mode: 'record', required: true, persistRecord: true,
+    locationGate: new Promise(resolve => { located = resolve; }),
+    recordGate: new Promise(resolve => { recorded = resolve; }) });
+  await f.press();
+  const button = () => f.render().find(n => n.type === 'Pressable').props;
+  assert.equal(button().accessibilityLabel, '위치 확인 중');
+  assert.equal(button().disabled, true);
+  assert.ok(!f.render().includes('회사에서 눌러주세요.'));
+  located(); await settle();
+  assert.equal(button().accessibilityLabel, '기록 확인 중');
+  await f.press();
+  recorded(); await settle();
+  assert.equal(mutations(f).length, 1);
+  assert.ok(f.render().includes('퇴근하기'));
+});
+
+test('field checkout displays only server opening time, including corrected arrivals', async () => {
+  const fieldWork = { site: '시험 현장', clock_in: false, clock_out: true, clock_out_opens_at: '2026-10-09T02:00:00Z' };
+  const opts = { mode: 'record', required: true, persistRecord: true, fieldWork,
+    initialClockIn: { status: 'corrected', event_at: '2026-10-09T00:02:00Z' } };
+  const f = await attendance(opts);
+  assert.ok(f.render().includes('현장 퇴근 11:00부터'));
+  assert.ok(f.render().includes('관리자 보정'));
+  await f.press();
+  assert.equal(f.locationRequests(), 0);
+  assert.equal(f.confirmations(), 1);
+  assert.ok(f.render().includes('✓ 오늘 근무 완료'));
+  for (const state of [f, await attendance({ ...opts, fieldWork: undefined }),
+    await attendance({ ...opts, fieldWork: { ...fieldWork, clock_out_opens_at: 'invalid' } })]) {
+    assert.ok(!state.render().some(t => typeof t === 'string' && t.includes('현장 퇴근 ')));
+  }
 });

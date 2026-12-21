@@ -81,7 +81,7 @@ export function AttendanceCard({
   const [qaClockInAt, setQaClockInAt] = useState<string | null>(null);
   const [qaClockOutAt, setQaClockOutAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState<AttendanceEventType | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [messageError, setMessageError] = useState(false);
   const [locationSettings, setLocationSettings] = useState<AttendanceLocationError['settings']>();
@@ -303,7 +303,8 @@ export function AttendanceCard({
     }
     if (!client || busy) return;
     operation.current = true;
-    setBusy(eventType);
+    setBusy('기록 확인 중');
+    show('');
     setExceptionTarget(null);
     setLocationSettings(undefined);
     attempts.current[eventType] += 1;
@@ -356,15 +357,11 @@ export function AttendanceCard({
       position = !qaAttempt && !needsAttendanceLocation(latest, eventType) ? null : await getBestAttendancePosition({
         requestPermission: mode !== 'record' || eventType !== 'clock_in',
         onStage: stage => {
-          show(stage === 'improving'
-            ? '위치 정확도를 확인하고 있습니다.'
-            : '현재 위치를 확인하고 있습니다.');
+          setBusy(stage === 'improving' ? '위치 정확도 확인 중' : '위치 확인 중');
         },
       });
 
-      show(qaAttempt
-        ? '검수 서버에서 GPS·근무일·출입 위치를 확인하고 있습니다.'
-        : '출퇴근 기록을 확인하고 있습니다.');
+      setBusy(qaAttempt ? '검수 서버 확인 중' : '기록 확인 중');
 
       // A lost response can follow a committed write. Read once, never replay the write.
       const result: AttendanceResult = qaAttempt
@@ -399,7 +396,7 @@ export function AttendanceCard({
           || !completed(confirmed[eventType])) {
           diagnostics(eventType, 'UNCONFIRMED');
           if (confirmed && !confirmed[eventType]) markReadFailed();
-          const hint = confirmed?.[eventType] ? '현재 기록 상태를 확인해 주세요.' : '‘다시 확인’을 눌러 주세요.';
+          const hint = confirmed?.[eventType] ? '현재 기록 상태를 확인해 주세요.' : '‘기록 다시 확인’을 눌러 주세요.';
           show(`${label} 기록을 확인하지 못했습니다. ${hint}`, true, true);
           return;
         }
@@ -521,7 +518,7 @@ export function AttendanceCard({
   async function requestException() {
     if (mode !== 'record' || !client || !exceptionTarget || busy || loading || clockInLocationBlocked || operation.current) return;
     operation.current = true;
-    setBusy(exceptionTarget.eventType);
+    setBusy('관리자 요청 중');
     try {
       if (exceptionTarget.eventType === 'clock_in') {
         const blocker = await getAttendanceLocationBlocker();
@@ -571,7 +568,7 @@ export function AttendanceCard({
   const retryRead = mode === 'record' && !today;
   if (retryRead) {
     action = null;
-    title = '다시 확인';
+    title = '기록 다시 확인';
     subtitle = loading ? '' : '오늘 기록만 조회합니다';
   } else if (previewMode && !today) {
     action = null;
@@ -610,7 +607,7 @@ export function AttendanceCard({
   } else if (clockedOut) {
     action = null;
     title = '✓ 오늘 근무 완료';
-    subtitle = `출근 ${formatTime(clockIn?.event_at)} / 퇴근 ${formatTime(clockOut?.event_at)}`;
+    subtitle = '';
   } else if (clockedIn) {
     action = 'clock_out';
     title = '퇴근하기';
@@ -652,6 +649,12 @@ export function AttendanceCard({
   if (clockInLocationBlocked) {
     subtitle = clockInLocationBlocker?.message ?? '위치 설정을 다시 확인해 주세요.';
   }
+
+  const progress = busy || (loading ? '출퇴근 확인 중' : null);
+  const field = mode === 'record' && action && today?.field_work?.clock_out ? today.field_work : null;
+  const fieldTime = field && Number.isFinite(Date.parse(field.clock_out_opens_at))
+    ? formatTime(field.clock_out_opens_at) : '';
+  const fieldNotice = fieldTime ? `현장 퇴근 ${fieldTime}부터` : '';
 
   function handleAction() {
     if (actionDisabled || operation.current || feedback.locked.current || confirmationOpen.current) return;
@@ -713,9 +716,10 @@ export function AttendanceCard({
       <Animated.View style={{ transform: [{ perspective: 1000 }, { rotateY: feedback.angle.interpolate({ inputRange: [-90, 90], outputRange: ['-90deg', '90deg'] }) }] }}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={loading ? '출퇴근 확인 중' : busy ? '확인 중' : retryRead ? '기록 다시 확인' : feedback.face?.title || title}
+          accessibilityLabel={progress || feedback.face?.title || title}
           accessibilityState={{ disabled: actionDisabled, busy: loading || Boolean(busy) || feedback.turning }}
-          accessibilityHint={retryRead || clockInLocationBlocked ? subtitle : action === 'clock_out' ? '퇴근 확인창을 엽니다' : undefined}
+          accessibilityLiveRegion="polite"
+          accessibilityHint={progress ? undefined : retryRead || clockInLocationBlocked ? subtitle : action === 'clock_out' ? '퇴근 확인창을 엽니다' : undefined}
           disabled={actionDisabled}
           onPress={handleAction}
           style={({ pressed }) => [
@@ -725,13 +729,14 @@ export function AttendanceCard({
             pressed && !actionDisabled ? styles.actionPressed : null,
           ]}
         >
-          <Text style={styles.actionTitle}>
-            {busy ? '확인 중…' : loading ? '출퇴근 확인 중…' : feedback.face?.title || title}
+          <Text textBreakStrategy="balanced" style={[styles.actionTitle, clockedOut && !progress ? styles.completedTitle : null]}>
+            {progress || feedback.face?.title || title}
           </Text>
-          {(feedback.face?.subtitle || subtitle) ? <Text style={styles.actionSubtitle}>{feedback.face?.subtitle || subtitle}</Text> : null}
+          {!progress && (feedback.face?.subtitle || subtitle) ? <Text style={styles.actionSubtitle}>{feedback.face?.subtitle || subtitle}</Text> : null}
         </Pressable>
       </Animated.View>
 
+      {fieldNotice && !progress ? <Text style={styles.fieldNotice}>{fieldNotice}</Text> : null}
       {!previewMode && today?.work_schedule?.configured && today.work_schedule.is_workday && today.work_schedule.leave_portion ? (
         <Text style={styles.todaySummaryTitle}>승인 반차 · 오늘 근무 {new Date(today.work_schedule.starts_at!).toLocaleTimeString('ko-KR', {timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false})}~{new Date(today.work_schedule.ends_at!).toLocaleTimeString('ko-KR', {timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false})}</Text>
       ) : null}
@@ -808,10 +813,16 @@ export function AttendanceCard({
 
 const styles = StyleSheet.create({
   wrap: { gap: 9 },
+  fieldNotice: {
+    color: '#194d41', backgroundColor: '#e4f3ed', borderRadius: 12,
+    padding: 12, fontSize: 17, fontWeight: '700', textAlign: 'center',
+  },
   todaySummary: { gap: 7 },
   todaySummaryTitle: { color: '#52685d', fontSize: 15, fontWeight: '600' },
   todaySummaryChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   recordChip: {
+    flexGrow: 1,
+    flexBasis: 138,
     maxWidth: '100%',
     flexShrink: 1,
     gap: 3,
@@ -822,8 +833,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: '#f1f4f0',
   },
-  recordChipText: { color: '#52685d', fontSize: 15, fontWeight: '600', flexShrink: 1 },
-  recordChipStatus: { color: '#52685d', fontSize: 15, flexShrink: 1 },
+  recordChipText: { color: '#173f31', fontSize: 19, fontWeight: '800', flexShrink: 1 },
+  recordChipStatus: { color: '#52685d', fontSize: 15, fontWeight: '600', flexShrink: 1 },
   qaBadge: {
     alignSelf: 'center',
     paddingHorizontal: 12,
@@ -839,7 +850,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-    paddingHorizontal: 22,
+    paddingHorizontal: 10,
     paddingVertical: 24,
     borderRadius: 28,
     backgroundColor: '#173f31',
@@ -847,6 +858,7 @@ const styles = StyleSheet.create({
   actionInactive: { backgroundColor: '#4b6355' },
   actionPressed: { opacity: 0.88, transform: [{ scale: 0.99 }] },
   actionTitle: { color: '#ffffff', fontSize: 31, fontWeight: '900', letterSpacing: -0.6, textAlign: 'center' },
+  completedTitle: { fontSize: 27 },
   actionSubtitle: { color: '#e4efe8', fontSize: 15, fontWeight: '700', textAlign: 'center' },
   message: {
     padding: 11,
