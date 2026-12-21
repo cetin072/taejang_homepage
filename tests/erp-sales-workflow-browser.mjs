@@ -72,7 +72,9 @@ try {
  assert.equal(await page.evaluate(()=>window.salesCalls.filter(c=>c.name==='erp_sales_get').length),1);
  assert.equal(await page.evaluate(()=>window.salesCalls.some(c=>c.name==='erp_sales_get_receipts')),false,'receipt data stays lazy');
  assert.equal(await popup.evaluate(d=>d.classList.contains('erp-sale-review')),true);
- assert.equal(await popup.getByRole('button',{name:'닫기',exact:true}).evaluate(n=>getComputedStyle(n).borderRadius),'4px','ERP dialog control inherits the shared radius');
+ const controlRadius=await page.locator('#desktop-app-shell').evaluate(n=>getComputedStyle(n).getPropertyValue('--erp-control-radius').trim());
+ assert.equal(controlRadius,'8px','ERP shell uses the shared control radius');
+ assert.equal(await popup.getByRole('button',{name:'닫기',exact:true}).evaluate(n=>getComputedStyle(n).borderRadius),controlRadius,'ERP dialog control inherits the shared radius');
  const desktopBounds=await popup.boundingBox();
  assert.ok(desktopBounds&&desktopBounds.width<=540&&desktopBounds.x+desktopBounds.width>=1439,'desktop review is anchored to the right');
  await mkdir('admin-ui-qa-artifacts/erp-workflow',{recursive:true});
