@@ -674,7 +674,7 @@ export async function mountDesk(anchor){
    ['ideas','개선 제안',ideas],['done','오늘 완료',done]
   ];
   const head=el('div','','td-head'),metrics=el('div','','td-metrics'),rows=el('div','','td-rows');
-  const title=el('h2',director?'팀 업무 현황':seats[board.seat]+' 업무');
+  const title=el('h2',director?'우선 업무':seats[board.seat]+' 업무');
   root.classList.toggle('td-director',director);
   const tools=director?el('div','','td-utilities'):head;
   head.append(title);
@@ -728,7 +728,11 @@ export async function mountDesk(anchor){
    const detail=button('',()=>list(task.id));detail.className='td-detail';
    const desc=el('span',taskNote(task)||task.goal);
    if(task.stage==='review')desc.className='td-result';
-   detail.append(el('strong',task.title),desc,el('small',summary(task)));
+   detail.append(el('strong',task.title));
+   if(director){
+    detail.setAttribute('aria-label',task.title+' 상세 보기');
+    if(taskNote(task))detail.append(desc);
+   }else detail.append(desc,el('small',summary(task)));
    const due=task.stage==='closed'
     ?el('span',new Date(task.last_event.at).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'})+' 완료')
     :!task.due?el('span','기한 없음')

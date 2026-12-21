@@ -73,7 +73,11 @@ async function readStatus(s,updates,team=false){
 export async function mountUpdateSummary(anchor){
   if(!anchor?.isConnected)return;
   const root=el('section','','dashboard-section');root.setAttribute('aria-label','ERP 업데이트 요약');
-  anchor.after(root);const s=session(root);
+  // Both panels load independently. Keep the director's queue first in either order.
+  const desk=anchor.parentElement?.querySelector(':scope > .tdesk');
+  const afterDesk=window.TaejangApp?.getRoute?.()==='operations_manager'&&desk?.matches('.tdesk');
+  (afterDesk?desk:anchor).after(root);
+  const s=session(root);
   if(!s){root.remove();return;}
   const updates=entriesForRole(s.roles);
   const title=el('h3','ERP 업데이트'),status=el('p',s.live?'확인 상태를 불러오는 중…':'미리보기 · 실제 확인 기록은 저장하지 않습니다.','help');
