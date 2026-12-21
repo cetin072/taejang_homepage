@@ -192,6 +192,8 @@ select public.save_employee_support_assignment('98010000-0000-4000-8000-00000000
 select public.save_employee_support_assignment('98010000-0000-4000-8000-000000000011','98010000-0000-4000-8000-000000000031',null);
 select throws_ok($$select public.save_employee_support_assignment('98010000-0000-4000-8000-000000000013','98010000-0000-4000-8000-000000000031',null)$$,'P0001','SUPPORT_ASSIGNMENT_LIMIT','fourth assignment rejected');
 select is((select count(*)::integer from private.employee_support_assignments where assistant_id='98010000-0000-4000-8000-000000000031' and effective_until is null),3,'existing three assignments preserved');
+select ok(exists(select 1 from public.menu_authority_catalog where menu_key='employee.support_assignments' and not adapter_ready),'matching adapter requires separate activation');
+update public.menu_authority_catalog set adapter_ready=true where menu_key='employee.support_assignments';
 -- The narrow personal grant does not expand any capability bundle.
 select set_config('request.jwt.claim.sub','98010000-0000-4000-8000-000000000002',true);
 create temporary table before_support_grant as select public.private_actor_capabilities() as codes;
