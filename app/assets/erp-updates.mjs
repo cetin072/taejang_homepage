@@ -1,0 +1,28 @@
+// Staff-facing notes ship with the ERP build. Keep keys immutable; use a new
+// entry for a materially new action. Dates are change-record dates, not deploy dates.
+export const updateRoles = Object.freeze(['operations_manager','ceo','super_admin','promotion_lead',
+  'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
+export const erpUpdates = Object.freeze([
+  {
+    key:'20261221-update-center', date:'2026-12-21', title:'ERP 업데이트 확인',
+    roles:updateRoles, summary:'새 기능과 변경 사항을 여기에서 확인할 수 있습니다. 필요한 경우 해당 메뉴로 바로 이동하세요.',
+    menu:'erp.updates', menuLabel:'ERP 업데이트'
+  },
+  {
+    key:'20261221-support-matching', date:'2026-12-21', title:'근로지원인 매칭 등록',
+    roles:['promotion_lead'], summary:'근로지원인 한 명당 최대 3명의 장애인 근로자를 연결할 수 있습니다.',
+    action:'실제 담당 관계를 확인해 등록하고, 미배정이 발생한 경우 사유를 확인하세요. 매칭 관리 권한이 필요합니다.',
+    menu:'employee.support_assignments', menuLabel:'근로지원인 매칭', seat:'office'
+  },
+  {
+    key:'20261221-employee-details', date:'2026-12-21', title:'직원 기본정보 및 인턴 구분 확인',
+    roles:['promotion_lead'], summary:'직원 관리의 등록 누락, 부서·직책·인턴 구분과 근로지원인 겸임 여부를 확인합니다.',
+    action:'실제 인사자료와 대조하여 누락·불일치를 정리하고 권한 범위에서 수정하세요. 권한이 없는 변경은 운영총괄에 요청하세요.',
+    menu:'employee.manage', menuLabel:'직원 관리', seat:'office'
+  },
+  {
+    key:'20261221-briefing-linked', date:'2026-12-21', title:'데일리 브리핑 근로지원인 현황',
+    roles:['promotion_lead','operations_manager'], summary:'승인된 연차·반차와 매칭을 대조해 지원 일정 확인이 필요한 경우를 안내합니다. 지원인의 실제 휴무는 따로 확인해야 하며 자동 연차·급여 처리는 하지 않습니다.',
+    menu:'daily_briefing.manage', menuLabel:'일일 브리핑'
+  }
+]);

@@ -192,5 +192,38 @@ select public.save_employee_support_assignment('98010000-0000-4000-8000-00000000
 select public.save_employee_support_assignment('98010000-0000-4000-8000-000000000011','98010000-0000-4000-8000-000000000031',null);
 select throws_ok($$select public.save_employee_support_assignment('98010000-0000-4000-8000-000000000013','98010000-0000-4000-8000-000000000031',null)$$,'P0001','SUPPORT_ASSIGNMENT_LIMIT','fourth assignment rejected');
 select is((select count(*)::integer from private.employee_support_assignments where assistant_id='98010000-0000-4000-8000-000000000031' and effective_until is null),3,'existing three assignments preserved');
+select ok(exists(select 1 from public.menu_authority_catalog where menu_key='employee.support_assignments' and not adapter_ready),'matching adapter requires separate activation');
+update public.menu_authority_catalog set adapter_ready=true where menu_key='employee.support_assignments';
+-- The narrow personal grant does not expand any capability bundle.
+select set_config('request.jwt.claim.sub','98010000-0000-4000-8000-000000000002',true);
+create temporary table before_support_grant as select public.private_actor_capabilities() as codes;
+select throws_ok($$select public.get_employee_support_assignments()$$,'42501','SUPPORT_ASSIGNMENT_FORBIDDEN','ungranted lead still denied');
+select set_config('request.jwt.claim.sub','98010000-0000-4000-8000-000000000001',true);
+select is(public.set_profile_menu_authority('98010000-0000-4000-8000-000000000002','employee.support_assignments',true,0,'가상 담당자 승인')->>'ok','true','operations manager grants narrow menu');
+select set_config('request.jwt.claim.sub','98010000-0000-4000-8000-000000000002',true);
+select is(public.private_actor_capabilities(),(select codes from before_support_grant),'no extra capabilities granted');
+select ok(jsonb_array_length(public.get_employee_support_assignments()->'workers')>=3,'authorized lead reads the matching roster');
+select ok(not ((public.get_employee_support_assignments()->'workers'->0) ?| array['degree','disability_type','resident_number','salary']),'matching response excludes detailed disability and HR data');
+select public.save_employee_support_assignment('98010000-0000-4000-8000-000000000012',null,'98010000-0000-4000-8000-000000000031');
+select public.save_employee_support_assignment('98010000-0000-4000-8000-000000000012','98010000-0000-4000-8000-000000000031',null);
+select ok(not has_table_privilege('authenticated','private.erp_update_receipts','SELECT'),'update receipts are RPC-only');
+select ok(not has_function_privilege('anon','public.acknowledge_erp_update(text,boolean)','EXECUTE'),'anonymous receipt writes denied');
+select is(public.get_erp_update_status(array['20261221-support-matching'],false)->'own','[]'::jsonb,'new reader has no previous receipt');
+select is(public.acknowledge_erp_update('20261221-support-matching',false)->>'key','20261221-support-matching','lead acknowledges own update');
+select ok(public.acknowledge_erp_update('20261221-support-matching',true)->>'completed_at' is not null,'completion report can be recorded');
+select ok(public.acknowledge_erp_update('20261221-support-matching',false)->>'completed_at' is not null,'acknowledging again preserves completion');
+select throws_ok($$select public.get_erp_update_status(array['20261221-support-matching'],true)$$,'42501','ERP_UPDATE_FORBIDDEN','lead cannot see team receipts');
+select set_config('request.jwt.claim.sub','98010000-0000-4000-8000-000000000003',true);
+select throws_ok($$select public.get_erp_update_status(array['20261221-support-matching'],false)$$,'42501','ERP_UPDATE_FORBIDDEN','non-ERP worker cannot read');
+select set_config('request.jwt.claim.sub','98010000-0000-4000-8000-000000000001',true);
+select is(public.get_erp_update_status(array['20261221-support-matching'],false)->'own','[]'::jsonb,'manager has distinct own receipt');
+select ok(exists(select 1 from jsonb_array_elements(public.get_erp_update_status(array['20261221-support-matching'],true)->'team') p
+ where p->>'id'='98010000-0000-4000-8000-000000000002' and p->'receipts'->0->>'completed_at' is not null),'manager views team completion');
+select is(public.set_profile_menu_authority('98010000-0000-4000-8000-000000000002','employee.support_assignments',false,1,'가상 권한 회수')->>'ok','true','narrow grant revoked');
+select set_config('request.jwt.claim.sub','98010000-0000-4000-8000-000000000002',true);
+select throws_ok($$select public.get_employee_support_assignments()$$,'42501','SUPPORT_ASSIGNMENT_FORBIDDEN','revoked lead cannot read');
+select throws_ok($$select public.save_employee_support_assignment('98010000-0000-4000-8000-000000000012',null,'98010000-0000-4000-8000-000000000031')$$,'42501','SUPPORT_ASSIGNMENT_FORBIDDEN','revoked lead cannot save');
+select set_config('request.jwt.claim.sub','98010000-0000-4000-8000-000000000001',true);
+select is((select count(*)::integer from private.employee_support_assignments where assistant_id='98010000-0000-4000-8000-000000000031' and effective_until is null),3,'revocation does not alter saved mappings');
 select * from finish();
 rollback;

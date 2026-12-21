@@ -27,8 +27,76 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const browser = await playwright.chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'})});
 const errors = [];
 const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVQI12MQtzECAADzAIbQcqsEAAAAAElFTkSuQmCC','base64');
+// A synthetic production-origin page intercepts every request locally; no real
+// production credentials, network requests or data writes are used.
+async function checkUpdateCenterLive() {
+  const context=await browser.newContext({viewport:{width:390,height:844}});
+  const page=await context.newPage();
+  const files=new Set(['/app/assets/erp-updates.mjs','/app/assets/erp-update-center.mjs',
+    '/app/assets/dashboard-shell.css','/app/assets/employee-management.css','/staff/assets/staff.css']);
+  await page.route('https://taejang.co.kr/**',async route=>{
+    const pathname=new URL(route.request().url()).pathname;
+    if(pathname==='/erp-update-fixture')return route.fulfill({contentType:'text/html',body:
+      '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/staff/assets/staff.css"><link rel="stylesheet" href="/app/assets/dashboard-shell.css"><link rel="stylesheet" href="/app/assets/employee-management.css"><main id="dashboard-main"></main>'});
+    if(!files.has(pathname))return route.abort();
+    return route.fulfill({contentType:pathname.endsWith('.css')?'text/css':'application/javascript',
+      body:await fs.readFile(path.join(root,pathname.slice(1)))});
+  });
+  try {
+    await page.goto('https://taejang.co.kr/erp-update-fixture');
+    await page.evaluate(async()=>{
+      const notes=await import('/app/assets/erp-update-center.mjs');
+      window.updateFixture={role:'promotion_lead',id:'lead',receipts:[],calls:[]};
+      window.confirm=()=>true;
+      window.TaejangMenuAuthority={allowed:()=>true};
+      window.TaejangDashboard={openMenu:key=>{updateFixture.menu=key;}};
+      window.TaejangApp={
+        getRoute:()=>updateFixture.role,
+        getAccessContext:()=>({id:updateFixture.id,account_status:'active',actual_roles:[updateFixture.role]}),
+        rpc:async(name,args)=>{
+          updateFixture.calls.push({name,args});
+          if(name==='get_erp_update_status'){
+            const own=updateFixture.id==='lead'?updateFixture.receipts:[];
+            return {own,team:args.p_team?[{id:'lead',name:'가상 운영팀장',roles:['promotion_lead'],receipts:updateFixture.receipts}]:[]};
+          }
+          if(name==='acknowledge_erp_update'){
+            if(updateFixture.id!=='lead')throw Error('unexpected actor');
+            const receipt={key:args.p_key,acknowledged_at:'2026-12-21T00:00:00Z',
+              completed_at:args.p_done?'2026-12-21T00:01:00Z':null};
+            updateFixture.receipts=updateFixture.receipts.filter(r=>r.key!==receipt.key).concat(receipt);
+            return receipt;
+          }
+          throw Error('unexpected RPC');
+        }
+      };
+      window.mountFixture=()=>notes.mountUpdateCenter(document.getElementById('dashboard-main'));
+      await mountFixture();
+    });
+    const matching=page.locator('[data-erp-update-key="20261221-support-matching"]');
+    await matching.getByRole('button',{name:'확인',exact:true}).click();
+    await matching.getByText('조치 필요',{exact:true}).waitFor();
+    await matching.getByRole('button',{name:'조치 완료 보고',exact:true}).click();
+    await matching.waitFor({state:'detached'});
+    await page.getByRole('button',{name:'전체 기록'}).click();
+    await matching.getByText('조치 완료 보고',{exact:true}).waitFor();
+    const writes=await page.evaluate(()=>updateFixture.calls.filter(c=>c.name==='acknowledge_erp_update').map(c=>c.args.p_done));
+    assert.deepEqual(writes,[false,true]);
+    // The manager can inspect lead's reports and prefill the existing authoring
+    // form, but the update center does not issue tasks or write on their behalf.
+    await page.evaluate(async()=>{Object.assign(updateFixture,{role:'operations_manager',id:'director'});await mountFixture();});
+    const employee=page.locator('[data-erp-update-key="20261221-employee-details"]');
+    await employee.getByText('팀 확인 0/1 · 조치 완료 보고 0/1').click();
+    await employee.getByText('가상 운영팀장 · 미확인',{exact:true}).waitFor();
+    await employee.getByRole('button',{name:'업무지시 작성'}).click();
+    const draft=await page.evaluate(()=>({menu:updateFixture.menu,draft:TaejangERPUpdateDraft('director','2026-12-21'),writes:updateFixture.calls.filter(c=>c.name==='acknowledge_erp_update').length}));
+    assert.equal(draft.menu,'dashboard');assert.equal(draft.draft.seat,'office');assert.equal(draft.draft.due,'2026-12-21');assert.equal(draft.writes,2);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    console.log('ERP_UPDATE_LIVE_ORIGIN_SYNTHETIC_PASS');
+  } finally { await context.close(); }
+}
 try {
   await checkOrgRoster(browser);
+  await checkUpdateCenterLive();
   for (const [device,width,height] of [['pc',1440,1000],['mobile',390,844],['narrow',320,844],['tablet',768,1024]]) {
     const context = await browser.newContext({viewport:{width,height}}), page = await context.newPage();
     page.on('pageerror',error=>{errors.push(error.message);console.error('BROWSER_ERROR',error.stack);});
@@ -100,6 +168,46 @@ try {
     await supportDialog.getByText('가상 대상 1 담당 근로지원인을 저장했습니다.',{exact:true}).waitFor();
     await supportDialog.getByRole('button',{name:'닫기',exact:true}).click();
     console.log('EMPLOYEE_SUPPORT_ASSIGNMENTS_PASS:'+device);
+    // Independent matching menu: a delegated lead never loads the employee master.
+    await page.evaluate(()=>{
+      fixtureRoute='promotion_lead';
+      window.TaejangMenuAuthority={allowed:(key,base)=>key==='employee.support_assignments'?true:base};
+      const prior=TaejangApp.rpc;
+      window.matchCalls=[];
+      TaejangApp.rpc=async(name,...args)=>{matchCalls.push(name);return prior(name,...args);};
+      TaejangEmployeeManagement.openSupportWorkspace();
+    });
+    await supportDialog.getByLabel('가상 대상 1 담당 근로지원인').waitFor();
+    assert.deepEqual(await page.evaluate(()=>matchCalls),['get_employee_support_assignments']);
+    await page.evaluate(()=>{
+      TaejangMenuAuthority.allowed=(key,base)=>key==='employee.support_assignments'?false:base;
+      document.dispatchEvent(new Event('taejang-menu-authority-changed'));
+    });
+    await supportDialog.waitFor({state:'detached'});
+    await page.getByRole('button',{name:'근로지원인 매칭 열기'}).click();
+    assert.equal(await supportDialog.count(),0);
+    console.log('EMPLOYEE_SUPPORT_DELEGATION_PASS:'+device);
+    // The release center is role-scoped and preview mode has no write RPC.
+    await page.evaluate(async()=>{
+      const app=TaejangApp;
+      app.getAccessContext=()=>({id:'fixture-lead',account_status:'active',actual_roles:['promotion_lead']});
+      app.rpc=async name=>{matchCalls.push(name);throw Error('unexpected preview RPC');};
+      window.TaejangMenuAuthority={allowed:(key,base)=>key==='employee.support_assignments'||base};
+      window.TaejangDashboard={openMenu:key=>{window.chosenMenu=key;}};
+      const mod=await import('/app/assets/erp-update-center.mjs');
+      await mod.mountUpdateCenter(document.getElementById('dashboard-main'));
+    });
+    await page.getByText('직원 기본정보 및 인턴 구분 확인',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'조치 완료 보고'}).first().isEnabled(),false);
+    assert.equal(await page.getByRole('button',{name:'업무지시 작성'}).count(),0);
+    await page.getByRole('button',{name:'근로지원인 매칭 열기'}).click();
+    assert.equal(await page.evaluate(()=>chosenMenu),'employee.support_assignments');
+    await page.getByRole('button',{name:'전체 기록'}).click();
+    assert.equal(await page.locator('[data-erp-update-key]').count(),4);
+    assert.deepEqual(await page.evaluate(()=>matchCalls),['get_employee_support_assignments']);
+    await fits();
+    console.log('ERP_UPDATE_PREVIEW_PASS:'+device);
+
     // Missing roster options must not silently substitute an active department or position.
     await load();
     await page.addScriptTag({url:(preview || 'http://127.0.0.1:'+server.address().port)+'/app/assets/issue-146-end-to-end.js'});

@@ -217,6 +217,14 @@
         return window.TaejangLogistics.open();
       } },
       { key: 'dashboard', label: '대시보드', run: goDashboard, current: true },
+      { key:'erp.updates', label:'ERP 업데이트', run:async () => {
+        const updates = await import('/app/assets/erp-update-center.mjs');
+        await updates.mountUpdateCenter(el('dashboard-main'));
+      } },
+      { key:'employee.support_assignments', label:'근로지원인 매칭', run:() => {
+        if (featureUnavailable('employee-management', '근로지원인 매칭')) return;
+        window.TaejangEmployeeManagement?.openSupportWorkspace();
+      } },
       { key:'daily_work.manage', label:'일일 업무일지', run:async () => {
         const daily = await import('/app/assets/daily-work-log.mjs');
         window.TaejangDailyWork = daily;
@@ -675,6 +683,10 @@
     const intro = document.createElement('header'); intro.className = 'dashboard-intro dashboard-home-heading';
     intro.append(text('p', new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short', timeZone: 'Asia/Seoul' }).format(new Date()).replace(/ ([월화수목금토일])$/, ' ($1)'), 'eyebrow'), text('h2', heading), text('p', copy));
     main.append(intro);
+    if (window.TaejangPlatformNavigationRegistry?.roleAllows(
+      window.TaejangPlatformNavigationRegistry.byKey('erp.updates'),route,app)) {
+      import('/app/assets/erp-update-center.mjs').then(mod=>mod.mountUpdateSummary(intro)).catch(()=>{});
+    }
     if (["operations_manager","department_lead","promotion_lead","logistics_lead","field_lead","worker_support_lead"].includes(route)) {
       import("/app/assets/team-desk.mjs").then(mod => mod.mountDesk(intro)).catch(() => {
         if (intro.isConnected) intro.append(text("p","업무 현황을 불러오지 못했습니다.","message"));

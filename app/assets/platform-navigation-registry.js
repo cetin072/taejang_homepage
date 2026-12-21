@@ -26,6 +26,7 @@
     { key:'monthly_client_documents.manage', label:'월간 용역 서류', section:'용역 관리', capabilities:['monthly_client_documents.manage'], visibleRoles:['operations_manager'] },
 
     { key:'employee.manage', label:'직원 관리', section:'인사·근태관리', capabilities:['employee.view_all','employee.view_scoped'] },
+    { key:'employee.support_assignments', label:'근로지원인 매칭', section:'인사·근태관리', capabilities:[], visibleRoles:['operations_manager'] },
     { key:'employee.organization', label:'조직도', section:'인사·근태관리', locked:true },
     { key:'employee.new', label:'신규 직원 등록', section:'인사·근태관리', capabilities:['employee.create','employee.request_change'] },
     { key:'account.approval', label:'직원앱 가입 승인', section:'인사·근태관리', capabilities:['employee.onboard','account.approve','account.reject'] },
@@ -36,6 +37,7 @@
     { key:'payroll.manage', label:'급여 관리', section:'인사·근태관리', capabilities:['payroll.manage'], visibleRoles:['operations_manager'] },
     { key:'payslip.issue', label:'급여명세서', section:'인사·근태관리', capabilities:['payslip.issue'], visibleRoles:['promotion_lead'] },
 
+    { key:'erp.updates', label:'ERP 업데이트', section:'업무·일정관리', capabilities:[], visibleRoles:['operations_manager','ceo','super_admin','promotion_lead','department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff'] },
     { key:'daily_work.manage', label:'일일 업무일지', section:'업무·일정관리', capabilities:[], visibleRoles:['department_lead','promotion_lead','operations_manager','ceo'] },
     { key:'notice.manage', label:'공지 관리', section:'업무·일정관리', capabilities:['notice.manage'] },
     { key:'daily_briefing.manage', label:'일일 브리핑', section:'업무·일정관리', capabilities:['daily_briefing.manage'], visibleRoles:['operations_manager','promotion_lead'] },

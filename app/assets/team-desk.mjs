@@ -1507,6 +1507,10 @@ export async function mountDesk(anchor){
   body.append(button('목록',()=>run(records)));
  }
  await refresh();
+ if(valid()&&board?.seat==='director'&&typeof window.TaejangERPUpdateDraft==='function'){
+  const draft=window.TaejangERPUpdateDraft(uid,board.today);
+  if(draft)create('create',draft);
+ }
 }
 function renderInterviewSheet({name,writer,original:o,checked,reviewer,corrections=[]}){
  const sheet=el('section','','td-interview-sheet');
