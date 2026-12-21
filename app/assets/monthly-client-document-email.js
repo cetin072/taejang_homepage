@@ -126,7 +126,23 @@ ${attachments.join('\n')}
     return { subject, body, companyId, companyName, yearMonth, attachments };
   }
 
-  function dispatch({ monthly, company, calculation: c, options, documents, includePhotos = false }) {
+  function performed(row, date) {
+    const place = row.place.trim();
+    const detail = row.detail.trim();
+    const intro = dateLabel(date) + ' ' + place + '에서 수행하였습니다.';
+    // Only rewrite the familiar safety briefing + cleanup wording. Keep custom work intact.
+    const work = detail.replace(/^태장 본사에서(?: 실시하는)? 실내 안전교육(?:을 실시한 뒤(?: 현장으로 이동하여)?)?[,，]?\s*/, '');
+    const education = work !== detail ? '태장 본사에서 실내 안전교육을 실시한 뒤, ' : '';
+    if (/환경\s*정[화비]/.test(row.title) && /일원\s+(?:폐기물 수거 및 )?환경\s*정화$/.test(work)) {
+      const area = work.replace(/^창원\s+/, '').replace(/\s*(?:폐기물 수거 및 )?환경\s*정화$/, '');
+      const action = work.includes('폐기물 수거') ? '폐기물 수거와 환경정화' : '환경정화';
+      return intro + '\n' + education + (area ? area + '의 ' : '') + action + '를 진행했습니다.';
+    }
+    return intro + '\n' + [row.title, detail].filter(Boolean).join(' — ');
+  }
+
+  function dispatch({ monthly, company, calculation: c, options, documents, includePhotos = false,
+    includeInvoice = true, priorNotice = false }) {
     const { year, month } = monthly;
     if (c.companyId !== company.id || c.yearMonth !== year + '-' + String(month).padStart(2, '0'))
       throw new Error('CALCULATION_DOCUMENT_MISMATCH');
@@ -137,14 +153,25 @@ ${attachments.join('\n')}
     const label = documents.map(key => names[key]).join('·');
     const period = year + '년 ' + month + '월분';
     const attachments = ['1. ' + String(year).slice(2) + '년 ' + month + '월 ' + label + '_' + company.key + ' 1부'];
+    const introduction = evidence ? '고용산입 증빙자료와 앞서 보내드린 공문, 견적서 및 용역 수행 결과보고서를 함께 송부드립니다.'
+      : actual && quote && !documents.includes('notice') ? '용역 견적서와 ' + month + '월 용역 수행 결과를 송부드립니다.'
+      : actual && documents.length === 1 ? '용역 수행 결과보고서를 송부드립니다.'
+      : documents.join() === 'notice,quote' ? '장애인 고용산입 현황 및 용역비 안내 공문과 견적서를 송부드립니다.'
+      : label + (documents.at(-1) === 'notice' ? '을' : '를') + ' 송부드립니다.';
     const sections = ['안녕하십니까.\n농업회사법인 태장 주식회사 김형철 전무이사입니다.',
-      period + ' ' + label + (documents.at(-1) === 'notice' || evidence ? '을' : '를') + ' 송부드립니다.'];
+      period + ' ' + introduction];
     const rate = company.share.toLocaleString('ko-KR', { minimumFractionDigits: 1, maximumFractionDigits: 10 });
     const basis = '당사 총 산입 ' + c.totalCredit + '명에 귀사 지분율 ' + rate + '%를 적용하면 ';
     const count = c.appliedHeadcount + '명';
-    sections.push('1. 고용산입 인원\n' + (c.reduced
-      ? basis + c.calculatedHeadcount + '명이나, 귀사와 별도 합의한 산입한도에 따라 이번 달에는 ' + count + '을 적용합니다.'
-      : '당사 총 산입 ' + c.totalCredit + '명과 귀사 지분율 ' + rate + '%를 기준으로 이번 달 귀사에 적용하는 고용산입 인원은 ' + count + '입니다.'));
+    const credit = c.reduced
+      ? basis + c.calculatedHeadcount + '명이나,\n귀사와 별도 합의한 산입한도에 따라 귀사에 인정되는 고용산입 인원은 ' + count + '입니다.'
+      : '당사 총 산입 ' + c.totalCredit + '명에 귀사 지분율 ' + rate + '%를 적용하여\n귀사에 인정되는 고용산입 인원은 ' + count + '입니다.';
+    let reference = '';
+    if (actual && priorNotice && !documents.includes('notice') && options.noticeDate) {
+      const day = dateLabel(options.noticeDate).replace(/^\d+년 /, '').split('(')[0];
+      reference = '\n(' + day + ' 공문으로 안내드린 내용과 같습니다.)';
+    }
+    sections.push('1. 고용산입 인원\n' + credit + reference);
     const won = value => number(value, 'AMOUNT') + '원';
     sections.push('2. ' + month + '월분 용역비\n공급가액 ' + won(c.supplyAmount) + '(부가가치세 별도), 합계 ' +
       won(c.totalAmount) + '입니다.\n1인당 단가 ' + won(c.unitPrice) + ' × 산입 ' + count + ' 기준입니다.');
@@ -153,20 +180,25 @@ ${attachments.join('\n')}
         throw new Error('실제 수행일과 내용을 확인해 주세요.');
       const activities = actual ? options.completedActivities : monthly.activities;
       const dates = actual ? options.actual.split(',').map(d => d.trim()) : monthly.perfDates || [monthly.perfDate];
-      const schedule = activities ? activities.map((row, i) =>
-        dateLabel(actual ? dates[i] : row.date) + ' ' + row.place + ' · ' + row.title + '\n' + row.detail).join('\n')
+      const schedule = activities ? activities.map((row, i) => actual ? performed(row, dates[i]) :
+        dateLabel(row.date) + ' ' + row.place + ' · ' + row.title + '\n' + row.detail).join('\n')
         : dates.map(dateLabel).join(' / ') + ' ' + monthly.place + '\n' + options.work;
-      sections.push('3. 용역 수행 ' + (actual ? '결과' : '예정 일정') + '\n' + schedule.trim() +
+      sections.push('3. 용역 수행' + (actual ? '' : ' 예정 일정') + '\n' + schedule.trim() +
         (actual && options.safetySummary ? '\n' + options.safetySummary : ''));
       if (!actual) sections.push('용역 수행 후 결과보고서를 별도로 보내드리겠습니다.');
     }
     if (actual && includePhotos) {
-      sections.push('현장 사진은 압축파일로 함께 보내드립니다.\n귀사 ESG 활동 자료로 활용하실 수 있으며, 별도 홍보 연계가 필요하시면 말씀해 주시기 바랍니다.');
+      sections.push('현장 사진은 압축파일로 함께 보내드립니다.\n귀사 ESG 활동 자료로 활용하실 수 있으며,\n별도 홍보 연계가 필요하시면 말씀해 주시기 바랍니다.');
       attachments.push('2. ' + month + '월 현장 사진자료 압축파일 1건');
     }
     sections.push('[첨부]\n' + attachments.join('\n'));
-    if (quote) sections.push('세금계산서는 별도 발행할 예정입니다.\n견적서 품목은 ‘' + options.item +
-      '’으로 기재했습니다. 품목 표기나 발행 시기에 요청사항이 있으시면 회신 부탁드립니다.');
+    if (includeInvoice && (quote || actual)) {
+      const item = options.item?.trim();
+      const itemLine = quote && item ? '견적서 품목은 이번 회차 용역 내용에 맞춰 ‘' + item + '’으로 기재했습니다.\n'
+        : item && item !== '정기 용역' ? '이번 회차 용역 품목은 ‘' + item + '’입니다.\n' : '';
+      sections.push('세금계산서는 별도 발행할 예정이며,\n' + itemLine +
+        '품목 표기나 발행 시기에 요청사항이 있으시면 회신 주시기 바랍니다.');
+    }
     sections.push('감사합니다.');
     const advance = documents.length === 2 && documents.includes('notice') && quote;
     const topic = evidence ? '장애인 고용산입 증빙자료 송부'

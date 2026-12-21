@@ -722,6 +722,11 @@ try {
      assert.match(await mail.inputValue(),/10월 15일.*합성 수행 완료/s);
      await draft.getByLabel(/현장 사진 압축파일/).check();
      assert.match(await mail.inputValue(),/ESG.*압축파일 1건/s);
+     const invoice=draft.getByLabel(/세금계산서 별도 발행 예정/);
+     await invoice.check();
+     assert.match(await mail.inputValue(),/세금계산서는 별도 발행할 예정이며/);
+     await invoice.uncheck();
+     assert.doesNotMatch(await mail.inputValue(),/세금계산서/);
    }
    await btn('제목 복사').click();
    const topic=['장애인 고용산입 현황 및 용역비 안내','용역 수행 결과보고서 송부','장애인 고용산입 증빙자료 송부'][n-1];

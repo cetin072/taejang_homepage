@@ -416,14 +416,19 @@
     return file;
   }
 
-  function mailDraft(company,step,options){
+  function mailDraft(company,step,options,invoiceIssued=false){
     const panel=el('details',undefined,'mcd-draft'),body=el('div'),status=el('p');
     panel.append(el('summary','메일 초안 · 제목과 본문 복사'),status,body);
     status.setAttribute('role','status');
     const photos=el('input'),line=el('label',undefined,'mcd-check');
     photos.type='checkbox';photos.style.width='auto';
     line.append(photos,'현장 사진 압축파일 별도 첨부 안내 포함');
-    body.append(line);
+    const invoice=el('input'),invoiceLine=el('label',undefined,'mcd-check');
+    invoice.type='checkbox';invoice.style.width='auto';
+    invoice.checked=step!==3 && !invoiceIssued;
+    invoiceLine.append(invoice,'세금계산서 별도 발행 예정 안내 포함');
+    body.append(line,invoiceLine);
+    let photoChoice=false;
     const subject=el('input'),message=el('textarea');
     message.rows=12;
     for(const [label,input] of [['제목',subject],['본문',message]]){
@@ -435,12 +440,15 @@
     function refresh(){
       const documents=step===3?[...selections.resend,'evidence']:pickedDocuments(options.stage);
       line.hidden=step===3 || !documents.includes('report');line.style.display=line.hidden?'none':'';
+      if(!photoChoice)photos.checked=Boolean(options?.photos?.length);
+      invoiceLine.hidden=step===3 || !(documents.includes('quote') || documents.includes('report'));
+      invoiceLine.style.display=invoiceLine.hidden?'none':'';
       const calculation=window.MonthlyClientDocumentCore.calculate(state.common,company);
       if(calculation.warnings.length){
         status.textContent=calculation.warnings.join(' ');body.hidden=true;return;
       }
       const next=window.MonthlyClientDocumentEmail.dispatch({monthly:state.common,company,calculation,options,
-        documents,includePhotos:!line.hidden && photos.checked});
+        documents,includePhotos:!line.hidden && photos.checked,includeInvoice:invoice.checked,priorNotice:step===2});
       if(edited() && next.body!==last.body && !window.confirm('변경한 서류에 맞춰 직접 수정한 메일을 새 초안으로 바꿀까요?'))return false;
       if(!last || next.body!==last.body){
         subject.value=next.subject;message.value=next.body;last=next;
@@ -448,7 +456,8 @@
       body.hidden=false;status.textContent='복사 전에 첨부 목록과 실제 발송 파일을 확인하세요.';
       return true;
     }
-    photos.onchange=()=>{if(refresh()===false)photos.checked=!photos.checked;};
+    photos.onchange=()=>{photoChoice=true;if(refresh()===false)photos.checked=!photos.checked;};
+    invoice.onchange=()=>{if(refresh()===false)invoice.checked=!invoice.checked;};
     panel.invalidate=()=>{body.hidden=true;status.textContent='서류 미리보기를 완료하면 메일을 복사할 수 있습니다.';};
     panel.refresh=()=>{
       if(refresh()===false){
@@ -578,6 +587,7 @@
       grid.replaceChildren();
       for(const company of state.companies.filter(c=>c.enabled)){
         const row=el('div',undefined,'mcd-dispatch-row'),receipts={};
+        let invoiceIssued=false;
         for(const r of rows)if(r.company===company.id)receipts[r.step]=r;
         const sent=parts.filter(part=>part.company===company.id);
         receipts.reports=[...new Set(sent.map(part=>part.digest))];
@@ -595,7 +605,7 @@
               }catch{if(valid())note.textContent='발송 원본을 열지 못했습니다. 새로고침 후 다시 시도해 주세요.';}
               finally{action.disabled=false;}
             }else if(step===3)thirdDispatch(company,receipts);
-            else openCompanyOutput(company,step===1?'advance':'report',step,sent);
+            else openCompanyOutput(company,step===1?'advance':'report',step,sent,invoiceIssued);
           },ready&&!receipt);
           action.dataset.dispatch=company.id+'-'+step;
           action.disabled=busy||!ready||Boolean(receipt&&step===3);
@@ -645,6 +655,7 @@
             return action;
           });
           targets.push({id:company.id,display(bill,payment=bill,issued=false,paid=false,partial=false){
+            invoiceIssued=Boolean(issued);
             if(!current())return;
             steps.forEach((action,i)=>{
               action.querySelector('small').textContent=i?payment:bill;
@@ -678,7 +689,7 @@
     return board;
   }
 
-  function openCompanyOutput(company, selectedDocument, step=0, sent=[]) {
+  function openCompanyOutput(company, selectedDocument, step=0, sent=[], invoiceIssued=false) {
     const dialog=el('dialog'), form=el('div',undefined,'mcd-panel');
     dialog.className='mcd-email-dialog app-authoring-dialog';dialog.style.cssText='width:min(96vw,1020px);max-height:92vh;overflow:auto';
     const model=structuredClone(state.common), sourceMonth=activeMonthKey, sourceRevision=revision, owner=authoritySequence;
@@ -705,7 +716,7 @@
     const frame=el('iframe');frame.title='발송 문서 미리보기';frame.style.cssText='width:100%;height:58vh;border:1px solid #ddd';frame.hidden=true;
     feedback.setAttribute('role','status');
     const done=step && record?.status==='confirmed' ? completion(company,step,dialog,available,feedback,options) : null;
-    const draft=company && record?.status==='confirmed'?mailDraft(company,step,options):null;
+    const draft=company && record?.status==='confirmed'?mailDraft(company,step,options,invoiceIssued):null;
     let pair=null,sequence=0;
     function invalidate(){draft?.invalidate();done?.set(null);sequence++;pair=null;frame.hidden=true;word.disabled=print.disabled=pdf.disabled=true;
       feedback.textContent=split?'선택한 내용을 확인하고 미리보기를 누르면 PDF와 Word를 받을 수 있습니다.':'';
