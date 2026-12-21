@@ -205,3 +205,64 @@
   #desktop-app-shell .dashboard-pending-links strong { flex-basis:100%; }
   #desktop-app-shell .dashboard-pending-links button.button { flex:1 1 9rem; gap:6px; padding-inline:8px; }
 }
+
+
+/* ERP update inbox */
+.erp-updates {
+  max-width:1024px; margin:auto; color:var(--app-text); word-break:keep-all; overflow-wrap:anywhere;
+  & button, & summary {font:inherit;min-height:44px;cursor:pointer;box-sizing:border-box;}
+  & button {display:inline-flex;align-items:center;justify-content:center;width:auto;margin:0;border:1px solid transparent;border-radius:6px;padding:0 15px;font-size:14px;font-weight:650;background:none;color:var(--app-muted);}
+  & button:disabled {opacity:.55;cursor:default;}
+  & button:enabled:hover, & summary:hover {color:var(--app-brand);background:#f1f5fa;}
+  & .eu-filters {display:flex;align-items:center;gap:22px;border-bottom:1px solid #c9d3df;}
+  & .eu-filter {padding:0 2px;gap:7px;border:0;border-bottom:3px solid transparent;border-radius:0;min-height:50px;}
+  & .eu-filter[aria-pressed=true] {color:var(--app-brand);border-color:currentColor;}
+  & .eu-count:not(:empty) {border-radius:12px;background:#e0e8f4;color:#214d88;font-size:13px;padding:1px 7px;}
+  & .eu-refresh {margin-left:auto;min-width:44px;padding:0;font-size:23px;}
+  & .eu-status:empty, & .eu-actions:empty {display:none;}
+  & .eu-status, & .eu-empty {color:var(--app-muted);margin:16px 0;font-size:14px;}
+  & .eu-error {color:#a22d25;font-size:14px;}
+  & .eu-group {margin-top:30px;}
+  & .eu-group h2 {display:flex;gap:8px;align-items:baseline;font-size:19px;margin:0 0 12px;letter-spacing:-.4px;}
+  & .eu-group h2 span {font-size:17px;color:var(--app-brand);}
+  & .eu-row {background:white;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 24px 20px;border:1px solid var(--app-border);}
+  & .eu-row:first-of-type {border-radius:10px 10px 0 0;}
+  & .eu-row:last-of-type {border-radius:0 0 10px 10px;}
+  & .eu-row:only-of-type {border-radius:10px;}
+  & .eu-row+.eu-row {border-top:0;}
+  & .eu-body {min-width:0;flex:1;}
+  & .eu-info summary {display:flex;align-items:center;gap:12px;list-style:none;font-size:17px;font-weight:700;letter-spacing:-.35px;line-height:1.48;}
+  & .eu-info summary::-webkit-details-marker {display:none;}
+  & .eu-info summary:after {content:'';border:solid #67778c;border-width:0 1.6px 1.6px 0;transform:rotate(45deg);width:7px;height:7px;flex:none;margin:-4px 4px 0 0;}
+  & .eu-info[open] summary:after {transform:rotate(225deg);margin-top:4px;}
+  & .eu-info p, & .eu-team p {font-size:14px;line-height:1.6;color:#42556d;margin:4px 0 8px;}
+  & .eu-info[open] {margin-bottom:10px;}
+  & .eu-meta {display:flex;flex-wrap:wrap;align-items:center;gap:12px;color:#5a687b;font-size:13px;line-height:20px;}
+  & .eu-new {color:#24518d;display:inline-flex;align-items:center;gap:5px;}
+  & .eu-new:before {content:'';width:6px;height:6px;background:#3266b2;border-radius:50%;}
+  & .eu-actions {display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
+  & .eu-secondary {border-color:#ccd5e1;color:#344964;}
+  & .eu-primary {background:var(--app-brand);color:white;min-width:162px;}
+  & .eu-primary:enabled:hover {background:#1f437a;color:white;}
+  & .eu-link {color:var(--app-brand);padding:0;text-decoration:underline;text-underline-offset:4px;}
+  & .eu-team summary {font-size:14px;color:var(--app-brand);line-height:44px;}
+  @media(max-width:1100px){
+    & .eu-row:has(.eu-primary) {align-items:stretch;flex-direction:column;gap:14px;}
+    & .eu-row:has(.eu-primary) .eu-actions {justify-content:flex-start;}
+  }
+  @media(max-width:600px){
+    & .eu-filters {gap:12px;}
+    & .eu-filter {font-size:13px;padding:0;gap:4px;}
+    & .eu-group {margin-top:21px;}
+    & .eu-group h2 {margin-bottom:8px;font-size:17px;}
+    & .eu-row {padding:9px 14px 15px;gap:8px;}
+    & .eu-info summary {font-size:15px;gap:8px;}
+    & .eu-meta {font-size:12px;gap:8px;}
+    & .eu-actions button {font-size:13px;padding:0 10px;min-width:0;}
+    & .eu-actions .eu-primary {flex:1;}
+  }
+}
+@media(max-width:600px){
+  #desktop-app-shell .dashboard-main:has(> .erp-updates) {padding-block:10px 24px;}
+  #desktop-app-shell .app-workspace:has(.erp-updates) .app-user-actions {width:auto;max-width:100%;}
+}

@@ -107,83 +107,101 @@ function queueTaskDraft(s,update){
 
 export async function mountUpdateCenter(container){
   if(!container?.isConnected)return;
-  const root=el('section','','employee-management');container.replaceChildren(root);
+  const root=el('section','','erp-updates');container.replaceChildren(root);
   const s=session(root);
   if(!s){root.remove();container.append(el('p','실제 ERP 업무 계정으로 로그인한 후 확인해 주세요.','message'));return;}
   const updates=entriesForRole(s.roles,s.manager);
   const mine=entriesForRole(s.roles);
   let data={own:[],team:[]},loading=true,busy=false,failed=false,filter='pending';
-  const header=el('header','','employee-toolbar');
-  header.append(el('h2','ERP 업데이트'));
-  const intro=el('p',s.live?'운영 반영된 기능의 변경 기록입니다. 확인과 후속 조치 완료 보고는 별도로 남습니다.':
-    '검수용 미리보기입니다. 운영 반영 전에는 실제 확인 기록과 업무지시를 저장하지 않습니다.','help');
-  const status=el('p','불러오는 중…','message');status.setAttribute('role','status');
-  const controls=el('div','','quick-links'), list=el('div');
-  const summary=el('p','','help');
-  root.append(header,intro,summary,controls,status,list);
-
+  const controls=el('div','','eu-filters'),list=el('div');
+  controls.setAttribute('role','group');controls.setAttribute('aria-label','업데이트 보기');
+  const status=el('p','불러오는 중…','eu-status');status.setAttribute('role','status');
+  const unread=el('span','','eu-count');
+  const expanded=new Set();
+  for(const [value,label] of [['pending','미처리'],['week','최근 7일'],['all','전체 기록']]){
+    const b=button(label,()=>{filter=value;render();});
+    b.className='eu-filter';b.dataset.filter=value;
+    if(value==='pending')b.append(unread);
+    controls.append(b);
+  }
+  const reload=button('↻',refresh);reload.className='eu-refresh';
+  reload.setAttribute('aria-label','새로고침');reload.title='새로고침';controls.append(reload);
+  root.append(controls,status,list);
+  const pending=(u,r)=>!r?.acknowledged_at||Boolean(u.action&&!r.completed_at);
   function render(){
     if(!s.valid())return;
     const own=new Map(data.own.map(r=>[r.key,r]));
-    const counts=pendingCounts(mine,data.own);
-    summary.textContent=s.live&&!loading&&!failed
-      ?'내 미확인 '+counts.unread+'건 · 내 조치 필요 '+counts.action+'건'
-      :'';
-    controls.replaceChildren();
-    for(const [value,label] of [['pending','미확인·조치 필요'],['week','최근 7일'],['all','전체 기록']]){
-      const b=button(label,()=>{filter=value;render();},filter!==value);
-      b.setAttribute('aria-pressed',String(filter===value));controls.append(b);
+    const teamFor=u=>data.team.filter(p=>intersects(u.roles,p.roles));
+    const waiting=u=>failed||mine.includes(u)&&pending(u,own.get(u.key))||
+      s.manager&&(!s.live||failed||teamFor(u).some(p=>pending(u,p.receipts.find(r=>r.key===u.key))));
+    const todo=updates.filter(waiting);
+    unread.textContent=loading||failed?'':String(todo.length);
+    for(const b of controls.children){
+      if(b.dataset.filter)b.setAttribute('aria-pressed',String(filter===b.dataset.filter));
+      b.disabled=busy||loading;
     }
-    controls.append(button('새로고침',refresh));
-    for(const control of controls.children)control.disabled=busy||loading;
+    status.classList.toggle('eu-error',failed);
     list.replaceChildren();
     if(loading)return;
     const cutoff=new Date(Date.now()-6*86400000).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'});
-    const visible=updates.filter(u=>{
-      if(filter==='all')return true;
-      if(filter==='week')return u.date>=cutoff;
-      const myPending=intersects(u.roles,s.roles)&&(!own.get(u.key)?.acknowledged_at||(u.action&&!own.get(u.key)?.completed_at));
-      const teamPending=s.manager&&data.team.some(p=>intersects(u.roles,p.roles)&&
-        (!p.receipts.find(r=>r.key===u.key)?.acknowledged_at||(u.action&&!p.receipts.find(r=>r.key===u.key)?.completed_at)));
-      return myPending||teamPending||(s.manager&&!s.live&&u.action);
-    });
-    if(!visible.length)list.append(el('p','해당 업데이트가 없습니다.','message'));
-    for(const u of visible){
-      const card=el('section','','dashboard-section');card.dataset.erpUpdateKey=u.key;
-      card.append(el('p',u.date+' · '+u.roles.map(r=>labels[r]).join(' · '),'help'),el('h3',u.title),el('p',u.summary));
-      if(u.action)card.append(el('p','필요한 조치: '+u.action));
-      const ownTarget=intersects(u.roles,s.roles);
-      const receipt=own.get(u.key);
-      if(ownTarget)card.append(el('p',s.live&&!failed?receiptState(u,receipt):'미리보기 또는 확인 상태 미조회','status-label'));
-      if(s.manager&&s.live&&!failed){
-        const people=data.team.filter(p=>intersects(u.roles,p.roles));
-        const waiting=people.filter(p=>!p.receipts.find(r=>r.key===u.key)?.acknowledged_at);
-        const done=people.filter(p=>p.receipts.find(r=>r.key===u.key)?.completed_at);
-        const detail=el('details');
-        detail.append(el('summary','팀 확인 '+(people.length-waiting.length)+'/'+people.length
-          +(u.action?' · 조치 완료 보고 '+done.length+'/'+people.length:'')));
-        for(const p of people)detail.append(el('p',p.name+' · '+receiptState(u,p.receipts.find(r=>r.key===u.key))));
-        if(!people.length)detail.append(el('p','해당 역할의 활성 계정 없음','help'));
-        card.append(detail);
+    const visible=filter==='pending'?todo:filter==='week'?updates.filter(u=>u.date>=cutoff):updates;
+    if(!visible.length)list.append(el('p',filter==='pending'?'모두 처리했습니다.':'해당 기록이 없습니다.','eu-empty'));
+    for(const [heading,items] of [['할 일',visible.filter(u=>u.action&&waiting(u))],
+      ['안내',visible.filter(u=>!u.action)],['완료한 일',visible.filter(u=>u.action&&!waiting(u))]]){
+      if(!items.length)continue;
+      const title=el('h2',heading);title.append(el('span',String(items.length)));
+      const group=el('section','','eu-group');group.append(title);list.append(group);
+      for(const u of items){
+        const card=el('article','','eu-row');card.dataset.erpUpdateKey=u.key;
+        const ownTarget=mine.includes(u),receipt=own.get(u.key);
+        const body=el('div','','eu-body'),detail=el('details','','eu-info');
+        const trigger=el('summary'),name=el('span',u.title);
+        trigger.append(name);detail.append(trigger);
+        detail.open=expanded.has(u.key);
+        detail.ontoggle=()=>{if(detail.isConnected)detail.open?expanded.add(u.key):expanded.delete(u.key);};
+        detail.append(el('p',u.summary));
+        if(u.action)detail.append(el('p',u.action));
+        const meta=el('div','','eu-meta');
+        const date=el('time',u.date.replaceAll('-','.'));date.dateTime=u.date;meta.append(date);
+        if(s.manager)meta.append(el('span',u.roles.length===updateRoles.length?'전체':u.roles.map(r=>labels[r]).join(' · ')));
+        if(ownTarget&&!failed&&s.live){
+          const state=receiptState(u,receipt);
+          meta.append(el('span',state,state==='미확인'?'eu-new':''));
+        }
+        body.append(detail,meta);
+        const actions=el('div','','eu-actions');
+        if(u.menu!=='erp.updates'){
+          const link=button(u.menuLabel+' 열기',()=>{if(s.valid())openMenu(u.menu);});
+          link.className=u.action?'eu-primary':'eu-link';
+          link.disabled=!permitted(u.menu);
+          if(link.disabled)body.append(el('span','메뉴 권한 필요','eu-error'));
+          if(u.action)actions.append(link);else detail.append(link);
+        }
+        if(ownTarget&&!receipt?.acknowledged_at){
+          const b=button('확인',()=>mark(u,false));b.className='eu-secondary';
+          b.disabled=busy||failed||!s.live;
+          (u.action?detail:actions).append(b);
+        }
+        if(ownTarget&&u.action&&!receipt?.completed_at){
+          const b=button('조치 완료 보고',()=>mark(u,true));b.className='eu-secondary';
+          b.disabled=busy||failed||!s.live;actions.append(b);
+        }
+        if(s.manager&&s.live&&!failed){
+          const people=teamFor(u);
+          const receipts=people.map(p=>p.receipts.find(r=>r.key===u.key));
+          const team=el('details','','eu-team');
+          team.append(el('summary','팀 확인 '+receipts.filter(r=>r?.acknowledged_at).length+'/'+people.length
+            +(u.action?' · 조치 완료 보고 '+receipts.filter(r=>r?.completed_at).length+'/'+people.length:'')));
+          people.forEach((p,i)=>team.append(el('p',p.name+' · '+receiptState(u,receipts[i]))));
+          if(!people.length)team.append(el('p','해당 역할의 활성 계정 없음'));
+          body.append(team);
+        }
+        if(s.manager&&u.action){
+          const b=button('업무지시 작성',()=>queueTaskDraft(s,u));b.className='eu-secondary';
+          b.disabled=busy||!s.live;actions.append(b);
+        }
+        card.append(body,actions);group.append(card);
       }
-      const actions=el('div','','quick-links');
-      if(u.menu!=='erp.updates'){
-        const link=button(u.menuLabel+' 열기',()=>{if(s.valid())openMenu(u.menu);});
-        link.disabled=!permitted(u.menu);actions.append(link);
-        if(link.disabled)card.append(el('p','관련 메뉴 권한이 필요합니다.','help'));
-      }
-      if(ownTarget&&!receipt?.acknowledged_at) {
-        const b=button('확인',()=>mark(u,false),false);b.disabled=busy||failed||!s.live;actions.append(b);
-      }
-      if(ownTarget&&u.action&&!receipt?.completed_at){
-        const b=button('조치 완료 보고',()=>mark(u,true),false);
-        b.disabled=busy||failed||!s.live;actions.append(b);
-      }
-      if(s.manager&&u.action){
-        const b=button('업무지시 작성',()=>queueTaskDraft(s,u));
-        b.disabled=busy||!s.live;actions.append(b);
-      }
-      card.append(actions);list.append(card);
     }
   }
   async function refresh(){
@@ -192,7 +210,7 @@ export async function mountUpdateCenter(container){
     try{
       const next=await readStatus(s,updates,s.manager);
       if(!s.valid())return;
-      data=next;status.textContent=s.live?'':'검수용 화면 · 실제 기록은 저장되지 않습니다.';
+      data=next;status.textContent=s.live?'':'미리보기 · 저장 안 됨';
     }catch{if(s.valid()){failed=true;data={own:[],team:[]};status.textContent='확인 기록을 불러오지 못했습니다. 새로고침 후 다시 시도하세요.';}}
     finally{loading=false;render();}
   }
@@ -213,3 +231,4 @@ export async function mountUpdateCenter(container){
   }
   await refresh();
 }
+

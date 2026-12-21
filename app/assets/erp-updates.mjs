@@ -4,8 +4,8 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
-    key:'20261221-update-center', date:'2026-12-21', title:'ERP 업데이트 확인',
-    roles:updateRoles, summary:'새 기능과 변경 사항을 여기에서 확인할 수 있습니다. 필요한 경우 해당 메뉴로 바로 이동하세요.',
+    key:'20261221-update-center', date:'2026-12-21', title:'업데이트 센터 사용법',
+    roles:updateRoles, summary:'할 일은 처리 후 완료 보고를, 안내는 읽고 확인을 누르세요. 제목을 누르면 세부 내용이 열립니다.',
     menu:'erp.updates', menuLabel:'ERP 업데이트'
   },
   {
@@ -26,3 +26,4 @@ export const erpUpdates = Object.freeze([
     menu:'daily_briefing.manage', menuLabel:'일일 브리핑'
   }
 ]);
+
