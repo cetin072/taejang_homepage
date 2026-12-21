@@ -1490,8 +1490,26 @@
 
   // This dialog uses the restricted, minimal assignment RPCs. It never reads
   // disability grades or creates leave requests on a support worker's behalf.
-  function openSupportAssignments(context) {
-    if (context.access_level !== 'operations_manager' || route() !== 'operations_manager' || !allowedRoute('employee.manage')) return;
+  const canSupportAssignments = () => {
+    if (app()?.getAccessContext?.()?.role_simulation?.active) return false;
+    const legacy = route() === 'operations_manager' && allowedRoute('employee.manage');
+    return window.TaejangMenuAuthority?.allowed('employee.support_assignments', legacy) ?? legacy;
+  };
+
+  function openSupportWorkspace() {
+    const target = main();
+    if (!target || !canSupportAssignments()) return;
+    clearEmployeeContext();
+    const shell = el('section', null, 'employee-management dashboard-section');
+    shell.dataset.employeeSupportWorkspace='1';
+    shell.append(el('h2','근로지원인 매칭'),el('p','직원별 담당 근로지원인을 등록·수정합니다. 인사·급여 상세 정보는 이 화면에 표시하지 않습니다.'),
+      button('근로지원인 매칭 열기',openSupportAssignments));
+    target.replaceChildren(shell);
+    openSupportAssignments();
+  }
+
+  function openSupportAssignments() {
+    if (!canSupportAssignments()) return;
     const target = main()?.querySelector('.employee-management');
     if (!target || target.querySelector('.employee-support-dialog')) return;
     const dialog = el('dialog', null, 'erp-record-review employee-support-dialog');
@@ -1505,14 +1523,24 @@
     const mayClose=()=>!drafts.size||window.confirm('저장하지 않은 매칭 변경을 취소할까요?');
     const close = button('닫기',()=>{if(mayClose())dialog.close();},true);
     let saving = false;
-    const live=()=>dialog.isConnected && dialog.open && allowedRoute('employee.manage') && route()==='operations_manager';
+    const owner=app(), ownerRoute=route(), ownerId=owner?.getAccessContext?.()?.id;
+    const live=()=>dialog.isConnected && dialog.open && app()===owner && route()===ownerRoute
+      && owner?.getAccessContext?.()?.id===ownerId && canSupportAssignments();
+    const events=new AbortController();
+    const dispose=()=>{dialog.close();dialog.remove();events.abort();observer.disconnect();};
+    const observer=new MutationObserver(()=>{if(!live())dispose();});
+    observer.observe(main(),{childList:true,subtree:true});
+    for(const event of ['taejang-app-ready','taejang-menu-authority-changed','taejang-capabilities-changed'])
+      document.addEventListener(event,()=>{if(!live())dispose();},{signal:events.signal});
+    document.getElementById('logout-button')?.addEventListener('click',dispose,{signal:events.signal});
+    window.addEventListener('pagehide',dispose,{signal:events.signal});
     dialog.addEventListener('cancel',event=>{if(saving||!mayClose())event.preventDefault();});
-    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    dialog.addEventListener('close',()=>{dialog.remove();events.abort();observer.disconnect();},{once:true});
     card.append(title,el('p','장애인 근로자별 담당 근로지원인을 지정합니다. 근로지원인 한 명당 최대 3명까지 연결할 수 있습니다. 변경은 오늘부터 적용됩니다.','help'),
       status, content, close);
     dialog.append(card);target.append(dialog);dialog.showModal();
     const errors = {
-      SUPPORT_ASSIGNMENT_FORBIDDEN:'운영총괄 권한으로만 연결 정보를 관리할 수 있습니다.',
+      SUPPORT_ASSIGNMENT_FORBIDDEN:'근로지원인 매칭 관리 권한을 확인해 주세요.',
       SUPPORT_ASSIGNMENT_LIMIT:'이미 3명이 연결된 근로지원인입니다.',
       SUPPORT_ASSIGNMENT_STALE:'다른 관리자가 변경했습니다. 최신 연결 정보를 다시 불러와 주세요.',
       SUPPORT_ASSIGNMENT_INVALID:'등록된 재직 직원과 근로지원인 직책·겸임 설정을 확인해 주세요.'
@@ -1676,7 +1704,7 @@
     }
     if (!context.registration_only && activeEmployeeView !== 'new') {
       intro.append(button('조직도 보기', () => changeView('organization'), true));
-      if(isOps && route()==='operations_manager')intro.append(button('근로지원인 매칭',()=>openSupportAssignments(context),true));
+      if(canSupportAssignments())intro.append(button('근로지원인 매칭',openSupportAssignments,true));
     }
     if (!context.registration_only) {
       intro.append(button(activeEmployeeView === 'new' ? '← 직원 목록' : '+ 직원 등록',
@@ -1769,6 +1797,7 @@
     return { ...context, employees };
   }
   document.addEventListener('taejang-menu-authority-changed', () => {
+    if (main()?.querySelector('[data-employee-support-workspace]')) return;
     if (window.TaejangMenuAuthority?.allowed(activeEmployeeMenu, true) !== false) return;
     clearEmployeeContext();
     const target = main();
@@ -1779,5 +1808,5 @@
 
   document.addEventListener('taejang-open-employee-management', event => openEmployeeManagement(event.detail?.view || 'existing'));
 
-  window.TaejangEmployeeManagement = { openEmployeeManagement, uploadEmployeePhoto };
+  window.TaejangEmployeeManagement = { openEmployeeManagement, openSupportWorkspace, uploadEmployeePhoto };
 })();
