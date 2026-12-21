@@ -32,7 +32,7 @@
   const koreaDate = value => new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'}).format(new Date(value));
   const selectedDraftRow = row => row.selected && !core.isReviewAccount(row);
   const needsDraftInput = row => core.draftFields.some(field => String(row[field] ?? '').trim() === '');
-  const savedDraftRows = rows => rows.map(row => ({...row, selected:!core.isReviewAccount(row),
+  const savedDraftRows = rows => rows.filter(row => !core.isReviewAccount(row)).map(row => ({...row, selected:true,
     edited:new Set(core.draftFields.filter(field => String(row[field] ?? '').trim() !== ''))}));
   let activeRoot;
   let dirty = false;
@@ -457,8 +457,8 @@
         if (!cutoff) throw new Error('근태 기준일을 선택해 주세요.');
         const response = await request('attendance',{cutoff});
         if (!root.isConnected) return;
-        const needsReference = response.rows.some(row => !core.isReviewAccount(row)
-          && [row.tax_id, row.gross, row.deduction].some(value => value == null || value === ''));
+        const roster = response.rows.filter(row => !core.isReviewAccount(row));
+        const needsReference = roster.some(row => [row.tax_id, row.gross, row.deduction].some(value => value == null || value === ''));
         let referenceUnavailable = false;
         if (needsReference && !draftReference) {
           try { draftReference = previousPay ?? await readPrevious(); }
@@ -466,7 +466,7 @@
         }
         if (!root.isConnected) return;
         loadedCutoff = cutoff;
-        attendanceRows = response.rows;
+        attendanceRows = roster;
         draftRows = core.prepareDraftRows(attendanceRows,draftRows,draftReference,loadedCutoff);
         change();
         render();
@@ -574,7 +574,6 @@
       const draftTable = table([bulkLabel,'직원','근태','세무 사번','지급합계','공제합계','산출 근거'], draftRows.map(row => {
         const employee = build('div',null,'pme-identity');
         employee.append(build('strong',row.name + (row.staff ? '' : ' · 임원')),build('span',row.employee_id));
-        if (core.isReviewAccount(row)) return ['제외',employee,'심사 계정','','','',''];
         if (row.referenceMonth) employee.append(build('span',`${monthText(row.referenceMonth)} 금액 참고`));
         const include = input('checkbox');
         include.checked = Boolean(row.selected);

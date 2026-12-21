@@ -138,8 +138,25 @@
     return payload;
   }
 
+  const rosterFields = new Map([
+    ['get_employee_management_context',['employees']],
+    ['get_employee_field_audit',['employees']],
+    ['get_employee_support_assignments',['workers','assistants']],
+    ['get_field_assignment_roster',['employees']],
+    ['get_payroll_attendance_editor_context',['employees']],
+    ['get_operations_employee_screen_personas',['personas']]
+  ]);
+
   async function rpc(name, body = {}) {
-    return request(`/rest/v1/rpc/${name}`, { method: 'POST', body });
+    const result = await request(`/rest/v1/rpc/${name}`, { method: 'POST', body });
+    // Filter only roster reads, never sessions, historical documents or writes.
+    const fields = rosterFields.get(name);
+    if (fields) for (const field of fields) {
+      if (Array.isArray(result?.[field])) {
+        result[field] = result[field].filter(row => !/^\s*\[PLAY-REVIEW\]/i.test(row?.full_name || row?.name || ''));
+      }
+    }
+    return result;
   }
 
   async function refreshSession() {

@@ -492,6 +492,7 @@ try {
   await all.check();
   await payroll.getByText('지급 대상 2/2명 선택 · 입력 확인 1명').waitFor();
   assert.equal(await payroll.getByRole('checkbox',{name:/Google Play Reviewer/}).count(),0);
+  assert.doesNotMatch(await payroll.locator('.pme-draft').textContent(),/PLAY-REVIEW|Google Play Reviewer|TJ-PLAY|심사 계정/);
   const reviewHint = payroll.getByText(/선택한 직원 중 1명의 근태 확인/);
   await reviewHint.waitFor();
   const pending = payroll.getByText('당월 확인 필요 1일 · 전월 확인 필요 1일',{exact:true});

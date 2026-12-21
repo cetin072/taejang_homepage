@@ -99,7 +99,7 @@
     return rows.length ? {month, rows} : null;
   }
 
-  const isReviewAccount = row => /^\[PLAY-REVIEW\]\s+Google Play Reviewer$/i.test(String(row.name || '').trim());
+  const isReviewAccount = row => /^\[PLAY-REVIEW\]/i.test(String(row.name || '').trim());
   const draftFields = ['tax_id', 'gross', 'deduction', 'basis'];
   const blank = value => value == null || String(value).trim() === '';
 

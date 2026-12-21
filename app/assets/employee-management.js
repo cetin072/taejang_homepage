@@ -291,7 +291,8 @@
     const assignedDepartment = employee?.department_id ?? (teamRequest ? context.department_id : null);
     const currentDepartment = employee?.department_id && !departments.some(dept => dept.id === employee.department_id)
       ? [{id:employee.department_id,name:employee.department_name || '현재 부서'}] : [];
-    const department = select([{id:'',name:'미배정'}, ...departments, ...currentDepartment], assignedDepartment || '');
+    const units = arr(employee?.org_units);
+    const department = select([{id:'',name:units.length ? '주부서 미지정' : '미배정'}, ...departments, ...currentDepartment], assignedDepartment || '');
     if (!department.value) department.value = '';
     const worksites = arr(context.worksites);
     const worksite = !employee && worksites.length
@@ -336,7 +337,7 @@
     grid.append(
       field('이름', name),
       field('입사일', hired),
-      field('부서', department),
+      field('부서', department, units.length ? '조직도 배치 · ' + units.join(' · ') : null),
       field('직책', position, !employee && teamRequest ? '본인 직책보다 낮은 직책만 요청할 수 있습니다.' : null),
       ...(canSetAssistant ? [assistantField] : []),
       ...(worksite ? [field('근무지', worksite)] : []),
@@ -365,9 +366,24 @@
     status.addEventListener('change', syncDepartureDate);
     syncDepartureDate();
     form.append(grid);
+    if (units.length && !department.disabled && !teamRequest) {
+      const choices = departments.filter(d => units.some(unit => unit === d.name || unit === d.name + '팀'));
+      const panel = el('div',null,'employee-org-choices');
+      for (const choice of choices) {
+        panel.append(button(choice.name + ' 주부서로 선택', () => {
+          department.value = choice.id;
+          department.dispatchEvent(new Event('change',{bubbles:true}));
+          department.focus();
+        },true));
+      }
+      panel.append(el('p',choices.length
+        ? '주부서는 저장할 때 변경됩니다. 조직도의 겸직 배치는 유지됩니다.'
+        : '조직도와 일치하는 인사 부서가 없습니다. 조직도 배치는 그대로 표시됩니다.', 'help'));
+      form.append(panel);
+    }
     if (roleEdit) {
       form.append(roleEdit.panel);
-      const placementHint = el('p', '부서·직책을 변경해도 조직도의 기존 배치는 유지됩니다. 저장 후 조직도에서 배치를 확인하세요.', 'help');
+      const placementHint = el('p', '조직도에 직접 지정한 배치는 유지됩니다. 직접 배치가 없으면 인사 부서와 직책이 조직도에 표시됩니다.', 'help');
       const syncPlacementHint = () => {
         placementHint.hidden = status.value === 'departed' ||
           (department.value === (employee.department_id || '') && position.value === employee.position_id);
@@ -1749,7 +1765,7 @@
     const context = await app().rpc(registrationOnly ? 'get_employee_registration_context' : 'get_employee_management_context');
     if (!Array.isArray(context?.employees)) return context;
     // Payroll uses the same account name to identify the Google Play review account.
-    const employees = context.employees.filter(employee => !/^\[PLAY-REVIEW\]\s+Google Play Reviewer$/i.test(employee.full_name?.trim() || ''));
+    const employees = context.employees.filter(employee => !/^\[PLAY-REVIEW\]/i.test(employee.full_name?.trim() || ''));
     return { ...context, employees };
   }
   document.addEventListener('taejang-menu-authority-changed', () => {
