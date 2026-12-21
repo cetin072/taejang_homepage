@@ -588,7 +588,8 @@
         let current = await enterRole('promotion_staff', '홍보직원');
         assert(!current.includes('일일 업무일지'), '홍보직원에게 팀장용 업무일지가 보임');
         assert(!current.includes('내 전략보고'), '홍보직원에게 내 전략보고가 보임');
-        assert(document.querySelector('#app-nav > [data-section-key="work-schedule"]')?.hidden !== false, '볼 수 있는 메뉴가 없는 업무·일정관리 분류 노출');
+        assert(current.includes('ERP 업데이트') && find('ERP 업데이트')?.dataset.navSection === 'work-schedule', '홍보직원 업데이트 메뉴 분류 오류');
+        assert(!current.includes('근로지원인 매칭') && !current.includes('일일 브리핑'), '홍보직원에게 인사 업무 노출');
         assertStaffContract(current);
         await assertNoPostSettleJitter('promotion_staff');
         await assertFocusGeometryStable('promotion_staff');
