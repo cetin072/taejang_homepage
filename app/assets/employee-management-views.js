@@ -48,11 +48,16 @@
     return employee.concurrent_work_assistant && title !== '근로지원인' ? title + ' · 근로지원인' : title;
   }
 
+  function departmentLabel(employee) {
+    const units = arr(employee.org_units);
+    return units.length ? units.join(' · ') : employee.department_name || '미배정';
+  }
+
   function filterEmployees(employees, state, reviewIds) {
     const query = state.search.trim().toLowerCase();
     return arr(employees).filter(employee => {
       const account = accountState(employee, reviewIds);
-      return (!query || [employee.full_name, employee.employee_id, positionLabel(employee)].some(value => String(value || '').toLowerCase().includes(query)))
+      return (!query || [employee.full_name, employee.employee_id, positionLabel(employee), employee.department_name, departmentLabel(employee)].some(value => String(value || '').toLowerCase().includes(query)))
         && (!state.employment || (state.employment === 'departed' ? employee.employment_status === 'departed' : ['active', 'leave'].includes(employee.employment_status)))
         && (!state.account || (state.account === 'review' ? account.review : state.account === 'linked' ? account.linked : !account.linked))
         && (!state.photo || (state.photo === 'yes' ? Boolean(employee.profile_photo_path) : !employee.profile_photo_path));
@@ -101,7 +106,7 @@
       if (unknown) return unknown;
       if (sort === 'employee_desc') return -byId(a, b);
       if (sort === 'name') return compareText(a.full_name, b.full_name) || byId(a, b);
-      if (sort === 'department') return compareText(a.department_name, b.department_name) || byId(a, b);
+      if (sort === 'department') return compareText(departmentLabel(a), departmentLabel(b)) || byId(a, b);
       if (sort === 'hired') return compareText(b.hired_on, a.hired_on) || byId(a, b);
       if (sort === 'employee_asc') return byId(a, b);
       if (positionIssue(a, ranks) || positionIssue(b, ranks)) return byId(a, b);
@@ -143,7 +148,7 @@
       const employees = arr(context.employees), reviewIds = connectionReviewIds(employees);
       const count = el('h2');
       const filters = el('div', null, 'employee-filters');
-      const search = input('search', listState.search); search.placeholder = '이름 또는 직원번호';
+      const search = input('search', listState.search); search.placeholder = '이름, 직원번호 또는 부서';
       const employment = select([{ id:'active', name:'재직 (휴직 포함) · 기본' }, { id:'', name:'전체' }, { id:'departed', name:'퇴직' }], listState.employment);
       const account = select([{ id:'', name:'전체' }, { id:'linked', name:'앱 연결' }, { id:'unlinked', name:'앱 미연결' }, { id:'review', name:'연결 확인 필요' }], listState.account);
       const photo = select([{ id:'', name:'전체' }, { id:'yes', name:'사진 있음' }, { id:'no', name:'사진 없음' }], listState.photo);
@@ -187,7 +192,7 @@
           row.setAttribute('aria-label', `${employee.full_name} · ${employee.employee_id} · ${statusLabel(employee.employment_status)} · ${account.label}${account.review ? ' · 연결 확인 필요' : ''} 인사카드 열기`);
           row.append(avatar(employee, employee.profile_photo_path));
           [
-            [employee.employee_id, 'id'], [employee.full_name, 'name'], [employee.department_name || '미배정', 'department'],
+            [employee.employee_id, 'id'], [employee.full_name, 'name'], [departmentLabel(employee), 'department'],
             [issue || positionLabel(employee, ranks.get(employee.position_id)?.name), 'position'], [statusLabel(employee.employment_status), 'employment']
           ].forEach(([value, name]) => row.append(el('span', value, `employee-list-${name}`)));
           const accountCell = el('span', null, 'employee-list-account'); accountCell.append(badge(account.label, account.review)); row.append(accountCell);
@@ -233,7 +238,7 @@
       const back = button('← 직원 목록', backToList, true);
       const head = el('header', null, 'employee-profile-head');
       const title = el('div'); const heading = el('h2', employee.full_name); heading.tabIndex = -1; heading.dataset.employeeHeading = '1';
-      title.append(heading, el('p', employee.employee_id), el('p', `${employee.department_name || '미배정'} · ${positionLabel(employee)}`));
+      title.append(heading, el('p', employee.employee_id), el('p', `${departmentLabel(employee)} · ${positionLabel(employee)}`));
       const badges = el('div', null, 'employee-badges'); badges.append(badge(statusLabel(employee.employment_status)), badge(account.label), badge(employee.attendance_required ? '근태 대상' : '근태 제외'));
       if (account.review) badges.append(badge('연결 확인 필요', true)); title.append(badges);
       const photoActions = el('div', null, 'employee-photo-actions employee-profile-photo-actions');
@@ -262,7 +267,8 @@
         && window.TaejangApp?.getRoute?.() === 'operations_manager';
       const canShowWorkTerms = ['operations_manager', 'promotion_lead_global'].includes(context.access_level);
       const values = meta([
-        ['이름', employee.full_name], ['직원번호', employee.employee_id], ['부서', employee.department_name || '미배정'], ['직책', positionLabel(employee)],
+        ['이름', employee.full_name], ['직원번호', employee.employee_id], ['부서', departmentLabel(employee)],
+        ...(arr(employee.org_units).length ? [['인사 주부서', employee.department_name || '미지정']] : []), ['직책', positionLabel(employee)],
         ['근무지', employee.worksite_name || '미배정'], ['입사일', employee.hired_on], ['퇴사일', employee.departed_on || '—'], ['재직상태', statusLabel(employee.employment_status)], ['근태대상', employee.attendance_required ? '대상' : '제외'],
         ...(canShowEmail ? [['이메일', profile?.work_email || '미등록']] : [])
       ]); basic.append(values);
@@ -416,7 +422,7 @@
     }
     return { employeeList, employeeProfile };
   }
-  const api = { create, connectionReviewIds, accountState, filterEmployees, sortEmployees, orderedPositions, positionRanks, positionIssue };
+  const api = { create, departmentLabel, connectionReviewIds, accountState, filterEmployees, sortEmployees, orderedPositions, positionRanks, positionIssue };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.TaejangEmployeeViews = api;
 })();

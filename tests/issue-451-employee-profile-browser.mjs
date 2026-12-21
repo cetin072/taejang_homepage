@@ -46,6 +46,26 @@ try {
     const count = async(n)=>assert.equal(await page.locator('.employee-list-row').count(),n);
     const setFail = value=>page.evaluate(value=>{window.fail=value;},value);
     const file = ()=>page.locator('.employee-photo-actions input[type=file]').first().setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:image});
+    // Same names must not link records. The edit control must preserve a blank HR value.
+    await load();
+    await page.evaluate(async () => {
+      Object.assign(fixtureContext.employees[0],{department_id:null,department_name:null,org_units:['포장팀','물류팀']});
+      await TaejangEmployeeManagement.openEmployeeManagement();
+    });
+    const lookup=page.getByRole('searchbox',{name:'직원 검색'});
+    await lookup.fill('물류팀');
+    await count(1);
+    await open(0);
+    await page.getByText('포장팀 · 물류팀',{exact:true}).first().waitFor();
+    const basicCard=page.locator('.employee-section-basic');
+    await basicCard.getByRole('button',{name:'수정',exact:true}).click();
+    const primary=basicCard.getByRole('combobox',{name:'부서',exact:true});
+    assert.equal(await primary.inputValue(),'');
+    await basicCard.getByRole('button',{name:'포장팀 주부서로 선택'}).click();
+    assert.equal(await primary.inputValue(),'dept');
+    await fits();
+    await basicCard.getByRole('button',{name:'취소',exact:true}).click();
+    assert.equal(await page.evaluate(()=>fixtureContext.employees[0].department_id),null);
     // Support management uses the same authorized employee roster entry.
     await load();
     await page.evaluate(()=>{

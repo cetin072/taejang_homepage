@@ -99,7 +99,7 @@
     return rows.length ? {month, rows} : null;
   }
 
-  const isReviewAccount = row => /^\[PLAY-REVIEW\]\s+Google Play Reviewer$/i.test(String(row.name || '').trim());
+  const isReviewAccount = row => /^\[PLAY-REVIEW\]/i.test(String(row.name || '').trim());
   const draftFields = ['tax_id', 'gross', 'deduction', 'basis'];
   const blank = value => value == null || String(value).trim() === '';
 
@@ -177,6 +177,13 @@
       if (blank(row.basis) && !row.edited?.has('basis')) row.basis = notes.join(' / ');
       return row;
     });
+  }
+
+  // Use the ordered draft for display; keep the accountant's original file intact.
+  function inDraftOrder(rows, reply) {
+    const order = new Map(rows.map((r,i) => [taxId(r.tax_id),i]));
+    const rank = r => order.get(taxId(r.tax_id)) ?? rows.length;
+    return reply.slice().sort((a,b)=>rank(a)-rank(b));
   }
 
   function compare(rows, reply) {
@@ -286,7 +293,7 @@
     ];
   }
 
-  const api = { payTotals, payChanges, payrollProgress, parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
+  const api = { inDraftOrder, payTotals, payChanges, payrollProgress, parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
     draftFields, attendanceSummary, previousMonth, compare, monthEnd, won, compact, taxId, draftWorkbook };
   root.TaejangMonthEndPayrollCore = api;
   if (typeof module !== 'undefined') module.exports = api;

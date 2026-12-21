@@ -102,3 +102,18 @@ test('token-only handoff sessions resolve identity from Auth before inline confi
  assert.equal(await api.reauthenticate('synthetic-current-password'),true);
  assert.deepEqual(calls,['https://isolated.invalid/auth/v1/user','https://isolated.invalid/auth/v1/token?grant_type=password']);
 });
+
+test('review accounts are hidden only in staff rosters, never in login or saved payroll records',async()=>{
+  const rows=[{full_name:'[PLAY-REVIEW] Google Play Reviewer'},{name:' [play-review] fixture'},{name:'가상 직원'}];
+  const api=harness(async()=>response(200,{employees:rows,workers:rows,assistants:rows,personas:rows}));
+  for(const name of ['get_employee_management_context','get_employee_field_audit','get_field_assignment_roster','get_payroll_attendance_editor_context']){
+    assert.deepEqual((await api.rpc(name)).employees,[rows[2]]);
+  }
+  const support=await api.rpc('get_employee_support_assignments');
+  assert.deepEqual(support.workers,[rows[2]]);
+  assert.deepEqual(support.assistants,[rows[2]]);
+  assert.deepEqual((await api.rpc('get_operations_employee_screen_personas')).personas,[rows[2]]);
+  for(const name of ['get_my_access_context','payroll_month_end','save_employee_support_assignment']){
+    assert.deepEqual((await api.rpc(name)).employees,rows);
+  }
+});

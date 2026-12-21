@@ -44,6 +44,10 @@
     const errorText = e => e?.message || '조직도를 불러오지 못했습니다.';
     async function refresh() {
       chart = await rpc('get_employee_org_chart');
+      // Older servers may include review accounts in the placement picker.
+      const visible = row => !/^\s*\[PLAY-REVIEW\]/i.test(row.full_name || row.name || '');
+      chart = {...chart, people:(chart.people || []).filter(visible),
+        placements:chart.placements.filter(visible), automatic:(chart.automatic || []).filter(visible)};
       // Derived placements never acquire a revision or enter the edit RPC.
       const assigned = new Set(chart.placements.map(m => m.person_id));
       for (const row of chart.automatic || []) {
@@ -123,7 +127,7 @@
             worksite.value = '';
           }
           worksite.required = true;
-          form.append(node('p','직원명부에서 가져온 값을 확인하세요. 저장하면 조직도에만 반영됩니다.','help'));
+          form.append(node('p','직원명부에서 가져온 값을 확인하세요. 저장하면 직원 관리에도 배치가 표시됩니다. 인사 주부서는 유지됩니다.','help'));
         } else if (!item) person.addEventListener('change', () => {
           const selected = chart.people.find(member => member.id === person.value);
           job.value = selected?.position_name || '';
@@ -245,7 +249,7 @@
       const review = chart.can_edit && placementReview(placements, siteNames);
       root.replaceChildren(bar,tools);
       if (review) root.append(review);
-      if (editing) root.append(node('p','직접 배치를 모두 해제하면 직원관리 정보로 자동 표시됩니다.','help'));
+      if (editing) root.append(node('p','배치는 직원 관리에도 표시됩니다. 직접 배치를 모두 해제하면 인사 주부서가 자동으로 표시됩니다.','help'));
       root.append(top,teams);
       if (!visible.length) root.append(node('p','표시할 배치가 없습니다.','org-empty'));
     }

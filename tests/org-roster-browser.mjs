@@ -8,16 +8,18 @@ export async function checkOrgRoster(browser) {
   for (const can_edit of [false,true]) {
     await page.evaluate(async can_edit => {
       const a = {person_id:'1',full_name:'가상직원',title:'사원',unit_id:'u',site_id:'s'};
+      const review = {...a,person_id:'review',full_name:'[PLAY-REVIEW] Google Play Reviewer'};
       window.TaejangApp = {rpc:async () => ({
         can_edit, sites:[{name:'본사',id:'s'}], units:[{id:'u',name:'운영팀',kind:'team'}],
-        people:can_edit ? [{id:'1',name:'가상직원',position_name:'사원',worksite_id:'s'}] : [],
-        placements:[{...a,person_id:'2',full_name:'강사예시',title:'민화 강사',external_instructor:true}],
-        automatic:[a,{...a,person_id:'2'}, {...a,person_id:'3',unit_id:null,site_id:null,full_name:'신규직원'},
+        people:can_edit ? [{id:'review',name:review.full_name},{id:'1',name:'가상직원',position_name:'사원',worksite_id:'s'}] : [],
+        placements:[review,{...a,person_id:'2',full_name:'강사예시',title:'민화 강사',external_instructor:true}],
+        automatic:[a,review,{...a,person_id:'2'}, {...a,person_id:'3',unit_id:null,site_id:null,full_name:'신규직원'},
           {...a,person_id:'4',unit_id:null,department:'생산',full_name:'생산직원'}]
       })};
       await window.TaejangEmployeeOrganization.open(document.querySelector('main'),()=>{});
     },can_edit);
     const body = await page.locator('main').innerText();
+    assert.doesNotMatch(body,/PLAY-REVIEW/);
     for (const label of ['부서 미배정','생산','구성원 4명','외부 강사','신규직원']) assert.ok(body.includes(label),label);
     assert.equal(await page.locator('.org-person').count(),4);
     assert.equal(body.includes('조직도 편집'), can_edit);
@@ -27,6 +29,7 @@ export async function checkOrgRoster(browser) {
       await page.getByText('조직도 편집').click();
       await page.getByText('배치 지정').click();
       assert.equal(await page.locator('dialog select').nth(1).inputValue(),'1');
+      assert.doesNotMatch(await page.locator('dialog select').nth(1).textContent(),/PLAY-REVIEW/);
       await page.keyboard.press('Escape');
     }
   }
