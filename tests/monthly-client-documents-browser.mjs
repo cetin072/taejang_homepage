@@ -482,6 +482,21 @@ try {
  await dialog.locator('iframe:visible').waitFor();
  assert.match(await activityPage.textContent(),/23.*검수 급식소.*식탁 정리/s);
  assert.doesNotMatch(await activityPage.textContent(),/배식 보조|안전조끼|서명 징구/);
+ // The two closing signature lines move together and remain on the A4 sheet.
+ const closingLayout=await activityPage.evaluate(sheet=>{
+   const paragraphs=[...sheet.querySelectorAll(':scope > p')];
+   const closing=paragraphs.find(p=>p.textContent.includes('수행하였음을 보고합니다.'));
+   const company=closing?.nextElementSibling;
+   const representative=company?.nextElementSibling;
+   return {gap:company.getBoundingClientRect().top-closing.getBoundingClientRect().bottom,
+     bottom:representative.getBoundingClientRect().bottom,
+     pageBottom:sheet.getBoundingClientRect().bottom,
+     company:company.textContent,representative:representative.textContent,height:sheet.getBoundingClientRect().height};
+ });
+ assert.match(closingLayout.company,/농업회사법인 태장 주식회사/);
+ assert.match(closingLayout.representative,/대표이사/);
+ assert.ok(closingLayout.gap>=75,'closing signature spacing should increase for two short activities');
+ assert.ok(closingLayout.height<=1124 && closingLayout.bottom+35<closingLayout.pageBottom,'signature and stamp fit on one A4 page');
  await btn('닫기').click();
  await btn('확정').click();
  const zipEvent=page.waitForEvent('download',{timeout:5000});
