@@ -2,7 +2,7 @@
   "expo": {
     "name": "태장",
     "slug": "taejang-employee-mobile",
-    "version": "0.1.15",
+    "version": "0.1.16",
     "orientation": "portrait",
     "scheme": "taejangstaff",
     "icon": "./assets/taejang-launcher-icon.png",
@@ -20,7 +20,7 @@
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE"
       ],
-      "versionCode": 16,
+      "versionCode": 17,
       "adaptiveIcon": {
         "foregroundImage": "./assets/taejang-adaptive-foreground.png",
         "backgroundColor": "#FDFCFD"
