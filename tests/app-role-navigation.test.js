@@ -133,8 +133,8 @@ test('desktop platform owns one viewport so sidebar and page scroll do not fight
 test('workspace theme keeps flat controls and a scoped palette without replacing accordion structure', () => {
   assert.match(accentCss, /@media screen\s*\{\s*#desktop-app-shell/);
   assert.match(accentCss, /--app-brand:\s*#285494/);
-  assert.match(accentCss, /--erp-control-radius:\s*4px/);
-  assert.match(accentCss, /\.app-nav > :is\(a,button\) \{ border-radius:0/);
+  assert.match(accentCss, /--erp-control-radius:\s*8px/);
+  assert.match(accentCss, /\.app-nav > :is\(a,button\) \{ border-radius:var\(--erp-control-radius\)/);
   assert.match(accentCss, /\.app-nav > \[aria-current="page"\] \{[\s\S]*box-shadow:inset 3px/);
   assert.doesNotMatch(accentCss, /:root|linear-gradient|dashboard-card:nth-child/);
   assert.doesNotMatch(accentCss, /content:\s*attr\(data-section-label\)/);
