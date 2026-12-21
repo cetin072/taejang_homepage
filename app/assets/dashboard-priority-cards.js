@@ -58,9 +58,9 @@
     const node = el('article', null, 'dashboard-card');
     node.dataset.priorityDashboardCard = title;
     node.dataset.dashboardCardKey = PRIORITY_CARD_KEYS[title] || `dashboard.${title}`;
-    const pending = title === '직원관리 요청';
+    const pending = title === '직원관리 요청' && Boolean(value);
     if (pending) node.dataset.pending = '1';
-    node.append(el('span', pending ? '확인 필요' : title === '근태·급여관리' ? '월말 업무' : '바로가기', 'status-label'), el('h3', title));
+    node.append(el('span', pending ? '처리 대기' : title === '근태·급여관리' ? '월말 업무' : '바로가기', 'status-label'), el('h3', title));
     if (value) node.append(el('p', value, 'dashboard-value'));
     node.append(el('p', body));
     if (action) node.append(button(action.label, action.run));
@@ -203,25 +203,52 @@
 
   const checkedEmployeeCards = new WeakSet();
 
+  async function openEmployeeRequests() {
+    await window.TaejangDashboard.openMenu('employee.manage');
+    const review = main()?.querySelector('[data-employee-requests]');
+    if (!review) return;
+    review.open = true;
+    review.querySelector('summary').focus({ preventScroll: true });
+    review.scrollIntoView({ block: 'center' });
+  }
+
   async function addEmployeeCard(currentRoute, grid) {
     if (!['operations_manager', 'promotion_lead', 'department_lead'].includes(currentRoute)
       || !canAddSummaryCard(currentRoute, grid, 'employee.manage')) return;
     if (checkedEmployeeCards.has(grid) || [...grid.children].some(node => cardKey(node) === 'employee.manage')) return;
     try {
       const context = await app().rpc('get_employee_management_context');
-      const requests = Array.isArray(context?.change_requests) ? context.change_requests : [];
-      if (currentRoute === 'operations_manager' && !requests.length) { checkedEmployeeCards.add(grid); return; }
+      if (!Array.isArray(context?.change_requests)) throw new Error('Invalid employee request list');
+      const requests = context.change_requests;
+      const contacts = context.self_service_contact_requests ?? [];
+      if (!Array.isArray(contacts)) throw new Error('Invalid contact request list');
+      const count = requests.length + (currentRoute === 'operations_manager' ? contacts.length : 0);
+      if (currentRoute === 'operations_manager' && !count) { checkedEmployeeCards.add(grid); return; }
       const title = currentRoute === 'operations_manager' ? '직원관리 요청' : '팀 직원 관리';
       const body = currentRoute === 'operations_manager'
-        ? '팀장이 보낸 직원 등록·수정 요청입니다.'
+        ? `등록·수정 ${requests.length}건 · 연락처 변경 ${contacts.length}건`
         : (requests.length ? '내가 보낸 직원 등록·수정 요청 상태를 확인하세요.' : '우리 팀 직원정보와 필요한 변경 요청을 관리합니다.');
-      const value = requests.length ? `${requests.length}건` : undefined;
-      if (!canAddSummaryCard(currentRoute, grid, 'employee.manage')) return;
+      const value = count ? `${count}건` : undefined;
+      if (route() !== currentRoute || !canAddSummaryCard(currentRoute, grid, 'employee.manage')) return;
       grid.append(card(title, body, value, {
-        label: currentRoute === 'operations_manager' ? '직원 관리 열기' : '팀 직원 관리 열기',
-        run: () => window.TaejangDashboard.openMenu('employee.manage')
+        label: count ? '요청 목록 보기' : '팀 직원 관리 열기',
+        run: count ? openEmployeeRequests : () => window.TaejangDashboard.openMenu('employee.manage')
       }));
-    } catch { /* Dashboard remains usable if employee summary is unavailable. */ }
+    } catch {
+      if (route() !== currentRoute || !canAddSummaryCard(currentRoute, grid, 'employee.manage')) return;
+      const warning = card(currentRoute === 'operations_manager' ? '직원관리 요청' : '팀 직원 관리', '요청 건수를 불러오지 못했습니다.', null, {
+        label: '다시 조회',
+        run: () => {
+          warning.remove();
+          scheduleSync(0);
+        }
+      });
+      warning.dataset.state = 'error';
+      warning.querySelector('.status-label').textContent = '조회 실패';
+      warning.querySelector('button').setAttribute('aria-label', '직원관리 요청 다시 조회');
+      warning.querySelector('p').setAttribute('role', 'status');
+      grid.append(warning);
+    }
   }
 
   function syncCustomizedOperationsCards(currentRoute, grid) {
@@ -263,7 +290,8 @@
     const order = customized ? personal : (personal.length ? mergeSavedOrder(personal, master) : master);
     const desired = [...children].sort((a, b) => {
       if (!customized && !personal.length) {
-        const priority = Number(b.dataset.pending === '1') - Number(a.dataset.pending === '1');
+        const rank = node => node.dataset.pending === '1' ? 2 : node.dataset.state === 'error' ? 1 : 0;
+        const priority = rank(b) - rank(a);
         if (priority) return priority;
       }
       const ai = order.indexOf(cardKey(a));
@@ -286,7 +314,8 @@
       .filter(node => node.dataset.pending === '1' && !node.hidden && node.getClientRects().length)
       .map(node => ({
         key: PRIORITY_CARD_KEYS[titleOf(node)] || cardKey(node),
-        label: titleOf(node) + ' ' + node.querySelector('.dashboard-value').textContent
+        label: titleOf(node),
+        value: node.querySelector('.dashboard-value')?.textContent || ''
       }))
       .filter(({key}) => {
         const link = navigationNodeForKey(key);
@@ -302,8 +331,11 @@
       heading.append(links);
     }
     links.dataset.items = signature;
-    links.replaceChildren(...items.map(({key, label}) =>
-      button(label, () => window.TaejangDashboard.openMenu(key))));
+    links.replaceChildren(el('strong', '처리 대기'), ...items.map(({key, label, value}) => {
+      const link = button(label, key === 'employee.manage' ? openEmployeeRequests : () => window.TaejangDashboard.openMenu(key));
+      link.append(el('b', value));
+      return link;
+    }));
   }
 
   async function sync() {

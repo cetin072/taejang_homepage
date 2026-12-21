@@ -402,7 +402,7 @@ test('dashboard removes low-priority manual and preparing cards', () => {
 test('operations dashboard is approval-focused and hides routine lookup cards', () => {
   assertOrdered(dashboardPriority, ['가입 승인', '직원관리 요청', '중요 홍보 승인']);
   assert.match(dashboardPriority, /OPERATIONS_DASHBOARD_HIDDEN = new Set\(\['오늘 출근부'\]\)/);
-  assert.match(dashboardPriority, /currentRoute === 'operations_manager' && !requests\.length/);
+  assert.match(dashboardPriority, /currentRoute === 'operations_manager' && !count/);
   assert.match(dashboardPriority, /get_employee_management_context/);
   assert.doesNotMatch(dashboardPriority, /get_homepage_change_requests/);
   assert.doesNotMatch(source, /TaejangIssue146\?\.openHomepageSlots/);

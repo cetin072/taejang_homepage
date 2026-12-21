@@ -51,11 +51,12 @@ for (const width of [1440,390]) {
       }
       if(name==='get_employee_management_context'){
         probe.reads++;
+        if(probe.failed)throw new Error('offline');
         if(probe.holdEmployee){
           probe.holdEmployee=false;
           return new Promise(resolve=>{probe.resolveCard=()=>resolve({change_requests:[{}]});});
         }
-        return {change_requests:Array(probe.requests).fill({})};
+        return {change_requests:Array(probe.requests).fill({}),self_service_contact_requests:probe.contacts||[]};
       }
       if(name==='get_management_attention_cards')return {leave_allowed:true,pending_leaves:[{name:'검수 직원',kind:'application',work_date:'2026-12-18'}]};
       return [];
@@ -67,6 +68,30 @@ for (const width of [1440,390]) {
   const homepage=p.locator('[data-priority-dashboard-card="홈페이지 수정 승인"]');
   const leave=p.locator('[data-management-attention] article');
   const input=p.getByLabel('합성 입력');
+  await employee.waitFor();
+  await p.addScriptTag({url:'/app/assets/phase-c-account-approval.js'});
+  await p.evaluate(async()=>{
+    probe.failed=true;
+    const rpc=TaejangApp.rpc;
+    TaejangApp.rpc=async name=> {
+      if(name==='list_employee_signup_requests' && probe.failed)throw new Error('offline');
+      return rpc(name);
+    };
+    await TaejangDashboard.render();
+    await TaejangDashboardPriorityCards.sync();
+    await TaejangAccountApproval.syncDashboard();
+  });
+  const warnings=p.locator('.dashboard-grid [data-state="error"]');
+  await p.getByRole('button',{name:'가입 요청 다시 조회'}).waitFor();
+  assert.equal(await warnings.count(),2);
+  assert.equal(await warnings.locator('.dashboard-value').count(),0);
+  assert.equal(await p.locator('.dashboard-pending-links').getByText('직원관리 요청').count(),0);
+  await p.evaluate(()=>{probe.failed=false;probe.requests=0;probe.contacts=[{}]});
+  await p.getByRole('button',{name:'가입 요청 다시 조회'}).click();
+  await p.getByRole('button',{name:'직원관리 요청 다시 조회'}).click();
+  await employee.getByText('등록·수정 0건 · 연락처 변경 1건').waitFor();
+  assert.equal(await warnings.count(),0);
+  await p.evaluate(()=>{probe.contacts=[];probe.requests=1});
   await employee.waitFor();
   await leave.waitFor();
   await p.evaluate(()=>{window.TaejangEmployeeCalendar={hasUnsavedChanges:()=>true};window.confirm=()=>false;});
