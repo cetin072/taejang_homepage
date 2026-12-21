@@ -560,6 +560,53 @@
   document.addEventListener('taejang-open-payroll', () => void openView('payroll.manage', 'push'));
   window.addEventListener('popstate', () => openView(new URL(location.href).searchParams.get('view') || 'dashboard', 'pop'));
 
+  function bindCompactMenu(shell) {
+    const sidebar = el('app-sidebar'), nav = el('app-nav'), search = el('menu-search');
+    if (!sidebar || !nav || !search || !window.matchMedia) return;
+    const desktop = window.matchMedia('(min-width:901px)');
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'sidebar-size';
+    toggle.setAttribute('aria-controls', 'app-nav');
+    sidebar.insertBefore(toggle, sidebar.querySelector('.menu-search'));
+
+    function setCompact(compact) {
+      shell.classList.toggle('menu-compact', compact);
+      toggle.setAttribute('aria-expanded', String(!compact));
+      toggle.title = compact ? '전체 메뉴 펼치기' : '카테고리만 보기';
+      toggle.setAttribute('aria-label', toggle.title);
+      toggle.textContent = desktop.matches ? (compact ? '»' : '«') : (compact ? '전체 메뉴' : '카테고리만 보기');
+      if (compact) {
+        sidebar.scrollTop = 0;
+        const home = nav.querySelector('[data-menu-key=dashboard]');
+        if (home) home.title = home.textContent.trim();
+        const current = nav.querySelector('[aria-current=page]')?.dataset.navSection;
+        nav.querySelectorAll('[data-section-key]').forEach(group => {
+          group.classList.toggle('current-category', group.dataset.sectionKey === current);
+        });
+      }
+    }
+    setCompact(false);
+    desktop.addEventListener('change', () => setCompact(false));
+    toggle.addEventListener('click', () => setCompact(!shell.classList.contains('menu-compact')));
+    search.addEventListener('input', () => setCompact(false));
+    nav.addEventListener('click', event => {
+      if (event.target.closest('[data-menu-key]')) setCompact(false);
+      const group = event.target.closest('[data-nav-section-toggle]');
+      if (!group || !shell.classList.contains('menu-compact')) return;
+      setCompact(false);
+      // An already open section should stay open. Closed ones use the existing handler.
+      if (group.getAttribute('aria-expanded') !== 'false') event.stopPropagation();
+      group.focus({preventScroll:true});
+      group.scrollIntoView({block:'center'});
+    }, true);
+    const edit = new MutationObserver(() => {
+      toggle.hidden = nav.dataset.layoutEditing === '1';
+      if (toggle.hidden) setCompact(false);
+    });
+    edit.observe(nav, {attributes:true, attributeFilter:['data-layout-editing']});
+  }
+
   function bindMenuSearch() {
     const input = el('menu-search');
     const nav = el('app-nav');
@@ -810,6 +857,7 @@
       shell.dataset.ready = 'true';
       const toggle = el('sidebar-toggle'); toggle.addEventListener('click', () => { const open = shell.classList.toggle('sidebar-open'); toggle.setAttribute('aria-expanded', String(open)); toggle.setAttribute('aria-label', open ? '메뉴 닫기' : '메뉴 열기'); });
       bindMenuSearch();
+      bindCompactMenu(shell);
       el('sidebar-close')?.addEventListener('click', () => { closeSidebar(); toggle.focus(); });
       el('desktop-logout-button').addEventListener('click', () => el('logout-button').click());
     }

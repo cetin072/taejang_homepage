@@ -179,6 +179,25 @@
     icon.dataset.sectionChevron = '1';
     icon.textContent = '▾';
     icon.setAttribute('aria-hidden', 'true');
+    const paths = {
+      strategy:'M3 20h18M5 16v-4m6 4V9m6 7V5M4 8l6-4 4 1 5-3',
+      crm:'M2 5h20v14H2zM14 10h5m-5 4h4M5 16q3-5 6 0M10 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+      'sales-settlement':'M3 5h18v14H3zM3 10h18M7 15h4',
+      services:'M3 7h18v13H3zM9 7V4h6v3M3 11l9 3 9-3',
+      'people-attendance':'M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M3 20a7 6 0 0 1 14 0M17 5q5 3 0 6m1 3q4 1 4 6',
+      'work-schedule':'M3 5h18v16H3zM7 3v4m10-4v4M3 10h18M8 15l3 3 5-5',
+      'promotion-homepage':'M3 9h5l12-5v16L8 15H3zM8 9v6m-3 0 2 6h4l-2-5',
+      official_channels:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3q-8 9 0 18 8-9 0-18'
+    };
+    const glyph = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    glyph.setAttribute('viewBox','0 0 24 24');
+    glyph.setAttribute('aria-hidden','true');
+    const path = document.createElementNS(glyph.namespaceURI,'path');
+    path.setAttribute('d', paths[section.key] || 'M4 6h16M4 12h16M4 18h16');
+    glyph.append(path);
+    node.title = section.label;
+    node.append(glyph);
+
     node.append(label, icon);
 
     node.addEventListener('click', event => {
