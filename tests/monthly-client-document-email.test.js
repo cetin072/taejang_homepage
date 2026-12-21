@@ -167,3 +167,24 @@ test('dispatch reflects actual attachments, agreed limits, confirmed work and op
   assert.doesNotMatch(generate(['report']).body,/예정 장소|압축파일|견적서/);
   assert.match(generate(['notice','quote','report','evidence']).body,/결과보고서·고용산입 증빙/);
 });
+
+test('follow-up mail uses the prior notice, confirmed work and pending invoice only',()=>{
+  const monthly={year:2026,month:12,activities:[{date:'2026-12-24',title:'미수행'}]};
+  const company={id:'demo',key:'검수',share:19};
+  const calculation={yearMonth:'2026-12',companyId:'demo',totalCredit:41,reduced:true,calculatedHeadcount:7,
+    appliedHeadcount:6,supplyAmount:5439000,totalAmount:5982900,unitPrice:906500};
+  const options={actual:'2026-12-18',confirmedActual:'2026-12-18',noticeDate:'2026-12-16',item:'지역사회 환경정화 용역',
+    completedActivities:[{place:'창원 공원 일원',title:'지역사회 환경정화',
+      detail:'태장 본사에서 실시하는 실내 안전교육, 창원 공원 및 주변 보행로 일원 폐기물 수거 및 환경 정화'}]};
+  const body=(documents,extra={})=>email.dispatch({monthly,company,calculation,options,documents,...extra}).body;
+  const combined=body(['quote','report'],{priorNotice:true,includePhotos:true});
+  assert.match(combined,/12월분 용역 견적서와 12월 용역 수행 결과를 송부드립니다/);
+  assert.match(combined,/7명이나,\n귀사와 별도 합의한 산입한도에 따라 귀사에 인정되는 고용산입 인원은 6명입니다.\n\(12월 16일 공문/);
+  assert.match(combined,/12월 18일\(금\) 창원 공원 일원에서 수행하였습니다.\n태장 본사에서 실내 안전교육을 실시한 뒤, 공원 및 주변 보행로 일원의 폐기물 수거와 환경정화를 진행했습니다/);
+  assert.match(combined,/ESG.*세금계산서는 별도 발행할 예정이며,\n견적서 품목은 이번 회차 용역 내용에 맞춰 ‘지역사회 환경정화 용역’으로 기재했습니다.\n품목 표기나 발행 시기에 요청사항이 있으시면 회신 주시기 바랍니다/s);
+  assert.doesNotMatch(combined,/24일|미수행/);
+  assert.match(body(['report']),/결과보고서를 송부드립니다.*세금계산서는 별도 발행할 예정이며/s);
+  assert.doesNotMatch(body(['report']),/공문으로|견적서|압축파일/);
+  assert.doesNotMatch(body(['report'],{includeInvoice:false}),/세금계산서|발행 시기/);
+  assert.doesNotMatch(body(['notice','quote','report','evidence']),/세금계산서|발행 시기/);
+});
