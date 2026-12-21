@@ -562,7 +562,8 @@
 
   function bindCompactMenu(shell) {
     const sidebar = el('app-sidebar'), nav = el('app-nav'), search = el('menu-search');
-    const desktop = matchMedia('(min-width:901px)');
+    if (!sidebar || !nav || !search || !window.matchMedia) return;
+    const desktop = window.matchMedia('(min-width:901px)');
     const toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.className = 'sidebar-size';
