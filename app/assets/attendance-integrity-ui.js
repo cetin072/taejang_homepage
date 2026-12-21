@@ -45,7 +45,7 @@
     style.textContent = `
       .attendance-correction-toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:16px 0;padding:14px;border:1px solid var(--app-border,#ddd);border-radius:14px;background:#fff}
       .attendance-correction-toolbar label{display:grid;gap:6px;margin:0;font-weight:800}
-      .attendance-correction-toolbar input{min-height:48px;padding:8px 10px;border:1px solid #ccc;border-radius:10px;font:inherit}
+      .attendance-correction-toolbar input{width:100%;min-width:0;min-height:48px;padding:8px 10px;border:1px solid #ccc;border-radius:10px;font:inherit}
       .attendance-correction-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
       .attendance-correction-note{margin-top:6px;font-size:14px;line-height:1.45;color:#555}
       .attendance-correction-history{margin-top:6px;padding:8px 10px;border-radius:10px;background:#f5f5f1;font-size:14px;line-height:1.5}
@@ -323,7 +323,12 @@
     dateInput.value = today;
     label.append(dateInput);
     const loadButton = correctionActionButton('출근부 조회', 'button');
-    toolbar.append(label, loadButton);
+    const searchLabel = node('label', '직원 찾기');
+    const search = document.createElement('input');
+    search.type = 'search';
+    search.placeholder = '이름 또는 사번';
+    searchLabel.append(search);
+    toolbar.append(label, loadButton, searchLabel);
 
     const intro = node('header', null, 'dashboard-intro');
     intro.append(
@@ -342,6 +347,20 @@
     feedback.setAttribute('aria-live', 'polite');
     const list = node('section', null, 'attendance-list attendance-correction-list');
     main.replaceChildren(intro, toolbar, feedback, list);
+    const noMatch = node('p', '해당 이름이나 사번이 없습니다.', 'empty');
+    function filterRows() {
+      const term = search.value.trim().toLowerCase();
+      const cards = list.querySelectorAll('.attendance-row');
+      let visible = 0;
+      for (const card of cards) {
+        const match = card.querySelector('.attendance-person').textContent.toLowerCase().includes(term);
+        card.style.display = match ? '' : 'none';
+        if (match) visible++;
+      }
+      if (cards.length && !visible) list.append(noMatch);
+      else noMatch.remove();
+    }
+    search.addEventListener('input', filterRows);
     let version = 0;
 
     const makeRow = (row, workDate, history) => {
@@ -410,6 +429,7 @@
               const replacement = makeRow(updated, workDate, updatedHistory);
               replacement.querySelectorAll('details').forEach(el => { el.open = opened.includes(el.dataset.eventType); });
               line.replaceWith(replacement);
+              filterRows();
               const focus = [...replacement.querySelectorAll('button')].find(el => el.dataset.correctionAction === button.dataset.correctionAction) || replacement.querySelector('button');
               focus?.focus({ preventScroll: true });
               scroller.scrollTo({ top: scroll + replacement.getBoundingClientRect().top - top, behavior: 'instant' });
@@ -471,8 +491,12 @@
           app().rpc('get_attendance_admin_today', { p_work_date: workDate }),
           contextPromise
         ]);
+        const hires = new Map((Array.isArray(context?.employees) ? context.employees : [])
+          .map(employee => [employee.id, employee.hired_on]));
         const rows = window.TaejangAttendanceRosterSort.sortRows(
-          Array.isArray(data?.rows) ? data.rows : [],
+          (Array.isArray(data?.rows) ? data.rows : []).map(row => ({
+            ...row, hired_on: row.hired_on || hires.get(row.employee_uuid)
+          })),
           window.TaejangAttendanceRosterSort.positionOrders(context)
         );
         const fragment = document.createDocumentFragment();
@@ -484,6 +508,7 @@
         }
         if (!list.isConnected || selectedVersion !== version) return;
         list.replaceChildren(fragment);
+        filterRows();
         if (!rows.length) list.append(node('p', '이 날짜에 현재 근태 대상 직원이 없습니다.', 'empty'));
       } catch {
         if (list.isConnected && selectedVersion === version) list.replaceChildren(node('p', '출근부를 불러오지 못했습니다.', 'message error'));

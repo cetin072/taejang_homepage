@@ -173,3 +173,11 @@ test('monthly sorting uses the last available dated group and position for each 
   assert.equal(employee.roster_group, 'afternoon');
   assert.equal(monthly.classify(employee,{position_order:90}).position_order,40);
 });
+
+test('attendance uses position, earliest hire and employee number before name',()=>{
+ const rows=['003','002','001','004','005'].map((employee_id,i)=>monthly.classify({
+   employee_id,employee_uuid:employee_id,display_name:['가','나','하','다','라'][i],
+   position_order:i===4?10:40
+ },{hired_on:['2026-10-01','2026-08-01','2026-08-01',null,null][i]}));
+ assert.deepEqual(rosterSort.sortRows(rows).map(row=>row.employee_id),['005','001','002','003','004']);
+});
