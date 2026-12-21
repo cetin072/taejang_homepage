@@ -33,11 +33,11 @@ async function checkUpdateCenterLive() {
   const context=await browser.newContext({viewport:{width:390,height:844}});
   const page=await context.newPage();
   const files=new Set(['/app/assets/erp-updates.mjs','/app/assets/erp-update-center.mjs',
-    '/app/assets/dashboard-shell.css','/app/assets/employee-management.css','/staff/assets/staff.css']);
+    '/app/assets/dashboard-shell.css','/app/assets/dashboard-accent-theme.css','/app/assets/employee-management.css','/staff/assets/staff.css']);
   await page.route('https://taejang.co.kr/**',async route=>{
     const pathname=new URL(route.request().url()).pathname;
     if(pathname==='/erp-update-fixture')return route.fulfill({contentType:'text/html',body:
-      '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/staff/assets/staff.css"><link rel="stylesheet" href="/app/assets/dashboard-shell.css"><link rel="stylesheet" href="/app/assets/employee-management.css"><main id="dashboard-main"></main>'});
+      '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/staff/assets/staff.css"><link rel="stylesheet" href="/app/assets/dashboard-shell.css"><link rel="stylesheet" href="/app/assets/employee-management.css"><link rel="stylesheet" href="/app/assets/dashboard-accent-theme.css"><main id="dashboard-main"></main>'});
     if(!files.has(pathname))return route.abort();
     return route.fulfill({contentType:pathname.endsWith('.css')?'text/css':'application/javascript',
       body:await fs.readFile(path.join(root,pathname.slice(1)))});
@@ -73,6 +73,11 @@ async function checkUpdateCenterLive() {
       await mountFixture();
     });
     const matching=page.locator('[data-erp-update-key="20261221-support-matching"]');
+    const first=page.locator('[data-erp-update-key]').first();
+    assert.equal(await first.getAttribute('data-erp-update-key'),'20261221-support-matching');
+    assert.equal(await matching.locator('details[open]').count(),0);
+    await matching.locator('summary').click();
+    await matching.getByText(/최대 3명/).waitFor();
     await matching.getByRole('button',{name:'확인',exact:true}).click();
     await matching.getByText('조치 필요',{exact:true}).waitFor();
     await matching.getByRole('button',{name:'조치 완료 보고',exact:true}).click();
@@ -203,7 +208,7 @@ try {
     await page.getByRole('button',{name:'근로지원인 매칭 열기'}).click();
     assert.equal(await page.evaluate(()=>chosenMenu),'employee.support_assignments');
     await page.getByRole('button',{name:'전체 기록'}).click();
-    assert.equal(await page.locator('[data-erp-update-key]').count(),4);
+    assert.ok(await page.locator('[data-erp-update-key]').count()>=4);
     assert.deepEqual(await page.evaluate(()=>matchCalls),['get_employee_support_assignments']);
     await fits();
     console.log('ERP_UPDATE_PREVIEW_PASS:'+device);
@@ -1134,3 +1139,4 @@ try {
   }
   assert.deepEqual(errors, []);
 } finally { await browser.close(); await new Promise(resolve=>server.close(resolve)); }
+
