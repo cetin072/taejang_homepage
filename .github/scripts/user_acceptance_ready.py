@@ -208,7 +208,7 @@ def main() -> None:
         wait_for_checks(env, required, timeout_seconds=1200)
         env["PREVIEW_URL"] = wait_for_preview(contract, env)
         env["EXPECTED_HEAD_SHA"] = env["UAR_HEAD_SHA"]
-        if groups & {"notice", "editor", "database", "calendar", "monthly", "sales", "mobileReader"}:
+        if groups & {"notice", "editor", "database", "calendar", "monthly", "sales", "parent_crm", "updates", "mobileReader"}:
             run_command("preview_runtime", contract["checks"]["preview_runtime"]["command"], env)
         if "database" in groups:
             run_command("environment_parity", contract["checks"]["environment_parity"]["command"], env)

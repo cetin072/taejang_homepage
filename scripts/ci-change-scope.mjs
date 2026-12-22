@@ -63,7 +63,10 @@ register('sales', `
   tests/erp-product-automation-isolated.mjs tests/erp-product-automation-browser.mjs
   tests/erp-sales-browser.mjs tests/erp-sales-usability.mjs tests/erp-sales-workflow-browser.mjs
 `);
-register('sales', `
+register('updates', 'app/assets/erp-updates.mjs tests/erp-update-center-browser.mjs');
+register('parent_crm', `
+  app/assets/erp-parent-discovery.mjs tests/erp-parent-discovery.test.mjs
+  tests/erp-parent-crm-isolated.mjs tests/erp-parent-pipeline-ui.mjs
   app/assets/erp-parent-pipeline.mjs app/assets/erp-parent-pipeline.css tests/helpers/erp-parent-pipeline-db.mjs
   tests/erp-parent-pipeline-isolated.mjs tests/erp-parent-pipeline-browser.mjs
   tests/helpers/erp-parent-browser-server.mjs
@@ -108,10 +111,14 @@ export function validationPlan(files) {
   const scope = full ? 'full' : !groups.size ? 'docs' :
     groups.size === 1 && groups.has('public') ? 'public' : 'targeted';
   const needs = group => full || groups.has(group);
-  const platform = ['notice','calendar','editor','monthly','sales','database','mobileReader'].some(needs);
+  const platformStatic = ['notice','calendar','editor','monthly','sales','database','mobileReader'].some(needs);
+  const platform = platformStatic || needs('parent_crm') || needs('updates');
   const db = ['notice','calendar','monthly','sales','database'].some(needs);
   return {scope, groups:[...groups].sort(), unknown, flags:{
-    platform, db, notice:needs('notice'), calendar:needs('calendar'), editor:needs('editor'),
+    platform, platform_static:platformStatic, db, updates:needs('updates'),
+    // Sales and monthly documents also consume the parent registration flow.
+    parent_crm:needs('parent_crm') || needs('sales') || needs('monthly'),
+    notice:needs('notice'), calendar:needs('calendar'), editor:needs('editor'),
     monthly:needs('monthly'), sales:needs('sales'), article:needs('article'), mobile:needs('mobile'),
     public_static:needs('public') || needs('article'),
     landing:full || files.some(file => isPublic(file) && !pageChecks[file]),
