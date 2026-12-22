@@ -134,3 +134,23 @@ test('이체 대조는 직급·입사일순 초안을 따르며 세무 회신과
   assert.deepEqual(core.inDraftOrder(draft,reply).map(r=>r.net),[200,100,300]);
   assert.deepEqual(reply.map(r=>r.net),[100,200,300]);
 });
+
+test('ledger import follows shifted headers and distinguishes new, repeated and unmatched values', () => {
+  const sheets = payrollReply();
+  sheets[0].matrix = sheets[0].matrix.map(row => row.slice(1));
+  const reference = core.parsePriorTaxLedger(sheets,'2026-11');
+  const roster = [{employee_id:'TJ-17',name:'가상 직원',hired_on:'2025-05-01',gross:1300000,days:[]}];
+  const cutoff = '2026-11-26';
+  const preview = (rows,ref) => core.previewPriorLedger(roster,rows,ref,cutoff);
+  const first = preview(core.prepareDraftRows(roster,[],null,cutoff),reference);
+  assert.equal(first.filled,1);
+  assert.equal(first.rows[0].deduction,35000);
+  assert.equal(preview(first.rows,reference).hasNewValue,false);
+  assert.equal(preview(first.rows,{...reference,rows:reference.rows.slice(1)}).hasNewValue,false);
+  reference.rows[0].deduction = 37000;
+  const replacement = preview(first.rows,reference);
+  assert.equal(replacement.hasNewValue,true);
+  assert.equal(replacement.replaced,1);
+  assert.equal(replacement.rows[0].gross,1300000);
+  assert.equal(first.rows[0].deduction,35000);
+});

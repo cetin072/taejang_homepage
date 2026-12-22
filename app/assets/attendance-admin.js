@@ -1530,12 +1530,13 @@
           return missing ? { label: '출퇴근 누락 · 확인', needsReview: true } : comparison;
         })
         : rows.map(() => ({ label: '과거 외부 기록 조회 불가', needsReview: true }));
-      const reviewCount = rows.filter((row,index)=>comparisons[index].needsReview || row.clock_in?.status==='exception_pending' || row.clock_out?.status==='exception_pending').length;
-
+      const needsAttention = (row,comparison) => comparison.needsReview ||
+        row.clock_in?.status==='exception_pending' || row.clock_out?.status==='exception_pending';
+      const reviewCount = rows.filter((row,i)=>needsAttention(row,comparisons[i])).length;
       const summary = el('section', null, 'attendance-summary');
       summary.append(
         summaryCard('대상 직원', rows.length),
-        summaryCard('정상', rows.filter((row, i) => !comparisons[i].needsReview).length),
+        summaryCard('정상', rows.length-reviewCount),
         summaryCard('확인 필요', reviewCount),
         summaryCard('미확정', confirmation?.is_confirmed ? 0 : rows.length)
       );
@@ -1553,7 +1554,7 @@
         person.append(document.createTextNode(row.display_name || '직원'),el('span',row.employee_id || '', 'attendance-evidence-line'),dayStatusControl(row,currentWorkDate,dayConfirmed));
         const compare=el('div',comparison.label,'attendance-compare');compare.dataset.review=String(comparison.needsReview);
         line.append(person,cell('출근',row.clock_in,fingerprint?.clock_in_at),cell('퇴근',row.clock_out,fingerprint?.clock_out_at),compare);
-        const compact=el('details',null,'attendance-compact');compact.dataset.review=String(comparison.needsReview);
+        const compact=el('details',null,'attendance-compact');compact.dataset.review=String(needsAttention(row,comparison));
         const heading=el('summary');heading.append(el('strong',row.display_name || '직원'),el('span',row.employee_id || '사번 미등록'),el('span',time(row.clock_in?.event_at)+'~'+time(row.clock_out?.event_at)),el('span',comparison.label));
         const shift = fieldByEmployee.get(String(row.employee_uuid));
         if (shift?.starts_at && shift.ends_at) {
@@ -1561,8 +1562,27 @@
         }
         compact.append(heading,line);dailyEntries.push({row,comparison,compact});
       });
+      const quick = el('div',null,'erp-queue-tabs');
+      let mode = '전체';
+      const categories = [
+        ['전체',()=>true],
+        ['출근 미기록',r=>dayStatusCode(r)==='work'&&!r.clock_in?.event_at],
+        ['퇴근 미기록',r=>dayStatusCode(r)==='work'&&good(r.clock_in)&&!r.clock_out?.event_at],
+        ['유급휴가',r=>dayStatusCode(r)==='paid_leave']
+      ];
+      const tabsDaily = categories.map(([label])=>{
+        const tab=el('button',label,'button button-quiet');
+        tab.type='button';tab.onclick=()=>{mode=label;renderDaily()};
+        quick.append(tab);return tab;
+      });
       function renderDaily(){
-        const entries=dailyEntries.filter(({row,comparison})=>matchesSearch(row)&&(!filters.reviewOnly||comparison.needsReview));
+        const pool=dailyEntries.filter(({row,comparison})=>matchesSearch(row)&&(!filters.reviewOnly||needsAttention(row,comparison)));
+        categories.forEach(([label,test],i)=>{
+          tabsDaily[i].textContent=label+' '+pool.filter(e=>test(e.row)).length;
+          tabsDaily[i].setAttribute('aria-pressed',String(mode===label));
+        });
+        const match=categories.find(([label])=>label===mode)[1];
+        const entries=pool.filter(e=>match(e.row));
         const groups=window.TaejangAttendanceRosterSort.groupRows(entries, entry=>entry.row);
         list.replaceChildren(...groups.map(group=>{
           const section=el('section',null,'attendance-roster-group');
@@ -1589,7 +1609,7 @@
       }
       dailyPanel.append(el('h2', `${currentWorkDate || '오늘'} 출근부`, 'attendance-heading'), makeToolbar(currentWorkDate));
       if (fieldPanel) dailyPanel.append(fieldPanel);
-      dailyPanel.append(summary,searchToolbar(renderDaily,()=>rows));
+      dailyPanel.append(summary,quick,searchToolbar(renderDaily,()=>rows));
       if(!evidenceAvailable)dailyPanel.append(syncRequiredPanel('과거 외부 기록'));
       if(!workdayAvailable||!holidayAssignmentsAvailable)detailPanel.append(syncRequiredPanel('휴일근무 지정'));
       else { const holidayPanel=holidayWorkPanel(dayStatus,holidayAssignments,rows,currentWorkDate);if(holidayPanel)detailPanel.append(folded('휴일근무 지정',holidayPanel)); }

@@ -24,11 +24,19 @@
   }
 
   function taxLedger(sheets) {
-    const candidates = sheets.map(sheet => sheet.matrix).filter(matrix =>
-      matrix.some(row => compact(row?.[1]) === '사원번호' && compact(row?.[9]) === '기타수당'));
-    if (candidates.length !== 1) throw new Error('세무사무실 급여대장 시트 한 개를 확인해 주세요.');
-    const matrix = candidates[0];
-    const titles = matrix.flatMap(row => row || []).filter(value => typeof value === 'string');
+    // Align the entire three-row layout, never infer or reorder individual pay columns.
+    const candidates = [];
+    for (const {matrix} of sheets) {
+      const header = matrix.find(row => row?.some((v,i) =>
+        compact(v) === '사원번호' && compact(row[i+8]) === '기타수당'));
+      if (!header) continue;
+      const offset = header.findIndex(v => compact(v) === '사원번호');
+      candidates.push({matrix,offset});
+    }
+    if (candidates.length !== 1) throw new Error('세무사 급여대장 시트가 한 개여야 합니다. 사원번호·성명·기타수당 열을 확인해 주세요.');
+    const {matrix:original,offset} = candidates[0];
+    const matrix = original.map(row => row && [null,...row.slice(offset)]);
+    const titles = original.flatMap(row => row || []).filter(value => typeof value === 'string').map(compact);
     const periods = new Set(titles.map(text => text.match(/(\d{4})년\s*(\d{1,2})월분\s*급여대장/))
       .filter(Boolean).map(m => m[1] + '-' + m[2].padStart(2, '0')));
     return {matrix, titles, periods};
@@ -49,22 +57,26 @@
         layout = compact(h(0)[2]) === '성명' && compact(h(2)[9]) === '지급합계'
           && compact(h(1)[15]) === '공제합계' && compact(h(2)[15]) === '차인지급액'
           && [...taxEarnings, ...taxDeductions].every(([off, col, name]) => compact(h(off)[col]) === compact(name));
-        if (!layout) throw new Error('세무 급여대장의 항목 배치가 기존 양식과 다릅니다.');
+        if (!layout) throw new Error(`급여대장 ${index+1}행부터 3줄의 지급·공제 항목 배치를 확인해 주세요.`);
         return;
       }
       if (!layout || !/^\d{1,16}$/.test(compact(row?.[1]))) return;
       const tax_id = taxId(row[1]);
       const name = String(row[2] || '').trim();
-      if (!name || seen.has(tax_id)) throw new Error('세무 사번이 중복되거나 직원명이 비어 있습니다.');
+      if (!name || seen.has(tax_id)) throw new Error(`급여대장 ${index+1}행의 세무 사번이 중복되거나 직원명이 비어 있습니다.`);
       seen.add(tax_id);
       const cell = (offset, col) => matrix[index + offset]?.[col];
-      const amounts = items => items.map(([offset, col, label]) => ({label, amount: won(cell(offset, col), true)}))
+      const amountAt = (offset, col, label, optional = false) => {
+        try { return won(cell(offset, col), optional); }
+        catch { throw new Error(`급여대장 ${index+offset+1}행 · ${label} 금액을 확인해 주세요. 수식은 계산 후 저장해 주세요.`); }
+      };
+      const amounts = items => items.map(([offset, col, label]) => ({label, amount: amountAt(offset,col,label,true)}))
         .filter(item => item.amount !== 0);
       const earnings = amounts(taxEarnings);
       const deductions = amounts(taxDeductions);
-      const gross = won(cell(2,9));
-      const deduction = won(cell(1,15), true);
-      const net = won(cell(2,15));
+      const gross = amountAt(2,9,'지급합계');
+      const deduction = amountAt(1,15,'공제합계',true);
+      const net = amountAt(2,15,'차인지급액');
       if (gross - deduction !== net || gross !== sum(earnings) || deduction !== sum(deductions)) {
         throw new Error(`회신 Excel ${index + 1}행의 지급·공제 합계를 확인해 주세요.`);
       }
@@ -177,6 +189,19 @@
       if (blank(row.basis) && !row.edited?.has('basis')) row.basis = notes.join(' / ');
       return row;
     });
+  }
+
+  function previewPriorLedger(attendance, current, reference, cutoff) {
+    const rows = prepareDraftRows(attendance,current,reference,cutoff);
+    let filled = 0, replaced = 0, hasNewValue = false;
+    const fields = ['tax_id','gross','deduction'];
+    rows.forEach((row,i) => {
+      const old = current[i];
+      if (fields.some(k => !blank(row[k]) && String(old[k]) !== String(row[k]))) hasNewValue = true;
+      if (fields.some(k => blank(old[k]) && !blank(row[k]))) filled++;
+      if (fields.some(k => !blank(old[k]) && String(old[k]) !== String(row[k]))) replaced++;
+    });
+    return {rows,filled,replaced,hasNewValue};
   }
 
   // Use the ordered draft for display; keep the accountant's original file intact.
@@ -293,7 +318,7 @@
     ];
   }
 
-  const api = { inDraftOrder, payTotals, payChanges, payrollProgress, parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
+  const api = { previewPriorLedger, inDraftOrder, payTotals, payChanges, payrollProgress, parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
     draftFields, attendanceSummary, previousMonth, compare, monthEnd, won, compact, taxId, draftWorkbook };
   root.TaejangMonthEndPayrollCore = api;
   if (typeof module !== 'undefined') module.exports = api;

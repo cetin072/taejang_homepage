@@ -1564,10 +1564,18 @@
       }
       const search=input('search');search.placeholder='직원 이름 또는 근무반';
       const list=el('div',null,'employee-support-list');
+      const unassigned=w=>!w.assistant_id||!assistants.some(a=>a.id===w.assistant_id);
+      let onlyUnassigned=false;
+      const missing=button('미연결 '+workers.filter(unassigned).length+'명',()=>{
+        onlyUnassigned=!onlyUnassigned;
+        missing.setAttribute('aria-pressed',String(onlyUnassigned));
+        renderRows();
+      },true);
+      missing.setAttribute('aria-pressed','false');
       const renderRows=()=>{
         list.replaceChildren();
         const query=search.value.trim();
-        const filtered=workers.filter(w=>!query||(w.name+' '+w.shift).includes(query));
+        const filtered=workers.filter(w=>(!onlyUnassigned||unassigned(w))&&(!query||(w.name+' '+w.shift).includes(query)));
         if(!filtered.length)list.append(el('p','표시할 대상 직원이 없습니다.','help'));
         for(const w of filtered){
           const items=[{id:'',name:'연결 없음'},...assistants.filter(a=>a.id!==w.id).map(a=>({
@@ -1600,7 +1608,7 @@
       };
       search.oninput=renderRows;
       const actions=el('div',null,'quick-links');
-      actions.append(button('최신 정보 불러오기',()=>{if(mayClose()){drafts.clear();load();}},true));
+      actions.append(missing,button('최신 정보 불러오기',()=>{if(mayClose()){drafts.clear();load();}},true));
       content.replaceChildren(summary,actions,field('대상 직원 검색',search),list,
         el('p','승인 연차·반차는 데일리 브리핑의 근무 현황에 연결됩니다. 지원인의 실제 휴무와 출근 여부는 따로 확인하며, 연차나 급여가 자동 변경되지는 않습니다.','help'));
       renderRows();

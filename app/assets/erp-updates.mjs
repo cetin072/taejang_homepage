@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261222-manager-workflows', date:'2026-12-22', title:'급여 엑셀과 업무 현황', roles:['operations_manager'],
+    summary:'급여 초안에서 이전 대장을 바로 선택할 수 있습니다. 직원·근태는 조건별 건수로, 모회사 서류는 회사별 완료 단계로 확인하세요.',
+    menu:'payroll.manage', menuLabel:'급여 관리'
+  },
+  {
     key:'20261222-director-queue', date:'2026-12-22', title:'대시보드 우선 업무', roles:['operations_manager'],
     summary:'상태별 건수를 눌러 업무를 골라 보세요. 경영분석과 업무 보고는 업무 도구에 있습니다.',
     menu:'dashboard', menuLabel:'대시보드'
