@@ -144,7 +144,7 @@
     const identities = new Map(revision.draft.rows.map(row => [taxId(row.tax_id), row]));
     const rows = revision.review.reply.flatMap(row => {
       const identity = identities.get(taxId(row.tax_id));
-      return identity && compact(identity.name) === compact(row.name) ? [{...row, employee_id:identity.employee_id}] : [];
+      return identity && compact(identity.name) === compact(row.name) ? [{...row, ...(identity.settlement ? {referenceGross:identity.settlement.base} : {}), employee_id:identity.employee_id}] : [];
     });
     return rows.length ? {month, rows} : null;
   }
@@ -169,6 +169,66 @@
     return { details, planned, pending:counts.get('확인 필요') || 0, priorPending };
   }
 
+  // Forecast only. The accountant's return remains the source of final amounts.
+  function forecast(row, cutoff) {
+    if (row.gross != null || !cutoff) return null;
+    if (row.salary > 0) return {gross:row.salary, note:'계약 월급 예상 · 변동분 확인'};
+    if (!(row.hourly > 0 && row.daily_hours > 0)) return null;
+    const month = cutoff.slice(0,7);
+    const days = row.days.filter(d => d.date.startsWith(month));
+    if (!days.length || days.some(d => d.label === '확인 필요')) return null;
+    const engine = root.TaejangPayrollEngine;
+    const policy = root.TaejangPayrollWeeklyHolidayPolicy;
+    if (!engine || !policy) throw new Error('주휴 계산 모듈을 불러오지 못했습니다. 다시 조회해 주세요.');
+    const employeeId = row.employee_id;
+    const [year, monthNumber] = month.split('-').map(Number);
+    const states = {'휴무':'not_applicable','결근':'unpaid_absence','유급휴일':'paid_holiday',
+      '연차':'paid_leave','예정 연차':'paid_leave','예정 근무':'complete','확정 근무':'complete','근무 기록':'complete'};
+    let minutes = 0;
+    for (const day of days) {
+      const state = states[day.label];
+      if (!state) return null;
+      if (state === 'not_applicable' || state === 'unpaid_absence') continue;
+      if (!(day.minutes > 0)) return null;
+      minutes += Math.min(day.minutes, day.scheduled || row.daily_hours*60, row.daily_hours*60);
+    }
+    const weekly = policy.calculateMonthlyWeeklyHoliday(engine, {
+      employee:{employeeId,hiredAt:row.hired_on,terminatedAt:row.departed_on},
+      year,month:monthNumber,cutoffDate:monthEnd(month),holidays:[],
+      terms:[{employeeId,effectiveFrom:row.hired_on,dailyScheduledHours:row.daily_hours,hourlyRate:row.hourly}],
+      attendanceRecords:days.map(d => ({employeeId,date:d.date,autoDecision:states[d.label]}))
+    });
+    if (weekly.pendingWeeks) return null;
+    const hours = weekly.actualHours + weekly.expectedHours;
+    return {gross:Math.round((minutes/60+hours)*row.hourly),
+      note:'예상 기본급 · 인정 '+Number(minutes.toFixed(2))+'분 + 주휴 '+hours+'시간 × 시급 '+row.hourly+'원 · 수당 별도 확인'};
+  }
+
+  function inputIssues(rows) {
+    const counts = new Map();
+    rows.forEach(r => counts.set(taxId(r.tax_id),(counts.get(taxId(r.tax_id)) || 0)+1));
+    return rows.flatMap(row => {
+      const missing = [];
+      if (!/^\d{1,16}$/.test(compact(row.tax_id))) missing.push('세무 사번');
+      else if (counts.get(taxId(row.tax_id))>1) missing.push('사번 중복');
+      for (const [key,label] of [['gross','지급'],['deduction','공제']]) {
+        try { won(row[key]); } catch { missing.push(label); }
+      }
+      if (row.staff && blank(row.basis)) missing.push('근거');
+      if (row.candidate && !row.settlement) missing.push('전월 정산 승인');
+      return missing.length ? [row.name+' ('+missing.join('·')+')'] : [];
+    });
+  }
+
+  function decide(row, value, reason) {
+    if (!row.candidate || row.settlement || !reason.trim() || reason.trim().length>120)
+      throw new Error('정산 사유와 승인 여부를 확인해 주세요.');
+    const base = won(row.gross), amount = won(value);
+    const total = won(base + amount);
+    if (base<0 || total<0 || Math.abs(amount)>999999999) throw new Error('정산 금액을 확인해 주세요.');
+    return {candidate:row.candidate,base,amount,reason:reason.trim(),approved:true};
+  }
+
   function prepareDraftRows(attendance, previous, reference, cutoff) {
     const oldRows = new Map(previous.map(row => [row.employee_id, row]));
     const referenceRows = reference?.rows || [];
@@ -179,7 +239,7 @@
       const old = oldRows.get(row.employee_id);
       const updated = {...row, edited:old?.edited, selected:old?.selected ?? (row.gross != null && row.gross > 0)};
       for (const field of draftFields) {
-        if (old?.edited?.has(field)) updated[field] = old[field];
+        if (old?.edited?.has(field)) updated[field] = field==='gross' && old.settlement ? old.settlement.base : old[field];
       }
       if (isReviewAccount(row)) updated.selected = false;
       else rosterNames.set(compact(row.name), (rosterNames.get(compact(row.name)) || 0) + 1);
@@ -202,14 +262,22 @@
         if (!blank(row.tax_id)) return true;
         return rosterNames.get(name) === 1 && namesakes.length === 1;
       });
+      const estimate = !row.edited?.has('gross') && forecast(row,cutoff);
+      if (estimate) row.gross = estimate.gross;
+      const fromSeed = [];
       const fromPrior = [];
       const fromErp = [];
       for (const [field, label] of [['gross', '지급합계'], ['deduction', '공제합계']]) {
         if (row.edited?.has(field)) continue;
-        if (!blank(row[field])) fromErp.push(label);
+        if (!blank(row[field])) {
+          if (!(estimate && field === 'gross')) fromErp.push(label);
+        }
         else if (prior && !blank(prior[field])) {
-          row[field] = prior[field];
+          row[field] = field==='gross' ? prior.referenceGross ?? prior.gross : prior[field];
           fromPrior.push(label);
+        } else if (!blank(row['reference_'+field])) {
+          row[field] = row['reference_'+field];
+          fromSeed.push(label);
         }
       }
       if (prior && blank(row.tax_id) && !row.edited?.has('tax_id')) {
@@ -217,7 +285,13 @@
         taxOwners.set(taxId(prior.tax_id), row.employee_id);
       }
       row.referenceMonth = fromPrior.length ? reference.month : '';
+      if (!oldRows.has(row.employee_id) && 'reference_gross' in row) {
+        row.selected = Boolean((row.tax_id && row.gross>0) || row.candidate ||
+          (row.hired_on?.startsWith(cutoff.slice(0,7)) && row.days.length));
+      }
       const notes = [];
+      if (estimate) notes.push(estimate.note);
+      if (fromSeed.length) notes.push('전월 대장 '+fromSeed.join('·')+' 참고 · 변동 확인');
       if (fromErp.length) notes.push(`당월 ERP 산출 ${fromErp.join('·')}`);
       if (fromPrior.length) notes.push(`${reference.month} ${reference.source || '세무대장'} ${fromPrior.join('·')} 참고 (당월 변동 확인)`);
       if (cutoff && row.days.length) {
@@ -270,7 +344,7 @@
     return exporter.buildTableWorkbookXlsx([
       { name: '급여대장 초안', title: month + ' 급여대장 초안', note: `지급일 ${monthEnd(month)} · 근태 기준일 ${draft.cutoff} · 버전 ${version}`,
         headers: draftHeaders,
-        rows: draft.rows.map(row => [row.employee_id,row.tax_id,row.name,row.staff ? '직원' : '임원',row.gross,row.deduction,row.gross-row.deduction,row.basis]),
+        rows: draft.rows.map(row => [row.employee_id,row.tax_id,row.name,row.staff ? '직원' : '임원',row.gross,row.deduction,row.gross-row.deduction,row.basis+(row.settlement ? ' / 전월 정산 '+row.settlement.amount+'원 · '+row.settlement.reason : '')]),
         widths: [17,14,15,12,16,16,16,46] },
       { name: '일자별 근태', title: month + ' 월중 근태', note: '괄호 안 숫자는 분 단위입니다. 예정과 근태 확인 필요를 구분했습니다.',
         headers: ['ERP 사번','성명',...workDates],
@@ -356,7 +430,7 @@
     ];
   }
 
-  const api = { previewPriorLedger, inDraftOrder, payTotals, payChanges, payrollProgress, parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
+  const api = { forecast, inputIssues, decide, previewPriorLedger, inDraftOrder, payTotals, payChanges, payrollProgress, parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
     draftFields, attendanceSummary, previousMonth, compare, monthEnd, won, compact, taxId, draftWorkbook };
   root.TaejangMonthEndPayrollCore = api;
   if (typeof module !== 'undefined') module.exports = api;

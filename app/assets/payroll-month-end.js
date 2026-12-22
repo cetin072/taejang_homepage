@@ -130,6 +130,7 @@
       PAYROLL_MONTH_END_FORBIDDEN:'현재 계정의 급여 업무 권한을 확인해 주세요.',
       PAYROLL_MONTH_END_STALE:'이 달의 자료가 다른 화면에서 변경됐습니다. 조회해서 최신 버전을 열어 주세요.',
       PAYROLL_MONTH_END_MISMATCH:'회신본과 ERP 검토본에 확인할 차이가 남아 있습니다.',
+      PAYROLL_MONTH_END_SETTLEMENT:'전월 근태 차이를 다시 불러온 뒤 금액과 사유를 승인해 주세요.',
       PAYROLL_MONTH_END_BAD_ROWS:'대상자, 세무 사번, 근태 또는 급여 입력 내용을 다시 확인해 주세요.',
       PAYROLL_MONTH_END_BASIS_REQUIRED:'명세서에 들어갈 산출 근거를 입력해 주세요.',
       PAYROLL_MONTH_END_CUTOFF:'근태 기준일은 선택한 급여월의 날짜여야 합니다.',
@@ -449,13 +450,65 @@
         button('명세서 교부로 이동',() => openTab(2)));
     }
 
+    async function loadRoster() {
+      const response = await request('attendance',{cutoff});
+      if (response.rows.some(r=>r.hourly>0 && r.gross==null)) {
+        await Promise.all([import('./payroll-engine.js'),import('./payroll-weekly-holiday-policy.js')]);
+      }
+      const candidates = response.candidates || {};
+      const roster = response.rows.filter(r=>!core.isReviewAccount(r)).map(r=>({...r,candidate:candidates[r.employee_id]}));
+      const departed = Object.entries(candidates).filter(([id])=>!roster.some(r=>r.employee_id===id));
+      roster.departed = departed.map(([,c])=>c.name+' '+c.changes.map(d=>d.date).join(', '));
+      return roster;
+    }
+
+    function renderSettlements() {
+      const pending = draftRows.filter(r=>r.candidate || r.settlement);
+      if (attendanceRows?.departed?.length) body.append(build('p',
+        '당월 명부 밖 전월 변동 · 별도 정산 확인 '+attendanceRows.departed.join(' / '),'pme-alert'));
+      if (!pending.length) return;
+      body.append(build('h3','전월 근태 차이 · '+pending.length+'명'));
+      body.append(build('p','지급합계에서 차감할 금액은 음수, 더할 금액은 양수로 입력하세요. 차이가 없거나 이미 정산했다면 0원으로 승인하세요. 결근 제안액은 기본 시급분만 포함합니다.','pme-help'));
+      for (const row of pending) {
+        const item = row.settlement?.candidate || row.candidate;
+        const panel = build('div',null,'pme-actions');
+        const desc = d => d ? d.label+(d.minutes==null?'':' '+d.minutes+'분') : '기록 없음';
+        body.append(build('strong',row.name+' · '+row.employee_id));
+        for (const d of item.changes) body.append(build('p',d.date+' · '+desc(d.before)+' → '+desc(d.after),'pme-help'));
+        if (row.settlement) {
+          panel.append(build('span','승인 '+money(row.settlement.amount)+' · '+row.settlement.reason),
+            button('승인 취소',()=>{
+              row.gross=row.settlement.base;
+              row.candidate=item;
+              delete row.settlement;
+              change(); render();
+            },true));
+        } else {
+          const amount=input('text',item.suggestion ?? '');
+          const reason=input('text','');
+          reason.maxLength=120;
+          panel.append(field('정산액(원)',amount),field('사유',reason),button('정산 승인',()=>{
+            try {
+              if (!row.selected) throw new Error('해당 직원을 지급 대상으로 선택해 주세요.');
+              const decision=core.decide(row,amount.value,reason.value);
+              if (!window.confirm(row.name+' 전월 정산 '+money(decision.amount)+'을 지급합계에 반영할까요?')) return;
+              row.settlement=decision;
+              row.gross=decision.base+decision.amount;
+              change(); render(); message('초안 저장 시 승인 내역이 함께 기록됩니다.');
+            } catch(error) { message(friendly(error),true); }
+          }));
+        }
+        body.append(panel);
+      }
+    }
+
     function renderDraft() {
       const saved = data.latest;
       body.append(build('h2','세무사무실에 보낼 급여대장'));
       const tools = build('div', null, 'pme-actions pme-period-actions');
       const picker = input('date',cutoff);
       picker.min = month + '-01';
-      picker.max = core.monthEnd(month);
+      picker.max = today() < core.monthEnd(month) ? today() : core.monthEnd(month);
       const cutoffHint = build('p', '', 'pme-help');
       const controlsDraft = [];
       picker.addEventListener('input', () => {
@@ -469,9 +522,8 @@
       tools.append(field('근태 기준일',picker), button('출근부 불러오기', () => update(async () => {
         monthChanged();
         if (!cutoff) throw new Error('근태 기준일을 선택해 주세요.');
-        const response = await request('attendance',{cutoff});
+        const roster = await loadRoster();
         if (!root.isConnected) return;
-        const roster = response.rows.filter(row => !core.isReviewAccount(row));
         const needsReference = roster.some(row => [row.tax_id, row.gross, row.deduction].some(value => value == null || value === ''));
         let referenceUnavailable = false;
         if (needsReference && !draftReference) {
@@ -482,6 +534,7 @@
         loadedCutoff = cutoff;
         attendanceRows = roster;
         draftRows = core.prepareDraftRows(attendanceRows,draftRows,draftReference,loadedCutoff);
+        stepIndex = progress()[0].tone === 'alert' ? 0 : 1;
         change();
         render();
         message(`${draftRows.filter(row => !core.isReviewAccount(row)).length}명 근태를 불러왔습니다. ` + (referenceUnavailable
@@ -505,7 +558,7 @@
       }
       cutoffHint.hidden = !loadedCutoff || loadedCutoff === cutoff;
       if (!cutoffHint.hidden) cutoffHint.textContent = '근태 기준일이 바뀌었습니다. 출근부를 다시 불러와 주세요.';
-      body.append(tools,cutoffHint);
+      body.append(tools,cutoffHint,build('p','출근부를 불러오면 월말까지 초안을 자동 생성합니다. 오늘 미완료 근무와 남은 근무일은 예정으로 계산합니다.','pme-help'));
       if (attendanceRows || !draftRows.length) {
         const source = build('div',null,'pme-actions pme-import');
         const priorFile = input('file');
@@ -526,7 +579,7 @@
               priorFile.value = '';
             }
             if (!root.isConnected) return;
-            const roster = attendanceRows || (await request('attendance',{cutoff})).rows.filter(row => !core.isReviewAccount(row));
+            const roster = attendanceRows || await loadRoster();
             if (!root.isConnected || activeRoot !== root) return;
             if (!roster.length) throw new Error('해당 기준일의 출근부에 대상자가 없습니다.');
             const current = attendanceRows ? draftRows : core.prepareDraftRows(roster,[],null,cutoff);
@@ -541,6 +594,7 @@
             loadedCutoff = cutoff;
             importedName = chosen.name;
             draftRows = rows;
+            stepIndex = progress()[0].tone === 'alert' ? 0 : 1;
             change();
             render();
             message(monthText(reference.month)+' '+(reference.source || '세무대장')+(filled?'으로 '+filled+'명의 빈 항목을 채웠습니다.':'')+
@@ -552,6 +606,8 @@
         body.append(source);
       }
       if (!draftRows.length) return;
+      renderSettlements();
+      const issues = build('p',null,'pme-alert');
       const bulk = input('checkbox');
       const bulkLabel = field('전체 선택',bulk);
       const selection = build('p',null,'pme-help');
@@ -564,6 +620,10 @@
         const selected = eligible.filter(selectedDraftRow);
         bulk.checked = Boolean(eligible.length && selected.length === eligible.length);
         bulk.indeterminate = selected.length > 0 && selected.length < eligible.length;
+        const checks = core.inputIssues(selected);
+        const excluded = eligible.filter(r=>!r.selected).map(r=>r.name);
+        issues.textContent = [checks.length?'입력 필요 · '+checks.join(', '):'',excluded.length?'미선택 · '+excluded.join(', '):''].filter(Boolean).join(' / ');
+        issues.hidden = !issues.textContent;
         const pending = selected.filter(row => needsReview.has(row));
         reviewHint.hidden = !pending.length;
         reviewHint.textContent = pending.length
@@ -576,10 +636,11 @@
         change();
         syncSelection();
       });
-      body.append(build('p','당월 ERP 산출값을 우선 사용합니다. 이전 급여대장에서 가져온 금액은 참고값이므로 당월 변동을 확인해 주세요.','pme-help'),selection,reviewHint);
+      body.append(build('p','당월 산출값이 없으면 계약과 근태로 예상합니다. 전월 공제·지급 참고액과 수당, 휴일, 근무시간 차이를 확인해 주세요.','pme-help'),selection,reviewHint,issues);
       const editor = (row, prop, label, mode) => {
         const box = prop === 'basis' ? build('textarea') : input('text');
         box.value = row[prop] ?? '';
+        if (prop==='gross' && row.settlement) box.readOnly=true;
         if (prop === 'basis') box.rows = 3;
         box.setAttribute('aria-label',row.name + ' ' + label);
         if (mode) box.inputMode = mode;
@@ -634,6 +695,9 @@
         if (loadedCutoff !== cutoff) throw new Error('출근부를 다시 불러와 주세요.');
         const selected = draftRows.filter(selectedDraftRow);
         if (!selected.length) throw new Error('급여 지급 대상자를 선택해 주세요.');
+        const problems=core.inputIssues(selected);
+        if (problems.length) throw new Error('입력 필요 · '+problems.join(', '));
+        const decisions=Object.fromEntries(selected.filter(r=>r.settlement).map(r=>[r.employee_id,{...r.settlement,approved:true}]));
         const rows = selected.map(row => {
           if (!/^\d{1,16}$/.test(core.compact(row.tax_id))) throw new Error(row.name + ' 직원의 세무 사번을 확인해 주세요.');
           if (!String(row.gross ?? '').trim() || !String(row.deduction ?? '').trim()) {
@@ -644,7 +708,7 @@
         });
         if (new Set(rows.map(row => row.tax_id)).size !== rows.length) throw new Error('두 직원에게 같은 세무 사번이 입력되어 있습니다.');
         if (rows.some(row => row.gross < 0 || row.gross - row.deduction < 0)) throw new Error('지급합계와 실지급액을 확인해 주세요.');
-        const revision = await request('save_draft',{cutoff,rows,version:saved?.id ?? null,reason:revisionReason});
+        const revision = await request('save_draft',{cutoff,rows,decisions,version:saved?.id ?? null,reason:revisionReason});
         if (!root.isConnected) return;
         data.latest = revision;
         editingDraft = false;

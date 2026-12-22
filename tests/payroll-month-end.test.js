@@ -179,3 +179,43 @@ test('ERP draft is a prior reference only, matched by immutable employee id and 
   matrix[3][6] = 0;
   assert.throws(parse,/4행/);
 });
+
+test('월중 예상 · 근무일, 연차, 주휴와 결근 반영, 전월 공제만 참고',()=>{
+  require('../app/assets/payroll-engine.js');
+  require('../app/assets/payroll-weekly-holiday-policy.js');
+  const days=Array.from({length:31},(_,i)=>{
+    const date='2026-12-'+String(i+1).padStart(2,'0');
+    const weekday=new Date(date).getUTCDay();
+    const label=[0,6].includes(weekday)?'휴무':i===23?'예정 연차':i>=22?'예정 근무':'근무 기록';
+    return {date,label,minutes:180};
+  });
+  const row={employee_id:'A',tax_id:'7',name:'가상',hired_on:'2026-06-01',hourly:10000,daily_hours:3,
+    days,reference_gross:123,reference_deduction:15000};
+  const calc=()=>core.prepareDraftRows([row],[],null,'2026-12-23')[0];
+  assert.equal(calc().gross,780000);
+  assert.equal(calc().deduction,15000);
+  assert.equal(calc().selected,true);
+  days[7].label='결근';
+  assert.equal(calc().gross,720000);
+  days[7].label='확인 필요';
+  assert.equal(core.forecast(row,'2026-12-23'),null);
+  assert.equal(calc().gross,123);
+});
+test('입력 오류 전체 표시와 신규 입사자 누락 방지',()=>{
+  const r={name:'가상',employee_id:'A',hired_on:'2026-12-02',days:[{date:'2026-12-03',label:'근무 기록'}],reference_gross:null};
+  assert.equal(core.prepareDraftRows([r],[],null,'2026-12-22')[0].selected,true);
+  assert.equal(core.inputIssues([r,{...r,name:'가상2'}]).length,2);
+  assert.ok(core.inputIssues([{...r,tax_id:'01'},{...r,tax_id:'1'}]).every(x=>x.includes('중복')));
+});
+test('승인 취소와 재조회는 정산 전 원금으로 돌아가고 재승인을 요구한다',()=>{
+  const r={employee_id:'A',name:'가상',gross:100000,days:[],candidate:{source:'v1'}};
+  const settlement=core.decide(r,'-30000','결근');
+  const saved={...r,gross:70000,settlement,edited:new Set(['gross'])};
+  assert.throws(()=>core.decide(saved,-30000,'중복'));
+  assert.throws(()=>core.decide(r,-30000,' '));
+  assert.equal(core.decide(r,0,'이미 처리').amount,0);
+  const [fresh]=core.prepareDraftRows([r],[saved],null,'2026-12-23');
+  assert.equal(fresh.gross,100000);
+  assert.equal(fresh.settlement,undefined);
+  assert.match(core.inputIssues([fresh])[0],/정산 승인/);
+});
