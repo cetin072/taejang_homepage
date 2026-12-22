@@ -63,6 +63,10 @@ register('sales', `
   tests/erp-product-automation-isolated.mjs tests/erp-product-automation-browser.mjs
   tests/erp-sales-browser.mjs tests/erp-sales-usability.mjs tests/erp-sales-workflow-browser.mjs
 `);
+register('sales', `
+  app/assets/erp-parent-pipeline.mjs app/assets/erp-parent-pipeline.css tests/helpers/erp-parent-pipeline-db.mjs
+  tests/erp-parent-pipeline-isolated.mjs tests/erp-parent-pipeline-browser.mjs
+`);
 register('monthly', `
   app/assets/monthly-client-documents.js app/assets/monthly-client-documents.css
   app/assets/erp-single-service-documents.mjs

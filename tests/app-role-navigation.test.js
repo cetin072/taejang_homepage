@@ -297,13 +297,13 @@ test('central navigation derives one order and the seven work categories from th
   ]);
   assert.deepEqual(inSection('work-schedule'), ['erp.updates', 'daily_work.manage', 'notice.manage', 'daily_briefing.manage']);
   assert.deepEqual(inSection('strategy'), ['strategy.sites', 'strategy.reports']);
-  assert.deepEqual(inSection('crm'), [], 'planned CRM must not create unusable menu entries');
+  assert.deepEqual(inSection('crm'), ['crm.parent_pipeline']);
 });
 
 test('menu regrouping preserves every active canonical destination and restricted role contract', () => {
   const { registry, plain } = loadNavigationContract();
   const expectedKeys = [
-    'dashboard', 'erp.updates', 'daily_work.manage', 'strategy.sites', 'strategy.reports', 'erp_sales.manage', 'erp_sales.quotation',
+    'dashboard', 'erp.updates', 'daily_work.manage', 'strategy.sites', 'strategy.reports', 'crm.parent_pipeline', 'erp_sales.manage', 'erp_sales.quotation',
     'logistics.manage', 'erp_sales.contracts', 'monthly_client_documents.manage', 'employee.manage', 'employee.support_assignments', 'employee.organization',
     'employee.new', 'account.approval', 'attendance.view', 'attendance.correct', 'leave.manage',
     'payroll.manage', 'payslip.issue', 'notice.manage', 'daily_briefing.manage', 'promotion.write',
@@ -313,6 +313,8 @@ test('menu regrouping preserves every active canonical destination and restricte
   assert.deepEqual(plain(registry.items()).map(item => item.key).sort(), expectedKeys.sort());
   assert.deepEqual(plain(registry.byKey('strategy.reports').visibleRoles), ['operations_manager']);
   assert.deepEqual(plain(registry.byKey('erp_sales.manage').visibleRoles), ['operations_manager']);
+  assert.deepEqual(plain(registry.byKey('crm.parent_pipeline').visibleRoles), ['operations_manager']);
+  assert.equal(registry.byKey('crm.parent_pipeline').authorityKey, 'erp_sales.manage');
   assert.deepEqual(plain(registry.byKey('payroll.manage').visibleRoles), ['operations_manager']);
   assert.deepEqual(plain(registry.byKey('logistics.manage').visibleRoles), ['department_lead', 'promotion_lead', 'operations_manager', 'ceo']);
   assert.deepEqual(plain(registry.byKey('employee.support_assignments').visibleRoles), ['operations_manager']);

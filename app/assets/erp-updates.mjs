@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261222-parent-pipeline', date:'2026-12-22', title:'모회사 유치 현황 화면', roles:['operations_manager'],
+    summary:'고객·영업관리에서 회사별 유치 단계와 영업자 활동을 기록합니다. 계약 완료·주식대금 입금·주주명부 등재가 모두 확인되면 완료입니다. 14일 이상 접촉이 없거나 다음 행동이 없는 회사가 먼저 표시됩니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'
+  },
+  {
     key:'20261222-org-primary', date:'2026-12-22', title:'조직도와 인사 주부서 연결',
     roles:['operations_manager'], summary:'조직도에 한 부서만 배치하면 이름이 일치하는 주부서로 연결됩니다. 겸직과 미배치는 직원 관리의 부서 확인에서 점검하세요.',
     menu:'employee.manage', menuLabel:'직원 관리'
