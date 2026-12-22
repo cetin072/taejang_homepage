@@ -219,3 +219,13 @@ test('승인 취소와 재조회는 정산 전 원금으로 돌아가고 재승�
   assert.equal(fresh.settlement,undefined);
   assert.match(core.inputIssues([fresh])[0],/정산 승인/);
 });
+
+test('정산이 든 전월 실제 합계는 비교용으로 보존하고 다음 초안에는 원금만 참고',()=>{
+  const employee={employee_id:'T1',name:'가상',tax_id:'7',days:[]};
+  const ref=core.confirmedReference('2026-11',{confirmed_at:'2026-11-30',
+    draft:{rows:[{...employee,settlement:{base:100000,amount:-30000}}]},
+    review:{reply:[{tax_id:'7',name:'가상',gross:70000,deduction:0}]}});
+  assert.equal(ref.rows[0].gross,70000);
+  const [next]=core.prepareDraftRows([employee],[],ref,'2026-12-22');
+  assert.equal(next.gross,100000);
+});

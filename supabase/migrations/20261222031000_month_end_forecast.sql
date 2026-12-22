@@ -97,14 +97,16 @@ create function private.month_end_inputs(items jsonb, target date)
 returns jsonb language sql stable set search_path='' as $$
  select coalesce(jsonb_agg(r||jsonb_build_object(
    'tax_id',coalesce(r->>'tax_id',ref.tax_id),
-   'reference_gross',ref.gross,'reference_deduction',ref.deduction,
+   'reference_gross',case when ref.period=(target-interval '1 month')::date then ref.gross end,
+   'reference_deduction',case when ref.period=(target-interval '1 month')::date then ref.deduction end,
    'daily_hours',t.daily_scheduled_hours,'hourly',case when t.pay_type='hourly' then t.hourly_rate end,
    'salary',case when t.pay_type='monthly' and e.hired_on<=target and
       coalesce(e.departed_on,'infinity')>=(target+interval '1 month -1 day')::date then t.monthly_salary end
  )), '[]')
  from jsonb_array_elements(items) r
  join public.employees e on e.employee_id=r->>'employee_id'
- left join private.month_end_reference ref on ref.employee_uuid=e.id and ref.period=(target-interval '1 month')::date
+ left join lateral (select * from private.month_end_reference seed where seed.employee_uuid=e.id
+   and seed.period<target order by seed.period desc limit 1) ref on true
  left join lateral (
    select pay_type,hourly_rate,monthly_salary,daily_scheduled_hours from public.payroll_employment_terms
    where employee_uuid=e.id and effective_from<=greatest(e.hired_on,target)
