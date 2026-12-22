@@ -543,7 +543,8 @@
             draftRows = rows;
             change();
             render();
-            message(monthText(reference.month)+' 세무대장으로 '+filled+'명의 빈 항목을 채웠습니다.'+(replaced?' 참고값 변경 '+replaced+'명':''));
+            message(monthText(reference.month)+' 세무대장'+(filled?'으로 '+filled+'명의 빈 항목을 채웠습니다.':'')+
+              (replaced?' 참고값 변경 '+replaced+'명':''));
           });
         });
         source.append(field('이전 세무사 급여대장 엑셀',priorFile),build('span',draftReference

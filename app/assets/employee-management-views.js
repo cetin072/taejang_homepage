@@ -171,7 +171,9 @@
         ['앱 미연결', e => !accountState(e,reviewIds).linked]
       ];
       const tabs = groups.map(([label]) => {
-        const tab = button(label, () => { active = label; render(); }, true);
+        const tab = el('button', label, 'button button-quiet');
+        tab.type = 'button';
+        tab.onclick = () => { active = label; render(); };
         checks.append(tab);
         return tab;
       });
