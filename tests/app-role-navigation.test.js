@@ -196,10 +196,10 @@ test('promotion sidebar visibility follows role work while retaining capabilitie
   const actualKeys = new Set([promotion, lead, operations, ceo]
     .flatMap(qa => qa.nav.children.map(item => item.dataset.menuKey).filter(Boolean)));
   const expectedKeys = [...lead.window.TaejangPlatformNavigationRegistry.items()]
-    .filter(item => item.key !== 'platform.settings' && item.visibleRoles?.length !== 0)
+    .filter(item => !['platform.settings', 'employee.new', 'employee.support_assignments', 'account.approval'].includes(item.key) && item.visibleRoles?.length !== 0)
     .map(item => item.key)
     .sort();
-  assert.deepEqual([...actualKeys].sort(), expectedKeys, 'every canonical business-navigation leaf has a live sidebar destination');
+  assert.deepEqual([...actualKeys].sort(), expectedKeys, 'every top-level business-navigation leaf has a live sidebar destination');
   for (const label of ['홍보 글 작성', '보완 요청받은 글', '보낸 글']) assert.ok(visible(promotion).has(label));
   for (const label of ['승인 검토', '발행 관리', '공개 글 관리']) assert.ok(!visible(promotion).has(label));
   for (const label of ['홍보 글 작성', '보낸 글', '승인 검토', '발행 관리', '공개 글 관리']) assert.ok(visible(lead).has(label));
@@ -261,7 +261,9 @@ test('operations mobile menu actions close the sidebar and dispatch one destinat
   assert.deepEqual(operations.employeeViews, ['existing']);
 
   operations.shell.classList.add('sidebar-open');
-  findMenu(operations.nav, '신규 직원 등록').click(); await nextTurn();
+  assert.ok(!findMenu(operations.nav, '신규 직원 등록'));
+  assert.ok(!findMenu(operations.nav, '근로지원인 매칭'));
+  await operations.window.TaejangDashboard.openMenu('employee.new');
   assert.equal(operations.shell.classList.values.has('sidebar-open'), false);
   assert.deepEqual(operations.employeeViews, ['existing', 'new']);
   operations.shell.classList.add('sidebar-open');
@@ -270,7 +272,8 @@ test('operations mobile menu actions close the sidebar and dispatch one destinat
   assert.deepEqual(operations.employeeViews, ['existing', 'new', 'organization']);
 
   operations.shell.classList.add('sidebar-open');
-  findMenu(operations.nav, '직원앱 가입 승인').click(); await nextTurn();
+  assert.ok(!findMenu(operations.nav, '직원앱 가입 승인'));
+  await operations.window.TaejangDashboard.openMenu('account.approval');
   assert.equal(operations.shell.classList.values.has('sidebar-open'), false);
   assert.equal(operations.getApprovalOpens(), 1);
 });
