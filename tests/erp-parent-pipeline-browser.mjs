@@ -1,6 +1,6 @@
 // Real Chromium against the app shell and isolated PGlite. Synthetic companies only.
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright';
@@ -103,6 +103,29 @@ try {
     await page.screenshot({ path:path.join(shots, `activity-form-${width}.png`) });
     await dialog.getByRole('button', { name:'닫기' }).click();
   }
+
+  await db.raw(await readFile('supabase/migrations/20261222083201_erp_parent_crm_v2.sql', 'utf8'));
+  const mailed = randomUUID();
+  await db.rpc('erp_sales_parent_save', { p_id:mailed, p_revision:0, p_data:{ name:'모의회사',
+    info_source:'경남경총 회원사 명단', memo:'[1차 등기우편 발송 완료] [가상회사 통합 발송]' } });
+  await stage(mailed, 'material', 'progress', '가상 발송 근거');
+  await page.reload();
+  await page.locator('select[name=mailing]').selectOption('pending');
+  assert.deepEqual(await order(), ['모의회사']);
+  assert.match(await rows.innerText(), /1차 등기 · 통합 발송 완료/);
+  assert.match(await rows.innerText(), /등기 수신·회신 미확인/);
+  assert.match(await rows.innerText(), /직접 대화 기록 없음/);
+  await noOverflow(320);
+  await page.getByRole('button', { name:'모의회사', exact:true }).click();
+  await dialog.getByText('통합 발송 완료 · 등기 수신·회신 미확인').waitFor();
+  assert.match(await dialog.innerText(), /가상 발송 근거/);
+  await dialog.getByRole('button', { name:'닫기' }).click();
+  await stage(mailed, 'material', 'confirmed', '별도 자료 회신 확인');
+  await page.reload();
+  await page.locator('select[name=mailing]').selectOption('pending');
+  assert.deepEqual(await order(), []);
+  await page.locator('select[name=mailing]').selectOption('sent');
+  assert.match(await rows.innerText(), /자료 단계 확인됨 · 등기 수신 여부 별도 확인/);
 
   const denied = await browser.newPage();
   await denied.goto(base + '?view=crm.parent_pipeline&actor=lead');

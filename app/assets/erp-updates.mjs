@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261222-parent-post', date:'2026-12-22', title:'모회사 1차 등기우편 발송 확인', roles:['operations_manager'],
+    summary:'명단·우편에서 경남경총 회원사와 1차 등기 발송 회사를 찾을 수 있습니다. 미회신 확인 필요를 선택해 후속 연락 대상을 확인하세요. 통합 발송도 회사별로 표시합니다. 자료 단계 확인이나 회신 기록만으로 해당 등기의 수신 여부를 판단할 수 없습니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'
+  },
+  {
     key:'20261222-parent-crm', date:'2026-12-22', title:'모회사 영업 이력과 다음 연락', roles:['operations_manager'],
     summary:'회사별 소개자·영업 담당과 활동별 수행자를 구분해 기록하세요. 소개·보고·인계는 접촉 횟수와 마지막 접촉일에서 제외됩니다. 직원 수 100인 이상인 회사를 따로 볼 수 있습니다. 미확인 정보나 확인 후 90일이 지난 정보를 다시 확인하세요. 보류 회사는 타사 계약 만료 30일 전부터 재접촉 대상에 표시됩니다. 다음 연락 내용과 날짜를 남겨 주세요.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'
