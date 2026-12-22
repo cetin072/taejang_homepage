@@ -1,4 +1,5 @@
 // 완료 회사의 월간 용역 서류 등재. In-process PostgreSQL with synthetic companies only.
+import core from '../app/assets/monthly-client-document-core.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -180,8 +181,12 @@ try {
     const [party] = await db.query('select document_company_id,revision from public.erp_sales_parties where id=$1', [parties.가]);
     assert.deepEqual(party, { document_company_id:pid, revision:2 });
     assert.ok((await db.rpc('erp_sales_bootstrap')).documentCompanies.some(c => c.id === pid));
-    const history = await db.query("select entity_kind,action from public.erp_sales_history where action='register_client' or (entity_kind='party' and action='update')");
+    const history = await db.query("select entity_kind,action,before_data,after_data from public.erp_sales_history where action='register_client' or (entity_kind='party' and action='update')");
     assert.equal(history.length, 2, 'one party link and one registration entry');
+    for (const entry of history) {
+      assert.deepEqual(entry.before_data, { document_company_id:null });
+      assert.deepEqual(entry.after_data, { document_company_id:pid });
+    }
     assert.equal(await ledgers(), ledgerBefore);
     assert.deepEqual([await rowText(1), await rowText(2)], drafts, 'saved drafts are not rewritten');
     assert.deepEqual([await rowText(-1), await rowText(0)], confirmedBefore, 'confirmed months stay byte-identical');
@@ -233,7 +238,10 @@ try {
 
   await check('신규 id의 발송 원본 경로·1~3차 발송 기록', async () => {
     const draft = await doc('get_month', at(2));
+    // The monthly override occupies the next registration's default sequence.
+    draft.payload.companies[0].seq = 6;
     await save(2, draft.payload.companies, 1);
+    await save(3, draft.payload.companies);
     const { revision } = await doc('confirm', { ...at(2), p_expected_revision:2 });
     const digest = 'b'.repeat(64);
     const file = (step, id = pid) => `sent/${month(2).key}/${id}/${revision}/${step}/${digest}.pdf`;
@@ -261,6 +269,26 @@ try {
     assert.equal((await save(4, all)).payload.companies.length, 6);
     await rejects(doc('save_company_defaults', { p_company_defaults:five }), 'INVALID_COMPANY_DEFAULTS');
     assert.equal((await doc('save_company_defaults', { p_company_defaults:all }))[5].startMonth, month(3).key);
+  });
+
+  await check('월별 순번 충돌 시 기존 초안과 전월 복사 모두 신규 회사만 재배정하고 저장·확정', async () => {
+    const prior = await rowText(2);
+    const defaults = await doc('company_defaults');
+    const draft = await doc('get_month', at(3));
+    const saved = draft.payload.companies;
+    const merged = [...saved, ...core.missingCompanies(saved, defaults)];
+    assert.deepEqual(merged.map(c => c.seq), [6, 2, 3, 4, 5, 1]);
+    assert.equal(defaults.at(-1).seq, 6);
+    assert.deepEqual(core.missingCompanies(saved, [...defaults, { id:'extra', seq:1 }]).map(c => c.seq), [7, 1]);
+    await save(3, merged, draft.revision);
+    await doc('confirm', { ...at(3), p_expected_revision:2 });
+    await clearMonth(3);
+    const copied = await doc('copy_previous', at(3));
+    const byId = companies => Object.fromEntries(companies.map(c => [c.id, c]));
+    assert.deepEqual(byId(copied.payload.companies), byId(payload(3, merged).companies));
+    await save(3, copied.payload.companies, copied.revision);
+    await doc('confirm', { ...at(3), p_expected_revision:2 });
+    assert.equal(await rowText(2), prior);
   });
 
   await check('id 형식·기존 4곳 짝·시작일 제약', async () => {

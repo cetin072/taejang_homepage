@@ -1,0 +1,136 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { createParentDatabase, OPS, LEAD } from './helpers/erp-parent-pipeline-db.mjs';
+
+const db = await createParentDatabase();
+const id = randomUUID(), legacy = randomUUID();
+const save = (p_id, p_revision, p_data, options) =>
+  db.rpc('erp_sales_parent_save', { p_id, p_revision, p_data }, options);
+const detail = p_id => db.rpc('erp_sales_parent_detail', { p_id });
+const activity = (p_id, p_data, p_prospect_id = id, options) =>
+  db.rpc('erp_sales_parent_record_activity', { p_id, p_prospect_id, p_data }, options);
+const base = { channel:'phone', salesperson:'A', counterpart:'X', note:'가상 기록', occurred_at:'2025-01-01T00:00:00Z' };
+const crm = { referrer:'추천인', owner:'담당자', employee_count:100, employment_status:'shortfall',
+  provider:'가상 업체', provider_end_on:'2027-01-01', info_source:'가상 출처', verified_on:'2025-01-01',
+  recontact_condition:'갱신 전' };
+const sameFields = (row, expected) => {
+  for (const [key,value] of Object.entries(expected)) assert.deepEqual(row[key], value, key);
+};
+
+try {
+  await save(legacy, 0, { name:'기존 회사', memo:'기존 메모' });
+  const oldId = randomUUID();
+  await activity(oldId, base, legacy);
+  await db.raw(readFileSync('supabase/migrations/20261222083201_erp_parent_crm_v2.sql', 'utf8'));
+  const old = await detail(legacy);
+  sameFields(old.prospect, { memo:'기존 메모', employee_count:null, employment_status:'unknown',
+    crm_version:2, contact_count:1, kind_counts:{ contact:1 }, people:['X'] });
+  sameFields(old.activities[0], { kind:'contact', stage:'', salesperson:'A' });
+  assert.equal((await activity(oldId, base, legacy)).revision, old.prospect.revision);
+  console.log('ok - 기존 회사와 활동 이관, 구 화면 재전송');
+
+  await assert.rejects(save(id, 0, { name:'후보' }, { actor:LEAD }), /ERP_FORBIDDEN/);
+  await assert.rejects(activity(randomUUID(), base, legacy, { actor:LEAD }), /ERP_FORBIDDEN/);
+  await assert.rejects(db.rpc('erp_sales_parent_list', {}, { actor:null, role:'anon' }), /permission denied/);
+  await assert.rejects(db.as(OPS,'authenticated','select * from private.erp_parent_activities'), /permission denied/);
+  const company = { name:'후보', ...crm };
+  let row = await save(id, 0, company);
+  sameFields(row, { ...company, crm_version:2, contact_people:0, people:[], salespeople:[], kind_counts:{} });
+  assert.deepEqual(await save(id, 0, company), row);
+  for (const key of Object.keys(crm)) {
+    await assert.rejects(save(id, 0, { ...company, [key]:null }), /ERP_REQUEST_REUSE/);
+  }
+  await assert.rejects(save(randomUUID(), 0, company), /ERP_PARENT_DUPLICATE/);
+  for (const patch of [{ employee_count:-1 }, { employee_count:1.2 }, { employment_status:'bad' },
+    { verified_on:'infinity' }, { provider_end_on:'2025-02-30' }]) {
+    await assert.rejects(save(id, row.revision, { ...company, ...patch }), /ERP_INVALID_INPUT/);
+  }
+  row = await save(id, row.revision, { name:'후보', memo:'구 화면' });
+  sameFields(row, crm);
+  await assert.rejects(save(id, 1, company), /ERP_REVISION_CONFLICT/);
+  const cleared = { employee_count:null, verified_on:'', provider_end_on:null, owner:'', employment_status:'fulfilled' };
+  row = await save(id, row.revision, { ...company, ...cleared });
+  sameFields(row, { ...crm, ...cleared, verified_on:null });
+  console.log('ok - 권한, CRM 필드별 재사용 차단, 검증, 구 화면 보존과 명시적 초기화');
+
+  const firstId = randomUUID();
+  const first = { ...base, kind:'first_material', stage:'material', next_action:'재통화', next_action_on:'2025-01-02' };
+  row = await activity(firstId, first);
+  assert.deepEqual(await activity(firstId, first), row);
+  for (const patch of [{ counterpart:'Y' }, { next_action:'변경' }, { next_action_on:'2025-01-03' },
+    { next_action_on:null }, { kind:'meeting' }, { stage:'review' }, { salesperson:'B' }]) {
+    await assert.rejects(activity(firstId, { ...first, ...patch }), /ERP_REQUEST_REUSE/);
+  }
+  for (const patch of [{ kind:'bad' }, { stage:'bad' }]) {
+    await assert.rejects(activity(randomUUID(), { ...base, ...patch }), /ERP_INVALID_INPUT/);
+  }
+  assert.deepEqual((await detail(id)).prospect, row);
+  const history = await db.query("select actor_id, after_data from public.erp_sales_history where entity_kind='parent_activity' and entity_id=$1",[firstId]);
+  assert.deepEqual(history, [{ actor_id:OPS, after_data:{ prospect_id:id, kind:'first_material', stage:'material' } }]);
+  console.log('ok - 동일 UUID의 창구·일정·분류 변경 거부, 감사 중복과 원문 복제 방지');
+
+  const kinds = ['contact','followup','reply','meeting','introduction','report','handoff'];
+  for (const [index,kind] of kinds.entries()) {
+    const internal = index >= 4;
+    row = await activity(randomUUID(), { ...base, kind, salesperson:internal ? 'C' : 'B',
+      counterpart:internal ? '내부' : ['X',' Y ','','Y'][index], occurred_at:'2025-01-02T0'+index+':00:00Z',
+      next_action:kind === 'meeting' ? '후속' : '' });
+  }
+  sameFields(row, { contact_count:5, contact_people:2, people:['X','Y'], salespeople:['A','B','C'],
+    last_salesperson:'B', counterpart:'Y', next_action:'후속', stages:{},
+    kind_counts:Object.fromEntries([...kinds,'first_material'].map(k => [k,1])) });
+  assert.equal(Date.parse(row.last_contact_at), Date.parse('2025-01-02T03:00:00Z'));
+  const list = await db.rpc('erp_sales_parent_list');
+  assert.equal(list.crm_version, 2);
+  assert.deepEqual(list.items.find(item => item.id === id), row);
+  const { activities } = await detail(id);
+  assert.equal(activities.length, 8);
+  sameFields(activities.at(-1), { kind:'first_material', stage:'material', salesperson:'A' });
+  console.log('ok - 회사별 접촉 상대·실제 수행자·종류 집계와 목록·상세 계약');
+
+  for (const scheduled of [false, true]) {
+    const prospect = randomUUID();
+    await save(prospect, 0, { name:scheduled ? '보고 일정 있음' : '보고 일정 없음' });
+    const record = (hour, data) => activity(randomUUID(),
+      { ...base, occurred_at:'2025-01-03T'+hour+':00:00+09:00', ...data }, prospect);
+    await record('09', { counterpart:'A', next_action:'기존 일정' });
+    const reportPlan = scheduled ? { next_action:'보고 일정', next_action_on:'2025-01-05' } : {};
+    await record('11', { kind:'report', counterpart:'내부 보고 대상', ...reportPlan });
+    const meetingPlan = { next_action:'미팅 일정', next_action_on:'2025-01-04' };
+    const result = await record('10', { kind:'meeting', counterpart:'B', ...meetingPlan });
+    const expected = { counterpart:'B', ...(scheduled ? reportPlan : meetingPlan) };
+    sameFields(result, { ...expected, contact_count:2, contact_people:2, people:['A','B'] });
+    assert.equal(Date.parse(result.last_contact_at), Date.parse('2025-01-03T10:00:00+09:00'));
+    sameFields((await detail(prospect)).activities[0], { kind:'report', counterpart:'내부 보고 대상' });
+    sameFields(await record('08', { counterpart:'과거 창구', next_action:'과거 일정' }), expected);
+  }
+  console.log('ok - 내부 보고 일정 유무에 따른 지연 입력 미팅의 창구·일정 갱신과 보고 대상 보존');
+
+  // PostgreSQL now() stays fixed across the UI minute boundary.
+  await db.raw('begin');
+  const minute = (await db.query("select date_trunc('minute',now()) as t"))[0].t;
+  const current = new Date(minute).toISOString();
+  const prior = new Date(Date.parse(current) - 60000).toISOString();
+  const plan = { next_action:'수동 일정', next_action_on:'2027-01-01' };
+  row = await save(id, row.revision, { ...company, ...plan });
+  for (const next_action of ['', '과거 일정']) {
+    row = await activity(randomUUID(), { ...base, occurred_at:prior, next_action });
+    sameFields(row, plan);
+  }
+  row = await activity(randomUUID(), { ...base, occurred_at:current, next_action:'같은 분 일정' });
+  assert.equal(row.next_action, '같은 분 일정');
+  const fresh = randomUUID();
+  await save(fresh, 0, { name:'신규', ...plan });
+  row = await activity(randomUUID(), { ...base, occurred_at:current, next_action:'신규 일정' }, fresh);
+  assert.equal(row.next_action, '신규 일정');
+  await db.raw('commit');
+  await db.rpc('erp_sales_parent_save_stage', { p_id:fresh, p_revision:row.revision,
+    p_stage:'review', p_state:'progress', p_on:null, p_note:'가상 근거' });
+  const snapshots = await db.query("select before_data,after_data from public.erp_sales_history where entity_kind='parent_prospect' and entity_id <> $1",[legacy]);
+  assert.ok(snapshots.some(s => s.after_data.stages.review?.state === 'progress'));
+  assert.doesNotMatch(JSON.stringify(snapshots), /추천인|담당자|가상 출처|가상 근거|salespeople|counterpart/);
+  console.log('ok - 과거 기록의 최신 일정 덮어쓰기 차단과 등록·수정 직후 같은 분 활동 반영');
+} finally {
+  await db.close();
+}

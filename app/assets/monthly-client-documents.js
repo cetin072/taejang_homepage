@@ -1251,7 +1251,7 @@
     top.append(picker,el('p',record?(locked?'확정된 월':'작성 중'):monthSource,'mcd-status-line'));
     const added=addedCompanies();
     if(added.length){
-      const notice=el('p','저장 안 됨 · 이 달부터 참여하는 '+added.map(c=>c.key).join(', ')+'을(를) 회사 기본값으로 추가했습니다. 회사 정보를 확인하고 저장한 뒤 확정해 주세요.','mcd-warning');
+      const notice=el('p','저장 안 됨 · 이 달부터 참여하는 회사('+added.map(c=>c.key).join(', ')+')의 기본값을 추가했습니다. 회사 정보를 확인하고 저장한 뒤 확정해 주세요.','mcd-warning');
       notice.dataset.mcdAdded='1';notice.setAttribute('role','status');top.append(notice);
     }
     const tabs=el('nav',undefined,'mcd-tabs');tabs.setAttribute('aria-label','입력 구분');
@@ -1423,7 +1423,7 @@
       activeMonthKey = monthKey(year, month);
       savedFingerprint = fingerprint();
       // Drafts saved before a client joined show it as an unsaved addition. Confirmed months stay as saved.
-      if (record?.status !== 'confirmed') state.companies.push(...defaults.filter(company => !state.companies.some(item => item.id === company.id)));
+      if (record?.status !== 'confirmed') state.companies.push(...window.MonthlyClientDocumentCore.missingCompanies(state.companies, defaults));
       outputSelection = new Set(state.companies.filter(company => company.enabled).map(company => company.id));
       if (!state.companies.some(company => company.id === selectedTab)) selectedTab = 'common';
       if(performanceReady && year===2026 && month===12 && record && record.status!=='confirmed'){

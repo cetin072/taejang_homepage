@@ -238,5 +238,20 @@
     return content;
   }
 
-  return Object.freeze({ VERSION, calculate, projectCompany, validateCommon, normalizeCommon, validateCompany, validateDate, dateLabel, serviceDates, layoutWarnings, buildContent, buildLegacyContent, formatAmount, koreanNumber, esc });
+  // Match copy_previous. Keep saved numbers and reserve non-conflicting defaults.
+  function missingCompanies(saved, defaults) {
+    const missing = defaults.filter(company => !saved.some(item => item.id === company.id));
+    const used = new Set(saved.map(company => company.seq));
+    const reserved = new Set(missing.map(company => company.seq));
+    return missing.map(company => {
+      if (!used.has(company.seq)) return company;
+      let seq = 1;
+      while (used.has(seq) || reserved.has(seq)) seq++;
+      if (seq > 99) throw new Error('사용 가능한 문서 순번이 없습니다.');
+      used.add(seq);
+      return { ...company, seq };
+    });
+  }
+
+  return Object.freeze({ VERSION, missingCompanies, calculate, projectCompany, validateCommon, normalizeCommon, validateCompany, validateDate, dateLabel, serviceDates, layoutWarnings, buildContent, buildLegacyContent, formatAmount, koreanNumber, esc });
 });

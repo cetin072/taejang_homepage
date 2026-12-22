@@ -229,6 +229,10 @@ create or replace function public.monthly_client_documents_copy_previous(p_year 
 returns jsonb language plpgsql security definer set search_path=''
 as $$
 declare prior_year integer; prior_month integer; prior_payload jsonb; next_payload jsonb; current_row public.monthly_client_document_sets%rowtype;
+  additions jsonb;
+  company jsonb;
+  used_sequences integer[];
+  free_sequence integer;
 begin
   if not public.private_actor_can('monthly_client_documents.manage') then raise exception using errcode='42501',message='FORBIDDEN'; end if;
   if p_year is null or p_month is null or p_year not between 2000 and 9999 or p_month not between 1 and 12 then raise exception using errcode='22023',message='INVALID_MONTH'; end if;
@@ -247,11 +251,24 @@ begin
   end if;
   next_payload := jsonb_set(next_payload,'{companies}',coalesce((select jsonb_agg(jsonb_set(value,'{note}','""'::jsonb,true) order by (value->>'seq')::integer) from jsonb_array_elements(prior_payload->'companies')),'[]'::jsonb),true);
   -- 전월에는 없던, 이 달부터 참여하는 회사를 등재 기본값으로 붙인다.
-  next_payload := jsonb_set(next_payload,'{companies}',(next_payload->'companies')||coalesce((
+  select coalesce((
     select jsonb_agg(value-'startMonth' order by (value->>'seq')::integer)
     from jsonb_array_elements(public.monthly_client_documents_company_defaults())
     where coalesce(value->>'startMonth','')<=to_char(make_date(p_year,p_month,1),'YYYY-MM')
-      and not (prior_payload->'companies') @> jsonb_build_array(jsonb_build_object('id',value->'id'))),'[]'::jsonb));
+      and not (prior_payload->'companies') @> jsonb_build_array(jsonb_build_object('id',value->'id'))),'[]'::jsonb) into additions;
+  -- 기존 월 순번과 신규 기본 순번을 확보하고 충돌한 신규 회사만 빈 번호로 옮긴다.
+  select array(select (value->>'seq')::integer from jsonb_array_elements(next_payload->'companies'))
+    into used_sequences;
+  for company in select value from jsonb_array_elements(additions) loop
+    if (company->>'seq')::integer = any(used_sequences) then
+      select min(n) into free_sequence from generate_series(1,99) n
+        where n <> all(used_sequences) and not additions @> jsonb_build_array(jsonb_build_object('seq',n));
+      if free_sequence is null then raise exception 'ERP_PARENT_SEQUENCE_TAKEN'; end if;
+      company := jsonb_set(company,'{seq}',to_jsonb(free_sequence));
+    end if;
+    used_sequences := array_append(used_sequences,(company->>'seq')::integer);
+    next_payload := jsonb_set(next_payload,'{companies}',(next_payload->'companies') || jsonb_build_array(company));
+  end loop;
   if next_payload->'common' ? 'noticeDate' then
     next_payload:=jsonb_set(next_payload,'{common}',next_payload->'common'||jsonb_build_object(
       'noticeDate','','quoteDate','','reportDate','','actualPerfDates','[]'::jsonb,
@@ -401,7 +418,7 @@ declare
   v_party public.erp_sales_parties;
   v_company public.monthly_client_document_company_defaults;
   v_before jsonb;
-  v_party_before jsonb;
+  v_after jsonb;
   v_id text := 'parent-' || p_id::text;
   v_key text;
   v_name text;
@@ -478,18 +495,18 @@ begin
   if v_start < date_trunc('month', now() at time zone 'Asia/Seoul')::date then raise exception 'ERP_PARENT_START_PAST'; end if;
   if v_start < private.monthly_client_document_open_month() then raise exception 'ERP_PARENT_MONTH_LOCKED'; end if;
 
-  v_before := private.erp_parent_row(p_id);
-  v_party_before := to_jsonb(v_party);
+  -- 등재 전 두 연결은 모두 비어 있다. ERP 이력에는 연결 식별자만 남긴다.
+  v_before := jsonb_build_object('document_company_id', null);
+  v_after := jsonb_build_object('document_company_id', v_id);
   insert into public.monthly_client_document_company_defaults(company_id, company_key, legal_name, equity_share,
     contract_cap, payment_days, document_sequence, start_month, updated_by)
-  values (v_id, v_key, v_name, v_share, v_cap, v_pay, v_seq, v_start, auth.uid()) returning * into v_company;
+  values (v_id, v_key, v_name, v_share, v_cap, v_pay, v_seq, v_start, auth.uid());
   update public.erp_sales_parties set document_company_id = v_id, revision = revision + 1,
-    updated_by = auth.uid(), updated_at = now() where id = v_party.id returning * into v_party;
+    updated_by = auth.uid(), updated_at = now() where id = v_party.id;
   update private.erp_parent_prospects set document_company_id = v_id, revision = revision + 1,
     updated_by = auth.uid(), updated_at = now() where id = p_id;
-  perform private.erp_sales_history('party', v_party.id, 'update', v_party_before, to_jsonb(v_party));
-  perform private.erp_sales_history('parent_prospect', p_id, 'register_client', v_before,
-    private.erp_parent_row(p_id) || jsonb_build_object('document_company', to_jsonb(v_company)));
+  perform private.erp_sales_history('party', v_party.id, 'update', v_before, v_after);
+  perform private.erp_sales_history('parent_prospect', p_id, 'register_client', v_before, v_after);
   return private.erp_parent_row(p_id);
 end $$;
 

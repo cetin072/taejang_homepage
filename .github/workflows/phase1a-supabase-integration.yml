@@ -70,6 +70,8 @@ jobs:
         if: steps.scope.outputs.sales == 'true'
         run: |
           node tests/erp-parent-pipeline-isolated.mjs
+          node tests/erp-parent-crm-isolated.mjs
+          node --test tests/erp-parent-pipeline-ui.mjs tests/erp-parent-discovery.test.mjs
           CHROME_PATH=$(command -v google-chrome) node tests/erp-parent-pipeline-browser.mjs
           node tests/erp-parent-register-isolated.mjs
           CHROME_PATH=$(command -v google-chrome) node tests/erp-parent-register-browser.mjs
