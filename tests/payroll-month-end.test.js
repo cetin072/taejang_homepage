@@ -357,3 +357,26 @@ test('25명 저장본 재조회 후 정식 초안 XLSX에서 신규 두 줄만 �
   assert.match(xml,/근태 기준일 2026-12-21/);
   assert.match(xml,/이체용 사용 금지/);
 });
+
+test('회신 자동 연결은 기존 값을 유지하며 파일 교체 시 이전 연결이 남지 않는다',()=>{
+  const draft=[{employee_id:'a',tax_id:null,deduction:null,gross:120000,name:'가상'},
+    {employee_id:'b',tax_id:'42',deduction:1000,gross:110000,name:'기존'}];
+  const first=core.reviewRows(draft,{auto_tax:{a:{tax_id:'41',deduction:0},b:{tax_id:'88',deduction:700}}});
+  assert.equal(first[0].deduction,0);
+  assert.deepEqual(first[1],draft[1]);
+  const other=core.reviewRows(draft,{auto_tax:{a:{tax_id:'43',deduction:100}}});
+  assert.equal(other[0].tax_id,'43');
+  assert.equal(draft[0].tax_id,null);
+  assert.equal(draft[0].deduction,null);
+  assert.ok(core.compare(other,[other[1],other[0]]).every(r=>r.status==='일치'));
+});
+
+test('회신 공제액 공란은 신규 직원의 0원으로 자동 확정하지 않는다',()=>{
+  const sheets=payrollReply(), m=sheets[0].matrix;
+  m[5][11]=m[6][15]=null;
+  m[7][15]='1,250,000';
+  const pending=[{name:'가상 직원',deduction:null}];
+  assert.throws(()=>core.parseTaxLedger(sheets,'2026-10',pending),/공제합계가 비어/);
+  m[6][15]=0;
+  assert.equal(core.parseTaxLedger(sheets,'2026-10',pending)[0].deduction,0);
+});
