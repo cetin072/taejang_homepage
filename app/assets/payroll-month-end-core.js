@@ -204,6 +204,15 @@
       note:'예상 기본급 · 인정 '+Number(minutes.toFixed(2))+'분 + 주휴 '+hours+'시간 × 시급 '+row.hourly+'원 · 수당 별도 확인'};
   }
 
+  function settlementBasis(row, editing = false) {
+    const basis = String(row.basis || '').trim();
+    if (!row.settlement) return basis;
+    const {amount,reason} = row.settlement;
+    const note = '전월 정산 '+amount+'원 · '+reason;
+    const base = basis === note ? '' : basis.endsWith(' / '+note) ? basis.slice(0,-note.length-3) : basis;
+    return editing ? base : [base,note].filter(Boolean).join(' / ');
+  }
+
   function inputIssues(rows) {
     const counts = new Map();
     rows.forEach(r => counts.set(taxId(r.tax_id),(counts.get(taxId(r.tax_id)) || 0)+1));
@@ -215,6 +224,7 @@
         try { won(row[key]); } catch { missing.push(label); }
       }
       if (row.staff && blank(row.basis)) missing.push('근거');
+      if (settlementBasis(row).length>600) missing.push('정산 포함 근거 600자 초과');
       if (row.candidate && !row.settlement) missing.push('전월 정산 승인');
       return missing.length ? [row.name+' ('+missing.join('·')+')'] : [];
     });
@@ -344,7 +354,7 @@
     return exporter.buildTableWorkbookXlsx([
       { name: '급여대장 초안', title: month + ' 급여대장 초안', note: `지급일 ${monthEnd(month)} · 근태 기준일 ${draft.cutoff} · 버전 ${version}`,
         headers: draftHeaders,
-        rows: draft.rows.map(row => [row.employee_id,row.tax_id,row.name,row.staff ? '직원' : '임원',row.gross,row.deduction,row.gross-row.deduction,row.basis+(row.settlement ? ' / 전월 정산 '+row.settlement.amount+'원 · '+row.settlement.reason : '')]),
+        rows: draft.rows.map(row => [row.employee_id,row.tax_id,row.name,row.staff ? '직원' : '임원',row.gross,row.deduction,row.gross-row.deduction,settlementBasis(row)]),
         widths: [17,14,15,12,16,16,16,46] },
       { name: '일자별 근태', title: month + ' 월중 근태', note: '괄호 안 숫자는 분 단위입니다. 예정과 근태 확인 필요를 구분했습니다.',
         headers: ['ERP 사번','성명',...workDates],
@@ -430,7 +440,7 @@
     ];
   }
 
-  const api = { forecast, inputIssues, decide, previewPriorLedger, inDraftOrder, payTotals, payChanges, payrollProgress, parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
+  const api = { settlementBasis, forecast, inputIssues, decide, previewPriorLedger, inDraftOrder, payTotals, payChanges, payrollProgress, parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
     draftFields, attendanceSummary, previousMonth, compare, monthEnd, won, compact, taxId, draftWorkbook };
   root.TaejangMonthEndPayrollCore = api;
   if (typeof module !== 'undefined') module.exports = api;

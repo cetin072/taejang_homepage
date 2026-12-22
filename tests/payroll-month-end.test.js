@@ -229,3 +229,25 @@ test('정산이 든 전월 실제 합계는 비교용으로 보존하고 다음 
   const [next]=core.prepareDraftRows([employee],[],ref,'2026-12-22');
   assert.equal(next.gross,100000);
 });
+
+test('명세서와 엑셀의 정산 근거는 재저장해도 한 번만 표시하며 취소 시 제거한다',()=>{
+  const row={name:'가상',staff:true,gross:825000,deduction:500,tax_id:'7',basis:'기본급 858000원',candidate:{}};
+  assert.equal(core.inputIssues([row]).length,1);
+  row.settlement={amount:-33000,reason:'전월 결근'};
+  assert.equal(core.inputIssues([row]).length,0);
+  const saved={...row,basis:core.settlementBasis(row)};
+  assert.equal(saved.basis,'기본급 858000원 / 전월 정산 -33000원 · 전월 결근');
+  assert.equal(core.settlementBasis(saved),saved.basis);
+  assert.equal(core.settlementBasis(saved,true),row.basis);
+  assert.match(core.inputIssues([{...row,basis:'가'.repeat(599)}])[0],/600자/);
+});
+
+test('저장 전·후 초안의 엑셀은 명세서와 같은 금액과 정산 사유를 한 번만 출력한다',()=>{
+  const row={employee_id:'T1',tax_id:'7',name:'가상',days:[],staff:true,gross:825000,deduction:500,
+    settlement:{amount:-33000,reason:'전월 결근'},basis:'기본급 858000원'};
+  for(const basis of [row.basis,core.settlementBasis(row)]) {
+    const [ledger]=core.draftWorkbook('2026-12',{cutoff:'2026-12-22',rows:[{...row,basis}]},1,
+      {buildTableWorkbookXlsx:sheets=>sheets});
+    assert.deepEqual(ledger.rows[0].slice(4),[825000,500,824500,'기본급 858000원 / 전월 정산 -33000원 · 전월 결근']);
+  }
+});

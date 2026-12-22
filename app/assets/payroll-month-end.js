@@ -31,8 +31,7 @@
   const today = () => new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'}).format(new Date());
   const koreaDate = value => new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'}).format(new Date(value));
   const selectedDraftRow = row => row.selected && !core.isReviewAccount(row);
-  const needsDraftInput = row => core.draftFields.some(field => String(row[field] ?? '').trim() === '');
-  const savedDraftRows = rows => rows.filter(row => !core.isReviewAccount(row)).map(row => ({...row, selected:true,
+  const savedDraftRows = rows => rows.filter(row => !core.isReviewAccount(row)).map(row => ({...row, basis:core.settlementBasis(row,true), selected:true,
     edited:new Set(core.draftFields.filter(field => String(row[field] ?? '').trim() !== ''))}));
   let activeRoot;
   let dirty = false;
@@ -308,7 +307,7 @@
       const rows = confirmed ? latest.review?.reply || [] : draftRows.filter(selectedDraftRow);
       const stale = loadedCutoff && loadedCutoff !== cutoff;
       const totals = core.payTotals(rows);
-      const missing = rows.filter(needsDraftInput).length;
+      const missing = core.inputIssues(rows).length;
       const source = confirmed ? '확정 회신' : editingDraft ? '작성 중인 초안' : latest ? '저장 초안' : '초안';
       const title = build('strong',monthText(month)+' · '+source);
       const metrics = build('div',null,'pme-metrics');
@@ -331,7 +330,7 @@
       } else if (!latest || editingDraft || revisionReason !== null) {
         next = 1;
         hint = !rows.length ? '지급할 직원을 선택하세요.' : totals.invalid ? '금액 확인 '+totals.invalid+'명 · 합계 계산 보류' :
-          missing ? '입력 확인 '+missing+'명 · 사번, 금액, 산출 근거를 확인하세요.' : '지급 대상을 검토한 뒤 초안을 저장하세요.';
+          missing ? '입력 확인 '+missing+'명 · 누락 항목과 전월 정산 승인을 확인하세요.' : '지급 대상을 검토한 뒤 초안을 저장하세요.';
       } else if (selectedFile || review?.reply?.length || tab === 3 || tab === 1) {
         next = 3;
         hint = steps[3].tone === 'alert' ? '세무 회신 '+steps[3].status : '세무 회신과 발송 이후 근태를 대조하세요.';
@@ -487,7 +486,7 @@
           const amount=input('text',item.suggestion ?? '');
           const reason=input('text','');
           reason.maxLength=120;
-          panel.append(field('정산액(원)',amount),field('사유',reason),button('정산 승인',()=>{
+          panel.append(field('정산액(원)',amount),field('사유',reason),build('span','정산액과 사유가 명세서에 표시됩니다.','pme-help'),button('정산 승인',()=>{
             try {
               if (!row.selected) throw new Error('해당 직원을 지급 대상으로 선택해 주세요.');
               const decision=core.decide(row,amount.value,reason.value);
@@ -628,7 +627,7 @@
         reviewHint.hidden = !pending.length;
         reviewHint.textContent = pending.length
           ? `선택한 직원 중 ${pending.length}명의 근태 확인이 필요합니다. 근태 열에서 날짜를 펼쳐 반차와 출퇴근 기록을 확인해 주세요.` : '';
-        selection.textContent = `지급 대상 ${selected.length}/${eligible.length}명 선택 · 입력 확인 ${selected.filter(needsDraftInput).length}명`;
+        selection.textContent = `지급 대상 ${selected.length}/${eligible.length}명 선택 · 입력 확인 ${checks.length}명`;
       };
       bulk.disabled = !eligible.length;
       bulk.addEventListener('change', () => {
@@ -704,7 +703,7 @@
             throw new Error(row.name + ' 직원의 지급합계와 공제합계를 확인해 주세요.');
           }
           return {employee_id:row.employee_id,tax_id:core.taxId(row.tax_id),gross:core.won(row.gross),
-            deduction:core.won(row.deduction),basis:String(row.basis || '').trim()};
+            deduction:core.won(row.deduction),basis:core.settlementBasis(row)};
         });
         if (new Set(rows.map(row => row.tax_id)).size !== rows.length) throw new Error('두 직원에게 같은 세무 사번이 입력되어 있습니다.');
         if (rows.some(row => row.gross < 0 || row.gross - row.deduction < 0)) throw new Error('지급합계와 실지급액을 확인해 주세요.');
@@ -895,7 +894,7 @@
       body.append(table(['직원','지급합계','공제합계','명세서 산출 근거','정정 사유'], expected.map(row => {
         const controls = {};
         for (const [key,label] of [['gross','정정 지급합계'],['deduction','정정 공제합계'],['basis','산출 근거'],['reason','정정 사유']]) {
-          const control = input('text',correctionsDraft?.[row.employee_id]?.[key] ?? row[key] ?? '');
+          const control = input('text',correctionsDraft?.[row.employee_id]?.[key] ?? (key==='basis' ? core.settlementBasis(row,true) : row[key]) ?? '');
           control.maxLength = key === 'basis' ? 600 : key === 'reason' ? 250 : 18;
           control.setAttribute('aria-label',row.name + ' ' + label);
           control.addEventListener('input',() => {
@@ -916,7 +915,8 @@
           for (const row of data.latest.draft.rows) {
             const c = corrections.get(row.employee_id);
             const values = {gross:core.won(c.gross.value),deduction:core.won(c.deduction.value),
-              basis:c.basis.value.trim(),reason:c.reason.value.trim()};
+              basis:core.settlementBasis({...row,basis:c.basis.value}),reason:c.reason.value.trim()};
+            if (values.basis.length>600) throw new Error(row.name+' 직원의 정산 포함 산출 근거는 600자까지입니다.');
             if (row.gross === values.gross && row.deduction === values.deduction && row.basis === values.basis) continue;
             if (!values.reason) throw new Error(row.name + ' 직원의 정정 사유를 입력해 주세요.');
             if (values.gross < 0 || values.gross-values.deduction < 0) throw new Error(row.name + ' 직원의 금액을 확인해 주세요.');
