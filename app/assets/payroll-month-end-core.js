@@ -172,7 +172,8 @@
   // Forecast only. The accountant's return remains the source of final amounts.
   function forecast(row, cutoff) {
     if (row.gross != null || !cutoff) return null;
-    if (row.salary > 0) return {gross:row.salary, note:'계약 월급 예상 · 변동분 확인'};
+    if (row.salary > 0) return {gross:Number(row.salary)+Number(row.meal||0),
+      note:'계약 월급 '+row.salary+'원'+(row.meal?' + 식대 '+row.meal+'원':'')+' · 변동분 확인'};
     if (!(row.hourly > 0 && row.daily_hours > 0)) return null;
     const month = cutoff.slice(0,7);
     const days = row.days.filter(d => d.date.startsWith(month));
@@ -181,27 +182,47 @@
     const policy = root.TaejangPayrollWeeklyHolidayPolicy;
     if (!engine || !policy) throw new Error('주휴 계산 모듈을 불러오지 못했습니다. 다시 조회해 주세요.');
     const employeeId = row.employee_id;
-    const [year, monthNumber] = month.split('-').map(Number);
+    // Fixed Monday–Friday contracts only. Charge the month containing the paid Sunday.
+    if (row.fixed_week === false) return null;
     const states = {'휴무':'not_applicable','결근':'unpaid_absence','유급휴일':'paid_holiday',
-      '연차':'paid_leave','예정 연차':'paid_leave','예정 근무':'complete','확정 근무':'complete','근무 기록':'complete'};
-    let minutes = 0;
+      '연차':'paid_leave','예정 연차':'paid_leave','예정 근무':'complete','확정 근무':'complete','정상 근무 보정':'complete','근무 기록':'complete'};
+    let regular=0, paid=0, short=0, hours=0, pending=0;
     for (const day of days) {
       const state = states[day.label];
       if (!state) return null;
-      if (state === 'not_applicable' || state === 'unpaid_absence') continue;
-      if (!(day.minutes > 0)) return null;
-      minutes += Math.min(day.minutes, row.daily_hours*60);
+      if (state==='not_applicable' || state==='unpaid_absence') continue;
+      if (!(day.minutes>0)) return null;
+      if (state==='paid_holiday') paid++;
+      else regular++;
+      if (state==='complete' && day.minutes<row.daily_hours*60) short++;
     }
-    const weekly = policy.calculateMonthlyWeeklyHoliday(engine, {
-      employee:{employeeId,hiredAt:row.hired_on,terminatedAt:row.departed_on},
-      year,month:monthNumber,cutoffDate:monthEnd(month),holidays:[],
-      terms:[{employeeId,effectiveFrom:row.hired_on,dailyScheduledHours:row.daily_hours,hourlyRate:row.hourly}],
-      attendanceRecords:days.map(d => ({employeeId,date:d.date,autoDecision:states[d.label]}))
-    });
-    if (weekly.pendingWeeks) return null;
-    const hours = weekly.actualHours + weekly.expectedHours;
-    return {gross:Math.round((minutes/60+hours)*row.hourly),
-      note:'예상 기본급 · 인정 '+Number(minutes.toFixed(2))+'분 + 주휴 '+hours+'시간 × 시급 '+row.hourly+'원 · 수당 별도 확인'};
+    const employee={employeeId,hiredAt:row.hired_on,terminatedAt:row.departed_on};
+    const terms=[{employeeId,effectiveFrom:row.hired_on,dailyScheduledHours:row.daily_hours,hourlyRate:row.hourly}];
+    const attendanceRecords=row.days.map(d=>({employeeId,date:d.date,autoDecision:states[d.label]}));
+    const end=monthEnd(month);
+    for (let sun=engine.endOfWeekSunday(month+'-01');engine.dateKey(sun)<=end;sun=engine.addDays(sun,7)) {
+      const weekStart=engine.addDays(sun,-6);
+      const week=policy.calculateWeeklyHoliday(engine,{employee,weekStart,terms,holidays:[],attendanceRecords,cutoffDate:end});
+      if (week.payableHours==null) pending++;
+      else hours+=week.payableHours;
+    }
+    return {gross:Math.round(((regular+paid)*row.daily_hours+hours)*row.hourly),
+      note:'예상 기본급 · 근무·연차 '+regular+'일 + 유급휴일 '+paid+'일 × 일 '+row.daily_hours+'시간 / 주휴 '+hours+'시간 / 시급 '+row.hourly+'원'
+        +(short?' · 기록 짧음 '+short+'일 소정시간 가정':'')+(pending?' · 주휴 '+pending+'주 확인 필요':'')};
+  }
+
+  function progressRows(rows) {
+    return rows.map(r=>({employee_id:r.employee_id,selected:!!r.selected,
+      edits:Object.fromEntries(draftFields.filter(f=>r.edited?.has(f) || r.referenceMonth)
+        .map(f=>[f,f==='gross' && r.settlement?r.settlement.base:r[f]??'']))}));
+  }
+
+  function restoreProgress(roster, rows, cutoff) {
+    const ids=new Set(roster.map(r=>r.employee_id));
+    if (rows.some(r=>!ids.has(r.employee_id))) throw Error('직원 목록이 바뀌었습니다. 출근부를 다시 확인해 주세요.');
+    const previous=rows.map(r=>({...r.edits,employee_id:r.employee_id,selected:r.selected,
+      edited:new Set(draftFields.filter(f=>Object.hasOwn(r.edits,f)))}));
+    return prepareDraftRows(roster,previous,null,cutoff);
   }
 
   function settlementBasis(row, editing = false) {
@@ -301,6 +322,7 @@
       }
       const notes = [];
       if (estimate) notes.push(estimate.note);
+      else if (row.hourly && row.gross==null || row.fixed_week===false && row.hourly) notes.push('근태·계약 확인 필요');
       if (fromSeed.length) notes.push('전월 대장 '+fromSeed.join('·')+' 참고 · 변동 확인');
       if (fromErp.length) notes.push(`당월 ERP 산출 ${fromErp.join('·')}`);
       if (fromPrior.length) notes.push(`${reference.month} ${reference.source || '세무대장'} ${fromPrior.join('·')} 참고 (당월 변동 확인)`);
@@ -440,7 +462,7 @@
     ];
   }
 
-  const api = { settlementBasis, forecast, inputIssues, decide, previewPriorLedger, inDraftOrder, payTotals, payChanges, payrollProgress, parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
+  const api = { progressRows, restoreProgress, settlementBasis, forecast, inputIssues, decide, previewPriorLedger, inDraftOrder, payTotals, payChanges, payrollProgress, parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
     draftFields, attendanceSummary, previousMonth, compare, monthEnd, won, compact, taxId, draftWorkbook };
   root.TaejangMonthEndPayrollCore = api;
   if (typeof module !== 'undefined') module.exports = api;

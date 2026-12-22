@@ -449,8 +449,8 @@
         button('명세서 교부로 이동',() => openTab(2)));
     }
 
-    async function loadRoster() {
-      const response = await request('attendance',{cutoff});
+    async function loadRoster(date=cutoff) {
+      const response = await request('attendance',{cutoff:date});
       if (response.rows.some(r=>r.hourly>0 && r.gross==null)) {
         await Promise.all([import('./payroll-engine.js'),import('./payroll-weekly-holiday-policy.js')]);
       }
@@ -540,6 +540,37 @@
           ? '전월 확정 자료를 조회하지 못했습니다. 다시 불러오거나 이전 세무대장 엑셀을 선택해 주세요.'
           : '지급 대상과 자동 입력값을 확인해 주세요.'));
       })));
+      if (!saved?.confirmed_at && data.progress) tools.append(button('임시저장 불러오기',()=>update(async()=>{
+        monthChanged();
+        if (dirty && !window.confirm('현재 입력을 임시저장 내용으로 교체할까요?')) return;
+        const {date,rows}=data.progress;
+        const roster=await loadRoster(date);
+        if (!root.isConnected) return;
+        draftRows=core.restoreProgress(roster,rows,date);
+        attendanceRows=roster;
+        draftReference=null;
+        importedName='';
+        loadedCutoff=cutoff=date;
+        dirty=false;
+        render();
+        message('직접 입력과 선택을 복원했습니다. 자동 금액은 다시 계산했습니다. 정산은 다시 승인해 주세요.');
+      }),true));
+      if (!saved?.confirmed_at && attendanceRows) {
+        const temp=button('임시저장',()=>update(async()=>{
+          monthChanged();
+          if (!cutoff || cutoff!==loadedCutoff) throw Error('출근부를 다시 불러와 주세요.');
+          const progress=await request('save_progress',{cutoff,rows:core.progressRows(draftRows),
+            version:saved?.id??null,token:data.progress?.token??null});
+          if (!root.isConnected) return;
+          data.progress=progress;
+          dirty=false;
+          render();
+          message('임시저장했습니다. 미입력 항목은 그대로 유지됩니다. 정산은 복원 후 다시 승인하세요.');
+        }),true);
+        temp.disabled=loadedCutoff!==cutoff;
+        controlsDraft.push(temp);
+        tools.append(temp);
+      }
       if (saved) tools.append(button(`저장 초안 다운로드 · v${saved.revision}`, () =>
         downloadDraft(month,saved.draft,saved.revision), true));
       if (saved?.confirmed_at && revisionReason === null) {
@@ -707,9 +738,10 @@
         });
         if (new Set(rows.map(row => row.tax_id)).size !== rows.length) throw new Error('두 직원에게 같은 세무 사번이 입력되어 있습니다.');
         if (rows.some(row => row.gross < 0 || row.gross - row.deduction < 0)) throw new Error('지급합계와 실지급액을 확인해 주세요.');
-        const revision = await request('save_draft',{cutoff,rows,decisions,version:saved?.id ?? null,reason:revisionReason});
+        const revision = await request('save_draft',{cutoff,rows,decisions,token:data.progress?.token??null,version:saved?.id ?? null,reason:revisionReason});
         if (!root.isConnected) return;
         data.latest = revision;
+        data.progress = null;
         editingDraft = false;
         draftRows = savedDraftRows(revision.draft.rows);
         attendanceRows = null;
