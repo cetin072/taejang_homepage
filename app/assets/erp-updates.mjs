@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261222-org-primary', date:'2026-12-22', title:'조직도와 인사 주부서 연결',
+    roles:['operations_manager'], summary:'조직도에 한 부서만 배치하면 이름이 일치하는 주부서로 연결됩니다. 겸직과 미배치는 직원 관리의 부서 확인에서 점검하세요.',
+    menu:'employee.manage', menuLabel:'직원 관리'
+  },
+  {
     key:'20261222-manager-workflows', date:'2026-12-22', title:'급여 엑셀과 업무 현황', roles:['operations_manager'],
     summary:'급여 초안에서 이전 대장을 바로 선택할 수 있습니다. 직원·근태는 조건별 건수로, 모회사 서류는 회사별 완료 단계로 확인하세요.',
     menu:'payroll.manage', menuLabel:'급여 관리'

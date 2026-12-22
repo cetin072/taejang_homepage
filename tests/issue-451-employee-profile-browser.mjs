@@ -127,6 +127,11 @@ try {
     });
     const lookup=page.getByRole('searchbox',{name:'직원 검색'});
     await lookup.fill('물류팀');
+    const departmentTab=page.getByRole('button',{name:'부서 확인 1',exact:true});
+    await departmentTab.click();
+    assert.equal(await departmentTab.getAttribute('aria-pressed'),'true');
+    await page.locator('.employee-list-row').getByText('주부서 미지정',{exact:true}).waitFor();
+    await fits();
     await count(1);
     await open(0);
     await page.getByText('포장팀 · 물류팀',{exact:true}).first().waitFor();

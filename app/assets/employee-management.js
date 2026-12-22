@@ -294,6 +294,12 @@
     const units = arr(employee?.org_units);
     const department = select([{id:'',name:units.length ? '주부서 미지정' : '미배정'}, ...departments, ...currentDepartment], assignedDepartment || '');
     if (!department.value) department.value = '';
+    if (units.length) {
+      for (const option of department.options) {
+        if (option.value === assignedDepartment) continue;
+        option.disabled = !option.value || !units.some(unit => unit === option.text || unit === option.text+'팀');
+      }
+    }
     const worksites = arr(context.worksites);
     const worksite = !employee && worksites.length
       ? select([{id:'',name:'미배정'}, ...worksites], worksites.find(site => site.name === '창원 본사')?.id)
@@ -377,7 +383,7 @@
         },true));
       }
       panel.append(el('p',choices.length
-        ? '주부서는 저장할 때 변경됩니다. 조직도의 겸직 배치는 유지됩니다.'
+        ? '배치된 부서 중 주부서를 선택해 저장하세요. 부서 이동은 조직도에서 진행하세요.'
         : '조직도와 일치하는 인사 부서가 없습니다. 조직도 배치는 그대로 표시됩니다.', 'help'));
       form.append(panel);
     }

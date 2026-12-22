@@ -43,5 +43,12 @@ export async function checkOrgRoster(browser) {
   await page.getByText('외부 강사 · 2명').click();
   assert.match(await page.locator('body').innerText(),/테라리움 강사/);
   assert.equal(await page.locator('[data-employee-id]').count(),0);
+  const alerts = await page.evaluate(() => {
+    const check = (department_name,org_units,employment_status='active') =>
+      window.TaejangEmployeeViews.departmentIssue({department_name,org_units,employment_status});
+    return [check(null,[]),check(null,['포장팀']),check('포장',['포장팀']),
+      check('민화',['테라리움팀','민화팀']),check('물류',['포장팀']),check(null,[],'departed')];
+  });
+  assert.deepEqual(alerts,['부서 미배치','주부서 미지정','','','부서 불일치','']);
   await page.close();
 }
