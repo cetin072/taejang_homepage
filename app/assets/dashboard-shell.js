@@ -409,8 +409,7 @@
   function mayLeaveView() {
     return !currentViewDirty() || window.confirm('저장하지 않은 입력이 있을 수 있습니다. 현재 화면을 떠날까요?');
   }
-  const employeeActions = ['employee.new', 'employee.support_assignments', 'account.approval'];
-  const sidebarKey = key => employeeActions.includes(key) ? 'employee.manage' : key;
+  const sidebarKey = key => window.TaejangPlatformNavigationRegistry?.byKey?.(key)?.sidebarParent || key;
   function canOpenEmployeeAction(key) {
     if (key === 'account.approval' && !window.TaejangApp.can?.('employee.onboard')) return false;
     const allowed = roleAllows({ key }, window.TaejangApp.getRoute());
@@ -420,13 +419,13 @@
   // A delegated action does not grant access to the personnel directory.
   function appendLimitedEmployeeActions(intro) {
     if (canOpenEmployeeAction('employee.manage')) return;
-    const actions = employeeActions.filter(canOpenEmployeeAction);
+    const actions = (window.TaejangPlatformNavigationRegistry?.items?.() || [])
+      .filter(item => item.sidebarParent === 'employee.manage' && canOpenEmployeeAction(item.key));
     if (!actions.length) return;
     const group = text('section', '', 'employee-toolbar');
     group.append(text('h2', '직원 관리'));
-    for (const key of actions) {
-      const item = window.TaejangPlatformNavigationRegistry.byKey(key);
-      group.append(button(item.label, () => openView(key, 'push')));
+    for (const item of actions) {
+      group.append(button(item.label, () => openView(item.key, 'push')));
     }
     intro.after(group);
   }
@@ -686,7 +685,7 @@
     nav.replaceChildren();
 
     masterMenuItems().forEach(item => {
-      if (employeeActions.includes(item.key)) return;
+      if (sidebarKey(item.key) !== item.key) return;
       const authority = window.TaejangMenuAuthority;
       if (authority?.allowed(viewMenuKey(item.key), true) === false) return;
       const delegated = authority?.delegated(viewMenuKey(item.key));
@@ -940,5 +939,5 @@
     if (activeView === 'dashboard' && !openingView) return goDashboard();
     return openView('dashboard', 'push');
   }
-  window.TaejangDashboard = { render, dashboardData, classifyFailure, returnToDashboard, canOpenEmployeeAction, sidebarKey, openMenu: key => openView(key, 'push') };
+  window.TaejangDashboard = { render, dashboardData, classifyFailure, returnToDashboard, canOpenEmployeeAction, openMenu: key => openView(key, 'push') };
 })();

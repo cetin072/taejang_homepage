@@ -750,7 +750,7 @@
       const groups=new Map();
       const navigation=registry();
       for(const item of navigation.items()) {
-        if(item.public || !item.section) continue;
+        if(item.public || !item.section || item.sidebarParent) continue;
         if(isRole && navigation.visibleForRole?.(item,target.id)===false) continue;
         if(!isRole && item.locked) continue;
         if(!groups.has(item.section)) {
@@ -772,10 +772,12 @@
           label.append(text('span',item.label),input);
           group.append(label);
         }
-        // Keep saved visibility values in the form while hiding obsolete sidebar controls.
-        const parentKey=window.TaejangDashboard?.sidebarKey?.(item.key);
-        if(parentKey && parentKey!==item.key) group.lastElementChild.hidden=true;
       }
+    }
+
+    // Entries moved inside a screen are no longer editable in the sidebar.
+    function retainedVisibility(values) {
+      return Object.fromEntries([...values].filter(([key])=>registry().byKey(key)?.sidebarParent));
     }
 
     async function persist(clear) {
@@ -789,6 +791,7 @@
         if(target.scope==='role') {
           const visibility=Object.fromEntries([...checklist.querySelectorAll('input[type="checkbox"]')]
             .map(input=>[input.value,input.checked]));
+          if(!clear) Object.assign(visibility,retainedVisibility(roleVisibilityMap(context,target.id)));
           await app().rpc(clear ? 'reset_role_navigation_visibility' : 'save_role_navigation_visibility',
             clear ? {p_role_code:target.id} : {p_role_code:target.id,p_visibility:visibility});
           context.visibility=(context.visibility||[]).filter(row=>row.role_code!==target.id);
@@ -801,6 +804,7 @@
           const visibility=clear ? {} : Object.fromEntries([...checklist.querySelectorAll('[data-visibility-key]')]
             .filter(input=>input.value)
             .map(input=>[input.dataset.visibilityKey,input.value==='show']));
+          if(!clear) Object.assign(visibility,retainedVisibility(Object.entries(existing?.visibility||{})));
           const revision=await app().rpc('save_sidebar_visibility_override',{
             p_scope:target.scope,p_target_id:target.id,p_expected_revision:existing?.revision ?? 0,p_visibility:visibility
           });

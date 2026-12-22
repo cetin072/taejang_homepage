@@ -479,7 +479,7 @@
       }
       for (const key of ['promotion.revision']) assert(!keys.includes(key), `운영총괄 설정에 불가 메뉴 ${key} 노출`);
       for (const key of ['employee.new','employee.support_assignments','account.approval']) {
-        assert(!checklist.querySelector('input[value="'+key+'"]')?.getClientRects().length, '직원 관리 하위 기능의 사이드바 설정 노출: '+key);
+        assert(!keys.includes(key), '직원 관리 하위 기능의 사이드바 설정 노출: '+key);
       }
       assert(items.find(item => item.key === 'promotion.review')?.label === '승인 검토', '운영총괄 체크리스트에서 검토 역할명이 적용되지 않음');
       assert(items.find(item => item.key === 'promotion.publication')?.label === '발행 현황', '운영총괄 체크리스트에서 발행 역할명이 적용되지 않음');
@@ -489,7 +489,7 @@
       assert(keys.includes('promotion.review'), '대표이사 설정에 승인 검토 누락');
       for (const key of ['promotion.publication', 'promotion.existing']) assert(!keys.includes(key), `대표이사 설정에 발행 메뉴 ${key} 노출`);
       for (const key of ['employee.new','employee.support_assignments','account.approval']) {
-        assert(!checklist.querySelector('input[value="'+key+'"]')?.getClientRects().length, '직원 관리 하위 기능의 사이드바 설정 노출: '+key);
+        assert(!keys.includes(key), '직원 관리 하위 기능의 사이드바 설정 노출: '+key);
       }
       assert(items.find(item => item.key === 'promotion.review')?.label === '승인 검토', '대표이사 체크리스트의 승인 검토 표시명 오류');
 
