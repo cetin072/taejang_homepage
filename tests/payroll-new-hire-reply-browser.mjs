@@ -23,7 +23,13 @@ export async function verifyNewHireReply({rpc,admin,worker,lead,monthXlsx}) {
     const blocked=await rpc('payroll_month_end',admin.token,{p_month:period,p_action:'match_reply',p_data:{...packet,reply:list}});
     assert.ok(!blocked.ok,'unsafe match');
   }
-  const matched=await call('match_reply',{...packet,reply:[...reply].reverse()});
+  const forbidden=await rpc('payroll_month_end',worker.token,{p_month:period,p_action:'match_reply',p_data:{...packet,reply}});
+  assert.ok(!forbidden.ok,'worker cannot preview payroll');
+  const matched=await call('match_reply',{...packet,reply:[...reply].reverse(),
+    auto_tax:{[worker.employeeId]:{tax_id:'333',deduction:999}}});
+  const premature=await rpc('payroll_month_end',admin.token,{p_month:period,p_action:'finalize',p_data:{...packet,reply}});
+  assert.ok(!premature.ok,'cannot finalize before attendance and review');
+  assert.equal((await call('read')).latest.confirmed_at,null);
   assert.deepEqual(matched[worker.employeeId],{tax_id:'890001',deduction:0});
   assert.deepEqual(matched[lead.employeeId],{tax_id:'890002',deduction:1000});
   assert.equal((await call('read')).latest.review,null);

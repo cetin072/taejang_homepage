@@ -851,7 +851,8 @@
         editComparison = false;
         change();
         render();
-        message('회신 파일을 읽었습니다. 직원과 차이 항목을 확인해 주세요.');
+        message(waiting.length ? '회신에서 '+waiting.length+'명의 미정 항목을 자동 입력했습니다. 대조 내용을 저장하거나 검토 후 확정하세요.'
+          : '회신 파일을 읽었습니다. 직원과 차이 항목을 확인해 주세요.');
       }));
       const source = build('div', null, 'pme-actions pme-import');
       source.append(field(review ? '회신 파일 교체' : '세무사 회신 엑셀',file),loadReply,build('span','당월 · XLSX / XLS · 최대 4MB','pme-help'));
