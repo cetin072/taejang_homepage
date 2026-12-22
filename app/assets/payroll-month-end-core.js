@@ -203,7 +203,9 @@
     for (let sun=engine.endOfWeekSunday(month+'-01');engine.dateKey(sun)<=end;sun=engine.addDays(sun,7)) {
       const weekStart=engine.addDays(sun,-6);
       const week=policy.calculateWeeklyHoliday(engine,{employee,weekStart,terms,holidays:[],attendanceRecords,cutoffDate:end});
-      if (week.payableHours==null) pending++;
+      const workedWeek=attendanceRecords.some(d=>d.date>=engine.dateKey(weekStart) && d.date<engine.dateKey(sun)
+        && d.autoDecision==='complete');
+      if (week.payableHours==null || (week.payableHours>0 && !workedWeek)) pending++;
       else hours+=week.payableHours;
     }
     return {gross:Math.round(((regular+paid)*row.daily_hours+hours)*row.hourly),
@@ -322,7 +324,7 @@
       }
       const notes = [];
       if (estimate) notes.push(estimate.note);
-      else if (row.hourly && row.gross==null || row.fixed_week===false && row.hourly) notes.push('근태·계약 확인 필요');
+      else if (row.hourly && !row.edited?.has('gross') && (fromPrior.includes('지급합계') || fromSeed.includes('지급합계') || row.gross==null)) notes.push('근태·계약 확인 필요');
       if (fromSeed.length) notes.push('전월 대장 '+fromSeed.join('·')+' 참고 · 변동 확인');
       if (fromErp.length) notes.push(`당월 ERP 산출 ${fromErp.join('·')}`);
       if (fromPrior.length) notes.push(`${reference.month} ${reference.source || '세무대장'} ${fromPrior.join('·')} 참고 (당월 변동 확인)`);

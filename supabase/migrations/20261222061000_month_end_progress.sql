@@ -22,10 +22,10 @@ begin
  inputs:=replace(inputs,'ref.tax_id),',$p$ref.tax_id,adj.tax_id),
    'meal',adj.meal,
    'fixed_week',coalesce((select w.weekdays::int[]=array[1,2,3,4,5]
-     from public.employee_work_terms w where w.employee_uuid=e.id and w.effective_from<=greatest(target,e.hired_on)
+     from public.employee_work_terms w where w.employee_uuid=e.id and w.effective_from<target+interval '1 month'
      order by w.effective_from desc limit 1),false)
      and not exists(select from public.employee_work_terms w where w.employee_uuid=e.id
-       and w.effective_from>greatest(target,e.hired_on) and w.effective_from<target+interval '1 month'
+       and w.effective_from>=greatest(target,e.hired_on) and w.effective_from<target+interval '1 month'
        and w.weekdays::int[]<>array[1,2,3,4,5]),$p$);
  inputs:=replace(inputs,' left join lateral (select * from private.month_end_reference',
   ' left join private.month_end_adjustments adj on adj.employee_uuid=e.id and adj.period=target
