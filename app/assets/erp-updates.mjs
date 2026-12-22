@@ -4,6 +4,12 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261222-employee-actions', date:'2026-12-22', title:'직원 관리 메뉴 통합',
+    roles:['operations_manager','promotion_lead','department_lead','super_admin'],
+    summary:'직원 관리 상단에서 신규 직원 등록, 근로지원인 매칭, 직원앱 가입 승인을 이용하세요. 직원 목록을 볼 수 없는 경우 대시보드의 직원 관리에 허용된 업무만 표시됩니다.',
+    menu:'employee.manage', menuLabel:'직원 관리'
+  },
+  {
     key:'20261222-payroll-adviser', date:'2026-12-22', title:'세무사 검토용 급여대장',
     roles:['operations_manager'], summary:'당월 입사자의 세무 사번과 공제액이 없어도 초안 저장과 엑셀 다운로드가 가능합니다. 세무 회신 대조 전에 빈칸을 채우고 다시 저장하세요.',
     menu:'payroll.manage', menuLabel:'급여 관리'
