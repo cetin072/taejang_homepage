@@ -681,6 +681,15 @@ try {
    if(split && n===2){
      const photos=dialog.getByRole('group',{name:'증빙사진'});
      assert.equal(await photos.getByRole('checkbox').count(),3);
+     const verification=dialog.getByLabel(/수행일과 활동별/);
+     assert.ok(await verification.isChecked());
+     assert.equal(await photos.locator('input:checked').count(),3);
+     await verification.uncheck();
+     await photos.getByLabel('단체사진').uncheck();
+     assert.equal(await verification.isChecked(),false);
+     assert.equal(await photos.locator('input:checked').count(),2);
+     await photos.getByLabel('단체사진').check();
+     await verification.check();
      assert.ok(await photos.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
      const current=partial?2:1;
      assert.ok(await dialog.getByLabel('활동 '+current+' 선택').isChecked());
@@ -689,6 +698,7 @@ try {
        await dialog.getByLabel('활동 1 선택').uncheck();
        assert.ok(await dialog.getByLabel(/수행일과 활동별/).isDisabled());
        await dialog.getByLabel('활동 1 선택').check();
+       assert.equal(await verification.isChecked(),false);
      }
      await dialog.getByLabel(/수행일과 활동별/).check();
      await btn('미리보기').click();
