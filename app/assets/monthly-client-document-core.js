@@ -10,7 +10,8 @@
   const VERSION = 'claude-core-1';
   const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
   const numberFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 20 });
-  const companyIds = new Set(['beomhan', 'samhyeon', 'cheongwoo-bj', 'hyundai-bng-steel']);
+  // The database owns membership. Registered clients use an id derived from their pipeline record.
+  const companyId = /^(?:beomhan|samhyeon|cheongwoo-bj|hyundai-bng-steel|parent-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
 
   function finite(value, field, { min = 0, max = Number.MAX_SAFE_INTEGER, integer = false } = {}) {
     if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max
@@ -68,7 +69,7 @@
   }
 
   function validateCompany(company) {
-    if (!company || !companyIds.has(company.id)) throw new Error('INVALID_COMPANY');
+    if (!company || !companyId.test(company.id)) throw new Error('INVALID_COMPANY');
     if (typeof company.enabled !== 'boolean') throw new Error('INVALID_COMPANY_ENABLED');
     if (typeof company.name !== 'string' || !company.name.trim()) throw new Error('INVALID_COMPANY_NAME');
     finite(company.share, 'SHARE', { max: 100 });

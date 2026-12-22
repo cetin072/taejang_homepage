@@ -188,7 +188,7 @@ test('Netlify publish bundle explicitly includes the DOCX package binary', () =>
 
 test('confirmed monthly snapshot keeps DOCX output selection independent from saved data', () => {
   const ui = read('app/assets/monthly-client-documents.js');
-  assert.match(ui, /let outputSelection = new Set\(ids\)/);
+  assert.match(ui, /let outputSelection = new Set\(\)/);
   assert.match(ui, /outputSelection = new Set\(state\.companies\.filter\(company => company\.enabled\)\.map\(company => company\.id\)\)/);
   assert.match(ui, /합본에 포함/);
   assert.match(ui, /company\.enabled && outputSelection\.has\(company\.id\)/);

@@ -44,6 +44,18 @@ const ERRORS = Object.freeze({
   ERP_PARENT_EVIDENCE_REQUIRED:'확인됨은 오늘까지의 날짜와 근거 메모가 모두 필요합니다.',
   ERP_PARENT_REASON_REQUIRED:'보류·종료 사유를 입력해 주세요.',
   ERP_REQUEST_REUSE:'이 입력은 이미 다른 내용으로 저장되었습니다. 창을 닫고 기록을 확인해 주세요.',
+  ERP_DOCUMENT_LINK_FORBIDDEN:'월간 용역 서류 권한이 있어야 등재할 수 있습니다.',
+  ERP_PARENT_REGISTERED_LOCKED:'월간 용역 서류에 등재된 회사입니다. 완료 3단계와 연결 거래처는 되돌릴 수 없습니다.',
+  ERP_PARENT_ALREADY_REGISTERED:'이미 다른 값으로 등재된 회사입니다. 창을 닫고 등재 내용을 확인해 주세요.',
+  ERP_PARENT_NOT_COMPLETE:'진행 중인 회사의 계약·입금·주주명부 등재가 모두 확인돼야 등재할 수 있습니다.',
+  ERP_PARENT_PARTY_REQUIRED:'먼저 정보 수정에서 기존 거래처를 연결해 주세요.',
+  ERP_PARENT_PARTY_LINKED:'이 거래처는 이미 다른 월간 용역 서류 회사에 연결돼 있습니다. 거래처 정보를 확인해 주세요.',
+  ERP_PARENT_CLIENT_DUPLICATE:'같은 약칭이나 법인명이 이미 등재돼 있습니다.',
+  ERP_PARENT_SEQUENCE_TAKEN:'이미 쓰는 문서 순번입니다. 다른 번호를 입력해 주세요.',
+  ERP_PARENT_SHARE_EXCEEDED:'기존 회사와 합친 지분이 100%를 넘습니다.',
+  ERP_PARENT_START_PAST:'시작 월은 이번 달부터 선택할 수 있습니다.',
+  ERP_PARENT_MONTH_LOCKED:'시작 월 이후에 확정했거나 발송이 진행된 서류가 있습니다. 그다음 달부터 선택해 주세요.',
+  ERP_PARENT_REGISTER_INVALID:'등재 값을 확인해 주세요. 약칭은 20자, 법인명은 40자 이내이며 약칭에는 파일 이름에 쓸 수 없는 문자를 넣을 수 없습니다.',
   ERP_INVALID_INPUT:'입력값을 확인해 주세요. 접촉 일시는 지금 이전이어야 합니다.'
 });
 export const errorText = error => ERRORS[String(error?.message || '').match(/ERP_[A-Z_]+/)?.[0]]
@@ -130,7 +142,7 @@ function render() {
         ...STAGES.map(s => el('span', { class:s.final ? 'ppl-final' : '', text:s.label })),
         el('span', { text:'다음 행동' })),
       ...list.map(row)) : el('p', { class:'ppl-empty', text:'표시할 회사가 없습니다.' }),
-    el('p', { class:'ppl-note', text:'계약 완료·주식대금 입금·주주명부 등재는 순서와 관계없이 각각 확인하며, 셋 다 확인되면 완료입니다. 단계 변경은 매출·계약 원장과 월간 용역 서류를 바꾸지 않습니다.' }));
+    el('p', { class:'ppl-note', text:'계약 완료·주식대금 입금·주주명부 등재는 순서와 관계없이 각각 확인하며, 셋 다 확인되면 완료입니다. 단계 변경만으로는 매출·계약 원장과 월간 용역 서류가 바뀌지 않으며, 완료 회사는 등재 버튼으로 직접 추가합니다.' }));
 }
 
 function row(item) {
@@ -146,12 +158,23 @@ function row(item) {
       el('span', { class:'ppl-badges' },
         item.status !== 'active' && el('span', { class:'ppl-badge', text:STATUSES[item.status] }),
         complete && el('span', { class:'ppl-badge is-done', text:'완료' }),
-        ...reasons.map(text => el('span', { class:'ppl-badge is-warn', text })))),
+        item.document_company_id && el('span', { class:'ppl-badge is-done', text:`등재됨 · ${item.document_start_month}부터` }),
+        ...reasons.map(text => el('span', { class:'ppl-badge is-warn', text }))),
+      data.documents && (item.document_company_id
+        ? button('월간 용역 서류 열기', () => openDocuments(item), { class:'ppl-log', 'aria-label':`${item.name} 월간 용역 서류 열기` })
+        : data.can_write && complete && item.status === 'active'
+          && button('월간 용역 서류에 등재', () => openRegister(item), { class:'ppl-log', 'aria-label':`${item.name} 월간 용역 서류에 등재` }))),
     ...STAGES.map(stage => stageCell(item, stage)),
     el('div', { class:'ppl-next' },
       el('p', { class:item.next_action ? '' : 'is-blank', text:item.next_action || (item.status === 'active' ? '다음 행동을 정해 주세요' : item.status_note) }),
       item.next_action_on && el('small', { class:overdue ? 'is-overdue' : '', text:`${dateText(item.next_action_on)}${overdue ? ' · 지남' : ''}` }),
       data.can_write && button('활동 기록', () => openActivity(item), { class:'ppl-log', 'aria-label':`${item.name} 활동 기록` })));
+}
+
+function openDocuments(item) {
+  const current = data.today.slice(0, 7);
+  document.dispatchEvent(new CustomEvent('taejang-open-service-documents', { detail:{ companyId:item.document_company_id,
+    month:item.document_start_month > current ? item.document_start_month : current } }));
 }
 
 function stageCell(item, stage) {
@@ -202,15 +225,32 @@ const select = (name, options, value) => {
 };
 
 // The form stays open with its input until the server confirms the write.
-function form(submitLabel, fields, save) {
+// With review, the first submit shows a summary and only the second one saves.
+function form(submitLabel, fields, save, review = null) {
   const message = el('p', { class:'ppl-error', role:'alert', hidden:true });
-  const submit = el('button', { type:'submit', class:'button', text:submitLabel });
-  const node = el('form', { class:'ppl-form' }, ...fields, message, el('div', { class:'ppl-form-actions' }, submit));
+  const submit = el('button', { type:'submit', class:'button', text:review ? '입력 내용 확인' : submitLabel });
+  const summary = el('div', { class:'is-wide', hidden:true });
+  const back = button('입력 고치기', () => showReview(false), { hidden:true });
+  const node = el('form', { class:'ppl-form' }, ...fields, summary, message, el('div', { class:'ppl-form-actions' }, back, submit));
+  let reviewing = false;
+  const showReview = on => {
+    reviewing = on;
+    for (const item of fields) item.hidden = on;
+    summary.hidden = back.hidden = !on;
+    submit.textContent = on ? submitLabel : '입력 내용 확인';
+    message.hidden = true;
+  };
   node.addEventListener('input', () => { dirty = true; });
   node.addEventListener('submit', async event => {
     event.preventDefault();
     if (saving) return;
-    saving = true; submit.disabled = true; message.hidden = true;
+    if (review && !reviewing) {
+      summary.replaceChildren(...review(Object.fromEntries(new FormData(node))));
+      showReview(true);
+      submit.focus();
+      return;
+    }
+    saving = true; submit.disabled = back.disabled = true; message.hidden = true;
     const target = root;
     try {
       await save(Object.fromEntries(new FormData(node)));
@@ -219,8 +259,8 @@ function form(submitLabel, fields, save) {
       closeDialog(true);
       await refresh();
     } catch (error) {
-      saving = false; submit.disabled = false;
-      outdated ||= /ERP_REVISION_CONFLICT|ERP_REQUEST_REUSE/.test(String(error?.message));
+      saving = false; submit.disabled = back.disabled = false;
+      outdated ||= /ERP_REVISION_CONFLICT|ERP_REQUEST_REUSE|ERP_PARENT_ALREADY_REGISTERED/.test(String(error?.message));
       message.textContent = errorText(error);
       message.hidden = false;
     }
@@ -231,7 +271,8 @@ function form(submitLabel, fields, save) {
 function openStage(item, stage) {
   const value = item.stages?.[stage.key] || { state:'none', on:'', note:'' };
   if (!data.can_write) return void openDetail(item.id);
-  const state = select('state', [['none', '미착수'], ['progress', `진행 · ${stage.progress}`], ['confirmed', `확인됨 · ${stage.confirmed}`]], value.state);
+  const locked = Boolean(stage.final && item.document_company_id);
+  const state = select('state', [...(locked ? [] : [['none', '미착수'], ['progress', `진행 · ${stage.progress}`]]), ['confirmed', `확인됨 · ${stage.confirmed}`]], value.state);
   const on = input({ type:'date', name:'on', value:value.on || '', max:data.today });
   const note = area({ name:'note', rows:4, maxlength:1000, placeholder:'무엇으로 확인했는지 적어 주세요' }, value.note);
   const require = () => {
@@ -242,7 +283,8 @@ function openStage(item, stage) {
   state.addEventListener('change', require);
   require();
   openDialog(`${item.name} · ${stage.label}`,
-    el('p', { class:'ppl-hint', text:'증빙이 없는 완료 보고는 ‘진행’으로 두고 메모에 남겨 주세요.' }),
+    el('p', { class:'ppl-hint', text:locked ? '월간 용역 서류에 등재된 회사라 확인됨에서 되돌릴 수 없습니다. 날짜와 근거는 고칠 수 있습니다.'
+      : '증빙이 없는 완료 보고는 ‘진행’으로 두고 메모에 남겨 주세요.' }),
     form('저장', [field('상태', state), field('날짜', on), field('근거 메모', note, true)],
       values => rpc('erp_sales_parent_save_stage', { p_id:item.id, p_revision:item.revision, p_stage:stage.key,
         p_state:values.state, p_on:values.on || null, p_note:values.note })));
@@ -300,8 +342,9 @@ function openActivity(selected) {
 function openCompany(item) {
   const id = item?.id || crypto.randomUUID();
   const used = new Set(data.items.filter(i => i.id !== item?.id).map(i => i.party_id));
-  const party = select('party_id', [['', '연결 안 함 (원장에 없는 후보)'],
-    ...data.parties.filter(p => !used.has(p.id)).map(p => [p.id, p.name])], item?.party_id || '');
+  // A registered client keeps its ledger link; inactive parties are not in the list.
+  const party = select('party_id', item?.document_company_id ? [[item.party_id, `${item.name} (등재 후 변경 불가)`]]
+    : [['', '연결 안 함 (원장에 없는 후보)'], ...data.parties.filter(p => !used.has(p.id)).map(p => [p.id, p.name])], item?.party_id || '');
   const name = input({ name:'name', required:true, maxlength:200, value:item?.name || '' });
   const syncParty = () => {
     const match = data.parties.find(p => p.id === party.value);
@@ -323,6 +366,38 @@ function openCompany(item) {
       field('다음 날짜', input({ type:'date', name:'next_action_on', value:item?.next_action_on || '' })),
       field('메모', area({ name:'memo', rows:6, maxlength:12000 }, item?.memo), true)
     ], values => rpc('erp_sales_parent_save', { p_id:id, p_revision:item?.revision || 0, p_data:values })));
+}
+
+function openRegister(item) {
+  if (!item.party_id) {
+    openDialog(`${item.name} · 월간 용역 서류에 등재`,
+      el('p', { text:'먼저 거래처 원장의 회사와 연결해 주세요. 등재하면 세금계산서·입금 확인도 이 거래처로 이어집니다.' }),
+      el('p', { class:'ppl-hint', text:'목록에 없으면 기준정보·매출 관리의 거래처에서 사업자등록번호로 먼저 등록해 주세요.' }),
+      el('div', { class:'ppl-form-actions' }, button('거래처 연결하기', () => openCompany(item), { kind:'button' })));
+    return;
+  }
+  const { next_sequence, share_total, start_month } = data.documents;
+  const left = Number((100 - share_total).toFixed(3));
+  const number = attrs => input({ type:'number', required:true, ...attrs });
+  openDialog(`${item.name} · 월간 용역 서류에 등재`,
+    form('등재 확정', [
+      el('p', { class:'ppl-hint is-wide', text:`시작 월부터 공문·견적서·결과보고서 대상에 들어갑니다. 등재된 회사의 지분 합계는 ${Number(share_total)}%, 남은 지분은 ${left}%입니다.` }),
+      field('약칭 (탭·파일 이름)', input({ name:'key', required:true, maxlength:20, autocomplete:'off' })),
+      field('법인명 (서류 수신처)', input({ name:'name', required:true, maxlength:40, value:item.name })),
+      field('지분 (%)', number({ name:'share', min:0.001, max:left, step:0.001 })),
+      field('계약 인원 한도 (명)', number({ name:'cap', min:1, max:9999 })),
+      field('지급일수 (일)', number({ name:'pay', min:1, max:365 })),
+      field('문서 순번', number({ name:'seq', min:1, max:99, value:next_sequence })),
+      field('시작 월', input({ type:'month', name:'start', required:true, min:start_month, value:start_month })),
+      el('p', { class:'ppl-hint is-wide', text:`${start_month}부터 선택할 수 있습니다. 확정했거나 발송이 진행된 달에는 넣을 수 없습니다.` })
+    ], values => rpc('erp_sales_parent_register_client', { p_id:item.id, p_revision:item.revision, p_data:values }),
+    values => [
+      el('p', { text:'아래 내용으로 등재합니다. 등재한 회사는 이 화면에서 취소할 수 없습니다.' }),
+      el('dl', { class:'ppl-facts' }, ...[['거래처', item.name], ['약칭', values.key], ['법인명', values.name], ['지분', `${values.share}%`],
+        ['인원 한도', `${values.cap}명`], ['지급일수', `${values.pay}일`], ['문서 순번', values.seq], ['시작 월', values.start]]
+        .flatMap(([term, value]) => [el('dt', { text:term }), el('dd', { text:value })])),
+      el('p', { class:'ppl-hint', text:'계약·매출·수금 자료와 월간 서류는 자동으로 만들지 않습니다.' })
+    ]));
 }
 
 async function openDetail(id) {

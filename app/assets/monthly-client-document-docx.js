@@ -252,10 +252,11 @@
     return { template: await templateResponse.json(), packageBytes: await packageResponse.arrayBuffer() };
   }
 
-  function filename(common, companies) {
+  // monthCompanies: every client taking part in that month, not just the selection.
+  function filename(common, companies, monthCompanies) {
     core.validateCommon(common);
     if (!Array.isArray(companies) || !companies.length) throw new Error('NO_SELECTED_COMPANIES');
-    const label = companies.length === 4 ? '모회사 4사 전체' : companies.map(company => company.key).join('·');
+    const label = companies.length === monthCompanies ? `모회사 ${monthCompanies}사 전체` : companies.map(company => company.key).join('·');
     return `${String(common.year).slice(2)}년 ${common.month}월_${label}_공문+견적서+결과보고서.docx`;
   }
 
