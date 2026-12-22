@@ -42,11 +42,19 @@ if (!appShell.body.includes('desktop-app-shell') || !appShell.body.includes('das
   throw new Error('UAR_PREVIEW_RUNTIME_APP_SHELL_MISSING');
 }
 
-for (const asset of [
+const groups = process.env.VALIDATION_SCOPE === 'targeted'
+  ? (process.env.VALIDATION_GROUPS || '').split(',') : [];
+const assets = [];
+if (groups.includes('parent_crm')) assets.push(
+  'app/assets/erp-parent-pipeline.mjs', 'app/assets/erp-parent-pipeline.css', 'app/assets/erp-parent-discovery.mjs'
+);
+if (groups.includes('updates')) assets.push('app/assets/erp-updates.mjs', 'app/assets/erp-update-center.mjs');
+if (!assets.length || groups.some(group => !['parent_crm', 'updates'].includes(group))) assets.push(
   'app/assets/phase-c-workspace-v2.js',
   'app/assets/phase-c-publication-admin.js',
   'app/assets/issue-207-promotion-information-ux.js'
-]) {
+);
+for (const asset of assets) {
   const result = await get(asset);
   if (!result.body.trim()) throw new Error(`UAR_PREVIEW_RUNTIME_EMPTY_ASSET:${asset}`);
 }

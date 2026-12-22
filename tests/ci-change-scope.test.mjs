@@ -105,6 +105,7 @@ test('workflow steps consume the intended selectors for isolated and full change
   const expected = {
     'promotion-browser-qa': {
       'Verify private strategy reports and replies with synthetic fixtures': 'run_full',
+      'Run employee list and profile PC and mobile fixture QA': 'run_full',
       'Run notice authoring exact viewport QA': 'notice',
       'Run promotion composer exact viewport QA': 'editor',
       'Verify editor bundle, safe document and browser workflow': 'editor',
@@ -113,6 +114,11 @@ test('workflow steps consume the intended selectors for isolated and full change
       'Verify employee-app landing on exact-head Deploy Preview': 'landing',
     },
     'phase1a-supabase-integration': {
+      'Verify parent CRM and monthly registration': 'parent_crm',
+      'Verify ERP update center receipts and actions': 'updates',
+      'Check ERP update catalog and role visibility': 'updates',
+      'Run active static platform checks': 'platform_static',
+      'Install existing browser dependency for real isolated workflow QA': 'parent_crm',
       'Test ERP persisted workflows and PC mobile UI in isolated PostgreSQL': 'sales',
       'Reapply migrations from a clean database': 'db',
       'Run pgTAP security tests': 'db',
@@ -122,7 +128,7 @@ test('workflow steps consume the intended selectors for isolated and full change
     'hero-article-qa': {'Verify public navigation buttons on mobile and desktop':'browser_navigation'},
   };
   for (const [workflow, entries] of Object.entries(expected)) {
-    const yaml = readFileSync(new URL('../.github/workflows/' + workflow + '.yml', import.meta.url), 'utf8');
+    const yaml = readFileSync(new URL('../.github/workflows/' + workflow + '.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
     const steps = yaml.split(/^      - /m);
     for (const [name, flag] of Object.entries(entries)) {
       const step = steps.find(block => block.startsWith('name: ' + name + '\n'));
@@ -147,15 +153,76 @@ test('private strategy reporting changes retain full auth, shell, database and b
   assert.deepEqual(selectBrowserChecks(files), selectBrowserChecks([]));
 });
 
-test('parent pipeline screen runs the ERP sales checks; its migration keeps the full suite', () => {
-  const plan = validationPlan(['app/assets/erp-parent-pipeline.mjs', 'app/assets/erp-parent-pipeline.css', 'tests/erp-parent-pipeline-isolated.mjs']);
+const registeredPost = [
+  'app/assets/erp-parent-pipeline.css', 'app/assets/erp-parent-pipeline.mjs',
+  'app/assets/erp-updates.mjs', 'docs/planning/ERP_PARENT_PIPELINE_V1.md',
+  'tests/erp-parent-pipeline-browser.mjs', 'tests/erp-parent-pipeline-ui.mjs',
+];
+
+test('PR 964 runs only parent CRM and the update center, including in Actions outputs', () => {
+  const plan = validationPlan(registeredPost);
   assert.equal(plan.scope, 'targeted');
-  assert.equal(plan.flags.sales, true);
-  for (const key of ['notice', 'monthly', 'editor', 'mobile']) assert.equal(plan.flags[key], false, key);
-  const register = validationPlan(['tests/helpers/erp-parent-browser-server.mjs', 'tests/erp-parent-register-isolated.mjs', 'tests/erp-parent-register-browser.mjs']);
-  assert.equal(register.scope, 'targeted');
-  assert.equal(register.flags.sales, true);
-  for (const file of ['20261222074000_erp_parent_pipeline.sql', '20261222080000_erp_parent_register_client.sql']) {
-    assert.equal(validationPlan([`supabase/migrations/${file}`]).scope, 'full');
+  assert.deepEqual(plan.groups, ['parent_crm', 'updates']);
+  assert.deepEqual(Object.keys(plan.flags).filter(key => plan.flags[key]).sort(), ['parent_crm', 'platform', 'updates']);
+  assert.deepEqual(selectBrowserChecks(registeredPost), []);
+  const directory = mkdtempSync(path.join(tmpdir(), 'crm-scope-'));
+  try {
+    const output = path.join(directory, 'output');
+    execFileSync(process.execPath, ['scripts/ci-change-scope.mjs', '--files', ...registeredPost], {
+      env: {...process.env, GITHUB_OUTPUT:output, GITHUB_ENV:'', GITHUB_STEP_SUMMARY:''},
+    });
+    const values = Object.fromEntries(readFileSync(output, 'utf8').trim().split(/\r?\n/).map(line => line.split('=')));
+    for (const [key, value] of Object.entries({...plan.flags, run_full:false, public_browser:false})) {
+      assert.equal(values[key], String(value), key);
+    }
+  } finally { rmSync(directory, {recursive:true, force:true}); }
+});
+
+test('CRM tests and dependencies select their actual consumers in both directions', () => {
+  for (const file of ['tests/erp-parent-pipeline-ui.mjs', 'tests/erp-parent-crm-isolated.mjs',
+    'tests/erp-parent-pipeline-isolated.mjs', 'tests/helpers/erp-parent-browser-server.mjs',
+    'tests/erp-parent-register-isolated.mjs', 'tests/erp-parent-register-browser.mjs',
+    'app/assets/erp-parent-discovery.mjs', 'tests/erp-parent-discovery.test.mjs']) {
+    const plan = validationPlan([file]);
+    assert.equal(plan.scope, 'targeted', file);
+    assert.deepEqual(plan.groups, ['parent_crm'], file);
+    assert.equal(plan.flags.parent_crm, true);
+    assert.equal(plan.flags.updates, false);
+  }
+  const updates = validationPlan(['app/assets/erp-updates.mjs']);
+  assert.deepEqual(updates.groups, ['updates']);
+  assert.equal(updates.flags.parent_crm || updates.flags.db, false);
+  for (const [path, group] of [['erp-sales.js','sales'], ['monthly-client-document-core.js','monthly']]) {
+    const file = 'app/assets/' + path;
+    assert.equal(validationPlan([file]).flags.parent_crm, true);
+    const mixed = validationPlan([...registeredPost, file]);
+    for (const key of ['parent_crm','updates','db','platform_static',group]) assert.equal(mixed.flags[key], true, key);
+  }
+  const mixed = [...registeredPost, 'location.html', 'app/assets/notice-admin.js'];
+  assert.equal(validationPlan(mixed).flags.notice, true);
+  assert.deepEqual(selectBrowserChecks(mixed), ['navigation','location','seo']);
+});
+
+test('CRM cannot narrow SQL, permission, shared logic, unknown or CI changes', () => {
+  for (const file of ['supabase/migrations/20261222074000_erp_parent_pipeline.sql',
+    'supabase/migrations/20261222080000_erp_parent_register_client.sql', 'app/assets/menu-authority.js',
+    'app/assets/erp-update-center.mjs', 'app/assets/erp-parent-unknown.mjs',
+    'scripts/ci-change-scope.mjs', '.github/workflows/phase1a-supabase-integration.yml']) {
+    const plan = validationPlan([...registeredPost, file]);
+    assert.equal(plan.scope, 'full', file);
+    for (const key of ['db','sales','parent_crm','updates','platform_static','promotion_setup','landing']) assert.equal(plan.flags[key], true, key);
+  }
+});
+
+test('CRM workflow runs the isolated database, browser, registration and discovery commands', () => {
+  const yaml = readFileSync(new URL('../.github/workflows/phase1a-supabase-integration.yml', import.meta.url), 'utf8');
+  const steps = yaml.split(/^      - /m);
+  const crm = steps.find(step => step.startsWith('name: Verify parent CRM'));
+  for (const command of ['pipeline-isolated','crm-isolated','pipeline-ui','discovery.test','pipeline-browser','register-isolated','register-browser']) {
+    assert.ok(crm.includes('tests/erp-parent-' + command + '.mjs'), command);
+  }
+  assert.doesNotMatch(crm, /erp-product|general-quotation|erp-sales-browser/);
+  for (const command of ['node tests/erp-update-center-browser.mjs', 'node --test tests/app-role-navigation.test.js', 'run: npm ci']) {
+    assert.ok(steps.some(step => step.includes(command) && step.includes("steps.scope.outputs.updates == 'true'")), command);
   }
 });
