@@ -509,3 +509,7 @@ equal(afterExportEvidenceFingerprint, originalEvidenceFingerprint,
   'monthly read model and Excel generation never modify raw attendance evidence');
 
 console.log(`Issue #254 confirmed-attendance → payroll E2E passed with ${assertions} assertions.`);
+
+// Reuse the two synthetic August hires in this disposable database only.
+const { verifyNewHireReply } = await import('./payroll-new-hire-reply-browser.mjs');
+await verifyNewHireReply({rpc,admin,worker,lead,monthXlsx});

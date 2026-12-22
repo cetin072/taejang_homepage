@@ -28,10 +28,10 @@
     { key:'monthly_client_documents.manage', label:'월간 용역 서류', section:'용역 관리', capabilities:['monthly_client_documents.manage'], visibleRoles:['operations_manager'] },
 
     { key:'employee.manage', label:'직원 관리', section:'인사·근태관리', capabilities:['employee.view_all','employee.view_scoped'] },
-    { key:'employee.support_assignments', label:'근로지원인 매칭', section:'인사·근태관리', capabilities:[], visibleRoles:['operations_manager'] },
+    { key:'employee.support_assignments', sidebarParent:'employee.manage', label:'근로지원인 매칭', section:'인사·근태관리', capabilities:[], visibleRoles:['operations_manager'] },
     { key:'employee.organization', label:'조직도', section:'인사·근태관리', locked:true },
-    { key:'employee.new', label:'신규 직원 등록', section:'인사·근태관리', capabilities:['employee.create','employee.request_change'] },
-    { key:'account.approval', label:'직원앱 가입 승인', section:'인사·근태관리', capabilities:['employee.onboard','account.approve','account.reject'] },
+    { key:'employee.new', sidebarParent:'employee.manage', label:'신규 직원 등록', section:'인사·근태관리', capabilities:['employee.create','employee.request_change'] },
+    { key:'account.approval', sidebarParent:'employee.manage', label:'직원앱 가입 승인', section:'인사·근태관리', capabilities:['employee.onboard','account.approve','account.reject'] },
 
     { key:'attendance.view', label:'출근부', section:'인사·근태관리', capabilities:['attendance.admin_view'] },
     { key:'attendance.correct', label:'근태 기록 보정', section:'인사·근태관리', capabilities:['attendance.correct'] },
