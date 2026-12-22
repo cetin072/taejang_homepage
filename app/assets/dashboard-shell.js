@@ -322,6 +322,15 @@
         }
       },
       {
+        key: 'crm.parent_pipeline',
+        label: '모회사 유치 현황',
+        run: async () => {
+          const pipeline = await import('/app/assets/erp-parent-pipeline.mjs');
+          window.TaejangParentPipeline = pipeline;
+          return pipeline.mountParentPipeline(el('dashboard-main'));
+        }
+      },
+      {
         key: 'erp_sales.manage',
         label: '기준정보·매출 관리',
         run: () => window.TaejangErpSalesLoader?.()
@@ -399,6 +408,7 @@
     if(window.TaejangEmployeeCalendar?.hasUnsavedChanges?.())return true;
     if(activeView === 'monthly_client_documents.manage')return window.MonthlyClientDocuments?.hasUnsavedChanges?.() ?? viewDirty;
     if(activeView === 'payroll.manage')return window.TaejangMonthEndPayroll?.hasUnsavedChanges?.() ?? viewDirty;
+    if(activeView === 'crm.parent_pipeline')return window.TaejangParentPipeline?.hasUnsavedChanges?.() ?? false;
     if(activeView === 'daily_work.manage')return window.TaejangDailyWork?.dailyWorkDirty?.() ?? viewDirty;
     if(activeView === 'daily_briefing.manage')return window.TaejangDailyBriefing?.briefingDirty?.() ?? viewDirty;
     if(activeView === 'strategy.reports')return window.TaejangStrategyReports?.strategyReportsDirty?.() ?? viewDirty;

@@ -146,3 +146,11 @@ test('private strategy reporting changes retain full auth, shell, database and b
   for (const key of ['platform', 'db', 'notice', 'editor', 'mobile', 'calendar', 'public_static', 'monthly', 'sales', 'landing']) assert.equal(plan.flags[key], true, key);
   assert.deepEqual(selectBrowserChecks(files), selectBrowserChecks([]));
 });
+
+test('parent pipeline screen runs the ERP sales checks; its migration keeps the full suite', () => {
+  const plan = validationPlan(['app/assets/erp-parent-pipeline.mjs', 'app/assets/erp-parent-pipeline.css', 'tests/erp-parent-pipeline-isolated.mjs']);
+  assert.equal(plan.scope, 'targeted');
+  assert.equal(plan.flags.sales, true);
+  for (const key of ['notice', 'monthly', 'editor', 'mobile']) assert.equal(plan.flags[key], false, key);
+  assert.equal(validationPlan(['supabase/migrations/20261222074000_erp_parent_pipeline.sql']).scope, 'full');
+});
