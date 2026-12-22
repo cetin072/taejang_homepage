@@ -31,7 +31,7 @@
   const today = () => new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'}).format(new Date());
   const koreaDate = value => new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'}).format(new Date(value));
   const selectedDraftRow = row => row.selected && !core.isReviewAccount(row);
-  const savedDraftRows = rows => rows.filter(row => !core.isReviewAccount(row)).map(row => ({...row, selected:true,
+  const savedDraftRows = rows => rows.filter(row => !core.isReviewAccount(row)).map(row => ({...row, basis:core.settlementBasis(row,true), selected:true,
     edited:new Set(core.draftFields.filter(field => String(row[field] ?? '').trim() !== ''))}));
   let activeRoot;
   let dirty = false;
@@ -486,7 +486,7 @@
           const amount=input('text',item.suggestion ?? '');
           const reason=input('text','');
           reason.maxLength=120;
-          panel.append(field('정산액(원)',amount),field('사유',reason),button('정산 승인',()=>{
+          panel.append(field('정산액(원)',amount),field('사유',reason),build('span','정산액과 사유가 명세서에 표시됩니다.','pme-help'),button('정산 승인',()=>{
             try {
               if (!row.selected) throw new Error('해당 직원을 지급 대상으로 선택해 주세요.');
               const decision=core.decide(row,amount.value,reason.value);
@@ -703,7 +703,7 @@
             throw new Error(row.name + ' 직원의 지급합계와 공제합계를 확인해 주세요.');
           }
           return {employee_id:row.employee_id,tax_id:core.taxId(row.tax_id),gross:core.won(row.gross),
-            deduction:core.won(row.deduction),basis:String(row.basis || '').trim()};
+            deduction:core.won(row.deduction),basis:core.settlementBasis(row)};
         });
         if (new Set(rows.map(row => row.tax_id)).size !== rows.length) throw new Error('두 직원에게 같은 세무 사번이 입력되어 있습니다.');
         if (rows.some(row => row.gross < 0 || row.gross - row.deduction < 0)) throw new Error('지급합계와 실지급액을 확인해 주세요.');
@@ -894,7 +894,7 @@
       body.append(table(['직원','지급합계','공제합계','명세서 산출 근거','정정 사유'], expected.map(row => {
         const controls = {};
         for (const [key,label] of [['gross','정정 지급합계'],['deduction','정정 공제합계'],['basis','산출 근거'],['reason','정정 사유']]) {
-          const control = input('text',correctionsDraft?.[row.employee_id]?.[key] ?? row[key] ?? '');
+          const control = input('text',correctionsDraft?.[row.employee_id]?.[key] ?? (key==='basis' ? core.settlementBasis(row,true) : row[key]) ?? '');
           control.maxLength = key === 'basis' ? 600 : key === 'reason' ? 250 : 18;
           control.setAttribute('aria-label',row.name + ' ' + label);
           control.addEventListener('input',() => {
@@ -915,7 +915,8 @@
           for (const row of data.latest.draft.rows) {
             const c = corrections.get(row.employee_id);
             const values = {gross:core.won(c.gross.value),deduction:core.won(c.deduction.value),
-              basis:c.basis.value.trim(),reason:c.reason.value.trim()};
+              basis:core.settlementBasis({...row,basis:c.basis.value}),reason:c.reason.value.trim()};
+            if (values.basis.length>600) throw new Error(row.name+' 직원의 정산 포함 산출 근거는 600자까지입니다.');
             if (row.gross === values.gross && row.deduction === values.deduction && row.basis === values.basis) continue;
             if (!values.reason) throw new Error(row.name + ' 직원의 정정 사유를 입력해 주세요.');
             if (values.gross < 0 || values.gross-values.deduction < 0) throw new Error(row.name + ' 직원의 금액을 확인해 주세요.');
