@@ -310,3 +310,18 @@ test('고정 식대는 월급 예상에 한 번만 포함하고 기존 산출액
   assert.equal(core.forecast(row,'2027-01-10').gross,2200000);
   assert.equal(core.forecast({...row,gross:2200000},'2027-01-10'),null);
 });
+
+test('퇴사자의 전월 마지막 평일은 주휴에만 반영하고 검토용 파일은 빈 공제를 보존',()=>{
+  require('../app/assets/payroll-engine.js');
+  require('../app/assets/payroll-weekly-holiday-policy.js');
+  const exporter=require('../app/assets/attendance-monthly-xlsx.js');
+  const dates=['2026-11-30','2026-12-01','2026-12-02','2026-12-03','2026-12-04'];
+  const employee={employee_id:'E9',name:'가상',staff:true,hired_on:'2026-06-01',departed_on:'2026-12-07',
+    daily_hours:4,hourly:12000,fixed_week:true,days:dates.map((date,i)=>({date,minutes:240,label:i===0?'정상 근무 보정':'확정 근무'}))};
+  assert.equal(core.forecast(employee,'2026-12-22').gross,5*4*12000);
+  const bytes=core.adviserWorkbook('2026-12',[{...employee,hired_on:'2026-12-01',gross:240000,basis:'검토'}],'2026-12-22',exporter);
+  const xml=Buffer.from(bytes).toString('utf8');
+  assert.match(xml,/사번·공제 요청/);
+  assert.match(xml,/<c r="F4"[^>]*\/>/);
+  assert.match(xml,/<c r="G4"[^>]*\/>/);
+});
