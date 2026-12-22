@@ -5,6 +5,10 @@ export const OPS='10000000-0000-4000-8000-000000000001';
 export const LEAD='10000000-0000-4000-8000-000000000003';
 export const REGISTER_MIGRATION='supabase/migrations/20261222080000_erp_parent_register_client.sql';
 export const MIGRATION='supabase/migrations/20261222074000_erp_parent_pipeline.sql';
+export async function applyParentCrm(db) {
+  await db.raw(readFileSync('supabase/migrations/20261222083201_erp_parent_crm_v2.sql', 'utf8'));
+  await db.raw(readFileSync('supabase/migrations/20261222150546_erp_parent_activity_expected_revision.sql', 'utf8'));
+}
 // register:false stops before the monthly-register migration for before/after comparison.
 export async function createParentDatabase({ register = true } = {}) {
   const db = new PGlite();

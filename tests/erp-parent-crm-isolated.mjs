@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { createParentDatabase, OPS, LEAD } from './helpers/erp-parent-pipeline-db.mjs';
+import { applyParentCrm, createParentDatabase, OPS, LEAD } from './helpers/erp-parent-pipeline-db.mjs';
 
 const db = await createParentDatabase();
 const id = randomUUID(), legacy = randomUUID();
@@ -22,7 +21,7 @@ try {
   await save(legacy, 0, { name:'기존 회사', memo:'기존 메모' });
   const oldId = randomUUID();
   await activity(oldId, base, legacy);
-  await db.raw(readFileSync('supabase/migrations/20261222083201_erp_parent_crm_v2.sql', 'utf8'));
+  await applyParentCrm(db);
   const old = await detail(legacy);
   sameFields(old.prospect, { memo:'기존 메모', employee_count:null, employment_status:'unknown',
     crm_version:2, contact_count:1, kind_counts:{ contact:1 }, people:['X'] });
@@ -55,9 +54,18 @@ try {
   console.log('ok - 권한, CRM 필드별 재사용 차단, 검증, 구 화면 보존과 명시적 초기화');
 
   const firstId = randomUUID();
-  const first = { ...base, kind:'first_material', stage:'material', next_action:'재통화', next_action_on:'2025-01-02' };
+  const first = { ...base, kind:'first_material', stage:'material', next_action:'재통화', next_action_on:'2025-01-02',
+    expected_revision:row.revision };
   row = await activity(firstId, first);
+  assert.equal(row.revision, first.expected_revision + 1);
   assert.deepEqual(await activity(firstId, first), row);
+  const afterFirst = await detail(id);
+  const staleId = randomUUID();
+  await assert.rejects(activity(staleId, { ...first, next_action:'이전 화면의 일정' }),
+    { code:'40001', message:'ERP_REVISION_CONFLICT' });
+  assert.deepEqual(await detail(id), afterFirst);
+  assert.deepEqual(await db.query("select 1 from public.erp_sales_history where entity_id=$1", [staleId]), []);
+  console.log('ok - 활동 버전 충돌 시 일정·활동·감사 보존, 같은 요청 재시도 허용');
   for (const patch of [{ counterpart:'Y' }, { next_action:'변경' }, { next_action_on:'2025-01-03' },
     { next_action_on:null }, { kind:'meeting' }, { stage:'review' }, { salesperson:'B' }]) {
     await assert.rejects(activity(firstId, { ...first, ...patch }), /ERP_REQUEST_REUSE/);
@@ -71,11 +79,14 @@ try {
   console.log('ok - 동일 UUID의 창구·일정·분류 변경 거부, 감사 중복과 원문 복제 방지');
 
   const kinds = ['contact','followup','reply','meeting','introduction','report','handoff'];
+  // Older clients still submit new activities without expected_revision.
+  const priorRevision = row.revision;
   for (const [index,kind] of kinds.entries()) {
     const internal = index >= 4;
     row = await activity(randomUUID(), { ...base, kind, salesperson:internal ? 'C' : 'B',
       counterpart:internal ? '내부' : ['X',' Y ','','Y'][index], occurred_at:'2025-01-02T0'+index+':00:00Z',
       next_action:kind === 'meeting' ? '후속' : '' });
+    assert.equal(row.revision, priorRevision + index + 1);
   }
   sameFields(row, { contact_count:5, contact_people:2, people:['X','Y'], salespeople:['A','B','C'],
     last_salesperson:'B', counterpart:'Y', next_action:'후속', stages:{},

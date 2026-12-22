@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261222-parent-materials', date:'2026-12-22', title:'모회사별 자료와 활동 확인', roles:['operations_manager'],
+    summary:'진행표에서 회사를 선택하면 오른쪽에서 자료와 활동을 확인할 수 있습니다. 수치 초안을 저장하고 보낸 자료와 받은 자료의 버전과 HTTPS 링크를 기록하세요. 발송할 문서는 인쇄에서 PDF로 저장한 뒤 네이버 메일에서 수신자와 첨부 파일을 직접 확인해 보내세요. PDF 저장만으로 메일이 발송되지는 않습니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'
+  },
+  {
     key:'20261222-parent-post', date:'2026-12-22', title:'모회사 1차 등기우편 발송 확인', roles:['operations_manager'],
     summary:'명단·우편에서 경남경총 회원사와 1차 등기 발송 회사를 찾을 수 있습니다. 미회신 확인 필요를 선택해 후속 연락 대상을 확인하세요. 통합 발송도 회사별로 표시합니다. 자료 단계 확인이나 회신 기록만으로 해당 등기의 수신 여부를 판단할 수 없습니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'
