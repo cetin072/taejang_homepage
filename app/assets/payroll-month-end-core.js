@@ -86,7 +86,45 @@
     return records;
   }
 
+  const draftHeaders = ['ERP 사번','세무 사번','성명','구분','지급합계','공제합계','실지급액','산출 근거 및 정산 메모'];
+
+  function priorDraft(matrix,targetMonth) {
+    const month = compact(matrix[0]?.[0]).match(/^(\d{4}-(?:0[1-9]|1[0-2]))급여대장초안$/)?.[1];
+    if (!month || month >= targetMonth || !compact(matrix[1]?.[0]).startsWith('지급일'+monthEnd(month)+'·')) {
+      throw new Error('선택한 급여월보다 이전 달의 ERP 초안과 지급일을 확인해 주세요.');
+    }
+    if (!draftHeaders.every((label,i)=>compact(matrix[2]?.[i])===compact(label))) {
+      throw new Error('ERP 초안 3행의 열 순서를 확인해 주세요.');
+    }
+    const rows = [], ids = new Set(), taxes = new Set();
+    matrix.slice(3).forEach((row,i)=>{
+      if (!row?.some(value=>compact(value))) return;
+      const employee_id = String(row[0] ?? '').trim(), tax_id = taxId(row[1]), name = String(row[2] ?? '').trim();
+      if (!employee_id || !name || !/^\d{1,16}$/.test(compact(row[1])) || ids.has(employee_id) || taxes.has(tax_id)) {
+        throw new Error(`ERP 초안 ${i+4}행의 사번과 성명, 중복 여부를 확인해 주세요.`);
+      }
+      ids.add(employee_id);
+      taxes.add(tax_id);
+      let gross, deduction;
+      try {
+        gross = won(row[4]);
+        deduction = won(row[5]);
+        if (gross < 0 || gross-deduction !== won(row[6])) throw new Error();
+      } catch { throw new Error(`ERP 초안 ${i+4}행의 지급·공제·실지급액을 확인해 주세요.`); }
+      rows.push({employee_id,tax_id,name,gross,deduction});
+    });
+    if (!rows.length) throw new Error('ERP 초안에 직원이 없습니다.');
+    return {month,rows,source:'ERP 초안'};
+  }
+
   function parsePriorTaxLedger(sheets, targetMonth) {
+    const drafts = sheets.filter(s => compact(s.matrix[0]?.[0]).endsWith('급여대장초안'));
+    if (drafts.length) {
+      if (drafts.length !== 1 || sheets.some(s => s.matrix.some(row => row?.some(v => compact(v)==='사원번호')))) {
+        throw new Error('급여대장이 여러 개입니다. 한 가지 원본만 선택해 주세요.');
+      }
+      return priorDraft(drafts[0].matrix,targetMonth);
+    }
     const {periods} = taxLedger(sheets);
     const [month] = periods;
     if (periods.size !== 1 || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
@@ -181,7 +219,7 @@
       row.referenceMonth = fromPrior.length ? reference.month : '';
       const notes = [];
       if (fromErp.length) notes.push(`당월 ERP 산출 ${fromErp.join('·')}`);
-      if (fromPrior.length) notes.push(`${reference.month} 세무대장 ${fromPrior.join('·')} 참고 (당월 변동 확인)`);
+      if (fromPrior.length) notes.push(`${reference.month} ${reference.source || '세무대장'} ${fromPrior.join('·')} 참고 (당월 변동 확인)`);
       if (cutoff && row.days.length) {
         const { details } = attendanceSummary(row.days, cutoff.slice(0, 7));
         notes.push(`출근부 ${cutoff} 기준${details ? ` (${details})` : ''}`);
@@ -231,7 +269,7 @@
     const workDates = [...new Set(draft.rows.flatMap(row => row.days.map(day => day.date)))].sort();
     return exporter.buildTableWorkbookXlsx([
       { name: '급여대장 초안', title: month + ' 급여대장 초안', note: `지급일 ${monthEnd(month)} · 근태 기준일 ${draft.cutoff} · 버전 ${version}`,
-        headers: ['ERP 사번','세무 사번','성명','구분','지급합계','공제합계','실지급액','산출 근거 및 정산 메모'],
+        headers: draftHeaders,
         rows: draft.rows.map(row => [row.employee_id,row.tax_id,row.name,row.staff ? '직원' : '임원',row.gross,row.deduction,row.gross-row.deduction,row.basis]),
         widths: [17,14,15,12,16,16,16,46] },
       { name: '일자별 근태', title: month + ' 월중 근태', note: '괄호 안 숫자는 분 단위입니다. 예정과 근태 확인 필요를 구분했습니다.',

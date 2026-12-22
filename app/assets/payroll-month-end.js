@@ -136,11 +136,11 @@
       PAYROLL_MONTH_END_ATTENDANCE_REVIEW:'근태가 바뀌었거나 확인이 필요합니다. 발송 이후 근태를 다시 대조해 주세요.',
       PAYROLL_MONTH_END_REASON_REQUIRED:'확정 후 재정산 사유를 입력해 주세요.',
     };
-    return messages[code] || (/^[가-힣]/.test(code) ? code : '처리하지 못했습니다. 입력을 확인하고 다시 시도해 주세요.');
+    return messages[code] || (/^(?:[가-힣]|ERP 초안)/.test(code) ? code : '처리하지 못했습니다. 입력을 확인하고 다시 시도해 주세요.');
   }
 
   async function readLedger(file,month,prior) {
-    if (!file || !/\.xlsx?$/i.test(file.name)) throw new Error('세무사 급여대장 원본(.xlsx 또는 .xls)을 선택해 주세요.');
+    if (!file || !/\.xlsx?$/i.test(file.name)) throw new Error('급여대장 엑셀(.xlsx 또는 .xls)을 선택해 주세요.');
     if (!file.size) throw new Error('빈 파일입니다. 원본 엑셀을 다시 선택해 주세요.');
     if (file.size > 4*1024*1024) throw new Error('엑셀 파일은 4MB까지 읽을 수 있습니다.');
     if (!window.TaejangPayrollAttendanceXlsx?.parseXlsxFile) throw new Error('엑셀 읽기 기능을 불러오지 못했습니다. 연결 상태를 확인해 주세요.');
@@ -531,7 +531,7 @@
             if (!roster.length) throw new Error('해당 기준일의 출근부에 대상자가 없습니다.');
             const current = attendanceRows ? draftRows : core.prepareDraftRows(roster,[],null,cutoff);
             const {rows,filled,replaced,hasNewValue} = core.previewPriorLedger(roster,current,reference,cutoff);
-            if (!hasNewValue) throw new Error('추가로 채울 항목이 없습니다. 이름·세무 사번·입사일과 기존 입력값을 확인해 주세요.');
+            if (!hasNewValue) throw new Error('추가로 채울 항목이 없습니다. 이름·사번·입사일과 기존 입력값을 확인해 주세요.');
             if (replaced && !window.confirm(`기존 참고값이 바뀌거나 지워지는 직원이 ${replaced}명입니다. 새 파일로 교체할까요?`)) {
               message('기존 자료를 유지했습니다.');
               return;
@@ -543,12 +543,12 @@
             draftRows = rows;
             change();
             render();
-            message(monthText(reference.month)+' 세무대장'+(filled?'으로 '+filled+'명의 빈 항목을 채웠습니다.':'')+
+            message(monthText(reference.month)+' '+(reference.source || '세무대장')+(filled?'으로 '+filled+'명의 빈 항목을 채웠습니다.':'')+
               (replaced?' 참고값 변경 '+replaced+'명':''));
           });
         });
-        source.append(field('이전 세무사 급여대장 엑셀',priorFile),build('span',draftReference
-          ? [monthText(draftReference.month), importedName || 'ERP 확정 자료'].join(' · ') : '출근부 자동 조회 · XLSX / XLS · 최대 4MB','pme-help'));
+        source.append(field('이전 급여대장 엑셀',priorFile),build('span',draftReference
+          ? [monthText(draftReference.month), importedName || 'ERP 확정 자료'].join(' · ') : 'ERP 초안 또는 세무사 원본 · XLSX / XLS · 최대 4MB','pme-help'));
         body.append(source);
       }
       if (!draftRows.length) return;

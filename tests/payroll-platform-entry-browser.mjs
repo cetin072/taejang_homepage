@@ -461,7 +461,7 @@ try {
   const notice = payroll.getByRole('status');
   await month.fill('2026-11');
   await payroll.getByRole('button', {name:'조회', exact:true}).click();
-  const initialUpload = payroll.getByLabel('이전 세무사 급여대장 엑셀');
+  const initialUpload = payroll.getByLabel('이전 급여대장 엑셀');
   await initialUpload.waitFor({state:'visible'});
   await initialUpload.setInputFiles({name:'broken.xlsx',mimeType:'application/octet-stream',buffer:Buffer.from('invalid')});
   await notice.getByText(/엑셀을 읽지 못했습니다/).waitFor();
@@ -521,7 +521,7 @@ try {
   assert.match(await editor('가상 직원 산출 근거').inputValue(),/10 세무대장 공제합계 참고/);
   assert.ok(await editor('가상 직원 산출 근거').evaluate(el => el.tagName === 'TEXTAREA' && el.scrollWidth <= el.clientWidth + 1));
   await editor('가상 직원 공제합계').fill('36000');
-  const upload = payroll.getByLabel('이전 세무사 급여대장 엑셀');
+  const upload = payroll.getByLabel('이전 급여대장 엑셀');
   await upload.setInputFiles({name:'invalid.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from('invalid')});
   await notice.getByText(/엑셀을 읽지 못했습니다/).waitFor();
   assert.equal(await editor('가상 직원 공제합계').inputValue(),'36000');
