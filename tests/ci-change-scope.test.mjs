@@ -178,6 +178,25 @@ test('PR 964 runs only parent CRM and the update center, including in Actions ou
   } finally { rmSync(directory, {recursive:true, force:true}); }
 });
 
+test('parent materials UI selects only CRM while SQL and workflow changes retain full validation', () => {
+  const ui = ['app/assets/erp-parent-materials.css', 'app/assets/erp-parent-materials.mjs'];
+  for (const files of [ui, ['tests/erp-parent-materials-isolated.mjs'], ['tests/erp-parent-materials-browser.mjs']]) {
+    const plan = validationPlan(files);
+    assert.equal(plan.scope, 'targeted');
+    assert.deepEqual(plan.groups, ['parent_crm']);
+    assert.deepEqual(Object.keys(plan.flags).filter(key => plan.flags[key]).sort(), ['parent_crm', 'platform']);
+    assert.deepEqual(selectBrowserChecks(files), []);
+  }
+  for (const file of ['supabase/migrations/20261222150038_erp_parent_materials.sql',
+    '.github/workflows/phase1a-supabase-integration.yml']) {
+    const files = [...ui, file];
+    const plan = validationPlan(files);
+    assert.equal(plan.scope, 'full', file);
+    assert.deepEqual(plan.flags, validationPlan([]).flags, file);
+    assert.deepEqual(selectBrowserChecks(files), selectBrowserChecks([]), file);
+  }
+});
+
 test('CRM tests and dependencies select their actual consumers in both directions', () => {
   for (const file of ['tests/erp-parent-pipeline-ui.mjs', 'tests/erp-parent-crm-isolated.mjs',
     'tests/erp-parent-pipeline-isolated.mjs', 'tests/helpers/erp-parent-browser-server.mjs',
@@ -218,6 +237,8 @@ test('CRM workflow runs the isolated database, browser, registration and discove
   const yaml = readFileSync(new URL('../.github/workflows/phase1a-supabase-integration.yml', import.meta.url), 'utf8');
   const steps = yaml.split(/^      - /m);
   const crm = steps.find(step => step.startsWith('name: Verify parent CRM'));
+  assert.match(crm, /^ +node tests\/erp-parent-materials-isolated\.mjs\r?$/m);
+  assert.match(crm, /^ +CHROME_PATH=\$\(command -v google-chrome\) node tests\/erp-parent-materials-browser\.mjs\r?$/m);
   for (const command of ['pipeline-isolated','crm-isolated','pipeline-ui','discovery.test','pipeline-browser','register-isolated','register-browser']) {
     assert.ok(crm.includes('tests/erp-parent-' + command + '.mjs'), command);
   }

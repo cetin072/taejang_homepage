@@ -71,6 +71,8 @@ register('parent_crm', `
   tests/erp-parent-pipeline-isolated.mjs tests/erp-parent-pipeline-browser.mjs
   tests/helpers/erp-parent-browser-server.mjs
   tests/erp-parent-register-isolated.mjs tests/erp-parent-register-browser.mjs
+  app/assets/erp-parent-materials.css app/assets/erp-parent-materials.mjs
+  tests/erp-parent-materials-isolated.mjs tests/erp-parent-materials-browser.mjs
 `);
 register('monthly', `
   app/assets/monthly-client-documents.js app/assets/monthly-client-documents.css

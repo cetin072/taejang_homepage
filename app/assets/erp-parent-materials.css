@@ -1,0 +1,17 @@
+.pmt,.pmt fieldset,.pmt form,.pmt-meta,.pmt-checks{display:grid;gap:10px;min-width:0;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+.pmt fieldset{margin:0;padding:0;border:0}
+.pmt legend,.pmt h4{font-weight:750;font-size:1rem;padding:0;margin:10px 0 0}
+.pmt small{color:var(--muted,#526175);line-height:1.55}
+.pmt select{box-sizing:border-box;width:100%;min-height:42px;padding:8px;border:1px solid #bac8d9;border-radius:8px;background:white;color:inherit;font:inherit}
+.pmt-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:8px}
+.pmt details{padding:10px;border:1px solid var(--line,#d8e0ea);border-radius:9px}
+.pmt summary{cursor:pointer;font-weight:650}
+.pmt details[open] summary{margin-bottom:10px}
+.pmt .pmt-sheet{background:#f4f8fc;border:1px solid #d4e2f0;border-radius:10px;padding:14px;line-height:1.65}
+.pmt .pmt-sheet h3,.pmt p{margin:6px 0;white-space:pre-wrap}
+.pmt-checks label{display:flex;gap:8px;align-items:flex-start;font-size:.9rem;cursor:pointer}
+.pmt .pmt-checks input{width:18px;height:18px;min-height:0;flex:none;margin:1px 0}
+.pmt a{color:#155595;text-decoration:underline;font-weight:650}
+.pmt [role=status]:empty,.pmt-review:empty{display:none}
+.pmt [role=status]{padding:10px;background:#f0f5fa;border-radius:8px}
+.pmt .button{white-space:normal;height:auto;min-height:40px}
