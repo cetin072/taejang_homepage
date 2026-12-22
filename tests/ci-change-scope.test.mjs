@@ -152,5 +152,5 @@ test('parent pipeline screen runs the ERP sales checks; its migration keeps the 
   assert.equal(plan.scope, 'targeted');
   assert.equal(plan.flags.sales, true);
   for (const key of ['notice', 'monthly', 'editor', 'mobile']) assert.equal(plan.flags[key], false, key);
-  assert.equal(validationPlan(['supabase/migrations/20261222070000_erp_parent_pipeline.sql']).scope, 'full');
+  assert.equal(validationPlan(['supabase/migrations/20261222074000_erp_parent_pipeline.sql']).scope, 'full');
 });

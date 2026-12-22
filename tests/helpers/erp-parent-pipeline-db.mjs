@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 export const OPS='10000000-0000-4000-8000-000000000001';
 export const LEAD='10000000-0000-4000-8000-000000000003';
-export const MIGRATION='supabase/migrations/20261222070000_erp_parent_pipeline.sql';
+export const MIGRATION='supabase/migrations/20261222074000_erp_parent_pipeline.sql';
 export async function createParentDatabase() {
   const db = new PGlite();
   const base = readFileSync('supabase/migrations/20260723000100_phase1a_security_foundation.sql','utf8');
