@@ -11,13 +11,13 @@ test('local discovery validates CSV, blocks CRM duplicates and returns one draft
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport:{ width:360, height:700 } });
   const source = await readFile(new URL('../app/assets/erp-parent-discovery.mjs', import.meta.url), 'utf8');
-  await page.addScriptTag({ type:'module', content:source + '\nwindow.openDiscovery = openDiscovery;' });
-  await page.evaluate(() => {
+  await page.evaluate(async source => {
+    const { openDiscovery } = await import('data:text/javascript;charset=utf-8,' + encodeURIComponent(source));
     window.picks = [];
-    window.openDiscovery([{ name:'주식회사 A B' }], draft => {
+    openDiscovery([{ name:'주식회사 A B' }], draft => {
       window.picks.push({ draft, closed:!document.querySelector('dialog[open]') });
     });
-  });
+  }, source);
   const upload = buffer => page.locator('input[type=file]').setInputFiles({
     name:'next.csv', mimeType:'text/csv', buffer:Buffer.from(buffer)
   });
