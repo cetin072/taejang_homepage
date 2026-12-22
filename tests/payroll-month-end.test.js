@@ -271,6 +271,9 @@ test('주휴일 기준 월 경계, 유급휴일과 결근, 정상 근무 보정,
   assert.equal(calc().gross,75*10320);
   days[0].label='결근';
   assert.equal(calc().gross,72*10320);
+  for (const d of days.slice(7,12)) d.label="연차";
+  assert.equal(calc().gross,69*10320);
+  assert.match(calc().note,/주휴 1주 확인 필요/);
   assert.equal(calc({salary:2000000,meal:100000}).gross,2100000);
 });
 
