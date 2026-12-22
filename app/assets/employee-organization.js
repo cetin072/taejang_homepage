@@ -127,12 +127,13 @@
             worksite.value = '';
           }
           worksite.required = true;
-          form.append(node('p','직원명부에서 가져온 값을 확인하세요. 저장하면 직원 관리에도 배치가 표시됩니다. 인사 주부서는 유지됩니다.','help'));
+          form.append(node('p','직원명부에서 가져온 직책과 근무지를 확인하세요.','help'));
         } else if (!item) person.addEventListener('change', () => {
           const selected = chart.people.find(member => member.id === person.value);
           job.value = selected?.position_name || '';
           worksite.value = selected?.worksite_id || defaultSite || '';
         });
+        form.append(node('p','한 부서만 배치하면 일치하는 인사 주부서가 자동 변경됩니다. 겸직·부서명 불일치는 직원 관리에서 확인하세요.','help'));
         const lead = check('책임자·강사로 표시',item && item.sort_order<=10);
         const remote = check('재택근무',item?.remote_work);
         form.append(field('부서',team),field('구성원',person),field('직책',job),field('근무지',worksite),lead.wrapper,remote.wrapper);
@@ -142,7 +143,7 @@
     }
     function remove(unit, item) {
       formDialog('배치 해제', form => {
-        form.append(node('p',item.full_name+' 님의 '+unit.name+' 배치를 해제합니다. 직원명부와 다른 부서 배치는 유지됩니다.'));
+        form.append(node('p',item.full_name+' 님의 '+unit.name+' 배치를 해제합니다. 한 부서가 남으면 일치하는 주부서로 변경됩니다. 모두 해제하면 기존 인사부서가 표시됩니다.'));
         return () => ({id:item.id,revision:item.revision});
       },'remove');
     }
@@ -249,7 +250,7 @@
       const review = chart.can_edit && placementReview(placements, siteNames);
       root.replaceChildren(bar,tools);
       if (review) root.append(review);
-      if (editing) root.append(node('p','배치는 직원 관리에도 표시됩니다. 직접 배치를 모두 해제하면 인사 주부서가 자동으로 표시됩니다.','help'));
+      if (editing) root.append(node('p','단일 배치는 인사 주부서와 자동 연결됩니다. 겸직은 직원 관리에서 주부서를 선택하세요.','help'));
       root.append(top,teams);
       if (!visible.length) root.append(node('p','표시할 배치가 없습니다.','org-empty'));
     }

@@ -48,6 +48,14 @@
     return employee.concurrent_work_assistant && title !== '근로지원인' ? title + ' · 근로지원인' : title;
   }
 
+  function departmentIssue(employee) {
+    if (!['active','leave'].includes(employee.employment_status)) return '';
+    const units = arr(employee.org_units);
+    const primary = employee.department_name;
+    if (!primary) return units.length ? '주부서 미지정' : '부서 미배치';
+    return units.length && !units.some(name => name === primary || name === primary+'팀') ? '부서 불일치' : '';
+  }
+
   function departmentLabel(employee) {
     const units = arr(employee.org_units);
     return units.length ? units.join(' · ') : employee.department_name || '미배정';
@@ -166,6 +174,7 @@
       let active = '전체';
       const groups = [
         ['전체', () => true],
+        ['부서 확인', departmentIssue],
         ['기본정보 누락', e => !e.hired_on || !e.department_name || positionIssue(e,ranks)],
         ['인턴', e => ranks.get(e.position_id)?.code === 'intern'],
         ['앱 미연결', e => !accountState(e,reviewIds).linked]
@@ -220,6 +229,7 @@
           row.append(el('span', employee.profile_photo_path ? '사진 있음' : '사진 없음', 'employee-list-photo'));
           const review = el('span', null, 'employee-list-review');
           if(active==='기본정보 누락') review.append(badge([!employee.hired_on && '입사일',!employee.department_name && '부서',issue && '직책'].filter(Boolean).join('·'), true));
+          else if (departmentIssue(employee)) review.append(badge(departmentIssue(employee), true));
           else review.append(account.review ? badge('연결 확인 필요', true) : el('span', '—')); row.append(review);
           item.append(row); rows.append(item);
         });
@@ -443,7 +453,7 @@
     }
     return { employeeList, employeeProfile };
   }
-  const api = { create, departmentLabel, connectionReviewIds, accountState, filterEmployees, sortEmployees, orderedPositions, positionRanks, positionIssue };
+  const api = { create, departmentIssue, departmentLabel, connectionReviewIds, accountState, filterEmployees, sortEmployees, orderedPositions, positionRanks, positionIssue };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.TaejangEmployeeViews = api;
 })();
