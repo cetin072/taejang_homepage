@@ -18,9 +18,17 @@ const load=async file=>{
     // never fall back to local files or silently accept a missing form.
     for(let attempt=1;attempt<=3;attempt++){
       try{
-        const response=await fetch(preview+'/'+file,{signal:AbortSignal.timeout(20000)});
+        // The PR preview alias is reused across commits. Verify the actual menu bundle.
+        const menuAsset=/^app\/assets\/(dashboard-shell|platform-navigation-registry|platform-ui-settings|employee-management)\.js$/.test(file);
+        const url=new URL('/'+file,preview);
+        if(menuAsset) url.searchParams.set('revision',process.env.GITHUB_SHA||String(Date.now()));
+        const response=await fetch(url,{signal:AbortSignal.timeout(20000)});
         assert.ok(response.ok,'deployed asset: '+file+' HTTP '+response.status);
         const body = await response.text();
+        if (menuAsset) {
+          const expected=await fs.readFile(path.join(root,file),'utf8');
+          assert.ok(body===expected,'Preview differs from checkout: '+file+' ('+body.length+' vs '+expected.length+' chars)');
+        }
         if (file.endsWith('.mjs')) assert.equal(body, await fs.readFile(path.join(root, file), 'utf8'), 'exact-head module bytes');
         return body;
       }catch(error){
