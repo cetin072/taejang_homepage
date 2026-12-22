@@ -288,3 +288,40 @@ test('임시저장은 사번 기준으로 빈칸·선택·수동값을 유지하
   assert.equal(r.selected,true);
   assert.throws(()=>core.restoreProgress([],progress,'2026-12-22'),/직원 목록/);
 });
+
+test('세무 검토용만 당월 신규 사번·공제 공란 허용, 0원과 구별', () => {
+  const exporter={buildTableWorkbookXlsx:sheets=>sheets[0]};
+  const worker={employee_id:'E1',name:'신규',staff:true,hired_on:'2026-12-10',gross:'123,000',basis:'근무',tax_id:'',deduction:''};
+  const exportRows=rows=>core.adviserWorkbook('2026-12',rows,'2026-12-22',exporter).rows;
+  const rows=exportRows([worker,{...worker,employee_id:'E2',deduction:'0'}]);
+  assert.deepEqual(rows[0].slice(4,7),[123000,null,null]);
+  assert.deepEqual(rows[1].slice(4,7),[123000,0,123000]);
+  assert.equal(rows[0][1],'');
+  assert.match(rows[0][9],/사번·공제/);
+  assert.equal(core.inputIssues([worker]).length,1);
+  for (const patch of [{hired_on:'2026-11-30'},{gross:''},{tax_id:'X'},{deduction:'abc'},{deduction:150000},{basis:''},{candidate:{}}])
+    assert.throws(()=>exportRows([{...worker,...patch}]));
+  assert.throws(()=>exportRows([{...worker,tax_id:'1'},{...worker,tax_id:'01'}]));
+  assert.throws(()=>exportRows([]));
+});
+
+test('고정 식대는 월급 예상에 한 번만 포함하고 기존 산출액은 보존',()=>{
+  const row={salary:2100000,meal:100000};
+  assert.equal(core.forecast(row,'2027-01-10').gross,2200000);
+  assert.equal(core.forecast({...row,gross:2200000},'2027-01-10'),null);
+});
+
+test('퇴사자의 전월 마지막 평일은 주휴에만 반영하고 검토용 파일은 빈 공제를 보존',()=>{
+  require('../app/assets/payroll-engine.js');
+  require('../app/assets/payroll-weekly-holiday-policy.js');
+  const exporter=require('../app/assets/attendance-monthly-xlsx.js');
+  const dates=['2026-11-30','2026-12-01','2026-12-02','2026-12-03','2026-12-04'];
+  const employee={employee_id:'E9',name:'가상',staff:true,hired_on:'2026-06-01',departed_on:'2026-12-07',
+    daily_hours:4,hourly:12000,fixed_week:true,days:dates.map((date,i)=>({date,minutes:240,label:i===0?'정상 근무 보정':'확정 근무'}))};
+  assert.equal(core.forecast(employee,'2026-12-22').gross,5*4*12000);
+  const bytes=core.adviserWorkbook('2026-12',[{...employee,hired_on:'2026-12-01',gross:240000,basis:'검토'}],'2026-12-22',exporter);
+  const xml=Buffer.from(bytes).toString('utf8');
+  assert.match(xml,/사번·공제 요청/);
+  assert.match(xml,/<c r="F4"[^>]*\/>/);
+  assert.match(xml,/<c r="G4"[^>]*\/>/);
+});
