@@ -1718,9 +1718,13 @@
     }
     if (!context.registration_only && activeEmployeeView !== 'new') {
       intro.append(button('조직도 보기', () => changeView('organization'), true));
+      if (window.TaejangDashboard?.canOpenEmployeeAction?.('account.approval')) {
+        intro.append(button('직원앱 가입 승인', () => window.TaejangDashboard.openMenu('account.approval'), true));
+      }
       if(canSupportAssignments())intro.append(button('근로지원인 매칭',openSupportAssignments,true));
     }
-    if (!context.registration_only) {
+    if (!context.registration_only && (activeEmployeeView === 'new'
+        || (window.TaejangDashboard?.canOpenEmployeeAction?.('employee.new') ?? allowedRoute('employee.new')))) {
       intro.append(button(activeEmployeeView === 'new' ? '← 직원 목록' : '+ 직원 등록',
         () => changeView(activeEmployeeView === 'new' ? 'existing' : 'new'), true));
     }

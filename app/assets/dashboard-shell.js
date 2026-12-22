@@ -409,6 +409,28 @@
   function mayLeaveView() {
     return !currentViewDirty() || window.confirm('저장하지 않은 입력이 있을 수 있습니다. 현재 화면을 떠날까요?');
   }
+  const employeeActions = ['employee.new', 'employee.support_assignments', 'account.approval'];
+  const sidebarKey = key => employeeActions.includes(key) ? 'employee.manage' : key;
+  function canOpenEmployeeAction(key) {
+    if (key === 'account.approval' && !window.TaejangApp.can?.('employee.onboard')) return false;
+    const allowed = roleAllows({ key }, window.TaejangApp.getRoute());
+    return window.TaejangMenuAuthority?.allowed(key, allowed) ?? allowed;
+  }
+
+  // A delegated action does not grant access to the personnel directory.
+  function appendLimitedEmployeeActions(intro) {
+    if (canOpenEmployeeAction('employee.manage')) return;
+    const actions = employeeActions.filter(canOpenEmployeeAction);
+    if (!actions.length) return;
+    const group = text('section', '', 'employee-toolbar');
+    group.append(text('h2', '직원 관리'));
+    for (const key of actions) {
+      const item = window.TaejangPlatformNavigationRegistry.byKey(key);
+      group.append(button(item.label, () => openView(key, 'push')));
+    }
+    intro.after(group);
+  }
+
   function selectView(key, title) {
     const search = el('menu-search');
     if (search?.value) {
@@ -419,7 +441,7 @@
     if (key === 'settings') settings?.setAttribute('aria-current', 'page');
     else settings?.removeAttribute('aria-current');
     document.querySelectorAll('#app-nav [data-menu-key]').forEach(node => {
-      if (node.dataset.menuKey === key) node.setAttribute('aria-current', 'page');
+      if (node.dataset.menuKey === sidebarKey(key)) node.setAttribute('aria-current', 'page');
       else node.removeAttribute('aria-current');
     });
     if (el('desktop-page-title')) el('desktop-page-title').textContent = title;
@@ -664,6 +686,7 @@
     nav.replaceChildren();
 
     masterMenuItems().forEach(item => {
+      if (employeeActions.includes(item.key)) return;
       const authority = window.TaejangMenuAuthority;
       if (authority?.allowed(viewMenuKey(item.key), true) === false) return;
       const delegated = authority?.delegated(viewMenuKey(item.key));
@@ -692,7 +715,7 @@
         });
       }
       markMenuNode(node, item);
-      if (item.key === activeView) node.setAttribute('aria-current', 'page');
+      if (item.key === sidebarKey(activeView)) node.setAttribute('aria-current', 'page');
       nav.append(node);
     });
 
@@ -730,6 +753,7 @@
     const intro = document.createElement('header'); intro.className = 'dashboard-intro dashboard-home-heading';
     intro.append(text('p', new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short', timeZone: 'Asia/Seoul' }).format(new Date()).replace(/ ([월화수목금토일])$/, ' ($1)'), 'eyebrow'), text('h2', heading), text('p', copy));
     main.append(intro);
+    appendLimitedEmployeeActions(intro);
     if (window.TaejangPlatformNavigationRegistry?.roleAllows(
       window.TaejangPlatformNavigationRegistry.byKey('erp.updates'),route,app)) {
       import('/app/assets/erp-update-center.mjs').then(mod=>mod.mountUpdateSummary(intro)).catch(()=>{});
@@ -916,5 +940,5 @@
     if (activeView === 'dashboard' && !openingView) return goDashboard();
     return openView('dashboard', 'push');
   }
-  window.TaejangDashboard = { render, dashboardData, classifyFailure, returnToDashboard, openMenu: key => openView(key, 'push') };
+  window.TaejangDashboard = { render, dashboardData, classifyFailure, returnToDashboard, canOpenEmployeeAction, openMenu: key => openView(key, 'push') };
 })();
