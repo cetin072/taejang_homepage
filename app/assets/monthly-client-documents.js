@@ -719,7 +719,10 @@
     const split=step===2 && Boolean(model.activities);
     const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
     const activities=options.completedActivities;
+    const photoChoices=[['safety','안전교육 사진'],['site','현장 사진'],['group','단체사진']];
     if(split){
+      // Each dispatch starts fresh, without mutating the saved month or company settings.
+      options.photos=photoChoices.map(([key])=>key);
       options.confirmedActual='';
       if(!saved?.reportDate && !shared.reportDate)options.reportDate='';
     }
@@ -922,9 +925,14 @@
     // Older values may include dates copied from an earlier month. Keep them visible,
     // but require confirmation again after each edit.
     const actualIsConfirmed=()=>Boolean(options.actual.trim())&&options.confirmedActual===options.actual;
+    let applyInitialConfirmation=split;
     const syncActualConfirmation=(focus=false)=>{
       if(split){
         const valid=options.parts.length>0 && options.parts.every(({date},i)=>date<=today && (!i || date>options.parts[i-1].date));
+        if(valid && applyInitialConfirmation){
+          options.confirmedActual=options.actual;
+          applyInitialConfirmation=false;
+        }
         actualConfirm.disabled=!valid;
         actualConfirm.checked=valid && actualIsConfirmed();
         if(!valid)feedback.textContent=options.parts.length?'선택한 수행일을 중복 없이 날짜순으로 확인하세요.':'오늘까지 수행한 활동을 한 건 이상 선택하세요.';
@@ -951,7 +959,7 @@
       photoGroup.setAttribute('aria-label','증빙사진');
       group.append(photoGroup);
     }
-    for(const [key,label] of [['safety','안전교육 사진'],['site','현장 사진'],['group','단체사진']]){
+    for(const [key,label] of photoChoices){
       const wrap=el('label',undefined,'mcd-check'),cb=el('input');cb.type='checkbox';cb.checked=options.photos.includes(key);
       cb.onchange=()=>{options.photos=options.photos.filter(x=>x!==key);if(cb.checked)options.photos.push(key);invalidate();};wrap.append(cb,label);photoGroup.append(wrap);
     }
