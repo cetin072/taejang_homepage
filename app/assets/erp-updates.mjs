@@ -14,8 +14,14 @@ export const erpUpdates = Object.freeze([
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'
   },
   {
+    key:'20261222-employee-actions', date:'2026-12-22', title:'직원 관리 메뉴 통합',
+    roles:['operations_manager','promotion_lead','department_lead','super_admin'],
+    summary:'직원 관리 상단에서 신규 직원 등록, 근로지원인 매칭, 직원앱 가입 승인을 이용하세요. 직원 목록을 볼 수 없는 경우 대시보드의 직원 관리에 허용된 업무만 표시됩니다.',
+    menu:'employee.manage', menuLabel:'직원 관리'
+  },
+  {
     key:'20261222-payroll-adviser', date:'2026-12-22', title:'세무사 검토용 급여대장',
-    roles:['operations_manager'], summary:'출근부를 불러온 뒤 세무사 검토용 엑셀을 누르세요. 당월 입사자의 미정 사번과 공제는 빈칸으로 남습니다. 초안 저장 전에는 채워 주세요.',
+    roles:['operations_manager'], summary:'당월 입사자의 세무 사번과 공제액이 없어도 초안 저장과 엑셀 다운로드가 가능합니다. 회신·확정에서 세무사 회신 엑셀을 대조하면 일치하는 신규 직원의 빈칸을 자동으로 채웁니다. 확인 후 확정하세요.',
     menu:'payroll.manage', menuLabel:'급여 관리'
   },
   {

@@ -155,7 +155,7 @@ test('parent pipeline screen runs the ERP sales checks; its migration keeps the 
   const register = validationPlan(['tests/helpers/erp-parent-browser-server.mjs', 'tests/erp-parent-register-isolated.mjs', 'tests/erp-parent-register-browser.mjs']);
   assert.equal(register.scope, 'targeted');
   assert.equal(register.flags.sales, true);
-  for (const file of ['20261222070000_erp_parent_pipeline.sql', '20261222080000_erp_parent_register_client.sql']) {
+  for (const file of ['20261222074000_erp_parent_pipeline.sql', '20261222080000_erp_parent_register_client.sql']) {
     assert.equal(validationPlan([`supabase/migrations/${file}`]).scope, 'full');
   }
 });

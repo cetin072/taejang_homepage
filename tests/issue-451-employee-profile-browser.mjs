@@ -119,6 +119,50 @@ try {
     const count = async(n)=>assert.equal(await page.locator('.employee-list-row').count(),n);
     const setFail = value=>page.evaluate(value=>{window.fail=value;},value);
     const file = ()=>page.locator('.employee-photo-actions input[type=file]').first().setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:image});
+    // Use real shell routes with synthetic data, including a grant without directory access.
+    await page.goto('http://127.0.0.1:'+server.address().port);
+    await page.evaluate(()=>{
+      document.querySelector('aside').innerHTML='<nav id="app-nav"></nav>';
+      document.querySelector('.app-topbar').insertAdjacentHTML('beforeend','<span id="desktop-user-label"></span><button id="desktop-logout-button"></button>');
+      history.replaceState({},'', '?view=employee.manage');
+      TaejangApp.getContext=()=>({});
+      const rpc=TaejangApp.rpc;
+      TaejangApp.rpc=async(name,args)=>{
+        if(name==='get_employee_support_assignments')return {workers:[],assistants:[]};
+        if(['list_employee_signup_requests','get_employee_signup_approval_options','list_existing_employee_signup_candidates'].includes(name))return [];
+        return rpc(name,args);
+      };
+    });
+    for(const name of ['platform-navigation-registry','phase-c-account-approval','dashboard-shell'])
+      await page.addScriptTag({url:(preview || 'http://127.0.0.1:'+server.address().port)+'/app/assets/'+name+'.js'});
+    await page.evaluate(()=>document.dispatchEvent(new CustomEvent('taejang-app-ready',{detail:{route:fixtureRoute,label:'QA'}})));
+    const actionButton=name=>page.locator('.employee-toolbar').getByRole('button',{name,exact:true});
+    await actionButton('+ 직원 등록').waitFor();
+    for(const key of ['employee.new','employee.support_assignments','account.approval'])
+      assert.equal(await page.locator('#app-nav [data-menu-key="'+key+'"]').count(),0);
+    await fits();
+    await actionButton('+ 직원 등록').click();
+    await actionButton('← 직원 목록').click();
+    await actionButton('근로지원인 매칭').click();
+    await page.getByRole('dialog',{name:'근로지원인 매칭'}).waitFor();
+    await page.keyboard.press('Escape');
+    await actionButton('직원앱 가입 승인').click();
+    await page.getByText('현재 승인할 신입 가입 요청이 없습니다.').waitFor();
+    assert.equal(await page.locator('#app-nav [aria-current="page"]').getAttribute('data-menu-key'),'employee.manage');
+    await page.evaluate(async()=>{
+      TaejangApp.can=code=>code==='employee.view_all'||code==='account.approve';
+      await TaejangDashboard.openMenu('employee.manage');
+    });
+    assert.equal(await actionButton('직원앱 가입 승인').count(),0);
+    assert.equal(await actionButton('+ 직원 등록').count(),0);
+    await page.evaluate(async()=>{
+      TaejangApp.can=code=>code==='employee.onboard';
+      window.fixtureRoute='promotion_lead';
+      await TaejangDashboard.render();
+    });
+    await actionButton('직원앱 가입 승인').waitFor();
+    assert.equal(await page.locator('.employee-list-row').count(),0);
+    console.log('EMPLOYEE_ACTIONS_PASS:'+device);
     // Same names must not link records. The edit control must preserve a blank HR value.
     await load();
     await page.evaluate(async () => {

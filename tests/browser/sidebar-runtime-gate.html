@@ -376,17 +376,17 @@
     }
 
     function assertLeadContract(current) {
-      for (const required of ['대시보드', '홍보 글 작성', '승인 검토', '발행 관리', '공개 글 관리', '직원 관리', '신규 직원 등록', '출근부', '보낸 글']) {
+      for (const required of ['대시보드', '홍보 글 작성', '승인 검토', '발행 관리', '공개 글 관리', '직원 관리', '출근부', '보낸 글']) {
         assert(current.includes(required), `운영팀장 필수 메뉴 누락: ${required}`);
       }
-      for (const hidden of ['보완 요청받은 글', '외부 급여초안 상신', '외부 급여초안 검토', '급여 관리']) assert(!current.includes(hidden), `운영팀장 1차 메뉴에 직원 상태 메뉴가 노출됨: ${hidden}`);
+      for (const hidden of ['신규 직원 등록','근로지원인 매칭','직원앱 가입 승인','보완 요청받은 글', '외부 급여초안 상신', '외부 급여초안 검토', '급여 관리']) assert(!current.includes(hidden), `운영팀장 1차 메뉴에 직원 상태 메뉴가 노출됨: ${hidden}`);
       assertRetiredAbsent(current, 'promotion_lead');
       assertNoDuplicateLeafLabels('promotion_lead');
     }
 
     function assertOperationsContract(current) {
       for (const required of [
-        '대시보드', '직원 관리', '신규 직원 등록', '직원앱 가입 승인',
+        '대시보드', '직원 관리',
         '홍보 글 작성', '보낸 글', '승인 검토', '발행 현황', '공개 글 관리',
         '공지 관리', '급여 관리', '출근부', '근태 기록 보정',
       ]) {
@@ -399,7 +399,7 @@
       assert(current.filter(label => label.startsWith('공지')).join('|') === '공지 관리', '공지 등록/관리가 sidebar에 중복 노출됨');
       assertRetiredAbsent(current, 'operations_manager');
       assertNoDuplicateLeafLabels('operations_manager');
-      assertOrdered(current, ['직원 관리', '신규 직원 등록', '직원앱 가입 승인'], '운영총괄 직원·계정');
+      for (const label of ['신규 직원 등록','근로지원인 매칭','직원앱 가입 승인']) assert(!current.includes(label), '직원 관리 중복: '+label);
       assertOrdered(current, ['홍보 글 작성', '승인 검토', '보낸 글', '발행 현황', '공개 글 관리'], '운영총괄 홍보');
       assert(find('공지 관리')?.dataset.navSection === 'work-schedule', '공지 관리가 업무·일정관리에 속해야 함');
       assert(find('매출·정산')?.dataset.navSection === 'sales-settlement', '매출·정산의 새 분류 오류');
@@ -483,6 +483,9 @@
         assert(group?.querySelector('legend')?.textContent === label, `설정의 ${label} 분류에 ${key} 누락`);
       }
       for (const key of ['promotion.revision']) assert(!keys.includes(key), `운영총괄 설정에 불가 메뉴 ${key} 노출`);
+      for (const key of ['employee.new','employee.support_assignments','account.approval']) {
+        assert(!keys.includes(key), '직원 관리 하위 기능의 사이드바 설정 노출: '+key);
+      }
       assert(items.find(item => item.key === 'promotion.review')?.label === '승인 검토', '운영총괄 체크리스트에서 검토 역할명이 적용되지 않음');
       assert(items.find(item => item.key === 'promotion.publication')?.label === '발행 현황', '운영총괄 체크리스트에서 발행 역할명이 적용되지 않음');
 
@@ -490,6 +493,9 @@
       keys = items.map(item => item.key);
       assert(keys.includes('promotion.review'), '대표이사 설정에 승인 검토 누락');
       for (const key of ['promotion.publication', 'promotion.existing']) assert(!keys.includes(key), `대표이사 설정에 발행 메뉴 ${key} 노출`);
+      for (const key of ['employee.new','employee.support_assignments','account.approval']) {
+        assert(!keys.includes(key), '직원 관리 하위 기능의 사이드바 설정 노출: '+key);
+      }
       assert(items.find(item => item.key === 'promotion.review')?.label === '승인 검토', '대표이사 체크리스트의 승인 검토 표시명 오류');
 
       await selectRole('operations_manager');
