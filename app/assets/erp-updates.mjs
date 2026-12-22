@@ -9,6 +9,11 @@ export const erpUpdates = Object.freeze([
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'
   },
   {
+    key:'20261222-payroll-adviser', date:'2026-12-22', title:'세무사 검토용 급여대장',
+    roles:['operations_manager'], summary:'출근부를 불러온 뒤 세무사 검토용 엑셀을 누르세요. 당월 입사자의 미정 사번과 공제는 빈칸으로 남습니다. 초안 저장 전에는 채워 주세요.',
+    menu:'payroll.manage', menuLabel:'급여 관리'
+  },
+  {
     key:'20261222-org-primary', date:'2026-12-22', title:'조직도와 인사 주부서 연결',
     roles:['operations_manager'], summary:'조직도에 한 부서만 배치하면 이름이 일치하는 주부서로 연결됩니다. 겸직과 미배치는 직원 관리의 부서 확인에서 점검하세요.',
     menu:'employee.manage', menuLabel:'직원 관리'

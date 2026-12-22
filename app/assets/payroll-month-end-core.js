@@ -236,14 +236,18 @@
     return editing ? base : [base,note].filter(Boolean).join(' / ');
   }
 
-  function inputIssues(rows) {
+  function inputIssues(rows, adviserMonth = '') {
     const counts = new Map();
     rows.forEach(r => counts.set(taxId(r.tax_id),(counts.get(taxId(r.tax_id)) || 0)+1));
     return rows.flatMap(row => {
       const missing = [];
-      if (!/^\d{1,16}$/.test(compact(row.tax_id))) missing.push('세무 사번');
-      else if (counts.get(taxId(row.tax_id))>1) missing.push('사번 중복');
+      const newcomer = adviserMonth && row.hired_on?.slice(0,7) === adviserMonth;
+      if (!newcomer || !blank(row.tax_id)) {
+        if (!/^\d{1,16}$/.test(compact(row.tax_id))) missing.push('세무 사번');
+        else if (counts.get(taxId(row.tax_id))>1) missing.push('사번 중복');
+      }
       for (const [key,label] of [['gross','지급'],['deduction','공제']]) {
+        if (newcomer && key==='deduction' && blank(row[key])) continue;
         try { won(row[key]); } catch { missing.push(label); }
       }
       if (row.staff && blank(row.basis)) missing.push('근거');
@@ -373,6 +377,27 @@
     return result.sort((a, b) => Number(a.status === '일치') - Number(b.status === '일치'));
   }
 
+  // Export only. Keep the saved draft, reconciliation and payment checks strict.
+  function adviserWorkbook(month, rows, cutoff, exporter) {
+    if (!rows.length || cutoff?.slice(0,7)!==month) throw Error('지급 대상과 근태 기준일을 확인해 주세요.');
+    const issues = inputIssues(rows, month);
+    if (issues.length) throw Error('입력 필요 · '+issues.join(', '));
+    const values = rows.map(r => {
+      const gross = won(r.gross);
+      const deduction = blank(r.deduction) ? null : won(r.deduction);
+      if (gross < 0 || (deduction !== null && deduction > gross)) throw Error(r.name+' 지급액을 확인해 주세요.');
+      const pending = [blank(r.tax_id)?'사번':'', deduction===null?'공제':''].filter(Boolean);
+      return [r.employee_id,taxId(r.tax_id),r.name,r.staff?'직원':'임원',gross,deduction,
+        deduction===null?null:gross-deduction,settlementBasis(r),r.hired_on,
+        pending.length?pending.join('·')+' 요청':''];
+    });
+    return exporter.buildTableWorkbookXlsx([{
+      name:'세무사 검토용',title:month+' 급여대장 · 세무사 검토용 (미확정)',
+      note:'근태 기준일 '+cutoff+' · 월말 예상액 · 공제 및 실지급액은 참고용 · 빈칸은 미정 · 이체용 사용 금지',
+      headers:[...draftHeaders,'입사일','세무사 확인'],rows:values,widths:[16,12,13,10,15,15,15,72,15,20]
+    }]);
+  }
+
   function draftWorkbook(month, draft, version, exporter) {
     const workDates = [...new Set(draft.rows.flatMap(row => row.days.map(day => day.date)))].sort();
     return exporter.buildTableWorkbookXlsx([
@@ -465,7 +490,7 @@
   }
 
   const api = { progressRows, restoreProgress, settlementBasis, forecast, inputIssues, decide, previewPriorLedger, inDraftOrder, payTotals, payChanges, payrollProgress, parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
-    draftFields, attendanceSummary, previousMonth, compare, monthEnd, won, compact, taxId, draftWorkbook };
+    draftFields, attendanceSummary, previousMonth, compare, monthEnd, won, compact, taxId, draftWorkbook, adviserWorkbook };
   root.TaejangMonthEndPayrollCore = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);
