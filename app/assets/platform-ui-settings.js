@@ -772,6 +772,9 @@
           label.append(text('span',item.label),input);
           group.append(label);
         }
+        // Keep saved visibility values in the form while hiding obsolete sidebar controls.
+        const parentKey=window.TaejangDashboard?.sidebarKey?.(item.key);
+        if(parentKey && parentKey!==item.key) group.lastElementChild.hidden=true;
       }
     }
 

@@ -940,5 +940,5 @@
     if (activeView === 'dashboard' && !openingView) return goDashboard();
     return openView('dashboard', 'push');
   }
-  window.TaejangDashboard = { render, dashboardData, classifyFailure, returnToDashboard, canOpenEmployeeAction, openMenu: key => openView(key, 'push') };
+  window.TaejangDashboard = { render, dashboardData, classifyFailure, returnToDashboard, canOpenEmployeeAction, sidebarKey, openMenu: key => openView(key, 'push') };
 })();
