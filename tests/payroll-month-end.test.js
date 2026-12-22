@@ -325,3 +325,35 @@ test('퇴사자의 전월 마지막 평일은 주휴에만 반영하고 검토�
   assert.match(xml,/<c r="F4"[^>]*\/>/);
   assert.match(xml,/<c r="G4"[^>]*\/>/);
 });
+
+test('정식 초안은 신규 2명 미정 항목을 null로 보존하고 기존 직원은 검증한다',()=>{
+  const emp={employee_id:'A',hired_on:'2026-12-10',tax_id:'',deduction:'',gross:'100,000',basis:'근무',staff:true,days:[]};
+  const roster=[emp,{...emp,employee_id:'B',tax_id:null,deduction:null},
+    {...emp,employee_id:'C',tax_id:'12',deduction:'0',hired_on:'2026-11-10'}];
+  const rows=core.draftPayload(roster,'2026-12');
+  assert.deepEqual(rows.map(r=>[r.tax_id,r.deduction]),[[null,null],[null,null],['12',0]]);
+  const saved=rows.map((r,i)=>({...roster[i],...r}));
+  assert.equal(saved.filter(core.pendingTax).length,2);
+  const [sheet]=core.draftWorkbook('2026-12',{cutoff:'2026-12-21',rows:saved},1,{buildTableWorkbookXlsx:s=>s});
+  assert.deepEqual(sheet.rows.map(r=>r.slice(5,7)),[[null,null],[null,null],[0,100000]]);
+  assert.deepEqual(core.draftPayload(saved,'2026-12'),rows);
+  for(const patch of [{hired_on:'2026-11-30'},{gross:''},{tax_id:'oops'},{deduction:'-x'},{gross:'-1'},{deduction:100001},{candidate:{}}])
+    assert.throws(()=>core.draftPayload([{...emp,...patch}],'2026-12'));
+  assert.throws(()=>core.draftPayload([{...emp,tax_id:'01'},{...emp,employee_id:'B',tax_id:'1'}],'2026-12'));
+  assert.equal(core.draftPayload([{...emp,tax_id:'1',deduction:100}],'2026-12').some(core.pendingTax),false);
+});
+
+test('25명 저장본 재조회 후 정식 초안 XLSX에서 신규 두 줄만 공란, 실제 무공제는 숫자 0',()=>{
+  const exporter=require('../app/assets/attendance-monthly-xlsx.js');
+  const roster=Array.from({length:25},(_,i)=>({employee_id:'E'+i,name:'직원'+i,staff:true,
+    hired_on:i<23?'2026-11-01':'2026-12-10',tax_id:i<23?String(i+1):'',deduction:i<23?0:'',
+    gross:200000,basis:'근무',days:[{date:'2026-12-01',label:'확정 근무',minutes:180}]}));
+  const rows=core.draftPayload(roster,'2026-12').map((r,i)=>({...roster[i],...r}));
+  const saved=JSON.parse(JSON.stringify({rows,cutoff:'2026-12-21'}));
+  const xml=Buffer.from(core.draftWorkbook('2026-12',saved,1,exporter)).toString('utf8');
+  for(const i of [27,28]) for(const c of ['B','F','G']) assert.ok(xml.includes('<c r="'+c+i+'" s="0"/>'));
+  assert.match(xml,/<c r="F26" s="0"><v>0<\/v>/);
+  assert.match(xml,/<c r="G26" s="0"><v>200000<\/v>/);
+  assert.match(xml,/근태 기준일 2026-12-21/);
+  assert.match(xml,/이체용 사용 금지/);
+});

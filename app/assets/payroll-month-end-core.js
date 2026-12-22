@@ -236,12 +236,12 @@
     return editing ? base : [base,note].filter(Boolean).join(' / ');
   }
 
-  function inputIssues(rows, adviserMonth = '') {
+  function inputIssues(rows, draftMonth = '') {
     const counts = new Map();
     rows.forEach(r => counts.set(taxId(r.tax_id),(counts.get(taxId(r.tax_id)) || 0)+1));
     return rows.flatMap(row => {
       const missing = [];
-      const newcomer = adviserMonth && row.hired_on?.slice(0,7) === adviserMonth;
+      const newcomer = draftMonth && row.hired_on?.slice(0,7) === draftMonth;
       if (!newcomer || !blank(row.tax_id)) {
         if (!/^\d{1,16}$/.test(compact(row.tax_id))) missing.push('세무 사번');
         else if (counts.get(taxId(row.tax_id))>1) missing.push('사번 중복');
@@ -377,7 +377,21 @@
     return result.sort((a, b) => Number(a.status === '일치') - Number(b.status === '일치'));
   }
 
-  // Export only. Keep the saved draft, reconciliation and payment checks strict.
+    function pendingTax(row) {
+    return blank(row.tax_id) || blank(row.deduction);
+  }
+
+  function draftPayload(rows, month) {
+    if (!rows.length) throw Error('급여 지급 대상자를 선택해 주세요.');
+    const problems = inputIssues(rows,month);
+    if (problems.length) throw Error('입력 필요 · '+problems.join(', '));
+    return rows.map(row => {
+      const gross = won(row.gross);
+      const deduction = blank(row.deduction) ? null : won(row.deduction);
+      if (gross < 0 || (deduction !== null && gross < deduction)) throw Error('지급합계와 실지급액을 확인해 주세요.');
+      return {employee_id:row.employee_id,tax_id:taxId(row.tax_id)||null,gross,deduction,basis:settlementBasis(row)};
+    });
+  }
   function adviserWorkbook(month, rows, cutoff, exporter) {
     if (!rows.length || cutoff?.slice(0,7)!==month) throw Error('지급 대상과 근태 기준일을 확인해 주세요.');
     const issues = inputIssues(rows, month);
@@ -401,9 +415,9 @@
   function draftWorkbook(month, draft, version, exporter) {
     const workDates = [...new Set(draft.rows.flatMap(row => row.days.map(day => day.date)))].sort();
     return exporter.buildTableWorkbookXlsx([
-      { name: '급여대장 초안', title: month + ' 급여대장 초안', note: `지급일 ${monthEnd(month)} · 근태 기준일 ${draft.cutoff} · 버전 ${version}`,
+      { name: '급여대장 초안', title: month + ' 급여대장 초안', note: `지급일 ${monthEnd(month)} · 근태 기준일 ${draft.cutoff} · 버전 ${version}`+(draft.rows.some(pendingTax)?' · 미정 항목은 빈칸 · 이체용 사용 금지':''),
         headers: draftHeaders,
-        rows: draft.rows.map(row => [row.employee_id,row.tax_id,row.name,row.staff ? '직원' : '임원',row.gross,row.deduction,row.gross-row.deduction,settlementBasis(row)]),
+        rows: draft.rows.map(row => [row.employee_id,row.tax_id,row.name,row.staff ? '직원' : '임원',row.gross,row.deduction,blank(row.deduction)?null:row.gross-row.deduction,settlementBasis(row)]),
         widths: [17,14,15,12,16,16,16,46] },
       { name: '일자별 근태', title: month + ' 월중 근태', note: '괄호 안 숫자는 분 단위입니다. 예정과 근태 확인 필요를 구분했습니다.',
         headers: ['ERP 사번','성명',...workDates],
@@ -489,7 +503,7 @@
     ];
   }
 
-  const api = { progressRows, restoreProgress, settlementBasis, forecast, inputIssues, decide, previewPriorLedger, inDraftOrder, payTotals, payChanges, payrollProgress, parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
+  const api = { draftPayload, pendingTax, progressRows, restoreProgress, settlementBasis, forecast, inputIssues, decide, previewPriorLedger, inDraftOrder, payTotals, payChanges, payrollProgress, parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
     draftFields, attendanceSummary, previousMonth, compare, monthEnd, won, compact, taxId, draftWorkbook, adviserWorkbook };
   root.TaejangMonthEndPayrollCore = api;
   if (typeof module !== 'undefined') module.exports = api;

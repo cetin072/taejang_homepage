@@ -134,6 +134,7 @@
       PAYROLL_MONTH_END_STALE:'이 달의 자료가 다른 화면에서 변경됐습니다. 조회해서 최신 버전을 열어 주세요.',
       PAYROLL_MONTH_END_MISMATCH:'회신본과 ERP 검토본에 확인할 차이가 남아 있습니다.',
       PAYROLL_MONTH_END_SETTLEMENT:'전월 근태 차이를 다시 불러온 뒤 금액과 사유를 승인해 주세요.',
+      PAYROLL_MONTH_END_TAX_PENDING:'급여 초안에서 미정 사번과 공제액을 입력하고 다시 저장해 주세요.',
       PAYROLL_MONTH_END_BAD_ROWS:'대상자, 세무 사번, 근태 또는 급여 입력 내용을 다시 확인해 주세요.',
       PAYROLL_MONTH_END_BASIS_REQUIRED:'명세서에 들어갈 산출 근거를 입력해 주세요.',
       PAYROLL_MONTH_END_CUTOFF:'근태 기준일은 선택한 급여월의 날짜여야 합니다.',
@@ -311,7 +312,11 @@
       const rows = confirmed ? latest.review?.reply || [] : draftRows.filter(selectedDraftRow);
       const stale = loadedCutoff && loadedCutoff !== cutoff;
       const totals = core.payTotals(rows);
-      const missing = core.inputIssues(rows).length;
+      const missing = core.inputIssues(rows,month).length;
+      const pendingTax = rows.filter(core.pendingTax).length;
+      if (pendingTax && !missing && !confirmed && rows.every(r => r.deduction==null || String(r.deduction).trim()==='' || !core.payTotals([r]).invalid)) {
+        totals.gross = rows.reduce((sum,r)=>sum+core.won(r.gross),0);
+      }
       const source = confirmed ? '확정 회신' : editingDraft ? '작성 중인 초안' : latest ? '저장 초안' : '초안';
       const title = build('strong',monthText(month)+' · '+source);
       const metrics = build('div',null,'pme-metrics');
@@ -333,7 +338,7 @@
           !loadedCutoff ? '이전 급여대장을 올리거나 출근부를 불러오세요.' : '근태 '+steps[0].status+' · 근태 열에서 날짜를 확인하세요.';
       } else if (!latest || editingDraft || revisionReason !== null) {
         next = 1;
-        hint = !rows.length ? '지급할 직원을 선택하세요.' : totals.invalid ? '금액 확인 '+totals.invalid+'명 · 합계 계산 보류' :
+        hint = !rows.length ? '지급할 직원을 선택하세요.' : !missing && pendingTax ? '세무 정보 미정 '+pendingTax+'명 · 초안 저장 가능' : totals.invalid ? '금액 확인 '+totals.invalid+'명 · 합계 계산 보류' :
           missing ? '입력 확인 '+missing+'명 · 누락 항목과 전월 정산 승인을 확인하세요.' : '지급 대상을 검토한 뒤 초안을 저장하세요.';
       } else if (selectedFile || review?.reply?.length || tab === 3 || tab === 1) {
         next = 3;
@@ -663,9 +668,10 @@
         const selected = eligible.filter(selectedDraftRow);
         bulk.checked = Boolean(eligible.length && selected.length === eligible.length);
         bulk.indeterminate = selected.length > 0 && selected.length < eligible.length;
-        const checks = core.inputIssues(selected);
+        const checks = core.inputIssues(selected,month);
+        const waiting = selected.filter(r=>r.hired_on?.slice(0,7)===month && core.pendingTax(r));
         const excluded = eligible.filter(r=>!r.selected).map(r=>r.name);
-        issues.textContent = [checks.length?'초안 저장 전 입력 필요 · '+checks.join(', '):'',excluded.length?'미선택 · '+excluded.join(', '):''].filter(Boolean).join(' / ');
+        issues.textContent = [checks.length?'초안 저장 전 입력 필요 · '+checks.join(', '):'',waiting.length?'초안 저장 가능 · 세무 회신 대조 전 입력 · '+waiting.map(r=>r.name).join(', '):'',excluded.length?'미선택 · '+excluded.join(', '):''].filter(Boolean).join(' / ');
         issues.hidden = !issues.textContent;
         const pending = selected.filter(row => needsReview.has(row));
         reviewHint.hidden = !pending.length;
@@ -679,7 +685,7 @@
         change();
         syncSelection();
       });
-      body.append(build('p','당월 입사자는 세무 사번·공제 없이도 세무사 검토용 엑셀을 받을 수 있습니다. 당월 산출값이 없으면 계약과 근태로 예상합니다. 전월 공제·지급 참고액과 수당, 휴일, 근무시간 차이를 확인해 주세요.','pme-help'),selection,reviewHint,issues);
+      body.append(build('p','당월 입사자는 세무 사번·공제가 비어 있어도 초안 저장과 엑셀 다운로드가 가능합니다. 당월 산출값이 없으면 계약과 근태로 예상합니다. 전월 공제·지급 참고액과 수당, 휴일, 근무시간 차이를 확인해 주세요.','pme-help'),selection,reviewHint,issues);
       const editor = (row, prop, label, mode) => {
         const box = prop === 'basis' ? build('textarea') : input('text');
         box.value = row[prop] ?? '';
@@ -737,20 +743,8 @@
         monthChanged();
         if (loadedCutoff !== cutoff) throw new Error('출근부를 다시 불러와 주세요.');
         const selected = draftRows.filter(selectedDraftRow);
-        if (!selected.length) throw new Error('급여 지급 대상자를 선택해 주세요.');
-        const problems=core.inputIssues(selected);
-        if (problems.length) throw new Error('입력 필요 · '+problems.join(', '));
+        const rows = core.draftPayload(selected,month);
         const decisions=Object.fromEntries(selected.filter(r=>r.settlement).map(r=>[r.employee_id,{...r.settlement,approved:true}]));
-        const rows = selected.map(row => {
-          if (!/^\d{1,16}$/.test(core.compact(row.tax_id))) throw new Error(row.name + ' 직원의 세무 사번을 확인해 주세요.');
-          if (!String(row.gross ?? '').trim() || !String(row.deduction ?? '').trim()) {
-            throw new Error(row.name + ' 직원의 지급합계와 공제합계를 확인해 주세요.');
-          }
-          return {employee_id:row.employee_id,tax_id:core.taxId(row.tax_id),gross:core.won(row.gross),
-            deduction:core.won(row.deduction),basis:core.settlementBasis(row)};
-        });
-        if (new Set(rows.map(row => row.tax_id)).size !== rows.length) throw new Error('두 직원에게 같은 세무 사번이 입력되어 있습니다.');
-        if (rows.some(row => row.gross < 0 || row.gross - row.deduction < 0)) throw new Error('지급합계와 실지급액을 확인해 주세요.');
         const revision = await request('save_draft',{cutoff,rows,decisions,token:data.progress?.token??null,version:saved?.id ?? null,reason:revisionReason});
         if (!root.isConnected) return;
         data.latest = revision;
@@ -791,6 +785,12 @@
         return;
       }
       body.append(build('p',`초안 v${saved.revision} · 근태 기준일 ${saved.draft.cutoff} · 지급일 ${core.monthEnd(month)}`,'pme-help'));
+      const waiting = saved.draft.rows.filter(core.pendingTax);
+      if (waiting.length) {
+        body.append(build('p','세무 회신 대조 전에 '+waiting.map(row=>row.name).join(', ')+'의 세무 사번·공제액을 채우고 초안을 다시 저장하세요.','pme-help'),
+          button('급여 초안으로 이동',()=>openTab(0)));
+        return;
+      }
       const file = input('file');
       file.accept = '.xlsx,.xls';
       const pending = build('div',null,'pme-actions');
