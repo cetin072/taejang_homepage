@@ -251,3 +251,40 @@ test('저장 전·후 초안의 엑셀은 명세서와 같은 금액과 정산 �
     assert.deepEqual(ledger.rows[0].slice(4),[825000,500,824500,'기본급 858000원 / 전월 정산 -33000원 · 전월 결근']);
   }
 });
+
+test('주휴일 기준 월 경계, 유급휴일과 결근, 정상 근무 보정, 중도 입사',()=>{
+  require('../app/assets/payroll-engine.js');
+  require('../app/assets/payroll-weekly-holiday-policy.js');
+  const days=Array.from({length:32},(_,i)=>{
+    const day=new Date(Date.UTC(2026,11,i));
+    const date=day.toISOString().slice(0,10);
+    const label=[0,6].includes(day.getUTCDay())?'휴무':i===25?'유급휴일':i===1?'정상 근무 보정':i>22?'예정 근무':'근무 기록';
+    return {date,label,minutes:180};
+  });
+  const row={employee_id:'test',hired_on:'2026-06-01',days,daily_hours:3,hourly:10320,fixed_week:true};
+  const calc=(updates={})=>core.forecast({...row,...updates},'2026-12-22');
+  assert.equal(calc().gross,81*10320);
+  assert.equal(calc({fixed_week:false}),null);
+  assert.equal(calc({daily_hours:2}).gross,46*10320);
+  assert.equal(calc({hired_on:'2026-12-10',days:days.slice(10)}).gross,54*10320);
+  days[14].label='결근';
+  assert.equal(calc().gross,75*10320);
+  days[0].label='결근';
+  assert.equal(calc().gross,72*10320);
+  for (const d of days.slice(7,12)) d.label="연차";
+  assert.equal(calc().gross,69*10320);
+  assert.match(calc().note,/주휴 1주 확인 필요/);
+  assert.equal(calc({salary:2000000,meal:100000}).gross,2100000);
+});
+
+test('임시저장은 사번 기준으로 빈칸·선택·수동값을 유지하고 자동 산출값은 갱신',()=>{
+  const row={employee_id:'A',name:'가상',days:[],selected:true,salary:2000000,
+    gross:123,deduction:'',tax_id:'88',edited:new Set(['deduction','tax_id'])};
+  const progress=JSON.parse(JSON.stringify(core.progressRows([row])));
+  assert.deepEqual(progress,[{employee_id:'A',selected:true,edits:{tax_id:'88',deduction:''}}]);
+  const [r]=core.restoreProgress([{...row,gross:null,deduction:99}],progress,'2026-12-22');
+  assert.equal(r.gross,2000000);
+  assert.equal(r.deduction,'');
+  assert.equal(r.selected,true);
+  assert.throws(()=>core.restoreProgress([],progress,'2026-12-22'),/직원 목록/);
+});
