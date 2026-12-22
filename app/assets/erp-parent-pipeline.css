@@ -112,6 +112,7 @@
 .ppl-results{--sea:#08776d;--mint:#eaf7f4;--rule:1px solid var(--line,#dfe6ec)}
 .ppl-groups,.ppl-desk,.ppl-stages,.ppl-line{display:grid;gap:10px}
 .ppl-groups,.ppl-stages{grid-template-columns:repeat(4,minmax(0,1fr));margin:14px 0}
+.ppl-groups{grid-template-columns:repeat(3,minmax(0,1fr))}
 .ppl-group,.ppl-pane-tab,.ppl-fold,.ppl-line{font:inherit;color:inherit;cursor:pointer;background:white;border:0;padding:0}
 .ppl-group,.ppl-panel,.ppl-table{border:var(--rule);border-radius:12px;background:white;min-width:0}
 .ppl-group,.ppl-bar,.ppl-key,.ppl-key span,.ppl-panel-head,.ppl-switch{display:flex;align-items:center;gap:8px}
@@ -167,7 +168,8 @@
 }
 @container (max-width:699px){
   .ppl-desk{grid-template-columns:minmax(0,1fr)}
-  .ppl-groups{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .ppl-groups{gap:6px}
+  .ppl-groups .ppl-group{flex-direction:column;gap:2px}
   .ppl-table{max-height:48dvh}
   .ppl-line{grid-template-columns:repeat(7,minmax(0,1fr));row-gap:9px;padding:9px 3px;font-size:.85rem}
   .ppl-who{grid-column:span 4}

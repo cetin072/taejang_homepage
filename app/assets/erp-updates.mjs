@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261223-parent-candidates', date:'2026-12-23', title:'모회사 등재 대기와 자동 입력 확인', roles:['operations_manager'],
+    summary:'기존 모회사는 영업 화면과 집계에서만 빠지고 원장과 이력은 유지됩니다. 유치를 마쳤지만 월간 용역 서류에 올리지 않은 회사는 등재 대기에서 확인하세요. 자료 수치와 활동 기록에는 해당 회사의 저장 자료와 이력에서 확인된 값만 자동 입력됩니다. 활동을 저장하기 전에 실제 수행자를 확인하세요.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'
+  },
+  {
     key:'20261222-parent-materials', date:'2026-12-22', title:'모회사별 자료와 활동 확인', roles:['operations_manager'],
     summary:'진행표에서 회사를 선택하면 오른쪽에서 자료와 활동을 확인할 수 있습니다. 수치 초안을 저장하고 보낸 자료와 받은 자료의 버전과 HTTPS 링크를 기록하세요. 발송할 문서는 인쇄에서 PDF로 저장한 뒤 네이버 메일에서 수신자와 첨부 파일을 직접 확인해 보내세요. PDF 저장만으로 메일이 발송되지는 않습니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'

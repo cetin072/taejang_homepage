@@ -59,6 +59,7 @@ try {
   await page.getByRole('button', { name:'C사 활동 기록' }).click();
   const dialog = page.locator('dialog.ppl-dialog');
   await dialog.getByLabel('영업자 이름').fill('영업자 나');
+  await dialog.getByLabel('전화').check();
   await dialog.getByLabel('한 줄 메모').fill('가상 전화 메모');
   await dialog.getByLabel('다음 행동').fill('안내 자료 발송');
   await dialog.getByRole('button', { name:'1주 뒤' }).click();
@@ -110,10 +111,18 @@ try {
   await db.rpc('erp_sales_parent_save', { p_id:mailed, p_revision:0, p_data:{ name:'모의회사',
     info_source:'경남경총 회원사 명단', memo:'[1차 등기우편 발송 완료] [가상회사 통합 발송]' } });
   await stage(mailed, 'material', 'progress', '가상 발송 근거');
+  await db.rpc('erp_sales_parent_save', { p_id:randomUUID(), p_revision:0, p_data:{
+    name:'제외회사', status:'closed', status_note:'기존 모회사 · 제외',
+    info_source:'경남경총 회원사 명단', memo:'[1차 등기우편 발송 완료]' } });
+  await db.rpc('erp_sales_parent_save', { p_id:randomUUID(), p_revision:0, p_data:{ name:'제외회사 등재' } });
+  await db.raw(`update private.erp_parent_prospects set owner='가상 담당자', counterpart='기존 창구' where name='A사';
+    update private.erp_parent_prospects set document_company_id='beomhan' where name='제외회사 등재'`);
   await page.reload();
   const panel = page.locator('.ppl-panel');
   await panel.getByText('문서 준비', { exact:true }).waitFor();
-  assert.deepEqual(await page.locator('.ppl-groups b').allTextContents(), ['4','1','1','1']);
+  assert.deepEqual(await page.locator('.ppl-groups b').allTextContents(), ['5','1','1']);
+  assert.match(await page.locator('.ppl-head').innerText(), /전체 7곳 · 1차 등기 발송 1곳/);
+  assert.equal(await page.locator('[data-group="done"]').count(), 0);
   assert.equal(await page.locator('.ppl-filters').isVisible(), false);
   assert.equal(await page.locator('input[name=search]').isVisible(), true);
   assert.equal((await rows.first().innerText()).match(/접촉 기록 없음/g)?.length, 1);
@@ -126,8 +135,14 @@ try {
   assert.ok(await panel.evaluate(n => n.getBoundingClientRect().left >= document.querySelector('.ppl-table').getBoundingClientRect().right));
   await page.locator('[data-group="paused"]').click();
   assert.deepEqual(await order(), ['D사']);
-  await page.locator('[data-group="done"]').click();
-  assert.deepEqual(await order(), ['E사']);
+  await page.locator('[data-group="active"]').click();
+  await page.getByRole('button', { name:'E사', exact:true }).click();
+  await panel.getByText('등재 대기', { exact:true }).waitFor();
+  await panel.getByRole('button', { name:'활동', exact:true }).click();
+  await panel.getByRole('button', { name:'E사 월간 용역 서류에 등재' }).waitFor();
+  await page.locator('input[name=search]').fill('제외회사');
+  assert.deepEqual(await order(), []);
+  await page.locator('input[name=search]').fill('');
   await page.locator('[data-group="mail"]').click();
   assert.deepEqual(await order(), ['모의회사']);
   await page.locator('input[name=search]').fill('A사');
@@ -141,18 +156,36 @@ try {
   await panel.getByRole('button', { name:'A사 활동 기록' }).click();
   const memo = dialog.getByLabel('한 줄 메모');
   const person = dialog.getByLabel('영업자 이름');
+  assert.equal(await person.inputValue(), '');
+  assert.equal(await dialog.locator('[name=channel]:checked').count(), 0);
+  assert.equal(await dialog.locator('[name=company] option').count(), 7);
+  assert.equal(await dialog.getByLabel('관련 단계').inputValue(), 'material');
+  assert.equal(await dialog.getByLabel('상대 창구').inputValue(), '기존 창구');
+  assert.equal(await dialog.locator('[name=next_action_on]').inputValue(), today);
+  await dialog.getByLabel('활동 유형').selectOption('report');
+  assert.equal(await dialog.getByLabel('보고 대상').inputValue(), '');
+  assert.equal(await dialog.locator('[name=next_action]').inputValue(), '');
+  assert.equal(await dialog.locator('[name=next_action_on]').inputValue(), '');
+  await dialog.getByLabel('활동 유형').selectOption('contact');
+  assert.equal(await dialog.getByLabel('상대 창구').inputValue(), '기존 창구');
+  assert.equal(await dialog.locator('[name=next_action]').inputValue(), '검토 자료 회신 확인');
+  await dialog.getByRole('button', { name:'담당자 가상 담당자 선택' }).click();
+  assert.equal(await person.inputValue(), '가상 담당자');
+  await dialog.getByLabel('전화').check();
   await memo.fill('A사 전용');
   await person.fill('가상 수행자');
   await dialog.getByLabel('관련 단계').selectOption('review');
   await dialog.getByLabel('상대 창구').fill('A 창구');
   await dialog.locator('[name=next_action]').fill('A사 다음 일정');
   await dialog.locator('[name=company]').selectOption(ids[1]);
+  await dialog.getByRole('button', { name:'마지막 영업자 영업자 가 선택' }).waitFor();
   assert.equal(await memo.inputValue(), '');
   assert.equal(await person.inputValue(), '');
   assert.equal(await dialog.getByLabel('관련 단계').inputValue(), '');
   assert.notEqual(await dialog.getByLabel('상대 창구').inputValue(), 'A 창구');
   assert.notEqual(await dialog.locator('[name=next_action]').inputValue(), 'A사 다음 일정');
   await dialog.locator('[name=company]').selectOption(ids[0]);
+  assert.equal(await person.inputValue(), '가상 수행자');
   assert.equal(await memo.inputValue(), 'A사 전용');
   assert.equal(await dialog.locator('[name=next_action]').inputValue(), 'A사 다음 일정');
   await act(ids[0], 0, { next_action:'다른 화면 일정', next_action_on:today });
@@ -166,6 +199,11 @@ try {
   for (const status of ['등기 발송','배달','담당자 수신','회신']) {
     await panel.getByRole('button', { name:'등기 상태 기록' }).click();
     await dialog.locator('select[name=postal]').selectOption(status);
+    assert.equal(await person.inputValue(), '');
+    await dialog.getByRole('button', { name:'담당자 가상 담당자 선택' }).click();
+    assert.equal(await person.inputValue(), '가상 담당자');
+    assert.equal(await dialog.getByLabel('상대 창구').isVisible(), status === '회신');
+    if (status === '회신') assert.equal(await dialog.getByLabel('다음 행동').inputValue(), '다른 화면 일정');
     await person.fill('가상 수행자');
     await dialog.getByLabel('확인 근거').fill('가상 근거');
     await dialog.getByRole('button', { name:'기록 저장' }).click();
