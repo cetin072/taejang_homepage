@@ -161,14 +161,34 @@
       const head = el('div', null, 'employee-list-head'); head.setAttribute('aria-hidden', 'true');
       ['사진', '직원번호', '이름', '부서', '직책', '재직', '앱 계정', '근태', '사진', '점검'].forEach(label => head.append(el('span', label)));
       const list = el('div', null, 'employee-list');
+      const checks = el('div', null, 'erp-queue-tabs');
+      const ranks = positionRanks(context.positions);
+      let active = '전체';
+      const groups = [
+        ['전체', () => true],
+        ['기본정보 누락', e => !e.hired_on || !e.department_name || positionIssue(e,ranks)],
+        ['인턴', e => ranks.get(e.position_id)?.code === 'intern'],
+        ['앱 미연결', e => !accountState(e,reviewIds).linked]
+      ];
+      const tabs = groups.map(([label]) => {
+        const tab = el('button', label, 'button button-quiet');
+        tab.type = 'button';
+        tab.onclick = () => { active = label; render(); };
+        checks.append(tab);
+        return tab;
+      });
       const render = () => {
-        const filtered = filterEmployees(employees, listState, reviewIds);
+        const pool = filterEmployees(employees, listState, reviewIds);
+        const filtered = pool.filter(groups.find(([label]) => label === active)[1]);
+        groups.forEach(([label,test],i) => {
+          tabs[i].textContent = label+' '+pool.filter(test).length;
+          tabs[i].setAttribute('aria-pressed',String(label===active));
+        });
         count.textContent = `직원 목록 · ${filtered.length}명 / 전체 ${employees.length}명`;
         list.replaceChildren();
         if (!filtered.length) list.append(el('p', '조건에 맞는 직원이 없습니다.', 'empty'));
         let rows = null;
         const ordered = sortEmployees(filtered, context.positions, listState.sort);
-        const ranks = positionRanks(context.positions);
         let previousGroup = '';
         ordered.forEach(employee => {
           const departed = employee.employment_status === 'departed';
@@ -199,7 +219,8 @@
           row.append(el('span', employee.attendance_required ? '근태 대상' : '근태 제외', 'employee-list-attendance'));
           row.append(el('span', employee.profile_photo_path ? '사진 있음' : '사진 없음', 'employee-list-photo'));
           const review = el('span', null, 'employee-list-review');
-          review.append(account.review ? badge('연결 확인 필요', true) : el('span', '—')); row.append(review);
+          if(active==='기본정보 누락') review.append(badge([!employee.hired_on && '입사일',!employee.department_name && '부서',issue && '직책'].filter(Boolean).join('·'), true));
+          else review.append(account.review ? badge('연결 확인 필요', true) : el('span', '—')); row.append(review);
           item.append(row); rows.append(item);
         });
       };
@@ -228,7 +249,7 @@
         group.append(meta(instructors.map(person => [person.full_name, person.assignment])));
         section.append(group);
       }
-      render(); section.append(count, filters, head, list); return section;
+      render(); section.append(count, checks, filters, head, list); return section;
     }
 
     function employeeProfile(context, employee, expandedSections = new Set()) {

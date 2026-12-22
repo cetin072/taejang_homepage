@@ -120,3 +120,21 @@
 .pme-overview summary { cursor:pointer; padding:8px 0; color:var(--pme-green); font-weight:600; }
 @media(max-width:850px) { .pme-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:500px) { .pme-overview .button { width:100%; } }
+
+@media screen {
+  .payroll-month-end .pme-import { padding:14px; border:1px dashed #aabdd6; border-radius:10px; background:#f5f8fd; align-items:center; gap:12px; }
+  .pme-import .pme-field { flex:1 1 270px; min-width:0; }
+  .pme-import input[type=file] { display:block; width:100%; max-width:100%; padding:0; border:0; background:transparent; font:inherit; color:#455a74; }
+  .pme-import input::file-selector-button { min-height:44px; border:1px solid #b4c5db; background:white; border-radius:8px; padding:8px 14px; margin-right:10px; color:#19457a; font:inherit; cursor:pointer; }
+  .payroll-month-end :is(.pme-help,.pme-notice) { overflow-wrap:anywhere; min-width:0; }
+  .pme-import .pme-help { color:#465b75; font-size:.88rem; }
+}
+@media screen and (max-width:500px) {
+  .payroll-month-end .pme-steps { grid-template-columns:repeat(3,minmax(0,1fr));gap:6px; }
+  .payroll-month-end .pme-steps>.button { padding:7px 2px;min-height:58px;line-height:1.3; }
+  .payroll-month-end .pme-steps span { font-size:13px; }
+  .payroll-month-end .pme-steps strong { font-size:14px; }
+  .payroll-month-end .pme-overview:not([hidden]) { padding:12px;gap:8px; }
+  .payroll-month-end .pme-heading .pme-month { margin-top:0; }
+  .payroll-month-end .pme-import { padding:10px; }
+}

@@ -592,7 +592,18 @@
         const sent=parts.filter(part=>part.company===company.id);
         receipts.reports=[...new Set(sent.map(part=>part.digest))];
         const total=state.common.activities?.length;
-        row.append(el('strong',company.key));
+        const label=el('strong',company.key);
+        const progress=el('small',undefined,'mcd-progress');
+        const meter=el('progress');
+        meter.max=financial?5:3;
+        meter.setAttribute('aria-label',company.key+' 완료 단계');
+        const showProgress=(issued=false,paid=false,checking=false)=>{
+          const complete=[receipts[1],receipts[2],receipts[3],issued,paid].filter(Boolean).length;
+          meter.value=complete;
+          progress.textContent=complete+' / '+meter.max+' 완료'+(checking?' · 조회 중':'');
+        };
+        showProgress(false,false,locked&&financial);
+        label.append(progress,meter);row.append(label);
         for(const step of [1,2,3]){
           const receipt=receipts[step],ready=step===1||!!receipts[step-1];
           const action=button(step+'차 · '+rounds[step],async()=>{
@@ -657,6 +668,7 @@
           targets.push({id:company.id,display(bill,payment=bill,issued=false,paid=false,partial=false){
             invoiceIssued=Boolean(issued);
             if(!current())return;
+            showProgress(issued,paid);
             steps.forEach((action,i)=>{
               action.querySelector('small').textContent=i?payment:bill;
               action.classList.toggle('is-sent',!!(i?paid:issued));

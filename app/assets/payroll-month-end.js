@@ -136,7 +136,18 @@
       PAYROLL_MONTH_END_ATTENDANCE_REVIEW:'근태가 바뀌었거나 확인이 필요합니다. 발송 이후 근태를 다시 대조해 주세요.',
       PAYROLL_MONTH_END_REASON_REQUIRED:'확정 후 재정산 사유를 입력해 주세요.',
     };
-    return messages[code] || (/^[가-힣]/.test(code) ? code : '처리하지 못했습니다. 입력을 확인하고 다시 시도해 주세요.');
+    return messages[code] || (/^(?:[가-힣]|ERP 초안)/.test(code) ? code : '처리하지 못했습니다. 입력을 확인하고 다시 시도해 주세요.');
+  }
+
+  async function readLedger(file,month,prior) {
+    if (!file || !/\.xlsx?$/i.test(file.name)) throw new Error('급여대장 엑셀(.xlsx 또는 .xls)을 선택해 주세요.');
+    if (!file.size) throw new Error('빈 파일입니다. 원본 엑셀을 다시 선택해 주세요.');
+    if (file.size > 4*1024*1024) throw new Error('엑셀 파일은 4MB까지 읽을 수 있습니다.');
+    if (!window.TaejangPayrollAttendanceXlsx?.parseXlsxFile) throw new Error('엑셀 읽기 기능을 불러오지 못했습니다. 연결 상태를 확인해 주세요.');
+    let parsed;
+    try { parsed = await window.TaejangPayrollAttendanceXlsx.parseXlsxFile(file); }
+    catch { throw new Error('엑셀을 읽지 못했습니다. 암호를 해제하고 Excel 통합 문서(.xlsx)로 다시 저장해 주세요.'); }
+    return prior ? core.parsePriorTaxLedger(parsed.sheets,month) : core.parseTaxLedger(parsed.sheets,month);
   }
 
   function mount(root, {rpc, manage, month = today().slice(0,7)}) {
@@ -148,6 +159,7 @@
     let draftRows = [];
     let attendanceRows = null;
     let draftReference = null;
+    let importedName = '';
     let previousPay, showChanges = false;
     let review = null;
     let cutoff = '';
@@ -163,8 +175,8 @@
     let stepIndex = 0;
 
     const heading = build('header', null, 'pme-heading');
-    heading.append(build('h1',manage ? '급여 관리' : '급여명세서'),
-      build('p',manage ? '월별 초안을 만들고 세무 회신을 대조한 뒤 직원 명세서를 확정합니다.' : '확정된 직원 명세서를 열고 인쇄해 교부합니다.'));
+    heading.append(build('h1',manage ? '급여 관리' : '급여명세서'));
+    if (!manage) heading.append(build('p','확정된 직원 명세서를 열고 인쇄해 교부합니다.'));
     const monthInput = input('month', month);
     const controls = build('div', null, 'pme-actions pme-period-actions pme-month');
     controls.append(field('급여월',monthInput), button('조회', () => load(monthInput.value), true));
@@ -190,6 +202,7 @@
       notice.textContent = text;
       notice.hidden = !text;
       notice.dataset.error = String(error);
+      if (error && notice.getBoundingClientRect().top < 80) notice.scrollIntoView({block:'center'});
     }
     function update(job) {
       if (busy) return;
@@ -258,6 +271,7 @@
         draftRows = savedDraftRows(data.latest?.draft?.rows || []);
         attendanceRows = null;
         draftReference = null;
+        importedName = '';
         previousPay = undefined;
         showChanges = false;
         review = data.latest?.review || null;
@@ -312,7 +326,7 @@
       } else if (!loadedCutoff || stale || (steps[0].tone === 'alert' && (editingDraft || !latest))) {
         next = 0;
         hint = stale ? '근태 기준일이 변경되었습니다. 출근부를 다시 불러오세요.' :
-          !loadedCutoff ? '근태 기준일을 확인하고 출근부를 불러오세요.' : '근태 '+steps[0].status+' · 근태 열에서 날짜를 확인하세요.';
+          !loadedCutoff ? '이전 급여대장을 올리거나 출근부를 불러오세요.' : '근태 '+steps[0].status+' · 근태 열에서 날짜를 확인하세요.';
       } else if (!latest || editingDraft || revisionReason !== null) {
         next = 1;
         hint = !rows.length ? '지급할 직원을 선택하세요.' : totals.invalid ? '금액 확인 '+totals.invalid+'명 · 합계 계산 보류' :
@@ -327,7 +341,7 @@
       if (!confirmed && latest && !editingDraft && steps[0].tone === 'alert') hint += ' · 근태 '+steps[0].status;
       const action = build('div',null,'pme-actions');
       action.append(build('span',hint),button((next+1)+' '+steps[next].label+' 보기',()=>nav.children[next].click()));
-      overview.replaceChildren(title,metrics,action);
+      overview.replaceChildren(title,...(loadedCutoff || latest ? [metrics] : []),action);
       if (!rows.length || stale || month <= '2020-01') return;
       const details = build('details');
       details.open = showChanges;
@@ -492,45 +506,52 @@
       cutoffHint.hidden = !loadedCutoff || loadedCutoff === cutoff;
       if (!cutoffHint.hidden) cutoffHint.textContent = '근태 기준일이 바뀌었습니다. 출근부를 다시 불러와 주세요.';
       body.append(tools,cutoffHint);
-      if (!draftRows.length) {
-        body.append(build('p','근태 기준일을 선택하고 출근부를 불러오세요.','pme-empty'));
-        return;
-      }
-      if (attendanceRows) {
+      if (attendanceRows || !draftRows.length) {
         const source = build('div',null,'pme-actions pme-import');
         const priorFile = input('file');
         priorFile.accept = '.xlsx,.xls';
-        priorFile.disabled = loadedCutoff !== cutoff;
-        controlsDraft.push(priorFile);
+        priorFile.disabled = Boolean(attendanceRows && loadedCutoff !== cutoff);
+        if (attendanceRows) controlsDraft.push(priorFile);
         priorFile.addEventListener('change',() => {
           const chosen = priorFile.files[0];
           if (!chosen) return;
           update(async () => {
             monthChanged();
-            if (loadedCutoff !== cutoff) throw new Error('출근부를 다시 불러와 주세요.');
             let reference;
             try {
-              if (chosen.size > 4 * 1024 * 1024) throw new Error('4MB 이하의 이전 세무사 급여대장 엑셀을 선택해 주세요.');
-              const parsed = await window.TaejangPayrollAttendanceXlsx.parseXlsxFile(chosen);
-              reference = core.parsePriorTaxLedger(parsed.sheets,month);
+              if (!cutoff || !picker.validity.valid) throw new Error('급여월 안에서 근태 기준일을 선택해 주세요.');
+              if (attendanceRows && loadedCutoff !== cutoff) throw new Error('출근부를 다시 불러와 주세요.');
+              reference = await readLedger(chosen,month,true);
             } finally {
               priorFile.value = '';
             }
             if (!root.isConnected) return;
-            const updated = core.prepareDraftRows(attendanceRows,draftRows,reference,loadedCutoff);
-            const matched = updated.filter((row,index) => row.referenceMonth || row.tax_id !== draftRows[index].tax_id).length;
-            if (!matched) throw new Error('이 파일로 새로 채울 수 있는 빈 항목이 없습니다. 직원명과 세무 사번을 확인해 주세요.');
+            const roster = attendanceRows || (await request('attendance',{cutoff})).rows.filter(row => !core.isReviewAccount(row));
+            if (!root.isConnected || activeRoot !== root) return;
+            if (!roster.length) throw new Error('해당 기준일의 출근부에 대상자가 없습니다.');
+            const current = attendanceRows ? draftRows : core.prepareDraftRows(roster,[],null,cutoff);
+            const {rows,filled,replaced,hasNewValue} = core.previewPriorLedger(roster,current,reference,cutoff);
+            if (!hasNewValue) throw new Error('추가로 채울 항목이 없습니다. 이름·사번·입사일과 기존 입력값을 확인해 주세요.');
+            if (replaced && !window.confirm(`기존 참고값이 바뀌거나 지워지는 직원이 ${replaced}명입니다. 새 파일로 교체할까요?`)) {
+              message('기존 자료를 유지했습니다.');
+              return;
+            }
             draftReference = reference;
-            draftRows = updated;
+            attendanceRows = roster;
+            loadedCutoff = cutoff;
+            importedName = chosen.name;
+            draftRows = rows;
             change();
             render();
-            message(`${monthText(reference.month)} 세무대장으로 ${matched}명의 빈 항목을 채웠습니다.`);
+            message(monthText(reference.month)+' '+(reference.source || '세무대장')+(filled?'으로 '+filled+'명의 빈 항목을 채웠습니다.':'')+
+              (replaced?' 참고값 변경 '+replaced+'명':''));
           });
         });
-        source.append(field('이전 세무사 급여대장 엑셀',priorFile),build('span',draftReference
-          ? `${monthText(draftReference.month)} 자료 적용 중` : '파일을 선택하면 당월 값이 비어 있는 항목을 채웁니다.','pme-help'));
+        source.append(field('이전 급여대장 엑셀',priorFile),build('span',draftReference
+          ? [monthText(draftReference.month), importedName || 'ERP 확정 자료'].join(' · ') : 'ERP 초안 또는 세무사 원본 · XLSX / XLS · 최대 4MB','pme-help'));
         body.append(source);
       }
+      if (!draftRows.length) return;
       const bulk = input('checkbox');
       const bulkLabel = field('전체 선택',bulk);
       const selection = build('p',null,'pme-help');
@@ -677,29 +698,39 @@
       const updatePending = () => {
         refreshProgress();
         pending.hidden = !selectedFile;
+        loadReply.disabled = !selectedFile;
         pendingName.textContent = selectedFile ? '선택한 파일 · '+selectedFile.name : '';
         syncButtons();
       };
       file.addEventListener('change',() => {
         selectedFile = file.files[0] || null;
+        message('');
         change();
         updatePending();
       });
       const loadReply = button('회신 엑셀 대조',() => update(async () => {
         monthChanged();
         const chosen = selectedFile;
-        if (!chosen || chosen.size > 4 * 1024 * 1024) throw new Error('4MB 이하의 세무사 회신 엑셀을 선택해 주세요.');
+        if (!chosen) throw new Error('세무사 회신 엑셀을 먼저 선택해 주세요.');
         let reply;
         try {
-          const parsed = await window.TaejangPayrollAttendanceXlsx.parseXlsxFile(chosen);
-          reply = core.parseTaxLedger(parsed.sheets,month);
+          reply = await readLedger(chosen,month,false);
         } catch (error) {
           const previous = review ? ' 기존 대조 내용은 보관했습니다.' : '';
+          file.value = '';
           throw new Error(friendly(error) + previous);
         }
         const fingerprint = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await chosen.arrayBuffer())),
           byte => byte.toString(16).padStart(2,'0')).join('');
-        review = {reply, filename:chosen.name, fingerprint, changes:review?.changes || {}};
+        if (!root.isConnected || activeRoot !== root) return;
+        const same = review?.fingerprint === fingerprint;
+        if ((editComparison || (!same && Object.keys(review?.changes || {}).length)) &&
+            !window.confirm('새 대조를 시작하면 이전 정정 작업이 초기화됩니다. 계속할까요?')) {
+          message('기존 대조를 유지했습니다. 선택 취소로 돌아갈 수 있습니다.');
+          return;
+        }
+        correctionsDraft = null;
+        review = {reply, filename:chosen.name, fingerprint, changes:same ? review.changes || {} : {}};
         reviewedDetails = false;
         selectedFile = null;
         editComparison = false;
@@ -708,7 +739,7 @@
         message('회신 파일을 읽었습니다. 직원과 차이 항목을 확인해 주세요.');
       }));
       const source = build('div', null, 'pme-actions pme-import');
-      source.append(field(review ? '회신 파일 교체' : '세무사 회신 엑셀',file),loadReply);
+      source.append(field(review ? '회신 파일 교체' : '세무사 회신 엑셀',file),loadReply,build('span','당월 · XLSX / XLS · 최대 4MB','pme-help'));
       body.append(source,pending);
       updatePending();
       if (!review) return;

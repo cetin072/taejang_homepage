@@ -346,3 +346,13 @@
   #desktop-app-shell .dashboard-main:has(> .erp-updates) {padding-block:10px 24px;}
   #desktop-app-shell .app-workspace:has(.erp-updates) .app-user-actions {width:auto;max-width:100%;}
 }
+
+@media screen {
+  #desktop-app-shell .erp-queue-tabs {display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+  #desktop-app-shell .erp-queue-tabs .button {flex:0 1 auto;width:auto;min-height:44px;padding:8px 13px;font-size:.92rem;font-variant-numeric:tabular-nums;white-space:normal}
+  #desktop-app-shell .erp-queue-tabs .button[aria-pressed=true] {background:var(--app-brand);color:white;border:1px solid var(--app-brand)}
+  @media (max-width:600px) {
+    #desktop-app-shell .erp-queue-tabs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+    #desktop-app-shell .erp-queue-tabs .button {padding:6px 4px;word-break:keep-all}
+  }
+}

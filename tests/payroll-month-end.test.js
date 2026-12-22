@@ -134,3 +134,48 @@ test('이체 대조는 직급·입사일순 초안을 따르며 세무 회신과
   assert.deepEqual(core.inDraftOrder(draft,reply).map(r=>r.net),[200,100,300]);
   assert.deepEqual(reply.map(r=>r.net),[100,200,300]);
 });
+
+test('ledger import follows shifted headers and distinguishes new, repeated and unmatched values', () => {
+  const sheets = payrollReply();
+  sheets[0].matrix = sheets[0].matrix.map(row => row.slice(1));
+  const reference = core.parsePriorTaxLedger(sheets,'2026-11');
+  const roster = [{employee_id:'TJ-17',name:'가상 직원',hired_on:'2025-05-01',gross:1300000,days:[]}];
+  const cutoff = '2026-11-26';
+  const preview = (rows,ref) => core.previewPriorLedger(roster,rows,ref,cutoff);
+  const first = preview(core.prepareDraftRows(roster,[],null,cutoff),reference);
+  assert.equal(first.filled,1);
+  assert.equal(first.rows[0].deduction,35000);
+  assert.equal(preview(first.rows,reference).hasNewValue,false);
+  assert.equal(preview(first.rows,{...reference,rows:reference.rows.slice(1)}).hasNewValue,false);
+  reference.rows[0].deduction = 37000;
+  const replacement = preview(first.rows,reference);
+  assert.equal(replacement.hasNewValue,true);
+  assert.equal(replacement.replaced,1);
+  assert.equal(replacement.rows[0].gross,1300000);
+  assert.equal(first.rows[0].deduction,35000);
+});
+
+test('ERP draft is a prior reference only, matched by immutable employee id and name', () => {
+  const employee = {employee_id:'TJ-17',tax_id:'0017',name:'가상 직원',gross:1200000,deduction:31000,days:[]};
+  const sheets = core.draftWorkbook('2026-10',{rows:[employee],cutoff:'2026-10-26'},1,{
+    buildTableWorkbookXlsx:items=>items.map(s=>({matrix:[[s.title],[s.note],s.headers,...s.rows]}))
+  });
+  const parse = () => core.parsePriorTaxLedger(sheets,'2026-11');
+  const prior = parse();
+  const fill = overrides => core.prepareDraftRows([{...employee,gross:1300000,deduction:null,...overrides}],[],prior,'2026-11-26')[0];
+  assert.equal(fill({}).gross,1300000);
+  assert.equal(fill({}).deduction,31000);
+  assert.match(fill({}).basis,/ERP 초안/);
+  assert.equal(fill({employee_id:'OTHER'}).deduction,null);
+  assert.equal(fill({name:'다른 직원'}).deduction,null);
+  assert.equal(fill({tax_id:'18'}).deduction,null);
+  assert.throws(()=>core.parseTaxLedger(sheets,'2026-10'),/세무사/);
+  assert.throws(()=>core.parsePriorTaxLedger(sheets,'2026-10'),/이전 달/);
+  assert.throws(()=>core.parsePriorTaxLedger([...sheets,...payrollReply()],'2026-11'),/여러 개/);
+  const matrix = sheets[0].matrix;
+  matrix.push(matrix[3]);
+  assert.throws(parse,/중복/);
+  matrix.pop();
+  matrix[3][6] = 0;
+  assert.throws(parse,/4행/);
+});
