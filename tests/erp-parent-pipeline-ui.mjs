@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { companyGroup, sortItems, attention, activityDefaults, unconfirmedLabel, isComplete, supportsCrm, schedule, matchesCompany, totals, byPerformer } from '../app/assets/erp-parent-pipeline.mjs';
 
-test('영업 그룹은 등기 후속, 협의, 보류·종료, 기존 모회사를 중복 없이 구분한다', () => {
+test('영업 그룹은 기존 모회사를 제외하고 등재 대기는 협의 진행에 남긴다', () => {
   const item = { status:'active', info_source:'경남경총 회원사', memo:'[1차 등기우편 발송 완료]' };
   const confirmed = { state:'confirmed' };
   assert.equal(companyGroup(item), 'mail');
@@ -11,9 +11,9 @@ test('영업 그룹은 등기 후속, 협의, 보류·종료, 기존 모회사�
   assert.equal(companyGroup({ ...item, stages:{ register:confirmed } }), 'active');
   assert.equal(companyGroup({ ...item, status:'hold' }), 'paused');
   assert.equal(companyGroup({ ...item, status:'closed' }), 'paused');
-  assert.equal(companyGroup({ ...item, status:'closed', status_note:'기존 모회사 · 제외' }), 'done');
-  assert.equal(companyGroup({ ...item, document_company_id:'id' }), 'done');
-  assert.equal(companyGroup({ ...item, stages:{ register:confirmed, contract:confirmed, payment:confirmed } }), 'done');
+  assert.equal(companyGroup({ ...item, status:'closed', status_note:'기존 모회사 · 제외' }), null);
+  assert.equal(companyGroup({ ...item, document_company_id:'id' }), null);
+  assert.equal(companyGroup({ ...item, stages:{ register:confirmed, contract:confirmed, payment:confirmed } }), 'active');
 });
 
 test('내부 활동은 회사의 외부 창구와 다음 일정을 복사하지 않음', () => {
