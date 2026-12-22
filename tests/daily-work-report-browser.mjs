@@ -141,6 +141,13 @@ try {
   await expect(p.getByLabel('작성자 또는 내용')).toBeHidden();
   const printSize=p.getByLabel('인쇄 글자 크기',{exact:true});
   await expect(printSize).toHaveValue('13');
+  const saveControl=p.getByRole('button',{name:'일지 저장',exact:true});
+  await expect(saveControl).toBeVisible();
+  await expect(p.getByText('Word 다운로드',{exact:true})).toBeHidden();
+  await expect(p.getByText('PDF 저장 / 인쇄',{exact:true})).toBeHidden();
+  const saveBox=await saveControl.boundingBox();
+  const secondaryBox=await p.getByRole('button',{name:'저장 후 인쇄',exact:true}).boundingBox();
+  assert.ok(saveBox.height>=44 && saveBox.width>secondaryBox.width);
   await p.getByLabel('작성일',{exact:true}).fill(date);
   await p.getByRole('checkbox',{name:'오전',exact:true}).check();
   await p.getByRole('checkbox',{name:'오후',exact:true}).check();

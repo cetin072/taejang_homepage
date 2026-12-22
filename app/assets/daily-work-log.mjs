@@ -78,7 +78,8 @@ export function mountDailyWork(container){
  function report(text,error=false){if(valid()){status.textContent=text;status.classList.toggle('error',error);}}
  const tabs=element('div','','dwl-tabs');
  tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','일일 업무일지');
- root.append(element('h2','일일 업무일지'),tabs);
+ if(!container.closest('#desktop-app-shell'))root.append(element('h2','일일 업무일지'));
+ root.append(tabs);
  const form=element('form','','dwl-panel');
  const filters=element('form','','dwl-panel');const list=element('div','','dwl-results');
  const filterBar=element('div','','dwl-fields');
@@ -203,10 +204,11 @@ export function mountDailyWork(container){
   }finally{if(valid()&&seq===scheduleSeq){loadingSchedules=false;update();}}
  }
  form.append(element('p',safety,'dwl-safety'));
- const controls=element('div','','dwl-actions');
+ const controls=element('div','','dwl-actions dwl-save');
  const save=element('button','일지 저장','button primary');save.type='submit';controls.append(save);
  const clear=btn(controls,'새 일지',()=>{if(!saving&&valid()&&canLeave())show(null);});
- const word=btn(controls,'Word 다운로드',async()=>{
+ const outputs=element('div','','dwl-actions dwl-output');
+ const word=btn(outputs,'Word 다운로드',async()=>{
   if(!valid()||!current||state.dirty||state.scheduleEdits)return;
   const saved=current;
   try {
@@ -225,9 +227,9 @@ export function mountDailyWork(container){
   try {stopPrint=printErpPdf(workReportFilename(current),undefined,()=>{cleanPrint();stopPrint=null;});}
   catch{cleanPrint();report('PDF 인쇄창을 열지 못했습니다.',true);}
  }
- const pdf=btn(controls,'PDF 저장 / 인쇄',printCurrent);
+ const pdf=btn(outputs,'PDF 저장 / 인쇄',printCurrent);
  const saveAndPrint=element('button','저장 후 인쇄','button');saveAndPrint.type='submit';controls.append(saveAndPrint);
- const printSize=labeled(controls,'인쇄 글자 크기','select');
+ const printSize=labeled(outputs,'인쇄 글자 크기','select');
  printSize.parentElement.classList.add('dwl-print-size');
  for(const [size,label] of printSizes) printSize.add(new Option(label,size));
  const printSizeKey='taejang.dailyWork.printSize.'+session.id;
@@ -238,7 +240,10 @@ export function mountDailyWork(container){
  printSize.addEventListener('change',()=>{
   try{localStorage.setItem(printSizeKey,printSize.value);}catch{/* The choice still applies in this view. */}
  });
- saveAndPrint.classList.add('dwl-wide');
+ clear.classList.add('dwl-new');
+ controls.append(clear);
+ outputs.prepend(printSize.parentElement);
+ form.append(outputs);
  form.append(controls);root.append(form,filters);
  function canLeave(){return (!state.dirty&&!state.scheduleEdits)||window.confirm('저장하지 않은 수정 내용을 버릴까요?');}
  function update(){
@@ -251,6 +256,7 @@ export function mountDailyWork(container){
   taskImport.hidden=!edit;taskImport.disabled=importing||saving||!edit;
   schedulesButton.disabled=saving||loadingSchedules||!edit;schedulePanel.disabled=saving;
   save.disabled=importing||saving||loadingSchedules||!edit;saveAndPrint.disabled=save.disabled;clear.disabled=saving;word.disabled=!current||state.dirty||state.scheduleEdits||saving;pdf.disabled=word.disabled;
+  word.hidden=pdf.hidden=!current;
  }
  function show(row){
   resetImport();resetSchedules();current=row;revision=row?.revision??0;date.value=row?.work_date??today();
