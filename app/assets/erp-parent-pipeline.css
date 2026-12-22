@@ -70,7 +70,7 @@
   .ppl-form-actions .button{width:100%}
 }
 
-.ppl-filters{display:grid;grid-template-columns:1fr 1.6fr 1fr 1fr 1.6fr auto;align-items:end;gap:10px;background:#f5f8fc;border-radius:12px;padding:12px;margin-top:14px}
+.ppl-filters{display:grid;grid-template-columns:1fr 1.5fr 1.4fr 1fr 1fr 1.4fr auto;align-items:end;gap:10px;background:#f5f8fc;border-radius:12px;padding:12px;margin-top:14px}
 .ppl-filters .ppl-field{font-size:.78rem;color:var(--muted,#526175)}
 .ppl-filters select{font-size:.9rem;text-overflow:ellipsis}
 .ppl-results>.ppl-summary{margin:12px 0}

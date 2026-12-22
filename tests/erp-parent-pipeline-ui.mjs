@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { activityDefaults, unconfirmedLabel, isComplete, supportsCrm, schedule, matchesCompany, totals, byPerformer } from '../app/assets/erp-parent-pipeline.mjs';
+import { sortItems, attention, activityDefaults, unconfirmedLabel, isComplete, supportsCrm, schedule, matchesCompany, totals, byPerformer } from '../app/assets/erp-parent-pipeline.mjs';
 
 test('내부 활동은 회사의 외부 창구와 다음 일정을 복사하지 않음', () => {
   const company = { counterpart:'대외 창구', next_action:'다시 전화', next_action_on:'2026-12-29' };
@@ -11,6 +11,33 @@ test('내부 활동은 회사의 외부 창구와 다음 일정을 복사하지 
 });
 
 const today = '2026-12-22';
+const post = { status:'active', info_source:'출처 경남경총 회원사 명단', memo:'[1차 등기우편 발송 완료]',
+  stages:{ material:{ state:'progress', note:'가상 발송' } } };
+
+test('출처와 표식을 함께 확인하고 자료 단계와 회신 활동을 구분한다', () => {
+  const matches = (item, mailing) => matchesCompany(item, today, { mailing });
+  assert.ok(matchesCompany(post, today, { search:'경남경총' }));
+  assert.ok(matches({ ...post, memo:'' }, 'members'));
+  assert.ok(!matches({ ...post, memo:'' }, 'sent'));
+  assert.ok(!matches({ ...post, info_source:'' }, 'pending'));
+  assert.ok(matches(post, 'pending'));
+  assert.deepEqual(attention(post, today), ['직접 대화 기록 없음', '다음 행동 없음']);
+  for (const item of [{ ...post, stages:{ material:{ state:'confirmed' } } }, { ...post, kind_counts:{ reply:1 } }]) {
+    assert.ok(matches(item, 'sent'));
+    assert.ok(!matches(item, 'pending'));
+  }
+  assert.equal(post.stages.material.state, 'progress');
+  assert.equal(isComplete(post), false);
+});
+
+test('대량 발송 명단보다 기존 후속 회사를 먼저 표시하고 당일 일정은 유지한다', () => {
+  const batch = Array.from({ length:110 }, (_, i) => ({ ...post, name:'가상' + i }));
+  const existing = Array.from({ length:6 }, (_, i) => ({ status:'active', name:'후속' + i,
+    last_contact_at:'2026-12-20T00:00:00Z', next_action:'전화' }));
+  const due = { ...post, name:'당일', next_action_on:today };
+  assert.deepEqual(sortItems([...batch, ...existing, due], today).slice(0, 7), [due, ...existing]);
+});
+
 const hold = { status:'hold', provider:'타사', provider_end_on:'2027-01-21' };
 
 test('목록 최상위 숫자 버전 2만 CRM 입력 허용', () => {

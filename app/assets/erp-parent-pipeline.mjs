@@ -16,10 +16,18 @@ const kstDay = value => new Date(value).toLocaleDateString('en-CA', { timeZone:'
 export const daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
 export const isComplete = item => STAGES.filter(s => s.final).every(s => item.stages?.[s.key]?.state === 'confirmed');
 
+const isMember = item => item.info_source?.includes('경남경총 회원사');
+const sentPost = item => isMember(item) && item.memo?.includes('[1차 등기우편 발송 완료]');
+const combinedPost = item => /\[[^\]\r\n]+ 통합 발송\]/.test(item.memo);
+const pendingPost = item => sentPost(item) && item.stages?.material?.state !== 'confirmed' && !(item.kind_counts?.reply > 0);
+const postStatus = item => pendingPost(item) ? '등기 수신·회신 미확인'
+  : item.stages?.material?.state === 'confirmed' ? '자료 단계 확인됨 · 등기 수신 여부 별도 확인'
+  : '회신 기록 있음 · 등기 수신 여부 별도 확인';
+
 export function attention(item, today) {
   if (item.status !== 'active' || isComplete(item)) return [];
   const reasons = [];
-  if (!item.last_contact_at) reasons.push('접촉 기록 없음');
+  if (!item.last_contact_at) reasons.push(sentPost(item) ? '직접 대화 기록 없음' : '접촉 기록 없음');
   else {
     const days = daysBetween(kstDay(item.last_contact_at), today);
     if (days >= STALE_DAYS) reasons.push(`${days}일 접촉 없음`);
@@ -29,7 +37,9 @@ export function attention(item, today) {
 }
 
 export function sortItems(items, today) {
-  const rank = item => item.status !== 'active' ? 3 : isComplete(item) ? 2 : attention(item, today).length ? 0 : 1;
+  const rank = item => item.status !== 'active' ? 4 : isComplete(item) ? 3
+    : pendingPost(item) && !item.last_contact_at && (!item.next_action_on || item.next_action_on > today) ? 2
+    : attention(item, today).length ? 0 : 1;
   const contact = item => item.last_contact_at ? Date.parse(item.last_contact_at) : 0;
   return [...items].sort((a, b) => rank(a) - rank(b)
     || (rank(a) === 0 ? contact(a) - contact(b) : 0)
@@ -68,14 +78,17 @@ export function schedule(item, today) {
   return { on, due:!on ? 'unknown' : on < today ? 'late' : on === today ? 'today' : 'planned', reminders };
 }
 
-export function matchesCompany(item, today, { size, refresh, search, role, due, untouched }) {
+export function matchesCompany(item, today, { size, refresh, search, role, due, untouched, mailing }) {
+  if (mailing === 'members' && !isMember(item)) return false;
+  if (mailing === 'sent' && !sentPost(item)) return false;
+  if (mailing === 'pending' && !pendingPost(item)) return false;
   if (untouched && (item.last_contact_at || Number(item.contact_count) > 0)) return false;
   if (size === 'large' && !(item.employee_count >= 100)) return false;
   if (size === 'unknown' && item.employee_count != null) return false;
   if (refresh && !stale(item, today)) return false;
   if (due && schedule(item, today)?.due !== due) return false;
   const fields = { owner:[item.owner], referrer:[item.referrer], performer:item.salespeople || [] };
-  const values = fields[role] || [item.name, item.counterpart, ...(item.people || []), ...Object.values(fields).flat()];
+  const values = fields[role] || [item.name, item.info_source, item.counterpart, ...(item.people || []), ...Object.values(fields).flat()];
   return values.some(value => String(value || '').toLowerCase().includes((search || '').trim().toLowerCase())) || !search?.trim();
 }
 
@@ -178,7 +191,7 @@ function filters() {
     control.addEventListener('change', () => { criteria[key] = control.value; render(); });
     return field(label, control);
   };
-  const query = input({ type:'search', name:'search', value:criteria.search || '', placeholder:'회사·상대·이름 검색' });
+  const query = input({ type:'search', name:'search', value:criteria.search || '', placeholder:'회사·출처·이름 검색' });
   query.addEventListener('input', event => {
     if (event.isComposing) return;
     criteria.search = query.value;
@@ -188,6 +201,7 @@ function filters() {
   return el('div', { class:'ppl-filters' },
     choice('검색 범위', 'role', [['','통합 검색'],['owner','영업 담당'],['referrer','소개자'],['performer','수행자']]),
     field('검색어', query),
+    choice('명단·우편', 'mailing', [['','전체 명단'],['members','경남경총 회원사'],['sent','1차 등기 발송'],['pending','미회신 확인 필요']]),
     choice('직원 수', 'size', [['','전체 규모'],['large','100인 이상'],['unknown','규모 미상']]),
     choice('접촉 여부', 'untouched', [['','전체'],['none','미접촉 후보']]),
     choice('정보 확인', 'refresh', [['','전체 정보'],['stale','갱신 필요 · 90일 이상 또는 미확인']]),
@@ -276,11 +290,13 @@ function row(item) {
     el('div', { class:'ppl-company' },
       button(item.name, () => void openDetail(item.id), { kind:'ppl-name' }),
       crm() && el('small', { text:[item.owner ? '담당 ' + item.owner : '담당 미정', sizeLabel(item), item.referrer && '소개 ' + item.referrer].filter(Boolean).join(' · ') }),
+      sentPost(item) && el('strong', { class:'ppl-badge', text:combinedPost(item) ? '1차 등기 · 통합 발송 완료' : '1차 등기우편 발송 완료' }),
+      sentPost(item) && el('small', { text:postStatus(item) }),
       crm() && stale(item, data.today) && el('span', { class:'ppl-badge', text:'정보 갱신 필요' }),
       crm() && item.contact_people > 0 && el('small', { text:`접촉 상대 ${item.contact_people}건 · 이름·창구 기준` }),
       el('small', { text:item.last_contact_at
         ? `접촉 ${item.contact_count}회 · 마지막 ${dateText(kstDay(item.last_contact_at))}${item.last_salesperson ? ` ${item.last_salesperson}` : ''}`
-        : '접촉 0회' }),
+        : sentPost(item) ? '별도 접촉 활동 0회' : '접촉 0회' }),
       el('span', { class:'ppl-badges' },
         item.status !== 'active' && el('span', { class:'ppl-badge', text:STATUSES[item.status] }),
         complete && el('span', { class:'ppl-badge is-done', text:'완료' }),
@@ -307,6 +323,7 @@ function openDocuments(item) {
 
 export function unconfirmedLabel(item, key) {
   if (key === 'contact' && item.contact_count > 0) return '기록 있음 · 확인 전';
+  if (key === 'material' && sentPost(item)) return '등기 발송 · 단계 미확인';
   if (key === 'material' && item.kind_counts?.first_material > 0) return '발송 기록 · 수신 미확인';
   return '미착수';
 }
@@ -637,6 +654,7 @@ async function openDetail(id) {
       ...[['상태', `${STATUSES[item.status]}${item.status_note ? ` · ${item.status_note}` : ''}`],
         ['상대 창구', item.counterpart], ['다음 행동', `${item.next_action}${item.next_action_on ? ` (${item.next_action_on})` : ''}`],
         ...(crm() ? [
+          ...(sentPost(item) ? [['1차 등기우편', (combinedPost(item) ? '통합 발송 완료 · ' : '발송 완료 · ') + postStatus(item)]] : []),
           ['영업 담당', item.owner], ['소개자', item.referrer], ['직원 수', sizeLabel(item)], ['고용 상태', JOBS[item.employment_status]],
           ['타사명', item.provider], ['타사 만료일', item.provider_end_on], ['정보 출처', item.info_source], ['정보 확인일', item.verified_on],
           ['재접촉 조건', item.recontact_condition], ['접촉 상대', item.people?.join(' · ')],
