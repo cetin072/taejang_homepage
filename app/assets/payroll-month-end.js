@@ -31,7 +31,6 @@
   const today = () => new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'}).format(new Date());
   const koreaDate = value => new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'}).format(new Date(value));
   const selectedDraftRow = row => row.selected && !core.isReviewAccount(row);
-  const needsDraftInput = row => core.draftFields.some(field => String(row[field] ?? '').trim() === '');
   const savedDraftRows = rows => rows.filter(row => !core.isReviewAccount(row)).map(row => ({...row, selected:true,
     edited:new Set(core.draftFields.filter(field => String(row[field] ?? '').trim() !== ''))}));
   let activeRoot;
@@ -308,7 +307,7 @@
       const rows = confirmed ? latest.review?.reply || [] : draftRows.filter(selectedDraftRow);
       const stale = loadedCutoff && loadedCutoff !== cutoff;
       const totals = core.payTotals(rows);
-      const missing = rows.filter(needsDraftInput).length;
+      const missing = core.inputIssues(rows).length;
       const source = confirmed ? '확정 회신' : editingDraft ? '작성 중인 초안' : latest ? '저장 초안' : '초안';
       const title = build('strong',monthText(month)+' · '+source);
       const metrics = build('div',null,'pme-metrics');
@@ -331,7 +330,7 @@
       } else if (!latest || editingDraft || revisionReason !== null) {
         next = 1;
         hint = !rows.length ? '지급할 직원을 선택하세요.' : totals.invalid ? '금액 확인 '+totals.invalid+'명 · 합계 계산 보류' :
-          missing ? '입력 확인 '+missing+'명 · 사번, 금액, 산출 근거를 확인하세요.' : '지급 대상을 검토한 뒤 초안을 저장하세요.';
+          missing ? '입력 확인 '+missing+'명 · 누락 항목과 전월 정산 승인을 확인하세요.' : '지급 대상을 검토한 뒤 초안을 저장하세요.';
       } else if (selectedFile || review?.reply?.length || tab === 3 || tab === 1) {
         next = 3;
         hint = steps[3].tone === 'alert' ? '세무 회신 '+steps[3].status : '세무 회신과 발송 이후 근태를 대조하세요.';
@@ -628,7 +627,7 @@
         reviewHint.hidden = !pending.length;
         reviewHint.textContent = pending.length
           ? `선택한 직원 중 ${pending.length}명의 근태 확인이 필요합니다. 근태 열에서 날짜를 펼쳐 반차와 출퇴근 기록을 확인해 주세요.` : '';
-        selection.textContent = `지급 대상 ${selected.length}/${eligible.length}명 선택 · 입력 확인 ${selected.filter(needsDraftInput).length}명`;
+        selection.textContent = `지급 대상 ${selected.length}/${eligible.length}명 선택 · 입력 확인 ${checks.length}명`;
       };
       bulk.disabled = !eligible.length;
       bulk.addEventListener('change', () => {
