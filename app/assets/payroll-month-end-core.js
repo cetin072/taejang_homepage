@@ -190,7 +190,7 @@
       if (!state) return null;
       if (state === 'not_applicable' || state === 'unpaid_absence') continue;
       if (!(day.minutes > 0)) return null;
-      minutes += Math.min(day.minutes, day.scheduled || row.daily_hours*60, row.daily_hours*60);
+      minutes += Math.min(day.minutes, row.daily_hours*60);
     }
     const weekly = policy.calculateMonthlyWeeklyHoliday(engine, {
       employee:{employeeId,hiredAt:row.hired_on,terminatedAt:row.departed_on},

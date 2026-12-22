@@ -123,8 +123,7 @@ declare
  rpc text:=pg_get_functiondef('public.payroll_month_end(date,text,jsonb)'::regprocedure);
 begin
  if position('when day>p_cutoff then' in attendance)=0 or position('private.month_end_roster_display(canonical,true)' in rpc)=0
-    or position('if (latest.draft-' in rpc)=0 or position('attendance_check:=' in rpc)=0
-    or position('select id,day,label,case' in attendance)=0 or position('''label'',label,''minutes'',minutes' in attendance)=0 then
+    or position('if (latest.draft-' in rpc)=0 or position('attendance_check:=' in rpc)=0 then
    raise exception 'Unexpected month-end function version';
  end if;
  attendance:=replace(attendance,'when day>p_cutoff then', $part$
@@ -133,10 +132,6 @@ begin
        and status='work' and out_at is null and cout is null
        and (cin is null or in_at is not null) then '예정 근무'
      when day>p_cutoff then$part$);
- attendance:=replace(attendance,'select id,day,label,case',
-   'select id,day,label,(schedule->>''scheduled_minutes'')::numeric scheduled,case');
- attendance:=replace(attendance,'''label'',label,''minutes'',minutes',
-   '''label'',label,''minutes'',minutes,''scheduled'',scheduled');
  -- Only reuse earlier confirmed mappings or the same month's saved draft.
  attendance:=replace(attendance,'rev.payroll_month<=p_month and a.value',
    'rev.payroll_month<=p_month and (rev.payroll_month=p_month or rev.confirmed_at is not null) and a.value');
