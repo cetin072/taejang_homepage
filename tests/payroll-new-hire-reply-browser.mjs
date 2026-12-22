@@ -57,7 +57,7 @@ export async function verifyNewHireReply({rpc,admin,worker,lead,monthXlsx}) {
     const open=async()=>{
       await page.evaluate(()=>window.TaejangMonthEndPayroll.mount(document.querySelector('main'),
         {month:'2026-08',manage:true,rpc:window.localPayroll}));
-      await click(/^4 회신·확정/);
+      await page.getByRole('navigation',{name:'급여 업무 단계'}).getByRole('button',{name:/^4 회신·확정/}).click();
     };
     await open();
     await page.locator('input[type=file]').setInputFiles({name:'reply.xlsx',buffer:Buffer.from(file),
