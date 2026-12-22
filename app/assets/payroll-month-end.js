@@ -65,10 +65,14 @@
 
   function downloadDraft(month, draft, revision) {
     const bytes = core.draftWorkbook(month, draft, revision, window.TaejangAttendanceMonthlyXlsx);
+    downloadWorkbook(bytes,`태장_급여대장_${month}_초안_v${revision}.xlsx`);
+  }
+
+  function downloadWorkbook(bytes, filename) {
     const url = URL.createObjectURL(new Blob([bytes], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
     const a = build('a');
     a.href = url;
-    a.download = `태장_급여대장_${month}_초안_v${revision}.xlsx`;
+    a.download = filename;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 3000);
   }
@@ -569,7 +573,16 @@
         }),true);
         temp.disabled=loadedCutoff!==cutoff;
         controlsDraft.push(temp);
-        tools.append(temp);
+        const adviser = button('세무사 검토용 엑셀', () => update(async () => {
+          monthChanged();
+          if (!cutoff || cutoff!==loadedCutoff) throw Error('출근부를 다시 불러와 주세요.');
+          const bytes = core.adviserWorkbook(month,draftRows.filter(selectedDraftRow),cutoff,window.TaejangAttendanceMonthlyXlsx);
+          downloadWorkbook(bytes,`태장_급여대장_${month}_세무사검토용.xlsx`);
+          message('검토용 엑셀을 내려받았습니다. 신규 입사자의 미정 항목은 빈칸입니다. 초안 저장과 발송은 별도입니다.');
+        }),true);
+        adviser.disabled = loadedCutoff!==cutoff;
+        controlsDraft.push(adviser);
+        tools.append(temp,adviser);
       }
       if (saved) tools.append(button(`저장 초안 다운로드 · v${saved.revision}`, () =>
         downloadDraft(month,saved.draft,saved.revision), true));
@@ -652,7 +665,7 @@
         bulk.indeterminate = selected.length > 0 && selected.length < eligible.length;
         const checks = core.inputIssues(selected);
         const excluded = eligible.filter(r=>!r.selected).map(r=>r.name);
-        issues.textContent = [checks.length?'입력 필요 · '+checks.join(', '):'',excluded.length?'미선택 · '+excluded.join(', '):''].filter(Boolean).join(' / ');
+        issues.textContent = [checks.length?'초안 저장 전 입력 필요 · '+checks.join(', '):'',excluded.length?'미선택 · '+excluded.join(', '):''].filter(Boolean).join(' / ');
         issues.hidden = !issues.textContent;
         const pending = selected.filter(row => needsReview.has(row));
         reviewHint.hidden = !pending.length;
@@ -666,7 +679,7 @@
         change();
         syncSelection();
       });
-      body.append(build('p','당월 산출값이 없으면 계약과 근태로 예상합니다. 전월 공제·지급 참고액과 수당, 휴일, 근무시간 차이를 확인해 주세요.','pme-help'),selection,reviewHint,issues);
+      body.append(build('p','당월 입사자는 세무 사번·공제 없이도 세무사 검토용 엑셀을 받을 수 있습니다. 당월 산출값이 없으면 계약과 근태로 예상합니다. 전월 공제·지급 참고액과 수당, 휴일, 근무시간 차이를 확인해 주세요.','pme-help'),selection,reviewHint,issues);
       const editor = (row, prop, label, mode) => {
         const box = prop === 'basis' ? build('textarea') : input('text');
         box.value = row[prop] ?? '';
