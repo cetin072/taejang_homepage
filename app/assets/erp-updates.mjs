@@ -5,7 +5,7 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
 export const erpUpdates = Object.freeze([
   {
     key:'20261222-payroll-adviser', date:'2026-12-22', title:'세무사 검토용 급여대장',
-    roles:['operations_manager'], summary:'당월 입사자의 세무 사번과 공제액이 없어도 초안 저장과 엑셀 다운로드가 가능합니다. 세무 회신 대조 전에 빈칸을 채우고 다시 저장하세요.',
+    roles:['operations_manager'], summary:'당월 입사자의 세무 사번과 공제액이 없어도 초안 저장과 엑셀 다운로드가 가능합니다. 회신·확정에서 세무사 회신 엑셀을 대조하면 일치하는 신규 직원의 빈칸을 자동으로 채웁니다. 확인 후 확정하세요.',
     menu:'payroll.manage', menuLabel:'급여 관리'
   },
   {

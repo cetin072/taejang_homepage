@@ -42,7 +42,7 @@
     return {matrix, titles, periods};
   }
 
-  function parseTaxLedger(sheets, month) {
+  function parseTaxLedger(sheets, month, pending = []) {
     const {matrix, titles, periods} = taxLedger(sheets);
     const dates = new Set(titles.map(text => text.match(/지급일\s*[:：]\s*(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일/))
       .filter(Boolean).map(m => m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0')));
@@ -75,6 +75,9 @@
       const earnings = amounts(taxEarnings);
       const deductions = amounts(taxDeductions);
       const gross = amountAt(2,9,'지급합계');
+      if (blank(cell(1,15)) && pending.some(r=>blank(r.deduction) && compact(r.name)===compact(name))) {
+        throw Error(name+' 회신 공제합계가 비어 있습니다. 공제가 없으면 0원을 명시한 회신을 사용하세요.');
+      }
       const deduction = amountAt(1,15,'공제합계',true);
       const net = amountAt(2,15,'차인지급액');
       if (gross - deduction !== net || gross !== sum(earnings) || deduction !== sum(deductions)) {
@@ -377,7 +380,17 @@
     return result.sort((a, b) => Number(a.status === '일치') - Number(b.status === '일치'));
   }
 
-    function pendingTax(row) {
+  function reviewRows(rows, review) {
+    return rows.map(row => {
+      const tax = review?.auto_tax?.[row.employee_id];
+      return {...row,
+        tax_id:row.tax_id ?? tax?.tax_id,
+        deduction:row.deduction ?? tax?.deduction,
+        ...review?.changes?.[row.employee_id]};
+    });
+  }
+
+  function pendingTax(row) {
     return blank(row.tax_id) || blank(row.deduction);
   }
 
@@ -477,7 +490,7 @@
       return days.pending || days.priorPending;
     }).length;
     const differences = !confirmed && latest && review?.reply && !revisionStarted
-      ? compare(latest.draft.rows.map(row => ({...row,...review.changes?.[row.employee_id]})),review.reply)
+      ? compare(reviewRows(latest.draft.rows,review),review.reply)
         .filter(row => row.status !== '일치').length : 0;
     const stage = (label,status,tone='wait') => ({label,status,tone});
     return [
@@ -503,7 +516,7 @@
     ];
   }
 
-  const api = { draftPayload, pendingTax, progressRows, restoreProgress, settlementBasis, forecast, inputIssues, decide, previewPriorLedger, inDraftOrder, payTotals, payChanges, payrollProgress, parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
+  const api = { reviewRows, draftPayload, pendingTax, progressRows, restoreProgress, settlementBasis, forecast, inputIssues, decide, previewPriorLedger, inDraftOrder, payTotals, payChanges, payrollProgress, parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
     draftFields, attendanceSummary, previousMonth, compare, monthEnd, won, compact, taxId, draftWorkbook, adviserWorkbook };
   root.TaejangMonthEndPayrollCore = api;
   if (typeof module !== 'undefined') module.exports = api;
