@@ -740,7 +740,6 @@
       const source = build('div', null, 'pme-actions pme-import');
       source.append(field(review ? '회신 파일 교체' : '세무사 회신 엑셀',file),loadReply,build('span','당월 · XLSX / XLS · 최대 4MB','pme-help'));
       body.append(source,pending);
-      if (review?.filename) body.append(build('p','대조 중 · '+review.filename,'pme-help'));
       updatePending();
       if (!review) return;
       const expected = saved.draft.rows.map(row => ({...row,...review.changes[row.employee_id]}));
