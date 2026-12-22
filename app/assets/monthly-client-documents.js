@@ -2,7 +2,6 @@
 (() => {
   'use strict';
   const CAPABILITY = 'monthly_client_documents.manage';
-  const ids = ['beomhan', 'samhyeon', 'cheongwoo-bj', 'hyundai-bng-steel'];
   const el = (tag, value = '', className = '') => {
     const node = document.createElement(tag);
     if (value !== undefined && value !== null) node.textContent = String(value);
@@ -40,7 +39,7 @@
   };
   let root, statusNode, state, record = null, revision = 0, savedFingerprint = '', activeMonthKey = '', loadSequence = 0,
     busy = false, emailState = null, performanceReady = false;
-  let outputSelection = new Set(ids);
+  let outputSelection = new Set();
   const emailDrafts = new Map();
   let authoritySequence = 0, singleDocuments = null;
 
@@ -76,8 +75,17 @@
     }
     common.noticeTextRevision=1;
   }
+  // A registered client joins from its start month; startMonth itself is never saved in a month.
+  function monthDefaults(defaults, year, month) {
+    return defaults.filter(company => !company.startMonth || company.startMonth <= monthKey(year, month))
+      .map(({ startMonth, ...company }) => ({ ...company, enabled: true, override: company.override ?? '', note: '' }));
+  }
   function defaultsToMonth(defaults, year, month) {
-    return { common: commonFromDefaults(year, month), companies: defaults.map(company => ({ ...company, enabled: true, override: company.override ?? '', note: '' })) };
+    return { common: commonFromDefaults(year, month), companies: monthDefaults(defaults, year, month) };
+  }
+  function addedCompanies() {
+    if (!record || record.status === 'confirmed') return [];
+    return state.companies.filter(company => !record.payload?.companies?.some(item => item.id === company.id));
   }
   function report(message, error = false) {
     if (!currentCapability() || !statusNode?.isConnected) return;
@@ -92,7 +100,7 @@
   }
   function friendlyError(error) {
     const message = error?.message || String(error);
-    const guidance = {REVISION_CONFLICT:'다른 곳에서 수정했습니다. 월을 다시 열어 주세요.',REQUIRED_WORK_DESCRIPTION:'수행 내용을 입력해 주세요.',INVALID_SERVICE_DATE:'모든 수행일을 올바른 날짜로 입력해 주세요.',INVALID_SERVICE_DATES:'수행일의 중복과 순서를 확인해 주세요.',REQUIRED_SERVICE_DATES:'추가한 수행일을 입력하거나 빈 칸을 삭제해 주세요.',INVALID_DOCUMENT_DATE:'문서 작성일을 입력해 주세요.',REQUIRED_ACTUAL_PERFORMANCE_DATES:'결과 서류를 만들려면 실제 수행일을 입력해 주세요.',UNCONFIRMED_ACTUAL_PERFORMANCE_DATES:'불러온 날짜가 실제 수행일인지 확인해 주세요.',INVALID_BUNDLE_ISSUE_DATE:'합본 공문 발행일을 직접 선택해 주세요.',BUNDLE_ISSUE_BEFORE_PERFORMANCE:'합본 공문 발행일은 마지막 실제 수행일과 같거나 그 이후여야 합니다.',DOCUMENT_LAYOUT_LIMIT:'3쪽 양식 범위를 넘었습니다. 초안은 보존되며 내용 검토 후 확정·출력할 수 있습니다.'};
+    const guidance = {INVALID_COMPANIES:'이 달에 참여하는 회사 구성이 바뀌었습니다. 화면을 새로고침한 뒤 월을 다시 열어 저장해 주세요.',COMPANY_ID_MISMATCH:'이 달에 참여하는 회사 구성이 바뀌었습니다. 화면을 새로고침한 뒤 월을 다시 열어 저장해 주세요.',INVALID_COMPANY_DEFAULTS:'회사 기본값을 저장하지 못했습니다. 입력값을 확인하고, 새 회사가 등재됐다면 화면을 새로고침해 주세요.',REVISION_CONFLICT:'다른 곳에서 수정했습니다. 월을 다시 열어 주세요.',REQUIRED_WORK_DESCRIPTION:'수행 내용을 입력해 주세요.',INVALID_SERVICE_DATE:'모든 수행일을 올바른 날짜로 입력해 주세요.',INVALID_SERVICE_DATES:'수행일의 중복과 순서를 확인해 주세요.',REQUIRED_SERVICE_DATES:'추가한 수행일을 입력하거나 빈 칸을 삭제해 주세요.',INVALID_DOCUMENT_DATE:'문서 작성일을 입력해 주세요.',REQUIRED_ACTUAL_PERFORMANCE_DATES:'결과 서류를 만들려면 실제 수행일을 입력해 주세요.',UNCONFIRMED_ACTUAL_PERFORMANCE_DATES:'불러온 날짜가 실제 수행일인지 확인해 주세요.',INVALID_BUNDLE_ISSUE_DATE:'합본 공문 발행일을 직접 선택해 주세요.',BUNDLE_ISSUE_BEFORE_PERFORMANCE:'합본 공문 발행일은 마지막 실제 수행일과 같거나 그 이후여야 합니다.',DOCUMENT_LAYOUT_LIMIT:'3쪽 양식 범위를 넘었습니다. 초안은 보존되며 내용 검토 후 확정·출력할 수 있습니다.'};
     if (guidance[message]) return guidance[message];
     return message.includes('MONTH_ALREADY_EXISTS') ? '이미 저장된 월입니다. 저장된 월 불러오기를 사용하세요.' : (/[A-Z]{2,}_/.test(message)?'입력 내용과 저장 상태를 확인해 주세요.':message);
   }
@@ -195,7 +203,7 @@
     const blob = await window.MonthlyClientDocumentDocx.createDocx({ template: assets.template, packageBytes: assets.packageBytes,
       common: state.common, companies, type: 'blob' });
     if (request !== authoritySequence || !currentCapability() || !root?.isConnected) return;
-    const filename = window.MonthlyClientDocumentDocx.filename(state.common, companies);
+    const filename = window.MonthlyClientDocumentDocx.filename(state.common, companies, state.companies.length);
     const url = URL.createObjectURL(blob); const anchor = el('a'); anchor.href = url; anchor.download = filename;
     document.body.append(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
     report(`워드 파일을 만들었습니다. ${filename}`);
@@ -399,7 +407,7 @@
     return Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('');
   }
   async function original(company,step,hash,valid,blob){
-    if(!valid() || !ids.includes(company.id) || ![1,2].includes(step) || !/^[a-f0-9]{64}$/.test(hash))throw Error();
+    if(!valid() || !state.companies.some(c=>c.id===company.id) || ![1,2].includes(step) || !/^[a-f0-9]{64}$/.test(hash))throw Error();
     const app=window.TaejangApp,config=app.getConfig(),token=app.getSession()?.access_token;
     if(!token)throw Error();
     const path=['monthly-client-documents','sent',activeMonthKey,company.id,revision,step,hash+'.pdf'].join('/');
@@ -1241,6 +1249,11 @@
       else await change();
     };
     top.append(picker,el('p',record?(locked?'확정된 월':'작성 중'):monthSource,'mcd-status-line'));
+    const added=addedCompanies();
+    if(added.length){
+      const notice=el('p','저장 안 됨 · 이 달부터 참여하는 회사('+added.map(c=>c.key).join(', ')+')의 기본값을 추가했습니다. 회사 정보를 확인하고 저장한 뒤 확정해 주세요.','mcd-warning');
+      notice.dataset.mcdAdded='1';notice.setAttribute('role','status');top.append(notice);
+    }
     const tabs=el('nav',undefined,'mcd-tabs');tabs.setAttribute('aria-label','입력 구분');
     for(const [key,label] of [['common','공통 입력'],...state.companies.map(c=>[c.id,c.key])]){
       const tab=button(label,()=>{selectedTab=key;render();});tab.setAttribute('aria-pressed',String(selectedTab===key));tabs.append(tab);
@@ -1341,7 +1354,7 @@
     const data = await rpc('monthly_client_documents_get');
     performanceReady = data.performanceVersion === 2;
     state = { defaults: data.defaults || [], defaultsDraft: (data.defaults || []).map(item => ({ ...item })), history: data.months || [], common: null, companies: null };
-    if (!ids.every(id => state.defaults.some(item => item.id === id))) throw new Error('회사 기본값을 불러오지 못했습니다.');
+    if (!state.defaults.length) throw new Error('회사 기본값을 불러오지 못했습니다.');
     const today = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Seoul',year:'numeric',month:'2-digit'}).format(new Date());
     const requestedMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(selection.month || '') && Number(selection.month.slice(0,4)) >= 2000;
     const [year, month] = (requestedMonth ? selection.month : today).split('-').map(Number);
@@ -1405,10 +1418,14 @@
       record = result || null; revision = Number(record?.revision || 0);
       state.common = { ...commonFromDefaults(year,month), ...values.common, year, month, extras: Array.isArray(values.common.extras) ? values.common.extras : [] };
       if (performanceReady && (!record || record.status !== 'confirmed' || record.templateVersion === 'client-template-2')) enablePerformanceInputs();
-      state.companies = ids.map(id => ({ ...state.defaults.find(item=>item.id===id), ...(values.companies || []).find(item=>item.id===id), enabled: (values.companies || []).find(item=>item.id===id)?.enabled ?? true }));
-      outputSelection = new Set(state.companies.filter(company => company.enabled).map(company => company.id));
+      const defaults = monthDefaults(state.defaults, year, month);
+      state.companies = (values.companies || []).map(company => ({ ...defaults.find(item => item.id === company.id), ...company, enabled: company.enabled ?? true }));
       activeMonthKey = monthKey(year, month);
       savedFingerprint = fingerprint();
+      // Drafts saved before a client joined show it as an unsaved addition. Confirmed months stay as saved.
+      if (record?.status !== 'confirmed') state.companies.push(...window.MonthlyClientDocumentCore.missingCompanies(state.companies, defaults));
+      outputSelection = new Set(state.companies.filter(company => company.enabled).map(company => company.id));
+      if (!state.companies.some(company => company.id === selectedTab)) selectedTab = 'common';
       if(performanceReady && year===2026 && month===12 && record && record.status!=='confirmed'){
         restoreDecemberNotice(state.common);
       }

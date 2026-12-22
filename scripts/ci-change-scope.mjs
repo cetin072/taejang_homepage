@@ -66,6 +66,8 @@ register('sales', `
 register('sales', `
   app/assets/erp-parent-pipeline.mjs app/assets/erp-parent-pipeline.css tests/helpers/erp-parent-pipeline-db.mjs
   tests/erp-parent-pipeline-isolated.mjs tests/erp-parent-pipeline-browser.mjs
+  tests/helpers/erp-parent-browser-server.mjs
+  tests/erp-parent-register-isolated.mjs tests/erp-parent-register-browser.mjs
 `);
 register('monthly', `
   app/assets/monthly-client-documents.js app/assets/monthly-client-documents.css

@@ -156,7 +156,14 @@ test('DOCX generation replaces every token and does not mix companies in single-
     for (const company of companies) assert.ok(allXml.includes(company.name));
     assert.equal((allXml.match(/<w:sectPr/g) || []).length, 12, 'four C/Q/R groups preserve 12 document sections');
     assert.doesNotMatch(allXml, /\{\{\w+\}\}/);
-    assert.equal(docx.filename(common(), companies), '26년 9월_모회사 4사 전체_공문+견적서+결과보고서.docx');
+    assert.equal(docx.filename(common(), companies, 4), '26년 9월_모회사 4사 전체_공문+견적서+결과보고서.docx');
+    const added = { ...companies[1], id: 'parent-00000000-0000-4000-8000-000000000005', key: 'E사', name: '가상마 주식회사', seq: 5 };
+    assert.equal(docx.filename(common(), [...companies, added], 5), '26년 9월_모회사 5사 전체_공문+견적서+결과보고서.docx');
+    const partial = docx.filename(common(), companies, 5);
+    assert.doesNotMatch(partial, /전체/, 'four of five companies must never be labelled as all');
+    for (const company of companies) assert.ok(partial.includes(company.key));
+    assert.equal(core.calculate(common(), added).companyId, added.id);
+    assert.throws(() => core.calculate(common(), { ...added, id: 'parent-new' }), /INVALID_COMPANY/);
     const october = { ...common(), month: 10, docDate: '2026-10-30', perfDate: '2026-10-20', extras: [] };
     const octoberBuffer = await docx.createDocx({ JSZip, template, packageBytes, common: october, companies, type: 'nodebuffer' });
     const octoberZip = await JSZip.loadAsync(octoberBuffer);

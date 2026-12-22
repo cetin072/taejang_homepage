@@ -4,6 +4,16 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261222-parent-crm', date:'2026-12-22', title:'모회사 영업 이력과 다음 연락', roles:['operations_manager'],
+    summary:'회사별 소개자·영업 담당과 활동별 수행자를 구분해 기록하세요. 소개·보고·인계는 접촉 횟수와 마지막 접촉일에서 제외됩니다. 직원 수 100인 이상인 회사를 따로 볼 수 있습니다. 미확인 정보나 확인 후 90일이 지난 정보를 다시 확인하세요. 보류 회사는 타사 계약 만료 30일 전부터 재접촉 대상에 표시됩니다. 다음 연락 내용과 날짜를 남겨 주세요.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'
+  },
+  {
+    key:'20261222-parent-register', date:'2026-12-22', title:'완료 회사를 월간 용역 서류에 등재', roles:['operations_manager'],
+    summary:'모회사 유치 현황의 완료 회사에서 ‘월간 용역 서류에 등재’를 누르고 약칭·지분·인원 한도·지급일수·시작 월을 확인하세요. 시작 월부터 공문·견적서·결과보고서 대상에 들어가며, 확정했거나 발송이 진행된 달은 바뀌지 않습니다. 이미 저장해 둔 시작 월 이후 초안을 열면 새 회사가 ‘저장 안 됨’으로 추가되니 확인하고 저장하세요.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'
+  },
+  {
     key:'20261222-parent-pipeline', date:'2026-12-22', title:'모회사 유치 현황 화면', roles:['operations_manager'],
     summary:'고객·영업관리에서 회사별 유치 단계와 영업자 활동을 기록합니다. 계약 완료·주식대금 입금·주주명부 등재가 모두 확인되면 완료입니다. 14일 이상 접촉이 없거나 다음 행동이 없는 회사가 먼저 표시됩니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'

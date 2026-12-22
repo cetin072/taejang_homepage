@@ -161,6 +161,7 @@ export function mountSimulator(root,common,companies,allowed){
   const base=companies.map(c=>projectCompany(common,c));
   const active=base.map((b,i)=>companies[i].enabled?b.appliedHeadcount:0);
   const existing=companies.map(c=>esc(c.name));
+  const existingLabel='기존 '+existing.length+'개사';
   const amountIds=new Set(['capital','rate0','rate1','rate2','rate3','baseline','price','overhead','income','welfare','material','reserve','extraLabor',...fixedItems.map(a=>a[0])]);
   const fields=rows=>rows.map(([id,label,value,max=100000000,step=1,min=0])=>{
     const amount=amountIds.has(id);
@@ -199,7 +200,7 @@ export function mountSimulator(root,common,companies,allowed){
       <p class="ps-feedback" role="status"></p>
     </header>
     <section class="mcd-panel">
-      <div class="ps-bar"><h3><i>01</i> 기존 4개사 현황</h3><small>${sourceMonth} · 자동 계산</small></div>
+      <div class="ps-bar"><h3><i>01</i> ${existingLabel} 현황</h3><small>${sourceMonth} · 자동 계산</small></div>
       <div id="now" aria-live="polite"></div>
       <details id="employees"><summary>기존 직원과 산입 근거 <b id="empBadge"></b></summary>
         <div id="creditMath" class="live"></div>
@@ -231,7 +232,7 @@ export function mountSimulator(root,common,companies,allowed){
     </section>
     <section class="mcd-panel" id="candidates">
       <div class="ps-bar"><h3><i>02</i> 모회사별 산입 목표</h3><button type="button" class="button ps-add">＋ 신규 회사</button></div>
-      <details><summary>기존 4개사 목표 수정 <b id="targetBadge"></b></summary>
+      <details><summary>${existingLabel} 목표 수정 <b id="targetBadge"></b></summary>
               ${existing.map((name,i)=>`<div class="ps-existing"><div><b>${name}</b><p>현재 ${active[i]}명 · 지분 ${companies[i].share}%</p><span class="live" id="fee${i}"></span></div>${fields([head('target'+i,name+' 목표 (명)',active[i])])}</div>`).join('')}
       <div class="accent" id="fees"></div></details>
 
@@ -259,7 +260,7 @@ export function mountSimulator(root,common,companies,allowed){
       <div id="quickCash" class="live"></div>
     </section>
     <p class="ps-error" role="alert"></p>
-    <div id="compare"><h3><i>04</i> 채용안 비교</h3><p>금액은 같은 연도에 기존 4개사를 유지할 때와 비교한 월 세전이익 증감입니다.</p></div>
+    <div id="compare"><h3><i>04</i> 채용안 비교</h3><p>금액은 같은 연도에 ${existingLabel}를 유지할 때와 비교한 월 세전이익 증감입니다.</p></div>
     <div class="ps-options"></div>
     <details class="mcd-panel ps-manual"><summary>직접 설정 · 추가 채용과 회사별 지분</summary>
       <p>자동 배정을 직접 변경할 때만 사용합니다. 총 채용 수에는 유형별 필수 인원이 포함됩니다.</p><div class="ps-grid">${fields([['hires','추가 채용 총인원 (명)',0,200],...existing.map((name,i)=>['share'+i,name+' (%)',0,100,.01])])}</div>
@@ -446,7 +447,7 @@ export function mountSimulator(root,common,companies,allowed){
       find('#fee'+i).textContent=byName['target'+i].validity.valid?'현재 '+won(old)+' → 목표 '+won(v*x.price)+' · 차이 '+won(v*x.price-old):'목표를 입력하세요';
     });
     find('#targetBadge').textContent=sum(active)+'명 → '+sum(targets)+'명';
-    find('#fees').textContent='기존 4개사 목표 월매출 '+won(sum(targets)*x.price)+' · 기준 대비 '+won(sum(targets)*x.price-x.baseline);
+    find('#fees').textContent=existingLabel+' 목표 월매출 '+won(sum(targets)*x.price)+' · 기준 대비 '+won(sum(targets)*x.price-x.baseline);
     const shareInputs=existing.map((_,i)=>byName['share'+i]);
     rows.forEach(({id,card,label,fallback,name,result},i)=>{
       const title=name.value.trim()||fallback;
@@ -548,9 +549,9 @@ export function mountSimulator(root,common,companies,allowed){
       ${cash.html}
       <section class="mcd-panel" id="profit">
         <div class="ps-bar"><h3>${year}년 월 손익 비교</h3><small>${titles[selected]} · 원 / 월</small></div>
-        <div class="hero"><div>기존 4개사 대비 월 세전이익 <b>${m.profit>0?'증가':m.profit<0?'감소':'변동 없음'}</b>
+        <div class="hero"><div>${existingLabel} 대비 월 세전이익 <b>${m.profit>0?'증가':m.profit<0?'감소':'변동 없음'}</b>
         <strong>${sign(m.profit)}</strong></div><div>연간 세전이익 증감<strong>${sign(annual)}</strong></div></div>
-        <table class="pl"><thead><tr><th>구분</th><th>기존 4개사</th><th>변경 후</th><th>증감</th></tr></thead><tbody>
+        <table class="pl"><thead><tr><th>구분</th><th>${existingLabel}</th><th>변경 후</th><th>증감</th></tr></thead><tbody>
         ${line('용역 매출',x.baseline,m.sales)}
         ${line('고용장려금',b.budget.amount,m.budget.amount)}
         ${line('인건비',laborNow,laborNow+m.n*labor,true)}
@@ -575,7 +576,7 @@ export function mountSimulator(root,common,companies,allowed){
     output.querySelectorAll('[data-report]').forEach(btn=>btn.onclick=()=>openReport(btn.dataset.report));
     openIds.forEach(id=>{const d=output.querySelector('#'+id);if(d)d.open=true});
     latestReport={year,title:titles[selected],period,sourceMonth,monthProfit:b.profit,
-      laborNow,labor,unitCost:w.cost,base:b,model:m,x,cash,targets,
+      laborNow,labor,unitCost:w.cost,base:b,model:m,x,cash,targets,existingLabel,
       // Use plain text, never serialized form markup or payroll data.
       names:[...companies.map(c=>c.name),...rows.map(r=>r.name.value.trim()||r.fallback)]};
     outputButtons.forEach(button=>button.disabled=false);
@@ -630,7 +631,7 @@ export function mountSimulator(root,common,companies,allowed){
 
 // One isolated report for paper and the browser's PDF destination.
 function reportHtml(data){
-  const {x,base:b,model:m,cash,sourceMonth,title,year,names,targets,unitCost,laborNow,labor}=data;
+  const {x,base:b,model:m,cash,sourceMonth,title,year,names,targets,unitCost,laborNow,labor,existingLabel}=data;
   const esc=window.MonthlyClientDocumentCore.esc;
   const money=n=>Math.round(n).toLocaleString('ko-KR');
   const signed=n=>(n>0?'+':'')+money(n);
@@ -648,8 +649,8 @@ function reportHtml(data){
   const change=(label,v,z)=>[label,money(v),money(z),signed(z-v)];
   let html=sheet(1,'모회사 참여에 따른 월 손익',`
     ${cards([['변경 후 월 세전이익',won(b.profit+m.profit)],['월 세전이익 증감',sign(m.profit)],['연간 세전이익 증감',sign(m.profit*12)]])}
-    <h2>기존 4개사 유지와 변경안 비교</h2>
-    ${table(['월 손익','기존 4개사','변경 후','증감'],[
+    <h2>${existingLabel} 유지와 변경안 비교</h2>
+    ${table(['월 손익',existingLabel,'변경 후','증감'],[
       change('용역 매출',x.baseline,m.sales),change('고용장려금',b.budget.amount,m.budget.amount),
       change('인건비',laborNow,laborNow+m.n*labor),
       change('운영비',b.ops,b.ops+m.n*(unitCost-labor)),
