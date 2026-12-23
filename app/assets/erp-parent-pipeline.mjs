@@ -125,6 +125,7 @@ export const errorText = error => ERRORS[String(error?.message || '').match(/ERP
 
 let criteria = {};
 let selectedId, panelTab;
+let mobileList;
 const GROUPS = { all:'전체', active:'협의 진행', mail:'우편 후속', paused:'보류·종료', ready:'등재 대기', pending:'미회신' };
 const ready = item => item.status === 'active' && isComplete(item);
 const isShortcut = () => filter === 'ready' || filter === 'pending';
@@ -181,7 +182,8 @@ export async function mountParentPipeline(container) {
   observer.observe(container, { childList:true });
   criteria = {};
   selectedId = null;
-  panelTab = 'materials';
+  mobileList = null;
+  panelTab = 'activity';
   data = null; dialog = null; dirty = false; saving = false; outdated = false; filter = 'active';
   container.replaceChildren(root);
   const id = new URLSearchParams(window.location.search).get('compensation');
@@ -369,14 +371,33 @@ function renderWorkspace(items) {
   };
   const panel = el('aside', { class:'ppl-panel', tabindex:'-1', 'aria-label':'선택 회사' });
   const board = el('div', { class:'ppl-table' });
+  function returnToList() {
+    panel.classList.remove('is-detail');
+    if (mobileList) {
+      board.scrollTop = mobileList.top;
+      for (const [node,top] of mobileList.scrolls) node.scrollTop = top;
+    }
+    mobileList = null;
+    board.querySelector('[aria-pressed="true"]')?.focus({ preventScroll:true });
+  }
   function choose(item, scroll) {
     const current = board.querySelector('[aria-pressed="true"]');
     current?.setAttribute('aria-pressed','false');
+    if (selectedId !== item.id) panelTab = 'activity';
     selectedId = item.id;
     board.querySelector(`[data-company="${item.id}"]`).setAttribute('aria-pressed','true');
-    if (current?.dataset.company !== item.id) void showPanel(panel, item);
-    else if (panel.querySelector('.ppl-fold[aria-expanded="false"]')) panel.querySelector('.ppl-fold').click();
-    if (scroll && panel.getBoundingClientRect().top >= board.getBoundingClientRect().bottom) {
+    const mobile = getComputedStyle(panel).getPropertyValue('--ppl-mobile').trim() === '1';
+    if (!mobile || mobileList?.id !== item.id) mobileList = null;
+    if (scroll && mobile) {
+      const scrolls = [];
+      for (let node = root.parentElement; node; node = node.parentElement) {
+        if (node.scrollHeight > node.clientHeight) scrolls.push([node,node.scrollTop]);
+      }
+      mobileList = { id:item.id, top:board.scrollTop, scrolls };
+    }
+    panel.classList.toggle('is-detail', Boolean(mobileList));
+    if (current?.dataset.company !== item.id) void showPanel(panel, item, returnToList);
+    if (mobileList) {
       panel.focus({ preventScroll:true });
       panel.scrollIntoView({ block:'start' });
     }
@@ -386,14 +407,14 @@ function renderWorkspace(items) {
     ...list.map(item => workspaceRow(item, () => choose(item,true))));
   const summary = el('details', { class:'ppl-help' },
     el('summary', { text:`회사 ${sum.companies}곳 · 접촉 ${sum.contacts}회 · 접촉 상대 ${sum.people}건 · 사용법` }),
-    el('p', { text:'접촉 상대는 회사별 이름·창구 기준입니다. 회사를 선택하고 활동 탭에서 단계와 다음 일정을 기록하세요.' }),
+    el('p', { text:'접촉 상대는 회사별 이름·창구 기준입니다. 회사를 선택하고 더보기에서 단계를 편집하거나 다음 할 일에서 일정을 변경하세요.' }),
     el('p', { text:'계약·입금·주주명부는 순서에 관계없이 모두 확인해야 완료됩니다. 월간 용역 서류 등재는 별도입니다.' }),
     el('p', { text:'등기 발송은 담당자 수신이나 회신을 뜻하지 않습니다. 등재 대기는 협의 진행에, 종료 회사는 보류에 포함됩니다.' }));
   root.querySelector('.ppl-results').replaceChildren(
     el('div', { class:'ppl-groups', role:'group', 'aria-label':'진행 그룹' }, ...Object.entries(GROUPS).map(groupButton)),
     (filter === 'mail' || filter === 'pending' || criteria.mailing === 'pending') ?
       el('p', { class:'ppl-hint', text:'미회신은 1차 등기 발송 후 자료 확인·회신 기록이 없는 회사입니다. 우편 후속은 그중 직접 접촉이나 다른 단계 진행이 없는 진행 회사입니다.' }) : '',
-    filter === 'ready' ? el('p', { class:'ppl-hint', text:'협의 진행 중 계약·입금·주주명부가 모두 확인된 회사입니다. 활동 탭에서 월간 용역 서류에 등재하세요.' }) : '',
+    filter === 'ready' ? el('p', { class:'ppl-hint', text:'협의 진행 중 계약·입금·주주명부가 모두 확인된 회사입니다. 회사 패널에서 월간 용역 서류에 등재하세요.' }) : '',
     el('div', { class:'ppl-desk' },
       el('div', { class:'ppl-left' },
         el('div', { class:'ppl-bar' },
@@ -411,7 +432,7 @@ function renderWorkspace(items) {
         list.length ? board : el('p', { class:'ppl-empty', text:'표시할 회사가 없습니다.' }), summary),
       list.length > 0 && panel));
   if (list.length) choose(list.find(i => i.id === selectedId) || list[0],false);
-  else selectedId = null;
+  else { selectedId = null; mobileList = null; }
 }
 
 function marker(state) {
@@ -440,83 +461,157 @@ function workspaceRow(item, onclick) {
       el('b', { class:plan?.due === 'late' ? 'is-late' : '', text:date ? dateText(date) : '—' }), el('small', { text:action })));
 }
 
-async function showPanel(panel, selected) {
+const taskTypes = { general:'일반', internal:'내부 확인', confirmed:'고객 약속', tentative:'미확정' };
+const taskPrefixes = { general:'[일반] ', internal:'[내부 확인] ', confirmed:'[고객 약속 확정] ', tentative:'[미확정] ' };
+
+function taskInfo(action = '') {
+  const text = action || '';
+  const prefix = text.match(/^\[(일반|내부 확인|내부 재확인 추천일 · 약속 아님|고객 약속 확정|고객 확정|일정 확정|약속 확정|확정|미확정)\]\s*/)?.[0] || '';
+  const type = prefix.startsWith('[일반]') ? 'general'
+    : prefix.startsWith('[내부') ? 'internal'
+    : prefix && !prefix.startsWith('[미확정]') ? 'confirmed'
+    : /미확정|방문\s*희망|희망일|잠정/.test(text) ? 'tentative'
+    : /내부.*추천|약속 아님|추천\s*일정/.test(text) ? 'internal' : 'general';
+  const label = type === 'internal' ? (prefix.startsWith('[내부 확인]') ? '내부 확인' : '내부 추천')
+    : type === 'confirmed' ? (prefix.includes('고객') ? '고객 약속 확정' : '확정') : taskTypes[type];
+  return { type, label, prefix, action:text.slice(prefix.length) };
+}
+
+function editSchedule(item, complete = false) {
+  const { party_id, name, status, status_note, counterpart, memo } = item;
+  const task = taskInfo(item.next_action);
+  const category = select('task_type', Object.entries(taskTypes), task.type);
+  const action = area({ name:'next_action', required:true, rows:3, maxlength:500 },task.action);
+  const prefix = () => category.value === task.type ? task.prefix : taskPrefixes[category.value];
+  function validateAction() {
+    action.setCustomValidity(!action.value.trim() ? '다음 행동을 입력하세요.' :
+      (prefix() + action.value).length > 500 ? '일정 종류를 포함해 500자까지 입력할 수 있습니다.' : '');
+  }
+  category.addEventListener('change', validateAction);
+  action.addEventListener('input', validateAction);
+  const date = input({ type:'date', name:'next_action_on', value:item.next_action_on || '', required:true });
+  const label = complete ? '할 일 완료' : '일정 변경';
+  openDialog(`${name} · ${label}`, form(complete ? '완료 처리' : '일정 저장', complete ? [
+    el('strong', { class:'is-wide', text:[item.next_action_on,item.next_action].filter(Boolean).join(' · ') }),
+    el('p', { class:'ppl-hint is-wide', text:'저장된 다음 행동과 날짜를 지웁니다. 접촉 이력과 진행 단계는 바뀌지 않으며 자동 알림은 남을 수 있습니다.' })
+  ] : [
+    field('일정 종류', category, true),
+    el('small', { class:'is-wide', text:'상대와 일정을 확정한 경우에만 고객 약속을 선택하세요.' }),
+    field('다음 행동', action, true),
+    field('다음 날짜', date), quickDates(date)
+  ], values => rpc('erp_sales_parent_save', { p_id:item.id, p_revision:item.revision,
+    p_data:{ party_id, name, status, status_note, counterpart, memo,
+      next_action:complete ? '' : prefix() + values.next_action, next_action_on:complete ? null : values.next_action_on } })));
+}
+
+function nextTask(item) {
+  const plan = schedule(item, data.today);
+  if (!plan) return null;
+  const stored = Boolean(item.next_action || item.next_action_on);
+  const task = taskInfo(item.next_action);
+  return el('section', { class:'ppl-todo' },
+    el('div', { class:'ppl-task-head' }, el('strong', { text:'다음 할 일' }),
+      stored && el('span', { class:'ppl-badge', text:task.label }),
+      data.can_write && el('div', { class:'ppl-actions' },
+        button(stored ? '일정 변경' : '일정 등록', () => editSchedule(item), { class:'ppl-log' }),
+        stored && button('완료', () => editSchedule(item,true), { class:'ppl-log' }))),
+    stored ? el('p', {}, el('b', { class:item.next_action_on && item.next_action_on < data.today ? 'is-late' : '',
+      text:item.next_action_on ? dateText(item.next_action_on) : '날짜 미정' }), ' ', task.action || '행동 미정')
+      : !plan.on && el('p', { text:'등록된 일정이 없습니다.' }),
+    ...plan.reminders.map(text => el('small', { text:'내부 추천 · ' + text })));
+}
+
+async function showPanel(panel, selected, returnToList) {
+  const back = button('목록으로', returnToList, { class:'ppl-return ppl-log' });
   const loading = el('p', { role:'status', text:'회사 정보를 불러오는 중…' });
-  panel.replaceChildren(loading);
+  panel.replaceChildren(back, loading);
   panel.scrollTop = 0;
   let detail;
   try { detail = await rpc('erp_sales_parent_detail', { p_id:selected.id }); }
   catch {
-    if (loading.isConnected) panel.replaceChildren(el('p', { role:'alert', text:'회사 정보를 불러오지 못했습니다.' }),
-      button('다시 시도', () => showPanel(panel, selected)));
+    if (loading.isConnected) panel.replaceChildren(back, el('p', { role:'alert', text:'회사 정보를 불러오지 못했습니다.' }),
+      button('다시 시도', () => showPanel(panel, selected, returnToList)));
     return;
   }
   if (!loading.isConnected) return;
   const item = detail.prospect;
-  const plan = schedule(item, data.today);
-  const last = detail.activities[0];
   const phase = STAGES.find(s => item.stages?.[s.key]?.state === 'progress');
-  const next = [item.next_action_on,item.next_action].filter(Boolean).join(' · ');
   const materials = el('div', { class:'ppl-materials' });
   const activity = el('div', { class:'ppl-activity' },
-    data.can_write && el('div', { class:'ppl-actions' },
-      button('인계 기록', () => openActivity(item,'handoff')), button('정보 수정', () => openCompany(item))),
-    el('p', { class:'ppl-hint', text:[item.owner ? '실무 담당 ' + item.owner : '영업 담당 미정', item.referrer && '소개자 ' + item.referrer, item.reward_candidate && '영업비 대상(약정 전) ' + item.reward_candidate,
-      sizeLabel(item), stale(item,data.today) && '정보 갱신 필요'].filter(Boolean).join(' · ') }),
-    item.status_note && el('p', { text:STATUSES[item.status] + ' · ' + item.status_note }),
-    postalHistory(item, detail.activities),
-    el('div', { class:'ppl-badges' }, ...attention(item,data.today).map(text => el('span', { class:'ppl-badge is-warn', text }))),
-    el('h4', { text:'진행 상태' }),
-    el('div', { class:'ppl-stages' }, ...STAGES.map(stage => stageCell(item,stage))),
-    item.document_company_id && el('p', { text:`월간 용역 서류 등재됨 · ${item.document_start_month}부터` }),
-    documentAction(item),
-    el('h4', { text:`활동 이력 ${detail.activities.length}건` }),
-    detail.activities.length ? history(detail.activities, formatTime) : el('p', { text:'아직 기록이 없습니다.' }));
+    sentPost(item) && el('p', { class:'ppl-hint', text:(combinedPost(item) ? '1차 등기 · 통합 발송 완료' : '1차 등기우편 발송 완료') + ' · ' + postStatus(item) }),
+    detail.activities.length ? history(detail.activities) : el('p', { class:'ppl-empty', text:'아직 기록이 없습니다.' }));
+  const info = el('div', { class:'ppl-info' },
+    data.can_write && button('회사 정보 수정', () => openCompany(item), { class:'ppl-log' }),
+    stale(item,data.today) && el('p', { class:'ppl-hint', text:'정보 갱신 필요' }),
+    ...attention(item,data.today).map(text => el('span', { class:'ppl-badge is-warn', text })),
+    companyFacts(item));
+  const panes = { activity, materials, info };
+  if (mayOpenAgreements()) panes.compensation = el('div', {},
+    item.reward_candidate && el('p', { text:'영업비 대상(약정 전) ' + item.reward_candidate }),
+    button('영업자·보상 약정', () => openAgreements(item)));
+  const labels = { activity:'활동 이력', materials:'자료함', info:'회사 정보', compensation:'보상' };
   let mounted = false;
+  let materialTarget;
+  function revealMaterials() {
+    if (!materials.isConnected || materials.hidden || !materialTarget) return;
+    const archive = materials.querySelector('.pmt-history');
+    const editor = materials.querySelector('.pmt-editor');
+    if (!archive || !editor) return;
+    archive.open = materialTarget === 'history' && Boolean(archive.querySelector('details'));
+    if (materialTarget === 'editor') {
+      editor.focus({ preventScroll:true });
+      editor.scrollIntoView({ block:'start' });
+    }
+    materialTarget = null;
+  }
   const tabs = el('div', { class:'ppl-switch', role:'group', 'aria-label':'회사 업무' },
-    button('자료', () => switchTab('materials'), { kind:'ppl-pane-tab' }),
-    button('활동', () => switchTab('activity'), { kind:'ppl-pane-tab' }));
-  async function switchTab(key) {
+    ...Object.keys(panes).map(key => button(labels[key], () => switchTab(key), { kind:'ppl-pane-tab', 'data-tab':key })));
+  async function switchTab(key, target = 'history') {
     panelTab = key;
-    materials.hidden = key !== 'materials';
-    activity.hidden = key !== 'activity';
-    tabs.firstElementChild.setAttribute('aria-pressed',String(!materials.hidden));
-    tabs.lastElementChild.setAttribute('aria-pressed',String(!activity.hidden));
-    if (materials.hidden || mounted) return;
+    for (const tab of tabs.children) {
+      const active = tab.dataset.tab === key;
+      panes[tab.dataset.tab].hidden = !active;
+      tab.setAttribute('aria-pressed',String(active));
+    }
+    materialTarget = materials.hidden ? null : target;
+    if (materials.hidden) return;
+    if (mounted) return revealMaterials();
     mounted = true;
     materials.textContent = '자료를 불러오는 중…';
     try {
       const { mountMaterials } = await import('./erp-parent-materials.mjs');
       if (!materials.isConnected) return;
       materials.replaceChildren();
-      await mountMaterials(materials, item, { rpc, refresh, materialDrafts, canWrite:data.can_write, today:data.today, detail, openActivity, errorText, el, button });
+      await mountMaterials(materials, item, { rpc, refresh, materialDrafts, canWrite:data.can_write, today:data.today, detail, openActivity, errorText, el, button, onReady:revealMaterials });
     } catch {
       mounted = false;
       materials.replaceChildren(el('p', { role:'alert', text:'자료를 불러오지 못했습니다.' }),
-        button('다시 시도', () => switchTab('materials')));
+        button('다시 시도', () => switchTab('materials', materialTarget)));
     }
   }
+  const more = el('details', { class:'ppl-more' },
+    el('summary', { text:'더보기' }),
+    el('div', { class:'ppl-actions' },
+      data.can_write && button('인계 기록', () => openActivity(item,'handoff')),
+      data.can_write && button('정보 수정', () => openCompany(item)),
+      data.can_write && button('등기 상태 기록', () => openPostal(item)),
+      button('상세 보기', () => showDetail(detail))),
+    data.can_write && el('strong', { text:'단계 편집' }),
+    data.can_write && el('div', { class:'ppl-stage-links' }, ...STAGES.map(stage =>
+      button(stage.label, () => openStage(item,stage), { 'data-stage':stage.key }))));
   const body = el('div', {},
-    el('dl', { class:'ppl-facts' },
-      el('dt', { text:'최근 이력' }), el('dd', { text:last ? [dateText(kstDay(last.occurred_at)),activityLabel(last),last.salesperson,last.note].filter(Boolean).join(' · ') : recent(item) }),
-      el('dt', { text:'다음 일정' }), el('dd', { text:[next, ...(plan?.reminders || [])].filter(Boolean).join('\n') || '미정' })),
-    mayOpenAgreements() && button('영업자·보상 약정', () => openAgreements(item)),
-    tabs, materials, activity);
-  const fold = button('접기', () => {
-    body.hidden = !body.hidden;
-    fold.textContent = body.hidden ? '펼치기' : '접기';
-    fold.setAttribute('aria-expanded',String(!body.hidden));
-  }, { kind:'ppl-fold', 'aria-expanded':'true' });
+    el('p', { class:'ppl-meta', text:[item.owner && '실무 담당 ' + item.owner, item.referrer && '소개자 ' + item.referrer,
+      item.employee_count != null && sizeLabel(item)].filter(Boolean).join(' · ') }),
+    nextTask(item),
+    documentAction(item),
+    el('div', { class:'ppl-tools' },
+      data.can_write && button('+ 활동 기록', () => openActivity(item), { kind:'button', class:'ppl-log', 'aria-label':item.name + ' 활동 기록' }),
+      button('자료 준비', () => switchTab('materials','editor'), { class:'ppl-log' }), more),
+    tabs, ...Object.values(panes));
   panel.replaceChildren(el('div', { class:'ppl-panel-head' }, el('h3', { text:item.name }),
     el('span', { class:'ppl-badge', text:item.status !== 'active' ? STATUSES[item.status] : isComplete(item) ? '등재 대기' : phase?.label || '진행' }),
-    button('목록으로', () => {
-      const row = root.querySelector('.ppl-line[aria-pressed="true"]');
-      row.focus({ preventScroll:true });
-      row.scrollIntoView({ block:'center' });
-    }, { class:'ppl-return ppl-log' }),
-    data.can_write && button('활동 기록', () => openActivity(item), { kind:'button', class:'ppl-log', 'aria-label':item.name + ' 활동 기록' }),
-    button('상세 보기', () => showDetail(detail), { class:'ppl-log' }), fold), body);
-  void switchTab(panelTab);
+    back), body);
+  void switchTab(panes[panelTab] ? panelTab : 'activity');
 }
 
 function documentAction(item) {
@@ -710,27 +805,19 @@ const OUTCOMES = {
 const POSTAL = ['등기 발송','배달','담당자 수신','회신'];
 const postalPrefix = status => `[등기 상태 · ${status}]`;
 
-function postalHistory(item, activities) {
-  const entries = activities.filter(a => a.stage === 'material' && a.channel === 'other' &&
-    POSTAL.some(status => a.note.startsWith(postalPrefix(status))));
-  return el('section', { class:'ppl-postal' },
-    el('h4', { text:'등기 상태' }),
-    sentPost(item) && el('p', { text:combinedPost(item) ? '1차 등기 · 통합 발송 완료' : '1차 등기우편 발송 완료' }),
-    entries.length ? el('ul', { class:'ppl-list' }, ...entries.map(a => el('li', {},
-      el('strong', { text:`${formatTime(a.occurred_at)} · ${a.salesperson}` }), el('p', { text:a.note }))))
-      : el('p', { class:'ppl-hint', text:sentPost(item) ? postStatus(item) : '등기 상태 기록 없음' }),
-    data.can_write && button('등기 상태 기록', () => openPostal(item)));
-}
 
-function performerField(item, wide = false) {
+function performerField(item, wide = false, quick = false) {
   const person = input({ name:'salesperson', required:true, maxlength:60, autocomplete:'off', list:crm() ? undefined : 'ppl-people' });
   if (!crm()) return field('영업자 이름', person, wide);
   const owner = item.owner?.trim();
   const suggested = owner || item.last_salesperson?.trim();
+  const useOwner = quick && owner && owner.length <= 60;
+  if (useOwner) person.value = owner;
   return el('div', { class:wide ? 'ppl-field is-wide' : 'ppl-field' },
     field('영업자 이름 (실제 수행자)', person),
-    el('small',{class:'ppl-hint',text:[item.referrer && '소개자 '+item.referrer,item.reward_candidate && '영업비 대상(약정 전) '+item.reward_candidate,'수행자를 바꿔도 담당자와 보상 약정은 유지됩니다.'].filter(Boolean).join(' · ')}),
-    suggested && suggested.length <= 60 && button((owner ? '담당자 ' : '마지막 영업자 ') + suggested + ' 선택', () => {
+    quick ? el('small',{class:'ppl-hint',text:useOwner ? '우리 측 담당자를 기본으로 표시합니다.' : '직접 활동한 사람을 입력하세요.'}) :
+      el('small',{class:'ppl-hint',text:[item.referrer && '소개자 '+item.referrer,item.reward_candidate && '영업비 대상(약정 전) '+item.reward_candidate,'수행자를 바꿔도 담당자와 보상 약정은 유지됩니다.'].filter(Boolean).join(' · ')}),
+    !useOwner && suggested && suggested.length <= 60 && button((owner ? '담당자 ' : '마지막 영업자 ') + suggested + ' 선택', () => {
       person.value = suggested;
       person.dispatchEvent(new Event('input', { bubbles:true }));
       person.focus();
@@ -800,7 +887,7 @@ function openActivity(selected, initialKind = 'contact') {
   function showForm(current) {
     if (!forms.has(current.id)) forms.set(current.id, activityForm(current, initialKind, company));
     body.replaceChildren(forms.get(current.id));
-    body.querySelector('[name=salesperson]').focus();
+    (body.querySelector('[name=channel]:checked') || body.querySelector('[name=channel]')).focus();
   }
   function showCompany() {
     const id = company.value;
@@ -840,26 +927,40 @@ async function recordActivity(id, item, values) {
 
 function activityForm(current, initialKind, company) {
   const id = crypto.randomUUID();
-  const channels = el('fieldset', { class:'ppl-channels is-wide' }, el('legend', { text:'방법' }),
-    ...Object.entries(CHANNELS).map(([key, text]) => el('label', {},
-      input({ type:'radio', name:'channel', value:key, required:true }), el('span', { text }))));
+  const choices = (label, name, options) => el('fieldset', { class:'ppl-channels is-wide' },
+    el('legend', { text:label }), ...options.map(([value,text]) => el('label', {},
+      input({ type:'radio', name, value, required:true, checked:value === 'keep' }), el('span', { text }))));
+  const channels = choices('활동 방법','channel', [
+    ['phone','전화'],['kakao','카톡'],['meeting','미팅'],['mail','메일'],['material','자료 전달'],['other','기타']
+  ]);
+  const visit = input({ type:'checkbox', name:'visit' });
+  const inPerson = el('label', { class:'ppl-visit is-wide', hidden:true }, visit, '직접 방문한 경우에만 방문으로 기록');
   const at = input({ type:'datetime-local', name:'at', required:true, value:localNow(), max:localNow() });
+  // The minute shown in the editor can precede a schedule update made seconds ago.
+  // Keep the exact timestamp stable across retries of the same request.
+  let useNow = true;
+  let submittedAt;
+  at.addEventListener('input', () => { useNow = false; submittedAt = undefined; });
   const time = el('div', { class:'ppl-field' }, field('일시', at),
     el('div', { class:'ppl-quick' }, ...['지금','어제 같은 시각'].map((label, days) => button(label, () => {
       const now = localNow();
       at.max = now;
       at.value = shiftDate(now.slice(0,10), -days) + now.slice(10);
       at.dispatchEvent(new Event('input', { bubbles:true }));
+      useNow = days === 0;
     }, { class:'ppl-log' }))));
   const counterpart = input({ name:'counterpart', maxlength:300 });
-  const note = input({ name:'note', required:true, maxlength:500, placeholder:'한 줄로 적어 주세요' });
-  const next = input({ name:'next_action', maxlength:500, placeholder:'비우면 확인 필요로 표시됩니다' });
+  const note = input({ name:'note', required:true, maxlength:500, pattern:'.*\\S.*', placeholder:'한 줄로 적어 주세요' });
+  const confirmed = taskInfo(current.next_action).type === 'confirmed';
+  const next = area({ name:'next_action', rows:3, maxlength:500, readonly:confirmed,
+    placeholder:confirmed ? '확정 일정 유지' : '비우면 확인 필요로 표시됩니다' });
   const nextOn = input({ type:'date', name:'next_action_on' });
   const kind = select('kind', Object.entries(KINDS), initialKind);
   const outcome = select('outcome', [], '');
-  const feedback = el('small',{class:'ppl-hint','aria-live':'polite'});
+  const feedback = el('small',{class:'ppl-hint is-wide','aria-live':'polite'});
   function previewResult() {
-    feedback.textContent = outcome.value ? '진행표 · ' + OUTCOMES[outcome.value].split(' → ')[1] : '';
+    feedback.hidden = !outcome.value;
+    feedback.textContent = outcome.value ? '진행표 반영 · ' + OUTCOMES[outcome.value] : '';
   }
   outcome.addEventListener('change',previewResult);
   function outcomes() {
@@ -867,65 +968,130 @@ function activityForm(current, initialKind, company) {
     const keys = internal ? [] : kind.value === 'first_material' ? ['sent'] :
       [...(['contact','followup'].includes(kind.value) ? ['attempt'] : []),
        'connected','discussion','connected_received','meeting_received'];
-    outcome.replaceChildren(new Option(internal ? '내부 기록 · 단계 유지' : '결과 선택', ''),
+    outcome.replaceChildren(new Option('결과 미지정 · 단계 유지', ''),
       ...keys.map(key => new Option(OUTCOMES[key].split(' → ')[0],key)));
     outcome.disabled = !keys.length;
-    outcome.required = Boolean(keys.length);
-    if (keys.length === 1 || ['meeting','reply'].includes(kind.value)) outcome.value = keys[0];
     previewResult();
   }
   kind.addEventListener('change',outcomes);
   outcomes();
   const phase = STAGES.find(s => current.stages?.[s.key]?.state === 'progress');
   const stage = select('stage', [['','단계 미지정'], ...STAGES.map(s => [s.key,s.label])], phase?.key || '');
-  const previous = el('p', { class:'ppl-hint is-wide' });
-  const recipient = field('상대 창구', counterpart);
+  const recipient = field('고객사 상대 창구', counterpart);
+  const schedule = choices('다음 연락','plan',[['tomorrow','내일'],['week','다음 주'],['custom','직접 선택'],['keep','기존 일정 유지']]);
+  const dateField = field('다음 날짜', nextOn, true);
+  if (confirmed) {
+    for (const option of schedule.querySelectorAll('input:not([value="keep"])')) option.disabled = true;
+    schedule.append(el('small', { class:'ppl-hint is-wide', text:'확정된 약속은 유지됩니다. 날짜나 내용은 회사의 ‘일정 변경’에서 수정하세요.' }));
+  }
+  const planText = el('div', { class:'ppl-fast-plan ppl-hint is-wide', 'aria-live':'polite' });
   const drafts = new Map();
   let activeDraft;
-  const sync = () => {
+  const selectedPlan = () => schedule.querySelector(':checked').value;
+  function displayPlan() {
+    nextOn.required = selectedPlan() === 'custom';
+    dateField.hidden = !nextOn.required;
+    const keepInternal = internalTargets[kind.value] && !next.value && !nextOn.value;
+    const date = keepInternal ? current.next_action_on : nextOn.value;
+    const action = keepInternal ? current.next_action : next.value;
+    const task = taskInfo(action);
+    planText.replaceChildren(el('strong', { text:date || '날짜 미정' }),
+      ...(task.type !== 'general' ? [el('span', { class:'ppl-badge', text:task.label })] : []),
+      el('span', { text:task.action || '다음 행동 미정' }));
+  }
+  schedule.addEventListener('change', () => {
+    const plan = selectedPlan();
+    if (plan === 'keep') {
+      const defaults = activityDefaults(current,kind.value);
+      next.value = defaults.next_action;
+      nextOn.value = defaults.next_action_on;
+    } else if (plan !== 'custom') nextOn.value = shiftDate(data.today, plan === 'week' ? 7 : 1);
+    displayPlan();
+    if (plan === 'custom') nextOn.focus();
+  });
+  nextOn.addEventListener('input', displayPlan);
+  next.addEventListener('input', displayPlan);
+  function sync() {
     const target = internalTargets[kind.value];
     const key = target ? kind.value : 'external';
     if (key === activeDraft) return;
-    if (activeDraft) drafts.set(activeDraft, { counterpart:counterpart.value, next_action:next.value, next_action_on:nextOn.value });
+    if (activeDraft) drafts.set(activeDraft, { counterpart:counterpart.value, next_action:next.value,
+      next_action_on:nextOn.value, plan:selectedPlan() });
     activeDraft = key;
     const values = drafts.get(key) || activityDefaults(current, kind.value);
-    recipient.firstElementChild.textContent = target || '상대 창구';
+    recipient.firstElementChild.textContent = target || '고객사 상대 창구';
     counterpart.value = values.counterpart;
-    next.value = crm() ? values.next_action : '';
-    nextOn.value = crm() ? values.next_action_on : '';
-    note.placeholder = kind.value === 'handoff' ? '인계할 진행 상황을 적어 주세요' : '한 줄로 적어 주세요';
-    next.placeholder = target ? '변경할 때만 입력' : '비우면 확인 필요로 표시됩니다';
-    if (target) {
-      previous.textContent = '다음 행동과 날짜를 모두 비우면 기존 일정이 유지됩니다. 변경하려면 행동과 날짜를 함께 입력해 주세요.';
-      return;
-    }
-    previous.replaceChildren(current?.next_action ? el('span', { text:`이전 다음 행동: ${current.next_action}` }) : '',
-      current?.next_action ? button('그대로 사용', () => {
-        next.value = current.next_action; nextOn.value = current.next_action_on || ''; next.dispatchEvent(new Event('input', { bubbles:true }));
-      }, { class:'ppl-log' }) : '');
-  };
+    next.value = values.next_action;
+    nextOn.value = values.next_action_on;
+    schedule.querySelector('[value="' + (values.plan || 'keep') + '"]').checked = true;
+    displayPlan();
+  }
   kind.addEventListener('change', sync);
   sync();
-  return form('기록 저장', [
-      ...(crm() ? [field('활동 유형', kind), field(data.activity_results ? '관련 단계 (분류용)' : '관련 단계', stage)] : []),
-      ...(data.activity_results ? [el('div',{class:'ppl-field is-wide'},field('활동 결과 · 진행표 자동 반영',outcome),feedback)] : []),
-      performerField(current, true), channels, field('한 줄 메모', note, true),
-      time, recipient, field('다음 행동', next, true), previous,
-      field('다음 날짜', nextOn),
-      quickDates(nextOn),
-      crm() && el('p', { class:'ppl-hint is-wide', text:data.activity_results ? '결과에 따라 접촉·자료·협의만 반영합니다. 구두 합의부터는 별도 확인이 필요합니다.' : '소개·보고·인계는 접촉에서 제외됩니다. 관련 단계는 기록용입니다. 단계 확인은 활동 탭에서, 인계 후 담당 변경은 정보 수정에서 해 주세요.' }),
-      el('span', { class:'ppl-hint is-wide ppl-shortcut', text:'Ctrl 또는 ⌘ + Enter로 기록 저장' }),
+
+  let automaticMeeting = false;
+  let prefix = '';
+  function validateMemo() {
+    note.setCustomValidity(note.value.length + prefix.length > 500 ? '방법 표시를 포함해 500자까지 기록할 수 있습니다.' : '');
+  }
+  note.addEventListener('input', validateMemo);
+  kind.addEventListener('change', () => { automaticMeeting = false; });
+  channels.addEventListener('change', event => {
+    const method = event.target.value;
+    visit.checked = false;
+    inPerson.hidden = !['meeting','other','material'].includes(method);
+    if (automaticMeeting || (crm() && method === 'meeting' && kind.value === 'contact')) {
+      automaticMeeting = method === 'meeting';
+      kind.value = automaticMeeting ? 'meeting' : 'contact';
+    }
+    outcomes();
+    prefix = ({ kakao:'[카톡] ', material:'[자료 전달] ', meeting:'[미팅] ' })[method] || '';
+    validateMemo();
+  });
+
+  const person = performerField(current, false, true);
+  const advanced = el('details', { class:'is-wide' },
+    el('summary', { text:'고급 설정' }),
+    el('div', { class:'ppl-fast-options' },
+      ...(crm() ? [field('활동 유형', kind), field('관련 단계 (분류용)', stage)] : []),
+      time, field('다음 행동',next),
+      data.activity_results && field('활동 결과 · 진행표 자동 반영', outcome, true)));
+  advanced.addEventListener('invalid', () => { advanced.open = true; }, true);
+  function requestedSchedule() {
+    const original = activityDefaults(current, kind.value);
+    if (confirmed) return { next_action:original.next_action, next_action_on:original.next_action_on };
+    // Textareas normalize CRLF and CR to LF. Keep the stored text when no edit was made.
+    const unchanged = next.value === original.next_action.replace(/\r\n?/g, '\n');
+    return { next_action:unchanged ? original.next_action : next.value, next_action_on:nextOn.value };
+  }
+  function checkSchedule() {
+    const { next_action:action, next_action_on:date } = requestedSchedule();
+    if (internalTargets[kind.value] && !action.trim() && !date) return;
+    const saved = data.items.find(item => item.id === current.id);
+    if (saved && (saved.next_action_on || '') === date && (saved.next_action || '') === action.replace(/^ +| +$/g, '')) return;
+    openDialog('활동 저장 완료 · 다음 연락 확인 필요',
+      el('p', { role:'alert', text:current.name + '의 활동은 저장했습니다. ' +
+        (saved ? '현재 일정이 입력한 내용과 다릅니다. 이전 시각의 활동은 더 최근 일정을 바꾸지 않습니다.' : '현재 일정을 확인할 수 없습니다.') +
+        ' 회사의 다음 할 일에서 일정을 확인해 주세요.' }));
+  }
+  const node = form('기록 저장', [
+      channels, inPerson, field('한 줄 메모', note, true),
+      schedule, dateField, planText, person, recipient, advanced, data.activity_results && feedback,
+      el('span', { class:'ppl-hint is-wide ppl-shortcut', text:'활동 기록은 발송·수령 증빙이 아닙니다. Ctrl/⌘ + Enter로 저장' }),
       !crm() && el('datalist', { id:'ppl-people' }, ...data.salespeople.map(name => el('option', { value:name })))
     ], async values => {
       company.disabled = true;
       try {
+        submittedAt ??= useNow ? new Date().toISOString() : new Date(values.at).toISOString();
         await recordActivity(id, current, {
           ...(crm() ? { kind:values.kind, stage:values.stage, outcome:values.outcome } : {}),
-          channel:values.channel, occurred_at:new Date(values.at).toISOString(), salesperson:values.salesperson,
-          counterpart:values.counterpart || '', note:values.note, next_action:values.next_action, next_action_on:values.next_action_on
+          channel:values.visit ? 'visit' : (CHANNELS[values.channel] ? values.channel : 'other'), occurred_at:submittedAt, salesperson:values.salesperson,
+          counterpart:values.counterpart || '', note:prefix + values.note.trim(), ...requestedSchedule()
         });
       } finally { company.disabled = false; }
-    });
+    }, null, checkSchedule);
+  node.classList.add('ppl-fast');
+  return node;
 }
 
 function companyFields(item) {
@@ -1052,19 +1218,59 @@ export function byPerformer(activities) {
   return groups;
 }
 
-function history(activities, when) {
-  const list = el('ul', { class:'ppl-list' });
-  const show = entries => list.replaceChildren(...entries.map(a => el('li', {},
-    el('strong', { text:[when(a.occurred_at), crm() && activityLabel(a), CHANNELS[a.channel], a.salesperson].filter(Boolean).join(' · ') + (a.counterpart ? ' → ' + a.counterpart : '') }),
-    el('p', { text:a.note }),
-    (a.next_action || a.next_action_on) && el('small', { text:`다음 행동 · ${a.next_action || '미정'}${a.next_action_on ? ' (' + a.next_action_on + ')' : ''}` }))));
+function timelineEvent(a) {
+  const note = a.note || '';
+  const postal = POSTAL.find(status => note.startsWith(postalPrefix(status)));
+  const tag = note.match(/^\[(카톡|자료 전달|미팅)\]/)?.[1];
+  const title = postal ? '등기 · ' + postal : tag || (a.kind === 'meeting' ? '미팅' :
+    [CHANNELS[a.channel] !== '기타' && CHANNELS[a.channel], a.kind !== 'contact' && KINDS[a.kind]].filter(Boolean).join(' · ') || '접촉');
+  const memo = note.slice(postal ? postalPrefix(postal).length : tag ? tag.length + 2 : 0)
+    .replace(/\((?:시각|시간)\s*미(?:확인|상)\)/g,'').trim();
+  const time = new Date(a.occurred_at).toLocaleTimeString('ko-KR', { timeZone:'Asia/Seoul', hourCycle:'h23', hour:'2-digit', minute:'2-digit' });
+  // Legacy date-only imports use noon KST as a placeholder.
+  const unknown = /(?:시각|시간)\s*미(?:확인|상)/.test(note) || (time === '12:00' && !/정오|12:00|낮 12시/.test(note));
+  const meta = [!unknown && time, a.salesperson, a.counterpart && '→ ' + a.counterpart].filter(Boolean).join(' · ');
+  const next = [a.next_action_on,a.next_action].filter(Boolean).join(' · ');
+  return el('li', { class:'ppl-event' },
+    el('strong', { text:title }),
+    memo && el('p', { text:memo.length > 100 ? memo.slice(0,100) + '…' : memo }),
+    meta && el('small', { text:meta }),
+    (memo.length > 100 || next || a.stage || a.outcome || tag || postal) && el('details', {},
+      el('summary', { text:'상세' }),
+      memo.length > 100 && el('p', { text:memo }),
+      el('p', { text:activityLabel(a) }),
+      next && el('p', { text:'당시 다음 행동 · ' + next })));
+}
+
+function history(activities) {
+  const list = el('div', { class:'ppl-timeline' });
+  function show(entries) {
+    const days = new Map();
+    for (const entry of [...entries].sort((a,b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at))) {
+      const day = kstDay(entry.occurred_at);
+      if (!days.has(day)) days.set(day, el('ul', {}));
+      const event = timelineEvent(entry);
+      if (!days.get(day).childElementCount) event.prepend(el('time', { datetime:day, text:day }));
+      days.get(day).append(event);
+    }
+    list.replaceChildren(...Array.from(days.values(), events => el('section', {}, events)));
+  }
   show(activities);
   if (!crm()) return list;
   const groups = byPerformer(activities);
   const who = select('performer', [['','모든 수행자'], ...Array.from(groups, ([name, entries]) =>
     [name, `${name} · ${entries.length}건 · 최근 ${activityLabel(entries[0])}`])], '');
+  who.setAttribute('aria-label','수행자별 이력');
   who.addEventListener('change', () => show(groups.get(who.value) || activities));
-  return el('div', {}, field('수행자별 이력', who), list);
+  const explanation = el('p', { class:'ppl-hint', hidden:true, text:data.activity_results
+    ? '활동은 모든 기록입니다. 접촉 횟수에서는 소개·보고·인계, 연락 시도, 자료 발송·수신만 한 기록을 뺍니다.'
+    : '활동은 모든 기록입니다. 접촉 횟수에서는 소개·보고·인계를 뺍니다.' });
+  const help = button('?', () => {
+    explanation.hidden = !explanation.hidden;
+    help.setAttribute('aria-expanded', String(!explanation.hidden));
+  }, { kind:'ppl-count-help', 'aria-label':'활동 건수와 접촉 횟수 차이', 'aria-expanded':'false' });
+  return el('div', {}, el('div', { class:'ppl-history-head' },
+    el('strong', { text:`활동 이력 ${activities.length}건` }), help, who), explanation, list);
 }
 
 async function openDetail(id) {
@@ -1077,7 +1283,20 @@ async function openDetail(id) {
   showDetail(detail);
 }
 
-const formatTime = value => new Date(value).toLocaleString('ko-KR', { timeZone:'Asia/Seoul', dateStyle:'medium', timeStyle:'short' });
+function companyFacts(item) {
+  return el('dl', { class:'ppl-facts' },
+      ...[['상태', `${STATUSES[item.status]}${item.status_note ? ` · ${item.status_note}` : ''}`],
+        ['상대 창구', item.counterpart], ['다음 행동', [item.next_action_on,item.next_action].filter(Boolean).join(' · ')],
+        ...(crm() ? [
+          ...(sentPost(item) ? [['1차 등기우편', (combinedPost(item) ? '통합 발송 완료 · ' : '발송 완료 · ') + postStatus(item)]] : []),
+          ['실무 담당', item.owner], ['소개자', item.referrer], ['영업비 대상(약정 전)',item.reward_candidate], ['직원 수', item.employee_count != null && sizeLabel(item)], ['고용 상태', item.employment_status !== 'unknown' && JOBS[item.employment_status]],
+          ['타사명', item.provider], ['타사 만료일', item.provider_end_on], ['정보 출처', item.info_source], ['정보 확인일', item.verified_on],
+          ['재접촉 조건', item.recontact_condition], ['접촉 상대', item.people?.join(' · ')],
+          ['활동 집계', Object.entries(KINDS).filter(([key]) => item.kind_counts?.[key]).map(([key,label]) => label + ' ' + item.kind_counts[key] + '건').join(' · ')]
+        ] : []),
+        ['메모', item.memo]].filter(([,value]) => value).flatMap(([term, value]) => [el('dt', { text:term }), el('dd', { text:value })]));
+}
+
 function showDetail(detail) {
   const item = detail.prospect;
   openDialog(item.name,
@@ -1085,24 +1304,13 @@ function showDetail(detail) {
     data.can_write && el('div', { class:'ppl-actions' },
       button('활동 기록', () => openActivity(item), { kind:'button' }), button('정보 수정', () => openCompany(item)),
       crm() && button('인계 기록', () => openActivity(item, 'handoff'))),
-    el('dl', { class:'ppl-facts' },
-      ...[['상태', `${STATUSES[item.status]}${item.status_note ? ` · ${item.status_note}` : ''}`],
-        ['상대 창구', item.counterpart], ['다음 행동', `${item.next_action}${item.next_action_on ? ` (${item.next_action_on})` : ''}`],
-        ...(crm() ? [
-          ...(sentPost(item) ? [['1차 등기우편', (combinedPost(item) ? '통합 발송 완료 · ' : '발송 완료 · ') + postStatus(item)]] : []),
-          ['영업 담당', item.owner], ['소개자', item.referrer], ['영업비 대상(약정 전)',item.reward_candidate], ['직원 수', sizeLabel(item)], ['고용 상태', JOBS[item.employment_status]],
-          ['타사명', item.provider], ['타사 만료일', item.provider_end_on], ['정보 출처', item.info_source], ['정보 확인일', item.verified_on],
-          ['재접촉 조건', item.recontact_condition], ['접촉 상대', item.people?.join(' · ')],
-          ['활동 집계', Object.entries(KINDS).filter(([key]) => item.kind_counts?.[key]).map(([key,label]) => label + ' ' + item.kind_counts[key] + '건').join(' · ')]
-        ] : []),
-        ['메모', item.memo]].flatMap(([term, value]) => [el('dt', { text:term }), el('dd', { text:value || '-' })])),
+    companyFacts(item),
     el('h4', { text:'단계' }),
     el('ul', { class:'ppl-list' }, ...STAGES.map(stage => {
       const value = item.stages?.[stage.key];
       return el('li', {}, el('strong', { text:`${stage.label} · ${value?.state && value.state !== 'none' ? stage[value.state] : unconfirmedLabel(item, stage.key)}${value?.on ? ` · ${value.on}` : ''}` }),
         value?.note && el('p', { text:value.note }));
     })),
-    el('h4', { text:`활동 기록 ${detail.activities.length}건` }),
-    detail.activities.length ? history(detail.activities, formatTime)
+    detail.activities.length ? history(detail.activities)
       : el('p', { text:'아직 기록이 없습니다.' }));
 }
