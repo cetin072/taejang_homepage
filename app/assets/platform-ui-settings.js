@@ -823,7 +823,15 @@
       }
     }
 
+    let previousScope=scope.value, previousAccount=account.value;
     for(const select of [scope,account]) select.addEventListener('change',()=>{
+      if(window.TaejangDashboard?.hasFieldChanges?.(checklist) && !window.confirm('저장하지 않은 메뉴 표시 설정을 버리고 대상을 변경할까요?')) {
+        scope.value=previousScope;
+        account.value=previousAccount;
+        return;
+      }
+      previousScope=scope.value;
+      previousAccount=account.value;
       status.textContent='';
       renderChecklist();
     });
@@ -1032,6 +1040,11 @@
   window.TaejangPlatformUiSettings={
     refresh,
     renderSettings,
+    hasUnsavedChanges:()=>state.editingSidebar && (
+      JSON.stringify(state.sidebarSnapshot.sectionOrder)!==JSON.stringify(state.sidebarSectionOrder)
+      || JSON.stringify(state.sidebarSnapshot.menuOrder)!==JSON.stringify(state.sidebarMenuOrder)
+    ),
+    leaveSettings:()=>{if(state.editingSidebar) cancelSidebarLayout();},
     getDashboardOrder:()=>state.dashboardOrder.slice(),
     isDashboardCustomized:()=>state.dashboardCustomized,
     normalizeDashboardKey,

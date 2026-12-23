@@ -1,5 +1,6 @@
 (() => {
   'use strict';
+  const settingsTitle = '설정';
   const worker = 'general_worker';
   const managerRoles = new Set(['super_admin', 'operations_manager', 'department_lead', 'field_lead']);
   // Promotion leads own the three operational panels below, but not the broader guidance
@@ -385,7 +386,7 @@
     });
   }
 
-  let activeView = null, openingView = false, pendingView = null, activeViewAddress = null, viewDirty = false, dashboardRender = null;
+  let activeView = null, openingView = false, pendingView = null, activeViewAddress = null, dashboardRender = null;
   function syncSettingsActionAvailability() {
     const action = document.querySelector('[data-platform-settings-action]');
     if (action) action.disabled = openingView;
@@ -404,20 +405,64 @@
     }
     return url.pathname + url.search + url.hash;
   }
+  // Capture populated values before editing. Replaced editors retire their changes.
+  let originals = new WeakMap();
+  const edited = new Set();
+  function resetEdits() {
+    originals = new WeakMap();
+    edited.clear();
+  }
+  function fieldValue(field) {
+    if (field.type === 'checkbox' || field.type === 'radio') return field.checked;
+    if (field.multiple && field.selectedOptions) return JSON.stringify(Array.from(field.selectedOptions, option => option.value));
+    return field.value;
+  }
+  const queryControls = [
+    'input[type="search"]', 'form[role~="search"]', '.employee-filters', '.employee-field-audit-filters',
+    '.org-filters', '.attendance-toolbar', '.attendance-ledger-controls', '.attendance-correction-toolbar',
+    '.platform-settings-role-select'
+  ].join(',');
+  function editable(field) {
+    return activeView && field.matches?.('input, select, textarea') && !field.closest(queryControls)
+      && (document.querySelector('.app-workspace') || el('dashboard-main'))?.contains(field);
+  }
+  function rememberField({ target }) {
+    if (editable(target) && !originals.has(target)) originals.set(target, fieldValue(target));
+  }
+  function recordEdit({ target }) {
+    if (!editable(target)) return;
+    if (!originals.has(target)) {
+      originals.set(target, ['checkbox', 'radio'].includes(target.type) ? target.defaultChecked : target.defaultValue);
+    }
+    edited.add(target);
+  }
+  function hasFieldChanges(scope) {
+    for (const field of edited) {
+      if (!field.isConnected) { edited.delete(field); continue; }
+      if (scope && !scope.contains(field)) continue;
+      if (!field.closest('dialog:not([open])') && originals.get(field) !== fieldValue(field)) return true;
+    }
+    return false;
+  }
   function currentViewDirty() {
+    if (activeView === 'settings' && window.TaejangPlatformUiSettings?.hasUnsavedChanges?.()) return true;
     if(window.TaejangEmployeeCalendar?.hasUnsavedChanges?.())return true;
-    if(activeView === 'monthly_client_documents.manage')return window.MonthlyClientDocuments?.hasUnsavedChanges?.() ?? viewDirty;
-    if(activeView === 'payroll.manage')return window.TaejangMonthEndPayroll?.hasUnsavedChanges?.() ?? viewDirty;
+    if(activeView === 'monthly_client_documents.manage')return window.MonthlyClientDocuments?.hasUnsavedChanges?.() ?? hasFieldChanges();
+    if(activeView === 'payroll.manage')return window.TaejangMonthEndPayroll?.hasUnsavedChanges?.() ?? hasFieldChanges();
     if(activeView === 'crm.parent_pipeline')return window.TaejangParentPipeline?.hasUnsavedChanges?.() ?? false;
-    if(activeView === 'daily_work.manage')return window.TaejangDailyWork?.dailyWorkDirty?.() ?? viewDirty;
-    if(activeView === 'daily_briefing.manage')return window.TaejangDailyBriefing?.briefingDirty?.() ?? viewDirty;
-    if(activeView === 'strategy.reports')return window.TaejangStrategyReports?.strategyReportsDirty?.() ?? viewDirty;
-    if(activeView === 'logistics.manage')return window.TaejangLogistics?.hasUnsavedChanges?.() ?? viewDirty;
+    if(activeView === 'daily_work.manage')return window.TaejangDailyWork?.dailyWorkDirty?.() ?? hasFieldChanges();
+    if(activeView === 'daily_briefing.manage')return window.TaejangDailyBriefing?.briefingDirty?.() ?? hasFieldChanges();
+    if(activeView === 'strategy.reports')return window.TaejangStrategyReports?.strategyReportsDirty?.() ?? hasFieldChanges();
+    if(activeView === 'logistics.manage')return window.TaejangLogistics?.hasUnsavedChanges?.() ?? hasFieldChanges();
     return activeView === 'erp_sales.manage' || activeView === 'erp_sales.contracts'
-      ? (window.TaejangErpSales?.hasUnsavedChanges?.() ?? viewDirty) : viewDirty;
+      ? (window.TaejangErpSales?.hasUnsavedChanges?.() ?? hasFieldChanges()) : hasFieldChanges();
   }
   function mayLeaveView() {
-    return !currentViewDirty() || window.confirm('저장하지 않은 입력이 있을 수 있습니다. 현재 화면을 떠날까요?');
+    if (window.confirm('저장하지 않은 입력이 있을 수 있습니다. 현재 화면을 떠날까요?')) return true;
+    if (activeViewAddress && currentAddress() !== activeViewAddress) {
+      history.pushState({taejangMenuView:true}, '', activeViewAddress);
+    }
+    return false;
   }
   const sidebarKey = key => window.TaejangPlatformNavigationRegistry?.byKey?.(key)?.sidebarParent || key;
   function canOpenEmployeeAction(key) {
@@ -455,6 +500,14 @@
     });
     if (el('desktop-page-title')) el('desktop-page-title').textContent = title;
   }
+  function focusView() {
+    const title = el('desktop-page-title');
+    if (title) {
+      title.tabIndex = -1;
+      title.focus?.();
+    }
+    if (!title || document.activeElement !== title) el('dashboard-main')?.focus?.();
+  }
   function currentAddress() { return location.pathname + location.search + location.hash; }
   async function openView(key, historyMode = 'none', serviceDocument) {
     if (!window.TaejangApp?.getRoute?.()) return;
@@ -490,7 +543,7 @@
     if (key === 'payroll.manage' || key === 'payslip.issue') window.TaejangMonthEndPayroll?.close();
     activeView = null;
     activeViewAddress = null;
-    viewDirty = false;
+    resetEdits();
     window.TaejangAppWorkspaceSurface?.showDashboard?.();
     selectView(null, '업무 접근 안내');
     if (window.TaejangMenuAuthority?.getSnapshot?.()?.unavailable) {
@@ -504,18 +557,18 @@
       && new URL(activeViewAddress||location.href,location.origin).searchParams.has('billingStep');
     if (!leaveBilling && key === activeView && (!serviceDocument && historyMode !== 'pop' || address === activeViewAddress)) {
       closeSidebar();
+      focusView();
       if (historyMode === 'push' && activeViewAddress && currentAddress() !== activeViewAddress) {
         history.pushState({taejangMenuView:true}, '', activeViewAddress);
       }
       return;
     }
-    if (!mayLeaveView()) {
-      if (activeViewAddress && currentAddress() !== activeViewAddress) {
-        history.pushState({taejangMenuView:true}, '', activeViewAddress);
-      }
-      return;
-    }
-    const item = masterMenuItems().find(candidate => candidate.key === key && candidate.run);
+    const dirtyAtStart = currentViewDirty();
+    if (dirtyAtStart && !mayLeaveView()) return;
+    const settings = key === 'settings';
+    const item = settings
+      ? { label: settingsTitle, run: () => { document.dispatchEvent(new CustomEvent('taejang-open-platform-settings')); } }
+      : masterMenuItems().find(candidate => candidate.key === key && candidate.run);
     const registryItem = window.TaejangPlatformNavigationRegistry?.byKey(key);
     const role = window.TaejangApp.getRoute();
     const app = window.TaejangApp;
@@ -526,10 +579,13 @@
     syncSettingsActionAvailability();
     try {
       if (progress) progress.textContent = '화면을 여는 중…';
-      const allowed = item && (window.TaejangMenuAuthority
+      const allowed = settings ? canOpenSettings() : item && (window.TaejangMenuAuthority
         ? await window.TaejangMenuAuthority.beforeOpen(viewMenuKey(key), checkRole(), checkRole) : checkRole());
       if (pendingView || app !== window.TaejangApp || role !== app.getRoute()) return;
+      // The previous form remains interactive during the authority request.
+      if (!dirtyAtStart && currentViewDirty() && !mayLeaveView()) return;
       if (historyMode === 'push' && currentAddress() !== address) history.pushState({taejangMenuView:true}, '', address);
+      if (activeView === 'settings') window.TaejangPlatformUiSettings?.leaveSettings?.();
       if (activeView === 'payroll.manage' || activeView === 'payslip.issue') window.TaejangMonthEndPayroll?.close();
       closeSidebar();
       const main = el('dashboard-main');
@@ -537,7 +593,7 @@
       // particular, an ignored/cancelled click must never reset this surface.
       main.replaceChildren();
       window.TaejangAppWorkspaceSurface?.showDashboard?.();
-      viewDirty = false;
+      resetEdits();
       // A denied URL is not a mounted view. Never suppress its first allowed click.
       activeView = allowed ? key : null;
       activeViewAddress = allowed ? address : null;
@@ -557,13 +613,14 @@
       if (!pendingView || committed) {
         activeView = null;
         activeViewAddress = null;
-        viewDirty = false;
+        resetEdits();
         window.TaejangAppWorkspaceSurface?.showDashboard?.();
         selectView(null, '업무 접근 안내');
         showAccessNotice(committed ? '화면을 불러오지 못했습니다.' : accessUnavailable,
           () => openView(key, historyMode, serviceDocument));
       }
     } finally {
+      if (committed && !pendingView && app === window.TaejangApp) focusView();
       if (progress) progress.textContent = '';
       openingView = false;
       syncSettingsActionAvailability();
@@ -572,8 +629,28 @@
       if (next) await navigateView(next);
     }
   }
-  document.addEventListener('input', event => {
-    if (activeView && (document.querySelector('.app-workspace') || el('dashboard-main'))?.contains(event.target)) viewDirty = true;
+  for (const event of ['focusin', 'pointerdown', 'beforeinput']) document.addEventListener(event, rememberField, true);
+  for (const event of ['input', 'change']) document.addEventListener(event, recordEdit, true);
+  document.addEventListener('reset', event => {
+    queueMicrotask(() => {
+      if (event.defaultPrevented) return;
+      for (const field of event.target.elements) {
+        edited.delete(field);
+        originals.delete(field);
+      }
+    });
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+    if (event.target === el('desktop-page-title') || event.target === el('dashboard-main')) {
+      const menu = document.querySelector('#app-nav [aria-current="page"]');
+      const toggle = el('sidebar-toggle');
+      const target = toggle?.getClientRects().length ? toggle : menu?.getClientRects().length ? menu : el('menu-search');
+      target?.focus();
+    } else if (event.target.closest?.('#app-sidebar') && el('desktop-app-shell')?.classList.contains('sidebar-open')) {
+      closeSidebar();
+      el('sidebar-toggle')?.focus();
+    }
   });
   window.addEventListener('beforeunload', event => { if (currentViewDirty()) { event.preventDefault(); event.returnValue = ''; } });
   document.addEventListener('taejang-open-service-sales', event => {
@@ -692,6 +769,7 @@
 
   function menu(_route) {
     const nav = el('app-nav');
+    const focusedKey = nav.contains?.(document.activeElement) && document.activeElement?.dataset?.menuKey;
     nav.replaceChildren();
 
     masterMenuItems().forEach(item => {
@@ -729,6 +807,10 @@
     });
 
     nav.append(...makeOfficialChannelLinks());
+    if (focusedKey) {
+      const restored = Array.from(nav.children).find(node => node.dataset.menuKey === focusedKey);
+      (restored || el('menu-search'))?.focus?.({preventScroll:true});
+    }
   }
 
   async function dashboardData(route) {
@@ -832,14 +914,17 @@
     actions.insertBefore(link, el('desktop-logout-button'));
   }
 
+  function canOpenSettings() {
+    const app = window.TaejangApp;
+    return app?.hasCapabilityContract?.()
+      ? app.can?.('platform.navigation.manage') === true
+      : app?.getRoute?.() === 'operations_manager';
+  }
   function ensureSettingsAction() {
     const actions = document.querySelector('.app-user-actions');
     if (!actions) return;
     const current = actions.querySelector('[data-platform-settings-action]');
-    const app = window.TaejangApp;
-    const allowed = app?.hasCapabilityContract?.()
-      ? app.can?.('platform.navigation.manage') === true
-      : app?.getRoute?.() === 'operations_manager';
+    const allowed = canOpenSettings();
     if (!allowed) {
       current?.remove();
       return;
@@ -849,19 +934,9 @@
     node.type = 'button';
     node.disabled = openingView;
     node.className = 'button button-quiet';
-    node.textContent = '설정';
+    node.textContent = settingsTitle;
     node.dataset.platformSettingsAction = '1';
-    node.addEventListener('click', () => {
-      if (!mayLeaveView()) return;
-      // Settings replaces the current surface outside openView. Invalidate its
-      // cached view so returning to that same menu renders it again.
-      activeView = null;
-      activeViewAddress = null;
-      viewDirty = false;
-      closeSidebar();
-      selectView('settings', '설정');
-      document.dispatchEvent(new CustomEvent('taejang-open-platform-settings'));
-    });
+    node.addEventListener('click', () => openView('settings', 'push'));
     actions.insertBefore(node, actions.querySelector('[data-homepage-action]') || el('desktop-logout-button'));
   }
   function bindBrandToDashboard() {
@@ -894,7 +969,7 @@
       el('sidebar-close')?.addEventListener('click', () => { closeSidebar(); toggle.focus(); });
       el('desktop-logout-button').addEventListener('click', () => el('logout-button').click());
     }
-    activeView = null; activeViewAddress = null; viewDirty = false;
+    activeView = null; activeViewAddress = null; resetEdits();
     // Allow all feature ready handlers and their microtasks to finish before restoring a deep link.
     await new Promise(resolve => window.setTimeout(resolve, 0));
     await openView(new URL(location.href).searchParams.get('view') || 'dashboard');
@@ -904,7 +979,9 @@
     const route = window.TaejangApp?.getRoute?.();
     if (!route) return;
     const previousView = activeView;
-    if (activeView) {
+    if (activeView === 'settings') {
+      if (!canOpenSettings()) showRevokedView(activeView);
+    } else if (activeView) {
       const item = masterMenuItems().find(candidate => candidate.key === activeView);
       const allowed = roleAllows(item, route);
       if (!(authority?.allowed(viewMenuKey(activeView), allowed) ?? allowed)) showRevokedView(activeView);
@@ -949,5 +1026,5 @@
     if (activeView === 'dashboard' && !openingView) return goDashboard();
     return openView('dashboard', 'push');
   }
-  window.TaejangDashboard = { render, dashboardData, classifyFailure, returnToDashboard, canOpenEmployeeAction, openMenu: key => openView(key, 'push') };
+  window.TaejangDashboard = { hasFieldChanges, render, dashboardData, classifyFailure, returnToDashboard, canOpenEmployeeAction, openMenu: key => openView(key, 'push') };
 })();

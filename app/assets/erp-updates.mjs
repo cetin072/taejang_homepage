@@ -4,6 +4,26 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261223-parent-workflow', date:'2026-12-23', title:'모회사 자료 입력과 후속 연락', roles:['operations_manager'],
+    summary:'등재 대기·미회신 바로가기로 회사를 찾고 최근 발송 내역을 확인한 뒤 활동을 빠르게 기록하세요. 모바일에서는 회사 상세에서 목록으로 돌아갈 수 있습니다. 미저장 자료는 현재 화면에서만 회사별로 남으니 이동하거나 새로고침하기 전에 저장하세요.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'
+  },
+  {
+    key:'20261223-workspace', date:'2026-12-23', title:'업무 화면 이동과 저장', roles:updateRoles,
+    summary:'화면 제목과 도구 모음의 배치를 맞추고 선택 상태와 저장·취소·확정 버튼을 구분했습니다. 키보드로 메뉴를 옮기면 화면 제목에 초점이 갑니다. 미저장 안내가 뜨면 이동을 취소하고 입력 내용을 확인하세요.',
+    menu:'dashboard', menuLabel:'대시보드'
+  },
+  {
+    key:'20261223-monthly-summary', date:'2026-12-23', title:'월간 용역 서류 저장과 발송 요약', roles:['operations_manager'],
+    summary:'선택한 월의 저장 범위와 발송 요약을 확인하세요. 서류를 저장해도 메일이 자동으로 발송되지는 않습니다.',
+    menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류'
+  },
+  {
+    key:'20261223-sales-card', date:'2026-12-23', title:'매출 거래처 카드', roles:['operations_manager'],
+    summary:'매출·정산에서 거래처 정보를 카드로 확인하세요.',
+    menu:'erp_sales.manage', menuLabel:'매출·정산'
+  },
+  {
     key:'20261223-parent-candidates', date:'2026-12-23', title:'모회사 등재 대기와 자동 입력 확인', roles:['operations_manager'],
     summary:'기존 모회사는 영업 화면과 집계에서만 빠지고 원장과 이력은 유지됩니다. 유치를 마쳤지만 월간 용역 서류에 올리지 않은 회사는 등재 대기에서 확인하세요. 자료 수치와 활동 기록에는 해당 회사의 저장 자료와 이력에서 확인된 값만 자동 입력됩니다. 활동을 저장하기 전에 실제 수행자를 확인하세요.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'

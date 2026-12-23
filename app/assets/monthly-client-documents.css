@@ -42,7 +42,6 @@
 [data-mcd-company-defaults] > summary { cursor: pointer; font-weight: 700; padding: .5rem; }
 [data-mcd-company-defaults] > summary:focus-visible { outline: 3px solid #28694e; outline-offset: 3px; }
 .mcd-tabs { display:flex; flex-wrap:wrap; gap:6px; }
-.mcd-tabs [aria-pressed=true] { background:#235c45; color:white; }
 .monthly-client-documents { width:100%; min-width:0; box-sizing:border-box; }
 .monthly-client-documents input[type=checkbox] { width:18px; height:18px; min-height:0; margin:0; }
 .monthly-client-documents label:has(input[type=checkbox]) { display:flex; align-items:center; gap:8px; }
@@ -66,10 +65,6 @@
 }
 .service-document-workspace > [hidden] {
   display: none;
-}
-.service-document-workspace > nav button[aria-pressed="true"] {
-  background: var(--app-brand, #215d45);
-  color: white;
 }
 .single-service-editor {
   width: min(92vw, 920px);
@@ -319,3 +314,57 @@
    .mcd-dispatch-row progress {margin:0}
  }
 }
+
+/* Regular monthly documents only. Keep the simulator and print layouts independent. */
+@media screen {
+  .mcd-regular { container: monthly / inline-size; padding-bottom:0; }
+  .mcd-month { display:flex; align-items:center; gap:8px 14px; flex-wrap:wrap; margin-bottom:12px; }
+  .mcd-month input[type=month] { width:auto; min-width:0; max-width:100%; min-height:44px; }
+  .mcd-month .mcd-status-line { font-weight:600; font-size:.9rem; }
+  .mcd-regular .mcd-dispatch { border-bottom:0; padding-bottom:0; margin-bottom:0; }
+  .mcd-regular .mcd-dispatch .help { margin:6px 0; }
+  .mcd-regular .mcd-dispatch h3 { margin-bottom:4px; }
+  .mcd-regular [data-mcd-added] { background:#fff8e8; color:#704604; border-color:#ecd59c; font-weight:500; }
+  #dashboard-main .service-document-workspace > nav .mcd-button,
+  #dashboard-main .mcd-regular > .mcd-panel .mcd-button:not(.is-sent,.is-partial,.primary):enabled,
+  #dashboard-main .mcd-regular .mcd-tabs .mcd-button {
+    background:white; color:#244b70; border:1px solid #b4c6d8; box-shadow:none;
+  }
+  #dashboard-main .service-document-workspace > nav .mcd-button[aria-pressed=true],
+  #dashboard-main .mcd-regular > .mcd-panel .mcd-tabs .mcd-button[aria-pressed=true] {
+    background:var(--erp-accent-soft,#e9f0fb); color:var(--erp-selected-text,#1f437a);
+    border-color:var(--app-brand,#285494); box-shadow:inset 0 -3px var(--app-brand,#285494);
+  }
+  #dashboard-main .mcd-regular > .mcd-panel .mcd-actions .mcd-button:disabled {
+    background:#f1f4f7; color:#586675; border:1px solid #dae1e7; opacity:1;
+  }
+  .service-document-workspace > nav button, .mcd-regular .mcd-tabs button {
+    min-height:44px; padding:7px 10px; overflow-wrap:anywhere; white-space:normal;
+  }
+  .mcd-regular .mcd-save-bar {
+    position:sticky; bottom:0; z-index:2; display:flex; align-items:center; justify-content:space-between;
+    gap:8px; background:white; border:1px solid #c5d2df; border-radius:12px 12px 0 0;
+    box-shadow:0 -4px 14px #102e5010; padding:10px 14px calc(10px + env(safe-area-inset-bottom));
+  }
+  .mcd-save-bar small { display:block; color:#435872; }
+  .mcd-save-bar .mcd-inline-status { margin:0; font-size:.9rem; max-height:25vh; overflow:auto; }
+  .mcd-save-bar div:has(.mcd-inline-status:not([hidden])) strong { display:none; }
+  #dashboard-main .mcd-save-bar .mcd-button { background:var(--app-brand,#285494); color:white; min-width:96px; min-height:44px; }
+  #dashboard-main .mcd-save-bar .mcd-button:hover { background:#183e79; }
+  .mcd-regular > .mcd-panel :focus { scroll-margin-block:80px 120px; }
+  .service-document-workspace :is(button,input,summary):focus-visible { outline:3px solid #17488a; outline-offset:2px; }
+  .mcd-dispatch-row .mcd-button.mcd-toggle { display:none; }
+  @container monthly (max-width:760px) {
+    .mcd-regular .mcd-dispatch-row { grid-template-columns:minmax(0,1fr); gap:5px; margin-top:8px; }
+    .mcd-dispatch-row > strong {
+      display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:4px 8px;
+      align-items:center; overflow-wrap:anywhere;
+    }
+    .mcd-dispatch-row > strong progress { grid-column:1/-1; grid-row:2; margin:0; height:4px; }
+    .mcd-dispatch-row > strong .mcd-progress { margin:0; }
+    .mcd-regular .mcd-dispatch-row .mcd-button.mcd-toggle { display:block; min-height:44px; padding:6px 10px; }
+    .mcd-regular .mcd-dispatch-row:has(.mcd-toggle[aria-expanded=false]) > :not(strong) { display:none; }
+    .mcd-regular .mcd-dispatch-row.with-billing .mcd-button { min-height:44px; }
+  }
+}
+@media print { .mcd-toggle, .mcd-save-bar { display:none; } }

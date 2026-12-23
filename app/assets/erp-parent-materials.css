@@ -14,4 +14,15 @@
 .pmt a{color:#155595;text-decoration:underline;font-weight:650}
 .pmt [role=status]:empty,.pmt-review:empty{display:none}
 .pmt [role=status]{padding:10px;background:#f0f5fa;border-radius:8px}
-.pmt .button{white-space:normal;height:auto;min-height:40px}
+.pmt .button{white-space:normal;height:auto;min-height:40px}.pmt [hidden]{display:none!important}
+.pmt .pmt-history[open]{display:grid;gap:6px;min-width:0}
+.pmt .pmt-history[open]>summary{margin-bottom:0}
+.pmt [role=alert]{padding:10px;background:#fff4dc;color:#733d10;border-radius:8px}
+.pmt :focus-visible,.pmt-sheet h3:focus{outline:3px solid #2464ac;outline-offset:2px;scroll-margin-block:5rem}
+.pmt .pmt-review,.pmt .ppl-field,.pmt input,.pmt textarea,.pmt details{min-width:0;max-width:100%;box-sizing:border-box}
+@media(max-width:600px){
+  .pmt .button,.pmt-checks label,.pmt summary,.pmt a{min-height:44px;box-sizing:border-box}
+  .pmt summary,.pmt a{padding-block:10px}
+  .pmt-checks label{padding-block:8px}
+  .pmt input,.pmt select,.pmt textarea{font-size:16px}
+}

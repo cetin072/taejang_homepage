@@ -41,7 +41,7 @@ function figures(draft) {
 }
 
 export async function mountMaterials(container, company, context) {
-  const { rpc, canWrite, today, errorText, el, button } = context;
+  const { rpc, canWrite, today, errorText, el, button, materialDrafts = new Map() } = context;
   const id = company.id;
   if (!document.querySelector('link[data-parent-materials]')) {
     document.head.append(el('link', { rel:'stylesheet', href:new URL('./erp-parent-materials.css', import.meta.url).href, 'data-parent-materials':true }));
@@ -57,7 +57,14 @@ export async function mountMaterials(container, company, context) {
   const notice = el('div', { role:'status' });
   const recommended = (templates.find(([key]) => company.stages?.[key]?.state !== 'confirmed') || templates.at(-1))[1];
   let revision, editor, busy = false;
-  const pending = new Map();
+  let pending, remember, conflict;
+  const observer = new MutationObserver(records => {
+    if (!current()) return observer.disconnect();
+    if (records.some(record => record.type === 'attributes' && record.oldValue === null)) {
+      root.querySelector('.pmt-review')?.replaceChildren();
+    }
+  });
+  observer.observe(container, { attributeOldValue:true, attributeFilter:['hidden'], childList:true });
   try {
     render(await rpc('erp_sales_parent_materials', { p_id:id }));
   } catch (error) {
@@ -65,18 +72,20 @@ export async function mountMaterials(container, company, context) {
   }
 
   async function save(draft, record, status) {
-    if (!canWrite || busy || !current() || !root.isConnected) return;
-    const otherEdits = [...editor.querySelectorAll('.pmt-meta')].some(fields =>
-      fields.closest('form') !== status.closest('form') && fields.dataset.edited);
-    const hiddenEdits = pending.size > Number(Boolean(editor.querySelector('.pmt-review .pmt-meta[data-edited]')));
-    if ((otherEdits || hiddenEdits) && !window.confirm('저장하면 다른 자료의 미등록 입력이 사라집니다. 계속할까요?')) return;
+    if (!canWrite || conflict || busy || !current() || !root.isConnected) return;
+    const savingKey = record?.direction === 'received' ? 'received' :
+      record && JSON.stringify([draft.year, draft.template]);
+    if ([...pending.keys()].some(key => key !== savingKey) &&
+      !window.confirm('저장하면 다른 자료의 미등록 입력이 사라집니다. 계속할까요?')) return;
+    const submitted = materialDrafts.get(id);
     busy = editor.disabled = true;
     status.textContent = '저장 중…';
     try {
       const result = await rpc('erp_sales_parent_save_materials', {
         p_id:id, p_revision:revision, p_draft:draft, p_document:record
       });
-      if (!current()) return;
+      if (materialDrafts.get(id) === submitted) materialDrafts.delete(id);
+      if (!current() || !root.isConnected) return;
       render(result);
       notice.textContent = record ? `${directions[record.direction]} 저장 완료` : '초안을 저장했습니다.';
     } catch (error) {
@@ -97,28 +106,30 @@ export async function mountMaterials(container, company, context) {
     if (!current()) return;
     if (!Number.isSafeInteger(state?.revision) || !Array.isArray(state.documents) || !state.draft) throw new Error('Invalid materials');
     revision = state.revision;
-    pending.clear();
+    const local = canWrite && materialDrafts.get(id);
+    conflict = local && local.revision !== revision;
+    pending = new Map(local?.pending);
     const { draft, documents } = state;
     const history = documents.filter(item => ['sent','prepared'].includes(item.direction) &&
       Number.isInteger(item.draft?.year) && values.slice(1).some(([key]) => Number.isFinite(item.draft[key])))
       .sort((a,b) => b.date.localeCompare(a.date));
     // Saved nulls are intentional. Only an empty workspace inherits a document.
     const saved = Object.hasOwn(draft, 'year');
-    const initial = saved ? draft : history[0]?.draft || {};
+    const initial = local?.values ?? (saved ? draft : history[0]?.draft || {});
     const template = el('select', { name:'template', 'aria-label':'원본 양식' },
       ...templates.map(([, name]) => el('option', { value:name, text:(name === recommended ? '추천 · ' : '') + name })));
     if (draft.template && !templates.some(([, name]) => name === draft.template)) {
       template.append(el('option', { value:draft.template, text:draft.template }));
     }
-    template.value = draft.template || recommended;
+    template.value = local?.template || draft.template || recommended;
     const inputs = values.map(([name, label, min, max, step = 1]) =>
       el('input', { type:'number', name, min, max, step, value:initial[name] ?? '', required:true,
         placeholder:name === 'year' ? '예: ' + today.slice(0,4) : undefined }));
     const [year,,share] = inputs;
-    const editsByYear = new Map();
-    let edited = new Map();
+    const editsByYear = new Map(local?.editsByYear);
+    let edited = new Map(editsByYear.get(year.value));
     let activeYear = year.value;
-    let firstYear = !activeYear;
+    let firstYear = local?.firstYear ?? !activeYear;
     const source = el('small', { class:'pmt-source' });
     let request = 0;
     async function fillYear() {
@@ -127,7 +138,7 @@ export async function mountMaterials(container, company, context) {
       if (activeYear !== year.value) {
         if (!firstYear) {
           editsByYear.set(activeYear, edited);
-          edited = editsByYear.get(year.value) || new Map();
+          edited = new Map(editsByYear.get(year.value));
         } else if (year.validity.valid) {
           firstYear = false;
         }
@@ -138,29 +149,32 @@ export async function mountMaterials(container, company, context) {
       const snapshot = useDraft ? draft : previous?.draft;
       for (const input of inputs.slice(1)) {
         const value = snapshot?.[input.name];
-        input.value = edited.get(input) ?? (input.name === 'fee' && Number.isFinite(value) && !Number.isInteger(value)
+        input.value = edited.get(input.name) ?? (input.name === 'fee' && Number.isFinite(value) && !Number.isInteger(value)
           ? value.toFixed(2) : value ?? '');
       }
       source.textContent = useDraft ? '저장한 회사 초안' : previous
         ? `수치 기준 · ${directions[previous.direction]} · ${previous.date} ${previous.version}`
         : '확인된 수치만 입력하세요.';
-      if (!canWrite || !company.document_company_id || !year.validity.valid || snapshot || edited.has(share)
+      if (!canWrite || !company.document_company_id || !year.validity.valid || snapshot || edited.has('share')
         || window.TaejangApp?.can?.('monthly_client_documents.manage') === false) return;
       try {
         const result = await confirmedShare(rpc, company.document_company_id, selected);
-        if (!result || seq !== request || !current() || !year.isConnected || busy || editor.disabled || edited.has(share)) return;
+        if (!result || seq !== request || !current() || !year.isConnected || busy || editor.disabled || edited.has('share')) return;
         share.value = result.share;
         source.textContent = `지분 기준 · ${selected}년 ${result.month}월 확정 서류`;
       } catch { /* Monthly documents require a separate permission. */ }
     }
-    for (const input of inputs.slice(1)) input.addEventListener('input', () => edited.set(input, input.value));
+    for (const input of inputs.slice(1)) input.addEventListener('input', () => edited.set(input.name, input.value));
     year.addEventListener('input', fillYear);
     const read = () => Object.fromEntries([['template', template.value],
       ...inputs.map(input => [input.name, input.value === '' ? null : input.valueAsNumber])]);
     const review = el('div', { class:'pmt-review' });
     const draftForm = el('form', { onsubmit:event => {
       event.preventDefault();
-      review.replaceChildren(outgoing(read(), documents, pending));
+      review.replaceChildren(outgoing(read(), documents));
+      const heading = review.querySelector('h3');
+      heading.focus({ preventScroll:true });
+      heading.scrollIntoView({ block:'center' });
     } }, template, grid(...inputs.map((input, i) => field(values[i][1], input))), source,
     actions(button('문서 미리보기', undefined, { type:'submit', kind:'button' }),
       canWrite && button('초안 저장', () => {
@@ -169,14 +183,33 @@ export async function mountMaterials(container, company, context) {
     function validPartial() {
       return inputs.every(input => input.validity.valueMissing && !input.validity.badInput || input.reportValidity());
     }
+    const discard = button('임시 입력 폐기', () => {
+      if (busy || !window.confirm('이 회사의 임시 수치와 미등록 자료 입력을 모두 폐기할까요?')) return;
+      materialDrafts.delete(id);
+      void reload();
+    }, { hidden:!local });
+    const hint = el('small', { text:local ? '임시 입력 복구됨 · 이 화면에서만 유지됩니다.' :
+      canWrite ? '저장 전 입력은 이 화면에서만 유지됩니다.' : '읽기 전용 · 저장된 초안과 자료만 조회할 수 있습니다.' });
+    remember = () => {
+      if (!canWrite || busy || !current() || !root.isConnected || editor.disabled) return;
+      editsByYear.set(year.value, new Map(edited));
+      materialDrafts.set(id, {
+        revision:local?.revision ?? revision, template:template.value, firstYear,
+        values:Object.fromEntries(inputs.map(input => [input.name, input.value])),
+        editsByYear:new Map(editsByYear), pending:new Map(pending)
+      });
+      discard.hidden = false;
+      hint.textContent = '임시 보관 중 · 이 화면에서만 유지됩니다.';
+    };
     const invalidate = () => {
+      remember();
       review.replaceChildren();
       notice.textContent = '';
     };
     draftForm.addEventListener('input', invalidate);
     draftForm.addEventListener('change', invalidate);
     editor = el('fieldset', {}, el('legend', { text:'문서 준비' }),
-      el('small', { text:canWrite ? '회사별 초안 · 이동 전 저장하세요.' : '읽기 전용 · 저장된 초안과 자료만 조회할 수 있습니다.' }),
+      actions(hint, canWrite && discard),
       draftForm, review);
     if (!canWrite) {
       for (const input of [template, ...inputs]) input.disabled = true;
@@ -184,28 +217,40 @@ export async function mountMaterials(container, company, context) {
     } else {
       const title = company.name.slice(0, 190) + ' 회신 자료';
       const received = metadata(title, nextVersion(documents, title, true), false);
-      let customVersion = false;
+      let customVersion = pending.get('received')?.customVersion ?? false;
       received.version.addEventListener('input', () => { customVersion = true; });
       received.name.addEventListener('input', () => {
         if (!customVersion) received.version.value = nextVersion(documents, received.name.value.trim(), true);
       });
-      editor.append(el('details', {}, el('summary', { text:'받은 자료 등록' }),
+      trackMetadata(received, 'received', () => customVersion);
+      editor.append(el('details', { open:pending.has('received') }, el('summary', { text:'받은 자료 등록' }),
         el('form', { onsubmit:event => {
           event.preventDefault();
           if (validPartial()) received.submit('received', read());
         } }, received.fields, button('받은 자료 저장', undefined, { type:'submit' }), received.status)));
     }
-    root.replaceChildren(editor, notice);
-    void fillYear();
+    const latest = documents.filter(item => item.direction === 'sent').sort((a,b) => b.date.localeCompare(a.date))[0];
+    const archive = el('details', { class:'pmt-history' },
+      el('summary', { text:'자료 이력 열기 · ' + documents.length + '건' }));
+    root.replaceChildren(el('small', { text:latest ? '최근 발송 · ' + [latest.date, latest.version, latest.name].filter(Boolean).join(' · ') : '최근 발송 없음' }),
+      archive, editor, notice);
+    if (conflict) {
+      editor.before(el('div', { role:'alert', text:'저장된 자료가 변경되어 임시 입력을 저장할 수 없습니다. 필요한 내용을 복사한 뒤 임시 입력을 폐기하세요. 최신 저장 수치 · ' + figures(draft) }));
+      for (const control of editor.querySelectorAll('button')) {
+        if (control !== discard && control !== draftForm.querySelector('button')) control.disabled = true;
+      }
+    }
+    if (conflict) source.textContent = '변경 전 임시 입력';
+    else void fillYear();
     for (const [direction, label] of Object.entries(directions)) {
       const rows = documents.filter(item => item.direction === direction).sort((a,b) => b.date.localeCompare(a.date));
-      root.append(el('h4', { text:label }), ...rows.map(item => {
+      archive.append(el('h4', { text:label }), ...rows.map(item => {
         const href = safeLink(item.url);
         return el('details', {}, el('summary', { text:`${item.name} · ${item.version} · ${item.date}` }),
           direction !== 'received' && item.draft?.template && el('p', { text:figures(item.draft) }),
           item.notes && el('p', { text:item.notes }), href && link('자료 열기 ↗', href));
       }));
-      if (!rows.length) root.append(el('small', { text:'등록된 자료가 없습니다.' }));
+      if (!rows.length) archive.append(el('small', { text:'등록된 자료가 없습니다.' }));
     }
   }
 
@@ -218,7 +263,6 @@ export async function mountMaterials(container, company, context) {
     const status = el('div', { role:'status' });
     const fields = el('div', { class:'pmt-meta' }, field('자료명', name), grid(field('버전', version), field('자료 일자', date)),
       field('자료 링크(선택 · HTTPS)', url), field('메모(선택)', notes));
-    fields.addEventListener('input', () => { fields.dataset.edited = 'true'; });
     function submit(direction, draft) {
       if (!name.value.trim() || !version.value.trim()) {
         status.textContent = '자료명과 버전을 입력해 주세요.';
@@ -234,17 +278,23 @@ export async function mountMaterials(container, company, context) {
     return { fields, status, submit, version, name };
   }
 
-  function outgoing(draft, documents, pending) {
-    const meta = metadata(draft.template, nextVersion(documents, draft.template, false));
-    const key = JSON.stringify([draft.year, draft.template]);
+  function trackMetadata(meta, key, customVersion = () => false) {
+    const inputs = [...meta.fields.querySelectorAll('[name]')];
     if (pending.has(key)) {
-      for (const input of meta.fields.querySelectorAll('[name]')) input.value = pending.get(key)[input.name];
-      meta.fields.dataset.edited = 'true';
+      for (const input of inputs) input.value = pending.get(key)[input.name];
     }
-    meta.fields.addEventListener('input', () => {
-      pending.set(key, Object.fromEntries(new FormData(meta.fields.closest('form'))));
-    });
-    const heading = el('h3');
+    const capture = () => {
+      pending.set(key, { ...Object.fromEntries(inputs.map(input => [input.name, input.value])), customVersion:customVersion() });
+      remember();
+    };
+    meta.fields.addEventListener('input', capture);
+    meta.fields.addEventListener('change', capture);
+  }
+
+  function outgoing(draft, documents) {
+    const meta = metadata(draft.template, nextVersion(documents, draft.template, false));
+    trackMetadata(meta, JSON.stringify([draft.year, draft.template]));
+    const heading = el('h3', { tabindex:-1 });
     const sheet = el('article', { class:'pmt-sheet' }, el('small', { text:'검토용 초안' }), heading,
       el('p', { text:company.name + ' 귀중' }), el('p', { text:figures(draft) }));
     let filename;
@@ -279,10 +329,11 @@ export async function mountMaterials(container, company, context) {
     reset();
     meta.fields.addEventListener('input', reset);
     meta.fields.addEventListener('change', reset);
-    if (canWrite) form.append(meta.fields, button('준비본 저장 · 미발송', () => {
+    if (canWrite && !conflict) form.append(meta.fields, button('준비본 저장 · 미발송', () => {
       if (form.reportValidity()) meta.submit('prepared', draft);
     }), link('네이버메일 작성 열기 ↗', 'https://mail.naver.com/v2/new'),
     el('small', { text:'자동 발송되지 않습니다. 네이버메일에서 직접 첨부하고 발송한 뒤 대조하세요.' }), checklist, sent);
+    if (conflict) form.append(meta.fields);
     form.append(meta.status);
     return form;
   }

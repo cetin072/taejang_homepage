@@ -44,6 +44,15 @@ test('출처와 표식을 함께 확인하고 자료 단계와 회신 활동을 
   assert.equal(isComplete(post), false);
 });
 
+test('우편 후속을 벗어나도 자료 확인이나 회신 기록 전까지 미회신으로 검색된다', () => {
+  const contacted = { ...post, name:'가상회사', contact_count:1 };
+  assert.equal(companyGroup(contacted), 'active');
+  assert.ok(matchesCompany(contacted, today, { mailing:'pending', search:'가상' }));
+  assert.ok(!matchesCompany(contacted, today, { mailing:'pending', search:'다른' }));
+  assert.ok(!matchesCompany(contacted, today, { mailing:'pending', untouched:'none' }));
+  assert.ok(!matchesCompany({ ...contacted, kind_counts:{ reply:1 } }, today, { mailing:'pending' }));
+});
+
 test('대량 발송 명단보다 기존 후속 회사를 먼저 표시하고 당일 일정은 유지한다', () => {
   const batch = Array.from({ length:110 }, (_, i) => ({ ...post, name:'가상' + i }));
   const existing = Array.from({ length:6 }, (_, i) => ({ status:'active', name:'후속' + i,

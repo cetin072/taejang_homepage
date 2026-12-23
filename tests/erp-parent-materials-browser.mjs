@@ -25,6 +25,7 @@ try {
     const { el, button, errorText } = await import('/erp-parent-pipeline.mjs');
     const db = window.db = {};
     window.calls = [];
+    window.materialDrafts = new Map();
     async function rpc(name, args) {
       if (name === 'monthly_client_documents_list') return [
         { year:2026, month:12, status:'draft' }, { year:2026, month:11, status:'confirmed' }
@@ -51,7 +52,7 @@ try {
     window.mount = (id, canWrite = true) => mountMaterials(document.querySelector('main'),
       { id, name:id + ' 회사', employee_count:800, document_company_id:id === 'C' ? 'linked' : null,
         stages:{ contact:{ state:'confirmed' } } },
-      { canWrite, el, button, rpc, today:'2026-12-22', errorText });
+      { canWrite, materialDrafts, el, button, rpc, today:'2026-12-22', errorText });
     await mount('A');
   });
   const click = name => page.getByRole('button', { name, exact:true }).click();
@@ -106,6 +107,8 @@ try {
   assert.equal(await page.evaluate(() => calls.length), 3);
   await input('url').fill('https://example.org/test');
   await click('받은 자료 저장');
+  assert.match(await page.locator('.pmt > small').innerText(), /최근 발송 · 2026-12-22 · v5/);
+  await page.getByText(/자료 이력 열기/).press('Enter');
   await page.getByText(/검토 의견 · v3/).click();
   assert.equal(await page.locator('a').getAttribute('href'), 'https://example.org/test');
   await page.evaluate(async () => { void mount('slow'); await mount('B'); resume(); });
@@ -171,12 +174,54 @@ try {
   await page.evaluate(() => mount('A', false));
   assert(await input('year').isDisabled());
   assert.equal(await page.getByRole('button', { name:/저장/ }).count(), 0);
+  assert.equal(await page.evaluate(() => materialDrafts.has('A')), false);
+  await page.evaluate(() => mount('A'));
+  await input('people').fill('5');
+  assert.equal(await page.evaluate(() => materialDrafts.has('A')), true);
+  await click('문서 미리보기');
+  assert(await page.locator('.pmt-sheet h3').evaluate(h => h === document.activeElement && h.getBoundingClientRect().top < innerHeight));
+  await input('notes').fill('미등록 메모');
+  for (let i = 0; i < 5; i++) await checks.nth(i).check();
+  await page.evaluate(() => mount('D'));
+  assert.equal(await input('people').inputValue(), '');
+  await page.getByText('받은 자료 등록').click();
+  await input('version').fill('v9');
+  await input('notes').fill('회신 메모');
+  await page.evaluate(() => mount('A'));
+  assert.equal(await input('people').inputValue(), '5');
+  await click('문서 미리보기');
+  assert.equal(await input('notes').inputValue(), '미등록 메모');
+  assert.equal(await page.locator(':checked[type=checkbox]').count(), 0);
+  assert(await sent.isDisabled());
+  await checks.first().check();
+  await page.evaluate(() => { document.querySelector('main').hidden = true; });
+  await page.evaluate(() => { document.querySelector('main').hidden = false; });
+  assert.equal(await checks.count(), 0);
+  await click('문서 미리보기');
+  assert.equal(await input('notes').inputValue(), '미등록 메모');
+  assert.equal(await page.evaluate(() => localStorage.length), 0);
+  await page.evaluate(() => mount('D'));
+  assert.equal(await input('notes').inputValue(), '회신 메모');
+  await input('name').fill('새 자료');
+  assert.equal(await input('version').inputValue(), 'v9');
+  await click('받은 자료 저장');
+  assert.equal(await page.evaluate(() => materialDrafts.has('D')), false);
+  await page.evaluate(() => { db.A.revision++; db.A.draft.people = 7; return mount('A'); });
+  assert.match(await page.getByRole('alert').innerText(), /변경.*7명/);
+  assert.equal(await input('people').inputValue(), '5');
+  assert(await page.getByRole('button', { name:'초안 저장' }).isDisabled());
+  page.once('dialog', dialog => dialog.accept());
+  await click('임시 입력 폐기');
+  assert.equal(await input('people').inputValue(), '7');
+  assert.equal(await page.evaluate(() => materialDrafts.has('A')), false);
   await page.evaluate(() => { window.conflict = true; return mount('A'); });
   await input('fee').fill('123');
   await click('초안 저장');
   assert.equal(await input('fee').inputValue(), '123');
+  await page.evaluate(() => db.A.revision++);
   await click('최신 자료 다시 조회');
-  assert.equal(await input('fee').inputValue(), '0');
+  assert.equal(await input('fee').inputValue(), '123');
+  assert(await page.getByRole('button', { name:'초안 저장' }).isDisabled());
   assert.deepEqual(errors, []);
   console.log('Parent materials browser checks passed.');
 } finally {
