@@ -461,7 +461,7 @@ async function showPanel(panel, selected) {
   const activity = el('div', { class:'ppl-activity' },
     data.can_write && el('div', { class:'ppl-actions' },
       button('인계 기록', () => openActivity(item,'handoff')), button('정보 수정', () => openCompany(item))),
-    el('p', { class:'ppl-hint', text:[item.owner ? '영업 담당 ' + item.owner : '영업 담당 미정', item.referrer && '소개자 ' + item.referrer,
+    el('p', { class:'ppl-hint', text:[item.owner ? '실무 담당 ' + item.owner : '영업 담당 미정', item.referrer && '소개자 ' + item.referrer, item.reward_candidate && '영업비 대상(약정 전) ' + item.reward_candidate,
       sizeLabel(item), stale(item,data.today) && '정보 갱신 필요'].filter(Boolean).join(' · ') }),
     item.status_note && el('p', { text:STATUSES[item.status] + ' · ' + item.status_note }),
     postalHistory(item, detail.activities),
@@ -700,6 +700,13 @@ export function activityDefaults(company, kind) {
   return { counterpart:company?.counterpart || '', next_action:company?.next_action || '', next_action_on:company?.next_action_on || '' };
 }
 
+const OUTCOMES = {
+  attempt:'부재·연락 시도 → 접촉 진행', connected:'통화·면담·회신 → 접촉 확인',
+  discussion:'미팅 약속·협의 → 접촉 확인, 협의 진행',
+  connected_received:'대화 및 자료 수령 확인 → 접촉·자료 확인',
+  meeting_received:'자료 수령 후 미팅 약속 → 접촉·자료 확인, 협의 진행',
+  sent:'자료 발송 → 자료 진행', received:'담당자 수신 → 자료 확인'
+};
 const POSTAL = ['등기 발송','배달','담당자 수신','회신'];
 const postalPrefix = status => `[등기 상태 · ${status}]`;
 
@@ -721,7 +728,8 @@ function performerField(item, wide = false) {
   const owner = item.owner?.trim();
   const suggested = owner || item.last_salesperson?.trim();
   return el('div', { class:wide ? 'ppl-field is-wide' : 'ppl-field' },
-    field('영업자 이름 (실제 수행자)', person),
+    field('실제 수행자 (방문·연락한 사람)', person),
+    el('small',{class:'ppl-hint',text:[item.referrer && '소개자 '+item.referrer,item.reward_candidate && '영업비 대상(약정 전) '+item.reward_candidate,'수행자를 바꿔도 담당자와 보상 약정은 유지됩니다.'].filter(Boolean).join(' · ')}),
     suggested && suggested.length <= 60 && button((owner ? '담당자 ' : '마지막 영업자 ') + suggested + ' 선택', () => {
       person.value = suggested;
       person.dispatchEvent(new Event('input', { bubbles:true }));
@@ -775,6 +783,7 @@ function postalForm(item) {
     ], values => {
       const reply = values.postal === '회신';
       return recordActivity(id,item,{
+        ...(data.activity_results && { outcome:reply ? 'connected_received' : values.postal === '담당자 수신' ? 'received' : 'sent' }),
         kind:reply ? 'reply' : 'report', stage:'material', channel:'other',
         occurred_at:new Date(values.at).toISOString(), salesperson:values.salesperson, counterpart:reply ? values.counterpart : '',
         note:postalPrefix(values.postal) + ' ' + values.note.trim(),
@@ -847,6 +856,26 @@ function activityForm(current, initialKind, company) {
   const next = input({ name:'next_action', maxlength:500, placeholder:'비우면 확인 필요로 표시됩니다' });
   const nextOn = input({ type:'date', name:'next_action_on' });
   const kind = select('kind', Object.entries(KINDS), initialKind);
+  const outcome = select('outcome', [], '');
+  const feedback = el('small',{class:'ppl-hint','aria-live':'polite'});
+  function previewResult() {
+    feedback.textContent = outcome.value ? '진행표 · ' + OUTCOMES[outcome.value].split(' → ')[1] : '';
+  }
+  outcome.addEventListener('change',previewResult);
+  function outcomes() {
+    const internal = internalTargets[kind.value];
+    const keys = internal ? [] : kind.value === 'first_material' ? ['sent'] :
+      [...(['contact','followup'].includes(kind.value) ? ['attempt'] : []),
+       'connected','discussion','connected_received','meeting_received'];
+    outcome.replaceChildren(new Option(internal ? '내부 기록 · 단계 유지' : '결과 선택', ''),
+      ...keys.map(key => new Option(OUTCOMES[key].split(' → ')[0],key)));
+    outcome.disabled = !keys.length;
+    outcome.required = Boolean(keys.length);
+    if (keys.length === 1 || ['meeting','reply'].includes(kind.value)) outcome.value = keys[0];
+    previewResult();
+  }
+  kind.addEventListener('change',outcomes);
+  outcomes();
   const phase = STAGES.find(s => current.stages?.[s.key]?.state === 'progress');
   const stage = select('stage', [['','단계 미지정'], ...STAGES.map(s => [s.key,s.label])], phase?.key || '');
   const previous = el('p', { class:'ppl-hint is-wide' });
@@ -878,19 +907,20 @@ function activityForm(current, initialKind, company) {
   kind.addEventListener('change', sync);
   sync();
   return form('기록 저장', [
-      ...(crm() ? [field('활동 유형', kind), field('관련 단계', stage)] : []),
+      ...(crm() ? [field('활동 유형', kind), field(data.activity_results ? '관련 단계 (분류용)' : '관련 단계', stage)] : []),
+      ...(data.activity_results ? [el('div',{class:'ppl-field is-wide'},field('활동 결과 · 진행표 자동 반영',outcome),feedback)] : []),
       performerField(current, true), channels, field('한 줄 메모', note, true),
       time, recipient, field('다음 행동', next, true), previous,
       field('다음 날짜', nextOn),
       quickDates(nextOn),
-      crm() && el('p', { class:'ppl-hint is-wide', text:'소개·보고·인계는 접촉에서 제외됩니다. 관련 단계는 기록용입니다. 단계 확인은 활동 탭에서, 인계 후 담당 변경은 정보 수정에서 해 주세요.' }),
+      crm() && el('p', { class:'ppl-hint is-wide', text:data.activity_results ? '결과에 따라 접촉·자료·협의만 반영합니다. 구두 합의부터는 별도 확인이 필요합니다.' : '소개·보고·인계는 접촉에서 제외됩니다. 관련 단계는 기록용입니다. 단계 확인은 활동 탭에서, 인계 후 담당 변경은 정보 수정에서 해 주세요.' }),
       el('span', { class:'ppl-hint is-wide ppl-shortcut', text:'Ctrl 또는 ⌘ + Enter로 기록 저장' }),
       !crm() && el('datalist', { id:'ppl-people' }, ...data.salespeople.map(name => el('option', { value:name })))
     ], async values => {
       company.disabled = true;
       try {
         await recordActivity(id, current, {
-          ...(crm() ? { kind:values.kind, stage:values.stage } : {}),
+          ...(crm() ? { kind:values.kind, stage:values.stage, outcome:values.outcome } : {}),
           channel:values.channel, occurred_at:new Date(values.at).toISOString(), salesperson:values.salesperson,
           counterpart:values.counterpart || '', note:values.note, next_action:values.next_action, next_action_on:values.next_action_on
         });
@@ -901,7 +931,9 @@ function activityForm(current, initialKind, company) {
 function companyFields(item) {
   const entry = (label, name, attrs = {}) => field(label, input({ name, maxlength:300, value:item?.[name] ?? '', ...attrs }));
   return [
-    entry('영업 담당', 'owner'), entry('소개자', 'referrer'),
+    entry('실무 담당자 (서류·면담)', 'owner'), entry('소개자', 'referrer'),
+    ...(data.activity_results ? [entry('영업비 대상자 (약정 전)', 'reward_candidate', {maxlength:60}),
+      el('p',{class:'ppl-hint',text:'실무 담당과 별개입니다. 지급은 보상 약정에서 등록 영업자를 확인하고 승인해야 합니다.'})] : []),
     entry('직원 수 (미상은 공란)', 'employee_count', { type:'number', min:0, max:2147483647, step:1 }),
     field('고용 상태', select('employment_status', Object.entries(JOBS), item?.employment_status || 'unknown')),
     entry('타사명', 'provider'), entry('타사 만료일', 'provider_end_on', { type:'date' }),
@@ -1009,7 +1041,7 @@ function openRegister(item) {
     ]));
 }
 
-const activityLabel = activity => [KINDS[activity.kind] || '접촉', STAGES.find(s => s.key === activity.stage)?.label].filter(Boolean).join(' · ');
+const activityLabel = activity => [KINDS[activity.kind] || '접촉', OUTCOMES[activity.outcome] || STAGES.find(s => s.key === activity.stage)?.label].filter(Boolean).join(' · ');
 
 export function byPerformer(activities) {
   const groups = new Map();
@@ -1058,7 +1090,7 @@ function showDetail(detail) {
         ['상대 창구', item.counterpart], ['다음 행동', `${item.next_action}${item.next_action_on ? ` (${item.next_action_on})` : ''}`],
         ...(crm() ? [
           ...(sentPost(item) ? [['1차 등기우편', (combinedPost(item) ? '통합 발송 완료 · ' : '발송 완료 · ') + postStatus(item)]] : []),
-          ['영업 담당', item.owner], ['소개자', item.referrer], ['직원 수', sizeLabel(item)], ['고용 상태', JOBS[item.employment_status]],
+          ['영업 담당', item.owner], ['소개자', item.referrer], ['영업비 대상(약정 전)',item.reward_candidate], ['직원 수', sizeLabel(item)], ['고용 상태', JOBS[item.employment_status]],
           ['타사명', item.provider], ['타사 만료일', item.provider_end_on], ['정보 출처', item.info_source], ['정보 확인일', item.verified_on],
           ['재접촉 조건', item.recontact_condition], ['접촉 상대', item.people?.join(' · ')],
           ['활동 집계', Object.entries(KINDS).filter(([key]) => item.kind_counts?.[key]).map(([key,label]) => label + ' ' + item.kind_counts[key] + '건').join(' · ')]
