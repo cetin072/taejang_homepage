@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import {existsSync, readFileSync} from 'node:fs';
 import {chromium} from 'playwright';
 
-const browser = await chromium.launch(existsSync(chromium.executablePath()) ? {} : {channel:'chrome'});
+const browser = await chromium.launch(process.env.CHROME_PATH
+  ? {executablePath:process.env.CHROME_PATH}
+  : existsSync(chromium.executablePath()) ? {} : {channel:'chrome'});
 try {
   const page = await browser.newPage();
   page.setDefaultTimeout(4000);

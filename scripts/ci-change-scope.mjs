@@ -62,8 +62,12 @@ register('sales', `
   tests/erp-sales-isolated.mjs tests/erp-sales-amount-adjustments.mjs
   tests/erp-product-automation-isolated.mjs tests/erp-product-automation-browser.mjs
   tests/erp-sales-browser.mjs tests/erp-sales-usability.mjs tests/erp-sales-workflow-browser.mjs
+  tests/erp-sales-draft-guards.mjs tests/erp-sales-layout.mjs
 `);
-register('updates', 'app/assets/erp-updates.mjs tests/erp-update-center-browser.mjs');
+register('updates', `
+  app/assets/erp-updates.mjs tests/erp-update-center-browser.mjs
+  tests/erp-dashboard-navigation-browser.mjs tests/erp-design-system.test.mjs
+`);
 register('parent_crm', `
   app/assets/erp-parent-discovery.mjs tests/erp-parent-discovery.test.mjs
   tests/erp-parent-crm-isolated.mjs tests/erp-parent-pipeline-ui.mjs
