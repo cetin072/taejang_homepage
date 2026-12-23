@@ -203,6 +203,7 @@ try {
   const initial = {...terms(lump),group_type:'internal',cycle:'lump',end_month:month(3),
     renewal_check_on:'2026-03-20',participants:[{...a,roles:['management']}]};
   const initialVersion = await approve(initial);
+  const revision = await agreement({...initial,value:2.5,previous_id:initialVersion.id});
   for (const n of [1,2]) await collect(await sale(lump,month(n)),1994300,'2026-04-30');
   assert.equal(sum(await lines(lump)),0);
   const last = await sale(lump,month(3));
@@ -210,7 +211,6 @@ try {
   assert.equal(sum(await lines(lump)),0);
   await collect(last,997150,'2026-05-30');
   assert.equal(sum(await lines(lump)),271950);
-  const revision = await agreement({...initial,value:2.5,previous_id:initialVersion.id});
   assert.equal(sum(await lines(lump)),271950);
   const revised = await decide(revision);
   assert.equal(revised.version,4);
@@ -219,6 +219,9 @@ try {
   assert.equal(state.agreements.find(x=>x.id===revised.id).renewal_check_on,'2026-03-20');
   assert.equal(sum(state.lines),135975);
   assert.equal(state.lines.find(x=>x.sale_id===last.id).available,135975);
+  const lateRevision = await agreement({...initial,value:8,previous_id:revised.id});
+  await assert.rejects(decide(lateRevision),/ERP_PARENT_CUSTOMER_INELIGIBLE/);
+  assert.equal(sum(await lines(lump)),135975);
   console.log('ok - 내부 일괄 정산, 변경 승인 전 기존 약정 유지, 변경 이력 보존');
 
   assert.deepEqual(await agreement(data,id),draft);
@@ -234,12 +237,40 @@ try {
   }
   console.log('ok - 동일 ID 재전송, 변조 거부, 지급·이력·감사 중복 없음');
 
-  await test('첫 초안 이전 수금은 신규 약정 대상에서 제외',async () => {
+  for (const purpose of ['renewal','expansion','new']) {
+    await test(purpose+' 수금 후 약정 신설·초안 보완으로 소급 불가',async () => {
+      const target = await company('사후 약정 '+purpose,{existing:purpose!=='new'});
+      const data = terms(target);
+      data.purpose = purpose;
+      if (target.prior) {
+        data.participants[0].roles = [purpose==='renewal'?'renewal':'management'];
+        await collect(await sale({contract:target.prior},'2025-12-01'),1994300);
+      }
+      const placeholder = await agreement({...data,contract_id:null,legal_evidence:'',value:1});
+      await collect(await sale(target),purpose==='renewal'?1994300:997150);
+      await assert.rejects(approve(data),/ERP_PARENT_CUSTOMER_INELIGIBLE/);
+      await assert.rejects(approve({...data,previous_id:placeholder.id}),/ERP_PARENT_CUSTOMER_INELIGIBLE/);
+      assert.deepEqual(await lines(target),[]);
+      assert.deepEqual((await read(target)).payouts,[]);
+      if (target.prior) {
+        const future = await agreement({...data,start_month:month(2),end_month:month(2)});
+        await collect(await sale(target,month(2)),1994300);
+        await decide(future);
+        const line = await only(target);
+        assert.equal(line.available,90650);
+        const pending = await settle(pay(line));
+        await settle(paid(90650),pending.id);
+        assert.equal((await only(target)).paid,90650);
+      }
+    });
+  }
+
+  await test('최종 초안 이전 수금은 신규 약정 대상에서 제외',async () => {
     const late = await company('사후 신규 약정');
     await collect(await sale(late),997150);
     await assert.rejects(approve(terms(late)),/ERP_PARENT_(CUSTOMER|NEW)_INELIGIBLE/);
     assert.deepEqual(await lines(late),[]);
-    // Eligibility compares ledger creation time to the first draft, not the backdated receipt date.
+    // Eligibility compares ledger creation time to the submitted draft, not the backdated receipt date.
     const early = await company('수금 전 초안');
     const before = await agreement(terms(early));
     await collect(await sale(early),997150);

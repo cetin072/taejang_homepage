@@ -202,7 +202,7 @@ $$;
 
 -- An active target contract alone is not evidence of a pre-existing customer.
 -- Recheck on payment too: a prior contract can be entered after approval.
-create function private.erp_parent_eligible(p_prospect uuid,p_contract uuid,p_group uuid,p_purpose text)
+create function private.erp_parent_eligible(p_prospect uuid,p_contract uuid,p_draft uuid,p_purpose text)
 returns boolean language sql stable set search_path='' as $$
   select coalesce((
     select case when p_purpose='new' then
@@ -212,11 +212,8 @@ returns boolean language sql stable set search_path='' as $$
       and not exists(select from public.erp_sales_contracts k where k.party_id=q.id and k.id<>c.id
         and k.status<>'draft' and k.starts_on<=c.starts_on)
       and not exists(select from public.erp_sales_transactions s
-        where s.party_id=q.id and s.status='confirmed' and s.kind='service' and (
-          s.sales_month<date_trunc('month',c.starts_on)::date
-          or exists(select from public.erp_sales_receipts pay
-            join private.erp_parent_agreements first_draft on first_draft.id=p_group
-            where pay.sale_id=s.id and pay.reverses_id is null and pay.created_at<first_draft.created_at)))
+        where s.party_id=q.id and s.status='confirmed' and s.kind='service'
+          and s.sales_month<date_trunc('month',c.starts_on)::date)
     else exists(select from public.erp_sales_contracts prior where prior.party_id=q.id and prior.id<>c.id
       and prior.organization_key='taejang' and prior.status in ('active','ended') and prior.starts_on<c.starts_on
       and (p_purpose='renewal' or exists(
@@ -227,7 +224,17 @@ returns boolean language sql stable set search_path='' as $$
     from private.erp_parent_prospects r
     join public.erp_sales_parties q on q.id=r.party_id and q.organization_key='taejang' and q.active
     join public.erp_sales_contracts c on c.party_id=q.id and c.id=p_contract
+    -- Approval freezes the immediately preceding draft, including revisions.
+    join private.erp_parent_agreements d on d.id=p_draft and d.status='draft'
+      and d.prospect_id=r.id and d.contract_id=c.id and d.terms->>'purpose'=p_purpose
     where r.id=p_prospect
+      and not exists(
+        select from public.erp_sales_transactions s
+        join public.erp_sales_receipts pay on pay.sale_id=s.id
+        where s.party_id=q.id and s.status='confirmed' and s.kind='service'
+          and (p_purpose='new' or (s.contract_id=c.id and s.sales_month between d.start_month and d.end_month))
+          and pay.reverses_id is null and pay.created_at<=d.created_at
+      )
   ),false)
 $$;
 
@@ -353,7 +360,7 @@ begin
         or a.start_month<date_trunc('month',last_stage)::date
         then raise exception 'ERP_PARENT_NEW_INELIGIBLE'; end if;
     end if;
-    if not private.erp_parent_eligible(a.prospect_id,c.id,a.group_id,t->>'purpose') then
+    if not private.erp_parent_eligible(a.prospect_id,c.id,a.previous_id,t->>'purpose') then
       raise exception 'ERP_PARENT_CUSTOMER_INELIGIBLE';
     end if;
     perform pg_advisory_xact_lock(hashtextextended('parent-contract:'||c.id,0));
@@ -392,7 +399,7 @@ with sales as (
     pos.effective_total>0 and pos.net_received>=pos.effective_total collected,
     case when r.party_id is distinct from s.party_id or c.party_id<>s.party_id or c.status='draft'
         or c.starts_on>(a.terms->>'service_start_on')::date or c.ends_on<a.end_month then '계약 연결 확인'
-      when not private.erp_parent_eligible(r.id,c.id,a.group_id,a.terms->>'purpose') then '기존 거래·약정 시점 확인'
+      when not private.erp_parent_eligible(r.id,c.id,a.previous_id,a.terms->>'purpose') then '기존 거래·약정 시점 확인'
       when a.terms->>'purpose'='new' and private.erp_parent_evidence(r.id)<>a.stage_evidence then '유치 증빙 변경'
       when (a.terms->>'service_start_on')::date>(now() at time zone 'Asia/Seoul')::date
         or s.sales_month>(now() at time zone 'Asia/Seoul')::date then '용역 개시 전'

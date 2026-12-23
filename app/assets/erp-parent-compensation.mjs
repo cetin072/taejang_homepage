@@ -134,7 +134,7 @@ export function mountCompensation(body, initial, { el, button, field:wrapField, 
           ERP_PARENT_PAYOUT_EXISTS:'승인 후 미지급액이나 지급 기록이 있어 변경할 수 없습니다. 정산 내역을 확인하세요.',
           ERP_PARENT_CONTRACT_PERIOD:'약정 기간을 연결된 계약 기간 안으로 조정하세요.',
           ERP_PARENT_APPROVAL_REQUIREMENTS:'계약 상태와 기간, 용역 시작일, 법무·세무 근거를 확인하세요.',
-          ERP_PARENT_CUSTOMER_INELIGIBLE:'거래 이력이 승인 요건에 맞지 않습니다. 신규는 첫 초안 전 수금이 없어야 하며, 갱신은 이전 계약, 증원은 이전 계약의 확정 용역 매출이 필요합니다.',
+          ERP_PARENT_CUSTOMER_INELIGIBLE:'승인할 초안 저장 전 수금 이력과 이전 계약 요건을 확인하세요. 이미 수금한 대상 월에는 변경 조건을 소급할 수 없습니다.',
           ERP_PARENT_PARTICIPANT:'참여자별 역할과 기여 증빙, 제한 여부를 확인하세요.',
           ERP_PARENT_NEW_INELIGIBLE:'신규 유치 요건을 충족하지 않습니다. 기존 거래 및 세 단계 확인일과 약정 시작 월을 확인하세요.',
           ERP_PARENT_DUPLICATE_POOL:'기존 승인 약정과 중복됩니다. 신규 유치 여부, 대상자와 기간을 확인하세요.',
@@ -191,7 +191,7 @@ export function mountCompensation(body, initial, { el, button, field:wrapField, 
           p.share + '%',p.restricted === false ? '제한 없음 확인' : '제한 확인 필요',p.contribution].filter(Boolean).join(' · ') }))];
     }
 
-    const eligibility = '신규는 첫 초안 전 수금이 있으면 승인할 수 없습니다. 갱신은 별도 이전 계약이 필요하고, 증원은 이전 계약에 대상 계약 시작 월보다 앞선 확정 용역 매출도 필요합니다.';
+    const eligibility = '변경 시에도 최종 초안을 첫 수금(부분 수금 포함) 전에 저장하세요. 신규는 거래처 전체 용역 수금, 갱신·증원은 대상 계약의 약정 기간 내 용역월 수금을 확인합니다. 갱신·증원에는 이전 계약이 필요하며, 증원은 대상 계약 시작 월보다 앞선 이전 계약의 확정 용역 매출도 필요합니다.';
     function review(a, action) {
       const approving = action === 'approve';
       const label = approving ? '약정 승인' : '약정 취소';
