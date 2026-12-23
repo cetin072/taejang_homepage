@@ -9,6 +9,25 @@ const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'app/assets/dashboard-shell.js'), 'utf8');
 const navigationRegistry = fs.readFileSync(path.join(root, 'app/assets/platform-navigation-registry.js'), 'utf8');
 const appSource = fs.readFileSync(path.join(root, 'app/assets/app.js'), 'utf8');
+
+test('only real operations managers can retain a single prospect UUID on an explicit compensation link', () => {
+  const code = appSource.slice(appSource.indexOf('  function entrySearch('), appSource.indexOf('  async function renderEntry('));
+  const entrySearch = vm.runInNewContext(code + '\nentrySearch', { URLSearchParams });
+  const id = 'dfae1e90-2742-428b-8857-9acecb2f5b9a';
+  const ops = 'operations_manager';
+  for (const view of ['crm.parent_pipeline', 'erp_sales.manage']) {
+    const base = '?view=' + view;
+    const link = base + '&compensation=' + id;
+    assert.equal(entrySearch(link + '&handoff=secret&next=external', null, ops), link);
+    assert.equal(entrySearch(link, null, ops, true), base);
+    assert.equal(entrySearch(link, null, 'super_admin'), base);
+    assert.equal(entrySearch(link + '&compensation=' + id, null, ops), base);
+    assert.equal(entrySearch(link + '&view=dashboard', null, ops), base);
+    assert.equal(entrySearch(link + '%26extra', null, ops), base);
+    assert.equal(entrySearch('?compensation=' + id, view, ops), base);
+  }
+  assert.equal(entrySearch('?view=erp_sales.contracts&compensation=' + id, null, ops), '?view=erp_sales.contracts');
+});
 const appIndex = fs.readFileSync(path.join(root, 'app/index.html'), 'utf8');
 const staffCss = fs.readFileSync(path.join(root, 'staff/assets/staff.css'), 'utf8');
 const staffIndex = fs.readFileSync(path.join(root, 'staff/index.html'), 'utf8');

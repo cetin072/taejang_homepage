@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261223-parent-compensation', date:'2026-12-23', title:'모회사 영업자·보상 약정 검토', roles:['operations_manager'],
+    summary:'회사 상세에서 영업자별 역할과 배분 근거를 확인하세요. 매출·정산에서는 해당 용역월의 실제 수금과 지급 이력을 대조하세요. 주식대금은 제외하며 시뮬레이션 금액은 지급 승인이나 송금 근거로 쓸 수 없습니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'
+  },
+  {
     key:'20261223-parent-workflow', date:'2026-12-23', title:'모회사 자료 입력과 후속 연락', roles:['operations_manager'],
     summary:'등재 대기·미회신 바로가기로 회사를 찾고 최근 발송 내역을 확인한 뒤 활동을 빠르게 기록하세요. 모바일에서는 회사 상세에서 목록으로 돌아갈 수 있습니다. 미저장 자료는 현재 화면에서만 회사별로 남으니 이동하거나 새로고침하기 전에 저장하세요.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'

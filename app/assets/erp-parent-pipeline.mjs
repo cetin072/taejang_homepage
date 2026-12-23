@@ -184,7 +184,38 @@ export async function mountParentPipeline(container) {
   panelTab = 'materials';
   data = null; dialog = null; dirty = false; saving = false; outdated = false; filter = 'active';
   container.replaceChildren(root);
+  const id = new URLSearchParams(window.location.search).get('compensation');
   await refresh();
+  if (mountedRoot !== root || !root.isConnected || !id || !mayOpenAgreements()) return;
+  const company = data.allItems.find(item => item.id === id.toLowerCase());
+  if (company) void openAgreements(company);
+  else root.prepend(el('p', { role:'alert', text:'약정 대상 회사를 찾을 수 없습니다.' }));
+}
+
+function mayOpenAgreements() {
+  const app = window.TaejangApp;
+  const actual = app.getActualRoles?.() ?? [...(app.roleCodes?.() || [])];
+  return supportsCrm(data) && actual.includes('operations_manager') &&
+    !app.getContext?.()?.role_simulation?.active && !app.getAccessContext?.()?.role_simulation?.active;
+}
+
+async function openAgreements(company) {
+  if (!mayOpenAgreements()) return;
+  const body = el('div', { class:'pcomp' });
+  openDialog('영업자·보상 약정', body);
+  const current = dialog;
+  try {
+    const { mountCompensation } = await import('./erp-parent-compensation.mjs');
+    if (!body.isConnected) return;
+    mountCompensation(body, company, {
+      el, button, field, rpc, companies:data.allItems, canWrite:data.can_write, companyGroup, linkParty:openAgreementParty,
+      update: (changed, busy = false) => {
+        if (dialog === current) { dirty = changed; saving = busy; }
+      }
+    });
+  } catch {
+    body.replaceChildren(el('p', { role:'alert', text:'약정 화면을 열지 못했습니다.' }));
+  }
 }
 
 async function refresh() {
@@ -277,10 +308,11 @@ function render() {
   root.replaceChildren(
     el('header', { class:'ppl-head' },
       crm() && el('p', { class:'ppl-summary', text:`${data.today} 기준 · 전체 ${data.items.length}곳 · 1차 등기 발송 ${data.items.filter(sentPost).length}곳` }),
-      data.can_write && el('div', { class:'ppl-actions' },
-        button('활동 기록', () => openActivity(null), { kind:'button', disabled:!data.items.length }),
-        button('회사 추가', () => openCompany(null)),
-        crm() && el('button', { type:'button', class:'button button-quiet', onclick:findCandidates, 'aria-label':'100인 이상 후보 찾기' },
+      (data.can_write || mayOpenAgreements()) && el('div', { class:'ppl-actions' },
+        mayOpenAgreements() && button('약정 찾기', () => openAgreements()),
+        data.can_write && button('활동 기록', () => openActivity(null), { kind:'button', disabled:!data.items.length }),
+        data.can_write && button('회사 추가', () => openCompany(null)),
+        data.can_write && crm() && el('button', { type:'button', class:'button button-quiet', onclick:findCandidates, 'aria-label':'100인 이상 후보 찾기' },
           el('span', { class:'ppl-target', text:'100인 이상 ' }), '후보 찾기'))),
     ...(crm() ? [filters()] : []), results);
   renderResults();
@@ -468,6 +500,7 @@ async function showPanel(panel, selected) {
     el('dl', { class:'ppl-facts' },
       el('dt', { text:'최근 이력' }), el('dd', { text:last ? [dateText(kstDay(last.occurred_at)),activityLabel(last),last.salesperson,last.note].filter(Boolean).join(' · ') : recent(item) }),
       el('dt', { text:'다음 일정' }), el('dd', { text:[next, ...(plan?.reminders || [])].filter(Boolean).join('\n') || '미정' })),
+    mayOpenAgreements() && button('영업자·보상 약정', () => openAgreements(item)),
     tabs, materials, activity);
   const fold = button('접기', () => {
     body.hidden = !body.hidden;
@@ -580,7 +613,7 @@ const select = (name, options, value) => {
 
 // The form stays open with its input until the server confirms the write.
 // With review, the first submit shows a summary and only the second one saves.
-function form(submitLabel, fields, save, review = null) {
+function form(submitLabel, fields, save, review = null, afterRefresh = null) {
   const message = el('p', { class:'ppl-error', role:'alert', hidden:true });
   const submit = el('button', { type:'submit', class:'button', text:review ? '입력 내용 확인' : submitLabel });
   const summary = el('div', { class:'is-wide', hidden:true });
@@ -613,6 +646,7 @@ function form(submitLabel, fields, save, review = null) {
       saving = false;
       closeDialog(true);
       await refresh();
+      if (target === root && target.isConnected && data) afterRefresh?.();
     } catch (error) {
       if (target !== root || !target.isConnected) return;
       node.inert = false;
@@ -877,6 +911,28 @@ function companyFields(item) {
   ];
 }
 
+function openAgreementParty(id) {
+  const item = data.allItems.find(row => row.id === id);
+  if (!mayOpenAgreements() || !data.can_write || !item || item.party_id || item.document_company_id) return;
+  const used = new Set(data.allItems.map(row => row.party_id));
+  const options = data.parties.filter(row => !used.has(row.id));
+  const party = select('party_id', [['','거래처 선택'], ...options.map(row => [row.id,row.name])], '');
+  party.required = true;
+  party.setAttribute('aria-label','기존 거래처 연결');
+  const returnToAgreement = () => {
+    const current = data?.allItems?.find(row => row.id === id);
+    if (current) void openAgreements(current);
+  };
+  openDialog(item.name + ' · 거래처 연결',
+    el('p', { class:'ppl-hint', text:options.length ? '선택한 거래처의 법인명으로 회사 이름이 바뀝니다. 기존 상태와 이력은 유지됩니다.' : '연결할 수 있는 미사용 거래처가 없습니다.' }),
+    options.length > 0 && form('연결 저장', [field('기존 거래처 연결', party, true)], async ({ party_id }) => {
+      const { name, status, status_note, counterpart, next_action, next_action_on, memo } = item;
+      await rpc('erp_sales_parent_save', { p_id:id, p_revision:item.revision,
+        p_data:{ party_id, name, status, status_note, counterpart, next_action, next_action_on, memo } });
+    }, null, returnToAgreement),
+    button('약정으로 돌아가기', () => { if (closeDialog()) returnToAgreement(); }));
+}
+
 function openCompany(item, seed = null) {
   const draft = item || (crm() && seed ? { name:seed.name, info_source:seed.info_source, memo:seed.memo } : null);
   const id = item?.id || crypto.randomUUID();
@@ -993,6 +1049,7 @@ const formatTime = value => new Date(value).toLocaleString('ko-KR', { timeZone:'
 function showDetail(detail) {
   const item = detail.prospect;
   openDialog(item.name,
+    mayOpenAgreements() && button('영업자·보상 약정', () => openAgreements(item)),
     data.can_write && el('div', { class:'ppl-actions' },
       button('활동 기록', () => openActivity(item), { kind:'button' }), button('정보 수정', () => openCompany(item)),
       crm() && button('인계 기록', () => openActivity(item, 'handoff'))),

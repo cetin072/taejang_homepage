@@ -1,0 +1,25 @@
+.pcomp { display:grid; gap:12px; overflow-wrap:anywhere }
+.pcomp > *, .pcomp fieldset, .pcomp .ppl-facts dd { min-width:0; margin:0 }
+.pcomp .ppl-facts { grid-template-columns:auto minmax(0,1fr); font-variant-numeric:tabular-nums }
+.pcomp h4,.pcomp p { margin:4px 0 }
+.pcomp-list { display:grid; max-height:42dvh; overflow:auto; gap:6px }
+.pcomp-list .button { white-space:normal; text-align:left; justify-content:flex-start }
+.pcomp-card,.pcomp-example { padding:12px; border:1px solid var(--line,#d8e0ea); border-radius:10px }
+.pcomp fieldset + fieldset { margin-top:10px }
+.pcomp-example { background:#fff8e8; color:#654711; font-size:.9rem }
+.pcomp-roles { display:flex; gap:6px 14px; flex-wrap:wrap }
+.pcomp label:has(input[type=checkbox]) { display:flex; gap:6px; align-items:center; min-height:40px; margin:0 }
+.pcomp input[type=checkbox] { width:18px; height:18px; margin:0; flex:none }
+.pcomp summary { cursor:pointer; padding:10px 0 }
+.pcomp .ppl-error:empty { display:none }
+.pcomp form > .ppl-actions { margin-top:10px }
+@media(max-width:540px){ .pcomp .ppl-form { grid-template-columns:minmax(0,1fr) } }
+
+.pcomp .pcomp-totals { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin:0 }
+.pcomp-totals > div { padding:8px 10px; background:#f2f6fa; border-radius:8px; min-width:0 }
+.pcomp-totals dt { color:#485c73; font-size:.8rem; line-height:1.4 }
+.pcomp-totals dd { margin:2px 0 0; font-weight:700; font-variant-numeric:tabular-nums; line-height:1.35; overflow-wrap:anywhere }
+.pcomp .pcomp-example { padding:0 12px }
+.pcomp-example[open] { padding-bottom:10px }
+.pcomp-example summary { font-weight:700 }
+@media(max-width:540px){ .pcomp .pcomp-totals { grid-template-columns:repeat(2,minmax(0,1fr)) } }

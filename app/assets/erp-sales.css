@@ -211,3 +211,23 @@
  .erp-sales .erp-body .erp-records tr:has([data-master-id]) td:first-child > .erp-cell-label { display:none; }
  #desktop-app-shell .erp-sales .erp-body .erp-records td:has(> [data-master-id]) { grid-area:1/2; }
 }
+
+.erp-sales .erp-parent-settlements {
+  min-width:0; padding-bottom:20px; margin-bottom:20px; border-bottom:1px solid #dce5df;
+}
+.erp-sales .erp-compensation-results { display:grid; gap:12px; grid-template-columns:minmax(0,1fr); }
+.erp-sales .erp-compensation-card {
+  padding:16px; border:1px solid #dce5df; border-radius:12px; min-width:0; overflow-wrap:anywhere;
+}
+.erp-sales .erp-compensation-summary { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; }
+.erp-sales .erp-compensation-summary h4 { margin:0; }
+.erp-sales .erp-compensation-summary strong { color:#11624a; }
+.erp-sales .erp-compensation-card dl {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr)); gap:10px;
+  padding:12px; background:#f4f8f6; border-radius:8px;
+}
+.erp-sales .erp-compensation-card dt { font-size:.85rem; color:#486356; }
+.erp-sales .erp-compensation-card dd { margin:4px 0 0; font-weight:600; font-variant-numeric:tabular-nums; }
+.erp-sales .erp-compensation-card summary { cursor:pointer; padding:8px 0; }
+.erp-sales .erp-compensation-card .erp-actions { margin-top:8px; flex-wrap:wrap; }
+.erp-sales .erp-compensation-context { overflow-wrap:anywhere; }
