@@ -214,6 +214,35 @@ try {
   await click('임시 입력 폐기');
   assert.equal(await input('people').inputValue(), '7');
   assert.equal(await page.evaluate(() => materialDrafts.has('A')), false);
+  await page.evaluate(() => {
+    db.Y = { revision:3, draft:{ template:'참여 안내서', year:2025, people:8, share:6, fee:125 },
+      documents:[{ direction:'sent', date:'2025-01-01', draft:{ year:2025, people:4, share:3, fee:90 } }] };
+    return mount('Y');
+  });
+  await input('people').fill('0');
+  await input('share').fill('');
+  await input('year').fill('2026');
+  await input('people').fill('5');
+  await click('초안 저장');
+  assert.deepEqual(await page.evaluate(() => calls.at(-1).p_draft),
+    { template:'참여 안내서', year:2026, people:5, share:null, fee:null });
+  assert.equal(await page.evaluate(() => materialDrafts.has('Y')), true);
+  await page.evaluate(async () => { await mount('D'); await mount('Y'); });
+  assert.deepEqual(await figures(), ['2026', '5', '', '']);
+  await input('year').fill('2025');
+  assert.deepEqual(await figures(), ['2025', '0', '', '125']);
+  await click('초안 저장');
+  assert.equal(await page.evaluate(() => calls.at(-1).p_revision), 4);
+  assert.equal(await page.evaluate(() => materialDrafts.has('Y')), false);
+  await input('fee').fill('0');
+  await input('year').fill('');
+  await click('초안 저장');
+  assert.match(await page.locator('.pmt fieldset small').first().innerText(), /2025/);
+  await page.evaluate(() => mount('Y'));
+  await input('year').fill('2025');
+  assert.deepEqual(await figures(), ['2025', '0', '', '0']);
+  await click('초안 저장');
+  assert.equal(await page.evaluate(() => materialDrafts.has('Y')), false);
   await page.evaluate(() => { window.conflict = true; return mount('A'); });
   await input('fee').fill('123');
   await click('초안 저장');

@@ -189,7 +189,9 @@ export async function mountParentPipeline(container) {
 
 async function refresh() {
   const target = root;
-  if (!data) target.replaceChildren(el('p', { role:'status', text:'유치 현황을 불러오는 중…' }));
+  // Retire the old controls synchronously so a late list response cannot discard a new editor.
+  data = null;
+  target.replaceChildren(el('p', { role:'status', text:'유치 현황을 불러오는 중…' }));
   try {
     const list = await rpc('erp_sales_parent_list', {});
     if (target !== root || !target.isConnected) return;
@@ -979,10 +981,11 @@ function history(activities, when) {
 
 async function openDetail(id) {
   const target = root;
+  const snapshot = data;
   let detail;
   try { detail = await rpc('erp_sales_parent_detail', { p_id:id }); }
   catch (error) { if (target === root && target.isConnected) window.alert(errorText(error)); return; }
-  if (target !== root || !target.isConnected) return;
+  if (target !== root || !target.isConnected || snapshot !== data || dialog) return;
   showDetail(detail);
 }
 

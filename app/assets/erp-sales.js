@@ -151,8 +151,22 @@
   const supplierLink=btn('공급처 신규 등록',()=>{
    const retained=[...new FormData(f).entries()];const checks=[...f.querySelectorAll('input[type=checkbox]')].map(x=>[x.name,x.checked]);
    if(!window.confirm('입력 내용을 보관하고 공급처 등록으로 이동할까요?'))return;
-   const restore=saved=>{const current=editor.querySelector('form');if(current)current.dataset.dirty='false';masterEditor('item',row);const restored=editor.querySelector('form');for(const [name,value] of retained){const input=restored.elements[name];if(input&&input.type!=='checkbox')input.value=value;}for(const [name,value] of checks)if(restored.elements[name])restored.elements[name].checked=value;if(saved)restored.elements.default_supplier_id.value=saved.id;for(const name of ['unit','defaults_enabled','auto_code','default_supplier_id','supplier_cycle'])restored.elements[name].dispatchEvent(new Event('change'));restored.dataset.dirty='true';};
-   f.dataset.dirty='false';masterEditor('party',{},'supplier',restore);
+   const itemDirty=f.dataset.dirty==='true';
+   const restore=saved=>{
+    const restored=masterEditor('item',row);
+    for(const [name,value] of retained){
+     const input=restored.elements[name];
+     if(input&&input.type!=='checkbox')input.value=value;
+    }
+    for(const [name,value] of checks)if(restored.elements[name])restored.elements[name].checked=value;
+    if(saved)restored.elements.default_supplier_id.value=saved.id;
+    for(const name of ['unit','defaults_enabled','auto_code','default_supplier_id','supplier_cycle'])restored.elements[name].dispatchEvent(new Event('change'));
+    restored.dataset.dirty=String(itemDirty||!!saved);
+   };
+   f.dataset.dirty='false';
+   const supplierForm=masterEditor('party',{},'supplier',restore);
+   // Returning to the item only discards supplier edits. Leaving the view would discard both.
+   if(itemDirty)supplierForm.dataset.retainedItemDirty='true';
   });grid.append(supplierLink);
   field(grid,'purchase_price','1단위 매입가격 (원)','number',a.purchase_price??'');
   field(grid,'purchase_pricing_basis','매입가격 부가세','select',a.purchase_pricing_basis||'exclusive',[['exclusive','부가세 별도'],['inclusive','부가세 포함']]);
@@ -332,6 +346,7 @@
    void run(async()=>{const saved=await rpc('erp_sales_save_master',{p_kind:kind,p_data:d,p_id:row.id||null,p_revision:row.revision||0});state=await rpc('erp_sales_bootstrap');f.dataset.dirty='false';clearEditor(!!onSaved);if(onSaved)onSaved(saved);else draw();report('저장했습니다.');
     if(!onSaved&&tab==='parties')return [...body.querySelectorAll('[data-master-id]')].find(b=>b.dataset.masterId===(row.id||saved?.id))||body.querySelector('.erp-party-views [aria-pressed=true]');});
   });f.querySelector('input,select')?.focus();
+  return f;
  }
  function assignmentEditor(){const parts=formStart('영업 관계 연결·담당자 변경');if(!parts)return;const {f,grid}=parts;
   const party=field(grid,'party_id','거래처','select','',options('parties',r=>r.active),true);
@@ -687,7 +702,19 @@
   let refreshReceipts,refreshPayouts;
   if(sale?.id&&kind==='product'){
    const delivery=el('section','','app-form-section');delivery.id='erp-sale-shipping';delivery.append(el('h4',data.shipping_method==='taejang_stock'?'태장 재고 출고 상태':'공급처 직배송 상태'),el('p',kinds[data.shippingCurrent||data.shipping_status]||'—'));const next=field(delivery,'next_shipping','배송 상태 기록','select',data.shippingCurrent||data.shipping_status,[['preparing','배송 준비'],['shipped','발송'],['delivered','배송 완료']]);
-   if(state.canWrite)delivery.append(btn('배송 상태 저장',()=>{const value=next.value;void run(async()=>{const result=await rpc('erp_sales_shipping',{p_id:data.id,p_status:value});f.dataset.dirty='false';saleEditor(result);report('배송 상태를 이력으로 기록했습니다. 매출 원본은 유지됩니다.');});}));else next.disabled=true;editor.append(delivery);
+   if(state.canWrite)delivery.append(btn('배송 상태 저장',()=>{
+    if(f.dataset.dirty==='true'){
+     report('변경한 매출 내용을 먼저 저장한 뒤 배송 상태를 다시 선택해 주세요.',true);
+     return;
+    }
+    const value=next.value;
+    void run(async()=>{
+     const result=await rpc('erp_sales_shipping',{p_id:data.id,p_status:value});
+     saleEditor(result);
+     report('배송 상태를 이력으로 기록했습니다. 매출 원본은 유지됩니다.');
+    });
+   }));else next.disabled=true;
+   editor.append(delivery);
   }
   if(locked&&phase2) refreshReceipts=drawReceipts(data.id,data.total_amount,()=>refreshPayouts?.());
   if(locked&&phase2&&(data.supplier_id||(data.agent_id&&Number(data.commission?.value)>0))) refreshPayouts=drawPayouts(data.id,data.sales_date);
@@ -2020,5 +2047,5 @@
  }
  function scrub(){features=null;if(root?.isConnected&&!allowed()){epoch++;state=null;root.replaceChildren(el('p','접근 권한을 다시 확인해 주세요.','message error'));}}
  for(const event of ['taejang-capabilities-ready','taejang-menu-authority-changed','taejang-app-ready'])document.addEventListener(event,scrub);
- window.TaejangErpSales={open,hasUnsavedChanges:()=>Boolean(root?.isConnected&&editor?.querySelector('form[data-dirty="true"]'))};
+ window.TaejangErpSales={open,hasUnsavedChanges:()=>Boolean(root?.isConnected&&editor?.querySelector('form[data-dirty="true"],form[data-retained-item-dirty="true"]'))};
 })();

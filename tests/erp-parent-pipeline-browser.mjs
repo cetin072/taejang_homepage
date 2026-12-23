@@ -87,6 +87,7 @@ try {
   await dialog.getByLabel('회사 이름').fill('F사');
   await dialog.getByRole('button', { name:'저장', exact:true }).click();
   await dialog.waitFor({ state:'detached' });
+  await rows.first().waitFor();
   assert.equal((await order())[0], 'F사');
 
   await page.getByRole('button', { name:'A사', exact:true }).click();
@@ -242,6 +243,8 @@ try {
   await dialog.getByRole('button', { name:'닫기' }).click();
   await panel.getByText('활동 이력 2건').waitFor();
   const detailA = () => db.rpc('erp_sales_parent_detail', { p_id:ids[0] });
+  // Hold the list request after a committed activity, including one failed reload.
+  const addCompany = page.getByRole('button', { name:'회사 추가' });
   for (const status of ['등기 발송','배달','담당자 수신','회신']) {
     await panel.getByRole('button', { name:'등기 상태 기록' }).click();
     await dialog.locator('select[name=postal]').selectOption(status);
@@ -252,10 +255,41 @@ try {
     if (status === '회신') assert.equal(await dialog.getByLabel('다음 행동').inputValue(), '다른 화면 일정');
     await person.fill('가상 수행자');
     await dialog.getByLabel('확인 근거').fill('가상 근거');
+    const delayed = status === '등기 발송' || status === '배달';
+    if (delayed) await page.evaluate(fail => {
+      const rpc = window.TaejangApp.rpc;
+      window.TaejangApp.rpc = async (name, params) => {
+        if (name === 'erp_sales_parent_list') {
+          window.TaejangApp.rpc = rpc;
+          await new Promise(resolve => { window.releaseList = resolve; });
+          if (fail) throw new Error('synthetic list failure');
+        }
+        return rpc(name, params);
+      };
+    }, status === '배달');
     await dialog.getByRole('button', { name:'기록 저장' }).click();
     await dialog.waitFor({ state:'detached' });
+    if (delayed) {
+      await page.waitForFunction(() => Boolean(window.releaseList));
+      try {
+        assert.equal(await addCompany.isVisible(), false, 'cannot start a new edit before the list refresh completes');
+        assert.equal(await page.getByText('유치 현황을 불러오는 중…').isVisible(), true);
+      } finally {
+        await page.evaluate(() => { window.releaseList(); delete window.releaseList; });
+      }
+      if (status === '배달') {
+        await page.getByText('유치 현황을 불러오지 못했습니다.').waitFor();
+        await page.getByRole('button', { name:'다시 시도' }).click();
+      }
+      await addCompany.click();
+      await dialog.getByLabel('회사 이름').fill('재조회 후 입력');
+      assert.equal(await changed(), true);
+      page.once('dialog', d => d.accept());
+      await dialog.getByRole('button', { name:'닫기' }).click();
+    }
     await panel.locator('.ppl-postal').getByText(`[등기 상태 · ${status}] 가상 근거`).waitFor();
-    const { prospect } = await detailA();
+    const { prospect, activities } = await detailA();
+    assert.equal(activities.filter(a => a.note === `[등기 상태 · ${status}] 가상 근거`).length, 1);
     assert.equal(prospect.contact_count, status === '회신' ? 3 : 2);
     assert.equal(prospect.next_action, '다른 화면 일정');
     assert.equal(prospect.next_action_on, today);

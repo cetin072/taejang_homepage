@@ -56,7 +56,7 @@ export async function mountMaterials(container, company, context) {
   const link = (text, href) => el('a', { text, href, target:'_blank', rel:'noopener noreferrer' });
   const notice = el('div', { role:'status' });
   const recommended = (templates.find(([key]) => company.stages?.[key]?.state !== 'confirmed') || templates.at(-1))[1];
-  let revision, editor, busy = false;
+  let revision, savedDraft, editor, busy = false;
   let pending, remember, conflict;
   const observer = new MutationObserver(records => {
     if (!current()) return observer.disconnect();
@@ -84,7 +84,21 @@ export async function mountMaterials(container, company, context) {
       const result = await rpc('erp_sales_parent_save_materials', {
         p_id:id, p_revision:revision, p_draft:draft, p_document:record
       });
-      if (materialDrafts.get(id) === submitted) materialDrafts.delete(id);
+      if (submitted && materialDrafts.get(id) === submitted) {
+        const remaining = new Map([...submitted.editsByYear].filter(([year, edits]) =>
+          year !== submitted.values.year && edits.size));
+        // Saving replaces the single server draft. Keep its original defaults alongside
+        // edits so an older history entry cannot fill in different figures on return.
+        const previousYear = String(savedDraft.year ?? '');
+        if (remaining.has(previousYear)) {
+          const defaults = values.slice(1).map(([key]) => [key, savedDraft[key] ?? '']);
+          remaining.set(previousYear, new Map([...defaults, ...remaining.get(previousYear)]));
+        }
+        if (remaining.size) {
+          materialDrafts.set(id, { ...submitted, revision:result.revision, firstYear:draft.year === null,
+            editsByYear:remaining, pending:new Map() });
+        } else materialDrafts.delete(id);
+      }
       if (!current() || !root.isConnected) return;
       render(result);
       notice.textContent = record ? `${directions[record.direction]} 저장 완료` : '초안을 저장했습니다.';
@@ -110,6 +124,7 @@ export async function mountMaterials(container, company, context) {
     conflict = local && local.revision !== revision;
     pending = new Map(local?.pending);
     const { draft, documents } = state;
+    savedDraft = draft;
     const history = documents.filter(item => ['sent','prepared'].includes(item.direction) &&
       Number.isInteger(item.draft?.year) && values.slice(1).some(([key]) => Number.isFinite(item.draft[key])))
       .sort((a,b) => b.date.localeCompare(a.date));
@@ -139,8 +154,13 @@ export async function mountMaterials(container, company, context) {
         if (!firstYear) {
           editsByYear.set(activeYear, edited);
           edited = new Map(editsByYear.get(year.value));
-        } else if (year.validity.valid) {
-          firstYear = false;
+        } else {
+          // Figures entered before the first year belong to that year only.
+          editsByYear.delete(activeYear);
+          if (year.validity.valid) {
+            firstYear = false;
+            edited = new Map([...(editsByYear.get(year.value) ?? []), ...edited]);
+          }
         }
         activeYear = year.value;
       }
@@ -152,7 +172,7 @@ export async function mountMaterials(container, company, context) {
         input.value = edited.get(input.name) ?? (input.name === 'fee' && Number.isFinite(value) && !Number.isInteger(value)
           ? value.toFixed(2) : value ?? '');
       }
-      source.textContent = useDraft ? '저장한 회사 초안' : previous
+      source.textContent = edited.size ? '임시 입력 · ' + (year.value || '연도 미지정') : useDraft ? '저장한 회사 초안' : previous
         ? `수치 기준 · ${directions[previous.direction]} · ${previous.date} ${previous.version}`
         : '확인된 수치만 입력하세요.';
       if (!canWrite || !company.document_company_id || !year.validity.valid || snapshot || edited.has('share')
@@ -188,7 +208,10 @@ export async function mountMaterials(container, company, context) {
       materialDrafts.delete(id);
       void reload();
     }, { hidden:!local });
-    const hint = el('small', { text:local ? '임시 입력 복구됨 · 이 화면에서만 유지됩니다.' :
+    const otherYears = [...editsByYear].filter(([key, edits]) => key !== year.value && edits.size)
+      .map(([key]) => key || '연도 미지정');
+    const hint = el('small', { text:otherYears.length ? '다른 연도 임시 입력 · ' + otherYears.join(', ') :
+      local ? '임시 입력 복구됨 · 이 화면에서만 유지됩니다.' :
       canWrite ? '저장 전 입력은 이 화면에서만 유지됩니다.' : '읽기 전용 · 저장된 초안과 자료만 조회할 수 있습니다.' });
     remember = () => {
       if (!canWrite || busy || !current() || !root.isConnected || editor.disabled) return;
