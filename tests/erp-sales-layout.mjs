@@ -27,7 +27,7 @@ const fixtureDb={
    case 'erp_sales_list_pending_adjustments':return list({...sale,requested_on:'2026-10-01',kind:'return_goods',reason:'합성 반품'});
    case 'erp_sales_list_pending_followups':return {total:0,items:[]};
    case 'erp_sales_list_purchases':return {...list({...sale,purchased_on:'2026-10-01',supplier:party.name,purchase_kind:'purchase',method:'transfer',item:item.name}),total_amount:10000};
-   case 'erp_sales_get_stock':return {balances:[{...item,quantity:3}],movements:[{...item,moved_on:'2026-10-01',quantity:3,reason:'합성 입고'}]};
+   case 'erp_sales_get_stock':return {balances:[{...item,quantity:3},{...item,id:'i2',code:'B-SALT',name:'브라우저 소금',unit:'포',quantity:0}],movements:[{...item,moved_on:'2026-10-01',quantity:3,reason:'합성 입고'}]};
    case 'erp_sales_list_gift_dispatches':return [{sent_on:'2026-10-01',recipient:'합성 수령인',lines:[{...item,quantity:1}]}];
    case 'erp_sales_get_month_close':return {events:[],closed:false};
    default:throw Error(name);
@@ -55,6 +55,19 @@ try{
    await page.screenshot({path:output+'/'+id+'-'+width+'.png',fullPage:true});
    const overflow=await page.locator('html,.erp-sales,.erp-body,.erp-table-wrap,.erp-body td,.erp-tabs button').evaluateAll(nodes=>nodes.filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>[n.tagName,n.className,n.clientWidth,n.scrollWidth]));
    assert.deepEqual(overflow,[],id+' '+width);
+   const records=page.locator('.erp-records tbody td:visible');
+   for(const cell of await records.all()){
+    const value=await cell.evaluate(n=>n.lastChild?.nodeType===Node.TEXT_NODE?n.textContent.trim():'');
+    if(value)assert.ok(await cell.and(page.getByRole('cell',{name:value,exact:true})).count(),id+' '+width+' '+value);
+   }
+   if(id==='erp-tab-stock'){
+    const stock=page.getByRole('table').filter({has:page.getByRole('columnheader',{name:'현재고',exact:true})});
+    const row=stock.getByRole('row').filter({has:page.getByRole('cell',{name:'B-SALT',exact:true})});
+    const quantity=row.getByRole('cell',{name:'0 포',exact:true});
+    await quantity.waitFor();
+    const label=quantity.locator('.erp-cell-label[aria-hidden=true]');
+    assert.equal(await label.evaluate(n=>getComputedStyle(n,'::before').content),width===1440?'none':'"현재고"');
+   }
    if(id==='erp-tab-parties'){
     const selected=await page.locator('.erp-tabs [aria-selected=true],.erp-party-views [aria-pressed=true]').evaluateAll(nodes=>nodes.map(n=>{
      const style=getComputedStyle(n);

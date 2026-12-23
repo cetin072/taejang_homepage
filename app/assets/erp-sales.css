@@ -204,10 +204,10 @@
  }
  .erp-sales .erp-body .erp-records tr + tr { margin-top:8px; }
  #desktop-app-shell .erp-sales .erp-body .erp-records tbody td { grid-column:1/-1;padding:0;min-width:0;max-width:none;border:0;white-space:normal; }
- .erp-sales .erp-body .erp-records td:not([data-label=""]) { display:grid;grid-template-columns:28% minmax(0,1fr);gap:6px;word-break:keep-all; }
+ .erp-sales .erp-body .erp-records td:has(> .erp-cell-label) { display:grid;grid-template-columns:28% minmax(0,1fr);gap:6px;word-break:keep-all; }
  .erp-sales .erp-body .erp-records tr:has([data-master-id]) td:not(:first-child) { font-size:.9rem; }
- .erp-sales .erp-body .erp-records td::before { content:attr(data-label);font-size:.85rem;color:var(--app-muted); }
+ .erp-sales .erp-body .erp-records .erp-cell-label::before { content:attr(data-label);font-size:.85rem;color:var(--app-muted); }
  #desktop-app-shell .erp-sales .erp-body .erp-records tr:has([data-master-id]) td:first-child { display:block;grid-column:1;font-weight:700; }
- .erp-sales .erp-body .erp-records tr:has([data-master-id]) td:first-child::before { content:none; }
+ .erp-sales .erp-body .erp-records tr:has([data-master-id]) td:first-child > .erp-cell-label { display:none; }
  #desktop-app-shell .erp-sales .erp-body .erp-records td:has(> [data-master-id]) { grid-area:1/2; }
 }

@@ -80,7 +80,17 @@
   const tbody=make('tbody','','rowgroup');
   for(const values of rows){
    const row=make('tr','','row');
-   for(const value of values){const cell=make('td','','cell');if(cards)cell.dataset.label=headers[row.cells.length];cell.append(value instanceof Node?value:String(value??'—'));row.append(cell);}
+   for(const value of values){
+    const cell=make('td','','cell');
+    if(cards&&headers[row.cells.length]){
+     // The column header already labels this value for assistive technology.
+     const label=el('span','','erp-cell-label');
+     label.setAttribute('aria-hidden','true');
+     label.dataset.label=headers[row.cells.length];
+     cell.append(label);
+    }
+    cell.append(value instanceof Node?value:String(value??'—'));row.append(cell);
+   }
    tbody.append(row);
   }
   t.append(tbody);wrap.append(t);return wrap;
