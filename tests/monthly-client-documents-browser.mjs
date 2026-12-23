@@ -127,6 +127,55 @@ try {
  await btn('취소').click();
  assert.equal(await page.getByText('취소한 장소').count(),0);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'monthly document viewport overflow');
+ await btn('수행 내용 수정').click();
+ await page.getByLabel('수행 장소').fill('변경된 장소');
+ await btn('적용').click();
+ assert.ok(await page.evaluate(()=>MonthlyClientDocuments.hasUnsavedChanges()));
+ assert.ok(await btn('확정').isDisabled());
+ assert.equal(await page.locator('[data-mcd-save]:focus').count(),1);
+ // Exercise the real dashboard style cascade without a live session.
+ await page.evaluate(()=>{
+   const main=document.getElementById('dashboard-main');
+   main.className='dashboard-main';
+   const shell=document.createElement('section');
+   shell.id='desktop-app-shell';
+   main.replaceWith(shell);
+   shell.append(main);
+ });
+ for(const name of ['dashboard-shell','admin-authoring','dashboard-accent-theme']){
+   await page.addStyleTag({url:'/app/assets/'+name+'.css'});
+ }
+ assert.ok(await tab('공통 입력').evaluate(e=>{
+   const style=getComputedStyle(e);
+   return style.backgroundColor==='rgb(233, 240, 251)' && style.boxShadow.includes('inset');
+ }));
+ for(const w of width===390?[320,360,768,390]:[width]){
+   await page.setViewportSize({width:w,height:800});
+   await page.evaluate(()=>scrollTo(0,0));
+   const saveBox=await btn('저장').boundingBox();
+   assert.ok(saveBox.y>=0 && saveBox.y+saveBox.height<=800,'save visible at '+w);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow at '+w);
+   assert.ok(await btn('저장').evaluate(e=>{
+     const b=e.getBoundingClientRect();
+     return document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)===e;
+   }));
+   if(process.env.MONTHLY_CAPTURE_DIR){
+     await fs.mkdir(process.env.MONTHLY_CAPTURE_DIR,{recursive:true});
+     await page.screenshot({path:process.env.MONTHLY_CAPTURE_DIR+'/monthly-'+w+'.png'});
+   }
+ }
+ if(width===390){
+   const toggle=page.locator('.mcd-toggle').first();
+   await toggle.press('Enter');
+   if(process.env.MONTHLY_CAPTURE_DIR)await page.screenshot({path:process.env.MONTHLY_CAPTURE_DIR+'/expanded-390.png'});
+   await toggle.press('Space');
+   assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+ }
+ await page.getByLabel('기준 월').fill('2026-11');
+ await page.getByRole('dialog',{name:/저장하지 않고/}).waitFor();
+ await btn('취소').click();
+ assert.ok(await page.evaluate(()=>MonthlyClientDocuments.hasUnsavedChanges()));
+ await page.setViewportSize({width,height:900});
  await fs.mkdir('/tmp/monthly-documents-qa',{recursive:true});
  await page.screenshot({path:'/tmp/monthly-documents-qa/monthly-'+width+'.png'});
  await page.goto('http://localhost/?v2=1');
@@ -649,13 +698,23 @@ try {
    await MonthlyClientDocuments.open();
  },split);
  const round=n=>page.locator('[data-dispatch="beomhan-'+n+'"]');
- await round(1).waitFor();
+ const disclosure=page.locator('.mcd-toggle').first();
+ async function openStages(){
+   await round(1).waitFor({state:'attached'});
+   if(width===390){
+     assert.equal(await round(1).isVisible(),false);
+     await disclosure.press('Enter');
+     assert.equal(await disclosure.getAttribute('aria-expanded'),'true');
+   }else assert.equal(await disclosure.isVisible(),false);
+   await round(1).waitFor();
+ }
+ await openStages();
  if(split){
    const bill=n=>page.locator('[data-billing="beomhan-'+n+'"]');
    await bill(5).getByText(/일부 입금/).waitFor();
    assert.match(await bill(4).innerText(),/2026.10.15/);
    assert.match(await bill(5).innerText(),/20,000원/);
-   assert.match(await page.locator('[data-billing="samhyeon-4"]').innerText(),/거래처 연결/);
+   assert.match(await page.locator('[data-billing="samhyeon-4"]').textContent(),/거래처 연결/);
    for(const step of [4,5]){
      await bill(step).click();
      assert.deepEqual(await page.evaluate(()=>window.billingSelection),{companyId:'beomhan',month:'2026-10',step});
@@ -674,6 +733,7 @@ try {
    }
    console.log('DISPATCH_ROUND',width,n);
    await round(n).click();
+   if(n===3)await page.getByRole('dialog',{name:/3차/}).waitFor();
    if(n===1 && !split){
      await dialog.getByLabel('수행 내용 (줄마다 한 항목)').fill('합성 작업 내용');
      await btn('미리보기').click();
@@ -775,12 +835,13 @@ try {
      await page.getByText(/1\/2 완료/).first().waitFor();
      partial=true;
      await page.evaluate(()=>MonthlyClientDocuments.open());
+     await openStages();
      continue;
    }
    await page.locator('[data-dispatch="beomhan-'+n+'"].is-sent').waitFor({timeout:5000});
    if(!split)assert.deepEqual(await page.evaluate(()=>roundCounts()),[Math.min(n,2),n]);
    assert.equal(await page.locator('[data-dispatch="samhyeon-2"]').isDisabled(),true);
-   if(n===2)await page.evaluate(()=>MonthlyClientDocuments.open());
+   if(n===2){await page.evaluate(()=>MonthlyClientDocuments.open());await openStages();}
  }
  console.log('MONTHLY_DISPATCH_THREE_ROUNDS_PASS width='+width);
  }

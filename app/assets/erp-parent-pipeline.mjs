@@ -125,7 +125,9 @@ export const errorText = error => ERRORS[String(error?.message || '').match(/ERP
 
 let criteria = {};
 let selectedId, panelTab;
-const GROUPS = { active:'협의 진행', mail:'우편 후속', paused:'보류' };
+const GROUPS = { all:'전체', active:'협의 진행', mail:'우편 후속', paused:'보류·종료', ready:'등재 대기', pending:'미회신' };
+const ready = item => item.status === 'active' && isComplete(item);
+const isShortcut = () => filter === 'ready' || filter === 'pending';
 const PHASES = ['접촉','자료','협의','구두','계약','입금','명부'];
 
 export function companyGroup(item) {
@@ -134,9 +136,10 @@ export function companyGroup(item) {
   const advanced = STAGES.some(({ key }) => key !== 'material' && ['progress','confirmed'].includes(item.stages?.[key]?.state));
   return pendingPost(item) && !item.last_contact_at && !item.contact_count && !advanced ? 'mail' : 'active';
 }
+let materialDrafts;
 let root = null, data = null, filter = 'active', dialog = null, dirty = false, saving = false, outdated = false;
 
-export function hasUnsavedChanges() { return Boolean(root?.isConnected && dialog?.isConnected && (dirty || saving)); }
+export function hasUnsavedChanges() { return Boolean(root?.isConnected && (materialDrafts.size || (dialog?.isConnected && (dirty || saving)))); }
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -167,7 +170,15 @@ async function rpc(name, params) { return window.TaejangApp.rpc(name, params); }
 
 export async function mountParentPipeline(container) {
   loadStyle();
-  root = el('section', { class:'dashboard-section ppl', 'aria-labelledby':'ppl-title' });
+  root = el('section', { class:'dashboard-section ppl', 'aria-label':'모회사 유치 현황' });
+  const drafts = materialDrafts = new Map();
+  const mountedRoot = root;
+  const observer = new MutationObserver(() => {
+    if (mountedRoot.isConnected) return;
+    observer.disconnect();
+    drafts.clear();
+  });
+  observer.observe(container, { childList:true });
   criteria = {};
   selectedId = null;
   panelTab = 'materials';
@@ -178,20 +189,22 @@ export async function mountParentPipeline(container) {
 
 async function refresh() {
   const target = root;
-  if (!data) target.replaceChildren(el('p', { role:'status', text:'유치 현황을 불러오는 중…' }));
+  // Retire the old controls synchronously so a late list response cannot discard a new editor.
+  data = null;
+  target.replaceChildren(el('p', { role:'status', text:'유치 현황을 불러오는 중…' }));
   try {
     const list = await rpc('erp_sales_parent_list', {});
     if (target !== root || !target.isConnected) return;
     if (!supportsCrm(list)) {
       criteria = {};
-      if (filter === 'mail') filter = 'active';
+      if (filter === 'mail' || isShortcut()) filter = 'active';
       data = list;
     } else {
       // Discovery and party deduplication still need the full ledger.
       data = { ...list, allItems:list.items, items:list.items.filter(item => companyGroup(item) !== null) };
       if (filter === 'done') filter = 'active';
       const selected = data.items.find(item => item.id === selectedId);
-      if (selected && filter !== 'all' && companyGroup(selected) !== filter) {
+      if (selected && !isShortcut() && filter !== 'all' && companyGroup(selected) !== filter) {
         filter = companyGroup(selected);
         criteria.due = '';
       }
@@ -211,7 +224,8 @@ function filters() {
     const control = select(key, options, criteria[key] || '');
     control.addEventListener('change', () => {
       criteria[key] = control.value;
-      filter = 'all'; criteria.due = '';
+      if (!isShortcut()) filter = 'all';
+      criteria.due = '';
       updateLabel();
       renderResults();
     });
@@ -221,7 +235,8 @@ function filters() {
   const search = () => {
     if (criteria.search === query.value) return;
     criteria.search = query.value;
-    filter = 'all'; criteria.due = '';
+    if (!isShortcut()) filter = 'all';
+    criteria.due = '';
     renderResults();
   };
   query.addEventListener('input', event => { if (!event.isComposing) search(); });
@@ -241,7 +256,7 @@ function filters() {
     choice('정보 확인', 'refresh', [['','전체 정보'],['stale','갱신 필요 · 90일 이상 또는 미확인']]));
   query.setAttribute('aria-label','검색어');
   return el('div', { class:'ppl-search' }, query, label,
-    button('초기화', () => { criteria = {}; filter = 'active'; render(); }), advanced);
+    button('초기화', () => { criteria = {}; filter = 'active'; render(); root.querySelector('[name=search]').focus(); }), advanced);
 }
 
 async function findCandidates() {
@@ -261,12 +276,12 @@ function render() {
   const results = el('div', { class:'ppl-results' });
   root.replaceChildren(
     el('header', { class:'ppl-head' },
-      el('div', {}, el('h2', { id:'ppl-title', text:'모회사 유치 현황' }),
-        crm() && el('p', { class:'ppl-summary', text:`${data.today} 기준 · 전체 ${data.items.length}곳 · 1차 등기 발송 ${data.items.filter(sentPost).length}곳` })),
+      crm() && el('p', { class:'ppl-summary', text:`${data.today} 기준 · 전체 ${data.items.length}곳 · 1차 등기 발송 ${data.items.filter(sentPost).length}곳` }),
       data.can_write && el('div', { class:'ppl-actions' },
         button('활동 기록', () => openActivity(null), { kind:'button', disabled:!data.items.length }),
         button('회사 추가', () => openCompany(null)),
-        crm() && button('100인 이상 후보 찾기', findCandidates))),
+        crm() && el('button', { type:'button', class:'button button-quiet', onclick:findCandidates, 'aria-label':'100인 이상 후보 찾기' },
+          el('span', { class:'ppl-target', text:'100인 이상 ' }), '후보 찾기'))),
     ...(crm() ? [filters()] : []), results);
   renderResults();
 }
@@ -301,7 +316,7 @@ function renderResults() {
 }
 
 function renderWorkspace(items) {
-  const groups = { active:[], mail:[], paused:[], all:items };
+  const groups = { active:[], mail:[], paused:[], all:items, ready:items.filter(ready), pending:items.filter(pendingPost) };
   for (const item of items) groups[companyGroup(item)].push(item);
   const candidates = filter === 'paused' && criteria.holdOnly ? groups.paused.filter(item => item.status === 'hold') : groups[filter];
   const plan = item => schedule(item, data.today);
@@ -310,13 +325,17 @@ function renderWorkspace(items) {
   list.sort((a,b) => Number(priority(b) < data.today) - Number(priority(a) < data.today)
     || (filter === 'paused' || priority(a) < data.today ? priority(a).localeCompare(priority(b)) : 0));
   const sum = totals(list);
+  function update(selector) {
+    renderResults();
+    root.querySelector(selector)?.focus({ preventScroll:true });
+  }
   const groupButton = ([key,label]) => {
-    const control = button(label, () => { filter = key; criteria.due = ''; renderResults(); },
+    const control = button(label, () => { filter = key; criteria.due = ''; update(`[data-group="${key}"]`); },
       { kind:'ppl-group', 'data-group':key, 'aria-pressed':String(filter === key) });
     control.append(el('b', { text:groups[key].length }));
     return control;
   };
-  const panel = el('aside', { class:'ppl-panel', 'aria-label':'선택 회사' });
+  const panel = el('aside', { class:'ppl-panel', tabindex:'-1', 'aria-label':'선택 회사' });
   const board = el('div', { class:'ppl-table' });
   function choose(item, scroll) {
     const current = board.querySelector('[aria-pressed="true"]');
@@ -325,7 +344,10 @@ function renderWorkspace(items) {
     board.querySelector(`[data-company="${item.id}"]`).setAttribute('aria-pressed','true');
     if (current?.dataset.company !== item.id) void showPanel(panel, item);
     else if (panel.querySelector('.ppl-fold[aria-expanded="false"]')) panel.querySelector('.ppl-fold').click();
-    if (scroll && panel.offsetTop >= board.offsetTop + board.offsetHeight) panel.scrollIntoView({ block:'start' });
+    if (scroll && panel.getBoundingClientRect().top >= board.getBoundingClientRect().bottom) {
+      panel.focus({ preventScroll:true });
+      panel.scrollIntoView({ block:'start' });
+    }
   }
   board.append(el('div', { class:'ppl-line ppl-labels', 'aria-hidden':'true' },
     ...['회사명', ...PHASES, '다음 일정'].map(text => el('span', { text }))),
@@ -337,18 +359,23 @@ function renderWorkspace(items) {
     el('p', { text:'등기 발송은 담당자 수신이나 회신을 뜻하지 않습니다. 등재 대기는 협의 진행에, 종료 회사는 보류에 포함됩니다.' }));
   root.querySelector('.ppl-results').replaceChildren(
     el('div', { class:'ppl-groups', role:'group', 'aria-label':'진행 그룹' }, ...Object.entries(GROUPS).map(groupButton)),
+    (filter === 'mail' || filter === 'pending' || criteria.mailing === 'pending') ?
+      el('p', { class:'ppl-hint', text:'미회신은 1차 등기 발송 후 자료 확인·회신 기록이 없는 회사입니다. 우편 후속은 그중 직접 접촉이나 다른 단계 진행이 없는 진행 회사입니다.' }) : '',
+    filter === 'ready' ? el('p', { class:'ppl-hint', text:'협의 진행 중 계약·입금·주주명부가 모두 확인된 회사입니다. 활동 탭에서 월간 용역 서류에 등재하세요.' }) : '',
     el('div', { class:'ppl-desk' },
       el('div', { class:'ppl-left' },
-        el('div', { class:'ppl-bar' }, groupButton(['all','전체']),
+        el('div', { class:'ppl-bar' },
           el('strong', { role:'status', text:`${GROUPS[filter] || '검색 결과'} · ${list.length}곳` }),
-          filter === 'paused' && button('보류 재접촉만', () => { criteria.holdOnly = !criteria.holdOnly; renderResults(); },
+          filter === 'paused' && button('보류 재접촉만', () => { criteria.holdOnly = !criteria.holdOnly; update('.ppl-bar .ppl-group'); },
             { kind:'ppl-group', 'aria-pressed':String(Boolean(criteria.holdOnly)) }),
           el('span', { class:'ppl-key' }, ...['confirmed','progress','none'].map((state,i) =>
             el('span', {}, marker(state), ['확인','진행','미확인'][i])))),
         el('div', { class:'ppl-due', role:'group', 'aria-label':'다음 행동 일정' },
           ...Object.entries(DUE).map(([key,label]) => button(`${label} ${candidates.filter(i => plan(i)?.due === key).length}`,
-            () => { criteria.due = criteria.due === key ? '' : key; renderResults(); },
+            () => { criteria.due = criteria.due === key ? '' : key; update('.ppl-period.is-' + key); },
             { kind:'ppl-period', class:'is-' + key, 'aria-pressed':String(criteria.due === key) }))),
+        candidates.some(i => !plan(i)) && el('p', { class:'ppl-excluded', text:
+          `일정 제외 · 등재 대기 ${candidates.filter(ready).length}곳 · 종료 ${candidates.filter(i => i.status === 'closed').length}곳` }),
         list.length ? board : el('p', { class:'ppl-empty', text:'표시할 회사가 없습니다.' }), summary),
       list.length > 0 && panel));
   if (list.length) choose(list.find(i => i.id === selectedId) || list[0],false);
@@ -366,8 +393,8 @@ function recent(item) {
 
 function workspaceRow(item, onclick) {
   const plan = schedule(item, data.today);
-  const date = plan?.on || item.next_action_on;
-  const action = item.status === 'active' && isComplete(item) ? '등재 대기' : item.next_action || item.status_note || '미정';
+  const date = plan?.on;
+  const action = ready(item) ? '등재 대기' : !plan ? '종료 · 일정 제외' : item.next_action || item.status_note || '미정';
   const info = [...new Set([item.status !== 'active' && STATUSES[item.status], recent(item), sentPost(item) && postStatus(item), ...attention(item,data.today)])].filter(Boolean).join(' · ');
   return el('button', { type:'button', class:'ppl-line ppl-item', 'data-company':item.id, 'aria-label':item.name,
     'aria-pressed':'false', onclick },
@@ -401,7 +428,6 @@ async function showPanel(panel, selected) {
   const materials = el('div', { class:'ppl-materials' });
   const activity = el('div', { class:'ppl-activity' },
     data.can_write && el('div', { class:'ppl-actions' },
-      button('활동 기록', () => openActivity(item), { kind:'button', 'aria-label':item.name + ' 활동 기록' }),
       button('인계 기록', () => openActivity(item,'handoff')), button('정보 수정', () => openCompany(item))),
     el('p', { class:'ppl-hint', text:[item.owner ? '영업 담당 ' + item.owner : '영업 담당 미정', item.referrer && '소개자 ' + item.referrer,
       sizeLabel(item), stale(item,data.today) && '정보 갱신 필요'].filter(Boolean).join(' · ') }),
@@ -431,7 +457,7 @@ async function showPanel(panel, selected) {
       const { mountMaterials } = await import('./erp-parent-materials.mjs');
       if (!materials.isConnected) return;
       materials.replaceChildren();
-      await mountMaterials(materials, item, { rpc, refresh, canWrite:data.can_write, today:data.today, detail, openActivity, errorText, el, button });
+      await mountMaterials(materials, item, { rpc, refresh, materialDrafts, canWrite:data.can_write, today:data.today, detail, openActivity, errorText, el, button });
     } catch {
       mounted = false;
       materials.replaceChildren(el('p', { role:'alert', text:'자료를 불러오지 못했습니다.' }),
@@ -450,6 +476,12 @@ async function showPanel(panel, selected) {
   }, { kind:'ppl-fold', 'aria-expanded':'true' });
   panel.replaceChildren(el('div', { class:'ppl-panel-head' }, el('h3', { text:item.name }),
     el('span', { class:'ppl-badge', text:item.status !== 'active' ? STATUSES[item.status] : isComplete(item) ? '등재 대기' : phase?.label || '진행' }),
+    button('목록으로', () => {
+      const row = root.querySelector('.ppl-line[aria-pressed="true"]');
+      row.focus({ preventScroll:true });
+      row.scrollIntoView({ block:'center' });
+    }, { class:'ppl-return ppl-log' }),
+    data.can_write && button('활동 기록', () => openActivity(item), { kind:'button', class:'ppl-log', 'aria-label':item.name + ' 활동 기록' }),
     button('상세 보기', () => showDetail(detail), { class:'ppl-log' }), fold), body);
   void switchTab(panelTab);
 }
@@ -562,7 +594,7 @@ function form(submitLabel, fields, save, review = null) {
     submit.textContent = on ? submitLabel : '입력 내용 확인';
     message.hidden = true;
   };
-  node.addEventListener('input', () => { dirty = true; });
+  node.addEventListener('input', () => { dirty = true; node.dataset.edited = 'true'; });
   node.addEventListener('submit', async event => {
     event.preventDefault();
     if (saving) return;
@@ -574,13 +606,16 @@ function form(submitLabel, fields, save, review = null) {
     }
     saving = true; submit.disabled = back.disabled = true; message.hidden = true;
     const target = root;
+    node.inert = true;
     try {
       await save(Object.fromEntries(new FormData(node)));
-      saving = false;
       if (target !== root || !target.isConnected) return;
+      saving = false;
       closeDialog(true);
       await refresh();
     } catch (error) {
+      if (target !== root || !target.isConnected) return;
+      node.inert = false;
       saving = false; submit.disabled = back.disabled = false;
       outdated ||= /ERP_REVISION_CONFLICT|ERP_REQUEST_REUSE|ERP_PARENT_ALREADY_REGISTERED/.test(String(error?.message));
       message.textContent = errorText(error);
@@ -620,7 +655,7 @@ function localNow() {
 function quickDates(control) {
   return el('div', { class:'ppl-quick' }, ...[['오늘',0],['내일',1],['1주 뒤',7],['2주 뒤',14],['30일 뒤',30],['90일 뒤',90]]
     .map(([label, offset]) => button(label, () => {
-      control.value = shiftDate(data.today, offset); dirty = true;
+      control.value = shiftDate(data.today, offset); control.dispatchEvent(new Event('input', { bubbles:true }));
     }, { class:'ppl-log' })));
 }
 
@@ -655,7 +690,7 @@ function performerField(item, wide = false) {
     field('영업자 이름 (실제 수행자)', person),
     suggested && suggested.length <= 60 && button((owner ? '담당자 ' : '마지막 영업자 ') + suggested + ' 선택', () => {
       person.value = suggested;
-      dirty = true;
+      person.dispatchEvent(new Event('input', { bubbles:true }));
       person.focus();
     }, { class:'ppl-log' }));
 }
@@ -729,6 +764,18 @@ function openActivity(selected, initialKind = 'contact') {
     if (crm() && !forms.has(id)) return void loadActivityCompany(body,id,showForm);
     showForm(data.items.find(item => item.id === id));
   }
+  body.addEventListener('submit', event => {
+    if ([...forms.values()].some(node => node !== event.target && node.dataset.edited) &&
+        !window.confirm('다른 회사에 작성한 활동 초안이 있습니다. 현재 회사만 저장하고 다른 초안을 버릴까요?')) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }, true);
+  body.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.isComposing || event.repeat) return;
+    event.preventDefault();
+    if (!saving) body.querySelector('form')?.requestSubmit();
+  });
   company.addEventListener('change', showCompany);
   openDialog('활동 기록', field('회사',company,true), body);
   void showCompany();
@@ -754,6 +801,13 @@ function activityForm(current, initialKind, company) {
     ...Object.entries(CHANNELS).map(([key, text]) => el('label', {},
       input({ type:'radio', name:'channel', value:key, required:true }), el('span', { text }))));
   const at = input({ type:'datetime-local', name:'at', required:true, value:localNow(), max:localNow() });
+  const time = el('div', { class:'ppl-field' }, field('일시', at),
+    el('div', { class:'ppl-quick' }, ...['지금','어제 같은 시각'].map((label, days) => button(label, () => {
+      const now = localNow();
+      at.max = now;
+      at.value = shiftDate(now.slice(0,10), -days) + now.slice(10);
+      at.dispatchEvent(new Event('input', { bubbles:true }));
+    }, { class:'ppl-log' }))));
   const counterpart = input({ name:'counterpart', maxlength:300 });
   const note = input({ name:'note', required:true, maxlength:500, placeholder:'한 줄로 적어 주세요' });
   const next = input({ name:'next_action', maxlength:500, placeholder:'비우면 확인 필요로 표시됩니다' });
@@ -762,7 +816,7 @@ function activityForm(current, initialKind, company) {
   const phase = STAGES.find(s => current.stages?.[s.key]?.state === 'progress');
   const stage = select('stage', [['','단계 미지정'], ...STAGES.map(s => [s.key,s.label])], phase?.key || '');
   const previous = el('p', { class:'ppl-hint is-wide' });
-  const recipient = field('상대 창구', counterpart, true);
+  const recipient = field('상대 창구', counterpart);
   const drafts = new Map();
   let activeDraft;
   const sync = () => {
@@ -784,18 +838,19 @@ function activityForm(current, initialKind, company) {
     }
     previous.replaceChildren(current?.next_action ? el('span', { text:`이전 다음 행동: ${current.next_action}` }) : '',
       current?.next_action ? button('그대로 사용', () => {
-        next.value = current.next_action; nextOn.value = current.next_action_on || ''; dirty = true;
+        next.value = current.next_action; nextOn.value = current.next_action_on || ''; next.dispatchEvent(new Event('input', { bubbles:true }));
       }, { class:'ppl-log' }) : '');
   };
   kind.addEventListener('change', sync);
   sync();
   return form('기록 저장', [
-      ...(crm() ? [field('활동 유형', kind), field('관련 단계', stage),
-        el('p', { class:'ppl-hint is-wide', text:'소개·보고·인계는 접촉에서 제외됩니다. 관련 단계는 기록용입니다. 단계 확인은 활동 탭에서, 인계 후 담당 변경은 정보 수정에서 해 주세요.' })] : []),
-      channels, field('일시', at), performerField(current),
-      recipient, field('한 줄 메모', note, true), field('다음 행동', next, true), previous,
+      ...(crm() ? [field('활동 유형', kind), field('관련 단계', stage)] : []),
+      performerField(current, true), channels, field('한 줄 메모', note, true),
+      time, recipient, field('다음 행동', next, true), previous,
       field('다음 날짜', nextOn),
       quickDates(nextOn),
+      crm() && el('p', { class:'ppl-hint is-wide', text:'소개·보고·인계는 접촉에서 제외됩니다. 관련 단계는 기록용입니다. 단계 확인은 활동 탭에서, 인계 후 담당 변경은 정보 수정에서 해 주세요.' }),
+      el('span', { class:'ppl-hint is-wide ppl-shortcut', text:'Ctrl 또는 ⌘ + Enter로 기록 저장' }),
       !crm() && el('datalist', { id:'ppl-people' }, ...data.salespeople.map(name => el('option', { value:name })))
     ], async values => {
       company.disabled = true;
@@ -926,10 +981,11 @@ function history(activities, when) {
 
 async function openDetail(id) {
   const target = root;
+  const snapshot = data;
   let detail;
   try { detail = await rpc('erp_sales_parent_detail', { p_id:id }); }
   catch (error) { if (target === root && target.isConnected) window.alert(errorText(error)); return; }
-  if (target !== root || !target.isConnected) return;
+  if (target !== root || !target.isConnected || snapshot !== data || dialog) return;
   showDetail(detail);
 }
 

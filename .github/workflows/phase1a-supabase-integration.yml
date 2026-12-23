@@ -74,6 +74,12 @@ jobs:
           fi
           test -n "$(fc-list :lang=ko family)"
 
+      - name: Verify ERP dashboard navigation and responsive theme
+        if: steps.scope.outputs.parent_crm == 'true' || steps.scope.outputs.updates == 'true'
+        run: |
+          CHROME_PATH=$(command -v google-chrome) node tests/erp-dashboard-navigation-browser.mjs
+          CHROME_PATH=$(command -v google-chrome) node --test tests/erp-design-system.test.mjs
+
       - name: Verify parent CRM and monthly registration
         if: steps.scope.outputs.parent_crm == 'true'
         run: |
@@ -96,6 +102,8 @@ jobs:
           CHROME_PATH=$(command -v google-chrome) node tests/erp-sales-browser.mjs
           CHROME_PATH=$(command -v google-chrome) node tests/erp-sales-usability.mjs
           CHROME_PATH=$(command -v google-chrome) node tests/erp-sales-workflow-browser.mjs
+          CHROME_PATH=$(command -v google-chrome) node tests/erp-sales-draft-guards.mjs
+          CHROME_PATH=$(command -v google-chrome) node tests/erp-sales-layout.mjs
           CHROME_PATH=$(command -v google-chrome) node tests/general-quotation-browser.mjs
 
       - name: Keep synthetic ERP browser screenshots
@@ -105,6 +113,7 @@ jobs:
           name: erp-sales-1440-390
           path: |
             admin-ui-qa-artifacts/erp-sales/
+            admin-ui-qa-artifacts/erp-sales-layout/
             admin-ui-qa-artifacts/erp-parent-pipeline/
             admin-ui-qa-artifacts/erp-parent-register/
             admin-ui-qa-artifacts/erp-workflow/

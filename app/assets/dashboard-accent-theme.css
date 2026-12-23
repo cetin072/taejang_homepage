@@ -11,6 +11,11 @@
     --app-shadow:none;
     --app-radius:12px;
     --erp-control-radius:8px;
+    --erp-control-height:44px;
+    --erp-control-gap:8px;
+    --erp-control-padding:8px 12px;
+    --erp-selected-text:#1f437a;
+    --erp-danger:var(--app-danger,#9c2f2f);
     --erp-accent-soft:#e9f0fb;
     --erp-surface-soft:#f5f7fa;
     --erp-control-border:#bac8d9;
@@ -25,7 +30,7 @@
     --soft:var(--erp-surface-soft);
     --line:var(--app-border);
     --brand:var(--app-brand);
-    --brand-dark:#1f437a;
+    --brand-dark:var(--erp-selected-text);
     --focus:#3266b2;
     --authoring-radius:var(--erp-control-radius);
     --authoring-stroke:var(--erp-control-border);
@@ -76,7 +81,7 @@
     border-color:var(--erp-control-border);border-radius:var(--erp-control-radius);
   }
   #desktop-app-shell :is(input[type=checkbox],input[type=radio]) { accent-color:var(--brand); }
-  #desktop-app-shell :is(.button-quiet,.button-secondary,.secondary).button:not(.button-danger):not([aria-selected=true]):not([aria-pressed=true]):not([aria-current]) {
+  #desktop-app-shell :is(.button-quiet,.button-secondary,.secondary).button:where(:not(.button-danger,[aria-selected=true],[aria-pressed=true],[aria-current],:disabled,[aria-disabled=true])) {
     color:var(--brand-dark);background:#fff;border:1px solid var(--erp-control-border);
   }
   /* Shared navigation and control rhythm. Keep role, editing and print rules intact. */
@@ -116,12 +121,6 @@
   #desktop-app-shell .dashboard-main :is(.button,.lg-btn,.payroll-button,.icon-button,.gq-add-item) {
     font-family:inherit;font-weight:650;letter-spacing:-.015em;line-height:1.4;
   }
-  #desktop-app-shell .dashboard-main :is(.employee-toolbar,.erp-actions,.lg-tabs,.pme-steps,.quick-links,.td-head,.td-actions) {
-    gap:8px;
-  }
-  #desktop-app-shell .dashboard-main :is(.erp-table-wrap,.pme-table-box,.attendance-table-wrap,.lg-table-wrap) th {
-    font-weight:650;letter-spacing:-.01em;line-height:1.45;
-  }
   #desktop-app-shell .dashboard-main :is(.employee-form,.erp-body,.pme-body,.lg-panel,.mcd-panel,.tdesk-window)
     :is(input:not([type]),input[type=text],input[type=search],input[type=date],input[type=number],select,textarea):focus-visible {
     border-color:var(--focus);outline-offset:1px;
@@ -159,8 +158,84 @@
     #desktop-app-shell .td-director .td-tools > :is(button,select) { margin:0;min-width:0;width:100%;padding-inline:4px;word-break:keep-all; }
   }
 
-  #desktop-app-shell .dashboard-main :where(button,a,input,select,textarea,summary):focus-visible {
-    outline:2px solid var(--focus);outline-offset:2px;
+  #desktop-app-shell .app-topbar > div { min-width:0; }
+  #desktop-app-shell .app-topbar h1,
+  #desktop-app-shell .dashboard-main :is(h2,h3) {
+    word-break:keep-all;overflow-wrap:anywhere;line-height:1.35;
+  }
+  #desktop-app-shell .app-topbar h1:focus-visible,
+  #desktop-app-shell .dashboard-main:focus-visible { outline:2px solid var(--focus);outline-offset:2px; }
+  #desktop-app-shell .app-sidebar #menu-search:focus-visible { outline:2px solid #b9d0f3;outline-offset:2px; }
+
+  #desktop-app-shell .dashboard-main {
+    min-width:0;padding-block:20px 32px;
+    & > * { min-width:0; }
+    & :is(.employee-toolbar,.worklog-toolbar,.briefing-toolbar,.lg-toolbar,.gq-toolbar,.strategy-toolbar,
+          .payroll-live-toolbar,.payroll-payslip-toolbar,.employee-filters,.notice-list-filters,.org-filters,
+          .erp-actions,.lg-actions,.gq-actions,.mcd-actions,.pme-actions,.dwl-actions,.app-form-actions,
+          .lg-tabs,.gq-tabs,.mcd-tabs,.erp-tabs,.pme-steps,.quick-links,.td-head,.td-actions) {
+      min-width:0;gap:var(--erp-control-gap);flex-wrap:wrap;
+      & > :is(label,div,button,a) { min-width:0;max-width:100%; }
+      & > :is(h2,h3) { margin-block:0;font-size:1.125rem; }
+    }
+    & :is(.button,.payroll-button,.lg-btn,.gq-add-item,.icon-button,[role=tab]) {
+      box-sizing:border-box;min-height:var(--erp-control-height);max-width:100%;
+      overflow-wrap:anywhere;word-break:keep-all;
+    }
+    & :is(.button,.payroll-button,.lg-btn,.gq-add-item,[role=tab]):where(:not(td *,.ppl *)) {
+      padding:var(--erp-control-padding);white-space:normal;
+    }
+    & :is(.button.primary,.button-primary,.payroll-button:not(.secondary),.lg-btn.lg-primary):where(:not([aria-disabled=true],:disabled)) {
+      color:white;background:var(--app-brand);border-color:var(--app-brand);
+      &:enabled:hover { background:var(--brand-dark); }
+    }
+    & :is(.button-quiet,.button-secondary,.payroll-button.secondary,.lg-btn:not(.lg-primary,.active)):enabled:where(:hover:not([aria-disabled=true],.button-danger)) {
+      background:var(--erp-accent-soft);color:var(--brand-dark);border-color:var(--app-brand);
+    }
+    & .button.button-danger:where(:not([aria-disabled=true],:disabled)) {
+      color:white;background:var(--erp-danger);border:1px solid var(--erp-danger);
+      &:enabled:hover { background:#782323; }
+    }
+    /* Only navigation choices share a selected state. Task completion and
+       validation badges retain the semantic colours of their own module. */
+    & :is(nav,[role=tablist],.lg-tabs,.gq-tabs,.dwl-tabs,.briefing-tabs,.erp-tabs,.mcd-tabs,.erp-queue-tabs,.admin-view-switch)
+      > button:where(:not([aria-disabled=true],:disabled)) {
+      &:is([aria-selected=false],[aria-pressed=false]) {
+        color:var(--app-muted);background:white;border:1px solid var(--erp-control-border);
+      }
+      &:is([aria-selected=true],[aria-pressed=true],.active) {
+        color:var(--erp-selected-text);background:var(--erp-accent-soft);
+        border:1px solid var(--app-brand);box-shadow:inset 0 -3px var(--app-brand);font-weight:750;
+      }
+    }
+    & :is(input:not([type]),input[type=text],input[type=search],input[type=date],input[type=month],
+          input[type=number],input[type=email],input[type=tel],input[type=password],select,textarea):not(td *) {
+      box-sizing:border-box;min-width:0;max-width:100%;font-family:inherit;
+      &:not(textarea) { min-height:var(--erp-control-height); }
+      &:where(:not(textarea,.ppl *)) { padding:8px 10px; }
+      &:focus-visible { border-color:var(--focus); }
+    }
+    & :is(.erp-table-wrap,.pme-table-box,.attendance-table-wrap,.lg-table-wrap,.mcd-table-wrap,
+          .payroll-live-table-wrap,.payroll-attendance-editor-table-wrap) {
+      min-width:0;max-width:100%;overflow-x:auto;
+      & :is(th,td) { font-variant-numeric:tabular-nums;line-height:1.45; }
+      & th { padding-block:9px;font-weight:650;letter-spacing:-.01em; }
+      & td { padding-block:8px; }
+    }
+    & :is(button,a,input,select,textarea,summary,[tabindex]):focus-visible {
+      outline:2px solid var(--focus);outline-offset:2px;
+    }
+    & :is(button,input,textarea,select,.button):is(:disabled,[aria-disabled=true]) {
+      background:#edf1f6;color:#596779;border-color:var(--app-border);opacity:1;
+      cursor:not-allowed;box-shadow:none;
+    }
+    @media (max-width:900px) {
+      padding-block:12px 24px;
+    }
+    @media (max-width:900px), (pointer:coarse) {
+      & :is(input[type=search],input[type=text],input:not([type]),select,textarea):not(td *,.ppl *) { font-size:max(1rem,16px); }
+      & :is(.icon-button,.button,.lg-btn,.payroll-button) { min-width:var(--erp-control-height); }
+    }
   }
 
   /* Local modules keep their renderers and interaction states. Share their

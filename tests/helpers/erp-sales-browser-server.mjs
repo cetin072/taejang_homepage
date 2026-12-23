@@ -1,14 +1,14 @@
-// Test-only local HTTP adapter over real isolated PostgreSQL; never included in dist.
+// Test-only local HTTP adapter over isolated PostgreSQL or an injected in-memory fixture; never included in dist.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createERPDatabase,OPS,WORKER } from './erp-sales-isolated-db.mjs';
-export async function createERPBrowserServer({port=0,productAutomation=false}={}) {
- const db=await createERPDatabase({productAutomation});const root=process.cwd();
+export async function createERPBrowserServer({port=0,productAutomation=false,fixtureDb}={}) {
+ const db=fixtureDb??await createERPDatabase({productAutomation});const root=process.cwd();
  const index=await readFile('app/index.html','utf8');const shell=index.match(/<section id="desktop-app-shell"[\s\S]*?<\/section>/)[0].replace(' hidden ',' ');
  const html=`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ERP 합성 데이터 격리 검수</title>
- <link rel="stylesheet" href="/staff/assets/staff.css"><link rel="stylesheet" href="/app/assets/dashboard-shell.css"><link rel="stylesheet" href="/app/assets/admin-authoring.css"><link rel="stylesheet" href="/app/assets/erp-sales.css"></head>
- <body class="desktop-app-mode"><button id="logout-button" hidden></button><section id="general-worker-board" hidden></section>${shell}
+ <link rel="stylesheet" href="/staff/assets/staff.css"><link rel="stylesheet" href="/app/assets/dashboard-shell.css"><link rel="stylesheet" href="/app/assets/admin-authoring.css"><link rel="stylesheet" href="/app/assets/erp-sales.css"><link rel="stylesheet" href="/app/assets/dashboard-accent-theme.css"></head>
+ <body class="desktop-app-mode"><button id="logout-button" hidden></button><section id="general-worker-board" hidden></section><main class="staff-shell">${shell}</main>
  <script>
  window.fixtureActor='ops';window.fixtureErrors=[];window.addEventListener('error',e=>fixtureErrors.push(e.message));
  const ops=()=>window.fixtureActor==='ops';const caps=['erp_sales.read','erp_sales.write','erp_sales.confirm','monthly_client_documents.manage'];

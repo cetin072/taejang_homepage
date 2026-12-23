@@ -46,7 +46,8 @@
   const controls=[...root.querySelectorAll('button,input,select,textarea')].map(n=>[n,n.disabled]);
   controls.forEach(([n])=>n.disabled=true);
   root.setAttribute('aria-busy','true');
-  try{await action();}catch(error){report(errorText(error),true);}
+  let returnFocus;
+  try{returnFocus=await action();}catch(error){report(errorText(error),true);}
   finally{
    busy=false;operationFocus=null;
    if(root)root.inert=false;
@@ -55,7 +56,9 @@
    if(allowed()&&root?.isConnected){
     const fallback=editorDialog?.open?editor.querySelector(payoutBack?'#erp-payout-title':'h3'):status;
     const visibleFocus=focused?.isConnected&&focused.getClientRects().length>0&&(!editorDialog?.open||editorDialog.contains(focused));
-    (visibleFocus?focused:fallback)?.focus({preventScroll:true});
+    if(returnFocus instanceof HTMLElement&&returnFocus.isConnected){
+     returnFocus.focus({preventScroll:true});returnFocus.scrollIntoView({block:'nearest'});
+    }else (visibleFocus?focused:fallback)?.focus({preventScroll:true});
    }
   }
  }
@@ -67,14 +70,27 @@
  }
  function options(key,predicate=()=>true){return [['','선택해 주세요'],...(state[key]||[]).filter(predicate).map(r=>[r.id,(r.code?r.code+' · ':'')+(r.name||r.title)])];}
  const labelFor=(key,id)=>state[key]?.find(r=>r.id===id)?.name||state[key]?.find(r=>r.id===id)?.title||'—';
- function table(headers,rows,responsive=false){
+ function table(headers,rows,review=false){
+  const cards=tab!=='contracts'&&!review;
+  const responsive=review||cards;
   const make=(tag,text,role)=>{const node=el(tag,text);if(responsive)node.setAttribute('role',role);return node;};
   const wrap=el('div','','erp-table-wrap'),t=make('table','','table'),head=make('thead','','rowgroup'),tr=make('tr','','row');
+  if(cards)wrap.classList.add('erp-records');
   headers.forEach(h=>tr.append(make('th',h,'columnheader')));head.append(tr);t.append(head);
   const tbody=make('tbody','','rowgroup');
   for(const values of rows){
    const row=make('tr','','row');
-   for(const value of values){const cell=make('td','','cell');cell.append(value instanceof Node?value:String(value??'—'));row.append(cell);}
+   for(const value of values){
+    const cell=make('td','','cell');
+    if(cards&&headers[row.cells.length]){
+     // The column header already labels this value for assistive technology.
+     const label=el('span','','erp-cell-label');
+     label.setAttribute('aria-hidden','true');
+     label.dataset.label=headers[row.cells.length];
+     cell.append(label);
+    }
+    cell.append(value instanceof Node?value:String(value??'—'));row.append(cell);
+   }
    tbody.append(row);
   }
   t.append(tbody);wrap.append(t);return wrap;
@@ -145,8 +161,22 @@
   const supplierLink=btn('공급처 신규 등록',()=>{
    const retained=[...new FormData(f).entries()];const checks=[...f.querySelectorAll('input[type=checkbox]')].map(x=>[x.name,x.checked]);
    if(!window.confirm('입력 내용을 보관하고 공급처 등록으로 이동할까요?'))return;
-   const restore=saved=>{const current=editor.querySelector('form');if(current)current.dataset.dirty='false';masterEditor('item',row);const restored=editor.querySelector('form');for(const [name,value] of retained){const input=restored.elements[name];if(input&&input.type!=='checkbox')input.value=value;}for(const [name,value] of checks)if(restored.elements[name])restored.elements[name].checked=value;if(saved)restored.elements.default_supplier_id.value=saved.id;for(const name of ['unit','defaults_enabled','auto_code','default_supplier_id','supplier_cycle'])restored.elements[name].dispatchEvent(new Event('change'));restored.dataset.dirty='true';};
-   f.dataset.dirty='false';masterEditor('party',{},'supplier',restore);
+   const itemDirty=f.dataset.dirty==='true';
+   const restore=saved=>{
+    const restored=masterEditor('item',row);
+    for(const [name,value] of retained){
+     const input=restored.elements[name];
+     if(input&&input.type!=='checkbox')input.value=value;
+    }
+    for(const [name,value] of checks)if(restored.elements[name])restored.elements[name].checked=value;
+    if(saved)restored.elements.default_supplier_id.value=saved.id;
+    for(const name of ['unit','defaults_enabled','auto_code','default_supplier_id','supplier_cycle'])restored.elements[name].dispatchEvent(new Event('change'));
+    restored.dataset.dirty=String(itemDirty||!!saved);
+   };
+   f.dataset.dirty='false';
+   const supplierForm=masterEditor('party',{},'supplier',restore);
+   // Returning to the item only discards supplier edits. Leaving the view would discard both.
+   if(itemDirty)supplierForm.dataset.retainedItemDirty='true';
   });grid.append(supplierLink);
   field(grid,'purchase_price','1단위 매입가격 (원)','number',a.purchase_price??'');
   field(grid,'purchase_pricing_basis','매입가격 부가세','select',a.purchase_pricing_basis||'exclusive',[['exclusive','부가세 별도'],['inclusive','부가세 포함']]);
@@ -315,7 +345,7 @@
   if(productAutomation&&kind==='item')itemAutomationFields(f,grid,row);
   const actions=el('div','','erp-actions');if(state.canWrite){const save=el('button','저장','button primary');save.type='submit';actions.append(save);}
   const close=btn(onSaved?'상품 입력으로 돌아가기':'닫기',()=>{if(clearEditor(!!onSaved))onSaved?.(null);});
-  close.dataset.erpEditorClose='';actions.append(close);f.append(actions);
+  close.dataset.erpEditorClose='';actions.prepend(close);f.append(actions);
   f.addEventListener('submit',event=>{event.preventDefault();if(!f.reportValidity())return;const d=Object.fromEntries(new FormData(f));
    if(kind==='party'){d.relationships=new FormData(f).getAll('relationships');if(!d.relationships.length){report('고객·공급처·영업 관계 중 하나 이상 선택해 주세요.',true);return;}if(d.kind==='individual')d.business_number=null;
     if(d.document_company_id&&!d.relationships.includes('customer')){report('월간 용역 서류는 고객 거래처에 연결하세요.',true);return;}
@@ -323,8 +353,10 @@
    }
    if(kind!=='contract')d.active=f.elements.active.checked;if(kind==='item'){d.inventory_managed=f.elements.inventory_managed.checked;if(d.unit==='other')d.unit=String(d.unit_other||'').trim();delete d.unit_other;if(!d.unit){report('판매·계약 단위를 선택하거나 입력해 주세요.',true);return;}}
    f.readAutomation?.(d);
-   void run(async()=>{const saved=await rpc('erp_sales_save_master',{p_kind:kind,p_data:d,p_id:row.id||null,p_revision:row.revision||0});state=await rpc('erp_sales_bootstrap');f.dataset.dirty='false';clearEditor(!!onSaved);if(onSaved)onSaved(saved);else draw();report('저장했습니다.');});
+   void run(async()=>{const saved=await rpc('erp_sales_save_master',{p_kind:kind,p_data:d,p_id:row.id||null,p_revision:row.revision||0});state=await rpc('erp_sales_bootstrap');f.dataset.dirty='false';clearEditor(!!onSaved);if(onSaved)onSaved(saved);else draw();report('저장했습니다.');
+    if(!onSaved&&tab==='parties')return [...body.querySelectorAll('[data-master-id]')].find(b=>b.dataset.masterId===(row.id||saved?.id))||body.querySelector('.erp-party-views [aria-pressed=true]');});
   });f.querySelector('input,select')?.focus();
+  return f;
  }
  function assignmentEditor(){const parts=formStart('영업 관계 연결·담당자 변경');if(!parts)return;const {f,grid}=parts;
   const party=field(grid,'party_id','거래처','select','',options('parties',r=>r.active),true);
@@ -347,13 +379,18 @@
   starts.addEventListener('input',syncStartDate);starts.addEventListener('change',syncStartDate);syncStartDate();
   f.append(el('p','과거 거래의 영업자와 영업비 조건은 바뀌지 않습니다. 같은 거래처에 확보·담당·지원 관계를 함께 연결할 수 있습니다.','help'));
   f.append(el('p',productAutomation?'영업비율·정액은 품목·서비스의 기본 영업비 또는 매출·판매의 거래별 영업비 변경에서 설정합니다.':'영업비율·정액은 매출·판매의 거래별 영업비 조건에서 설정합니다.','help'));
-  const save=el('button','관계 저장','button primary');save.type='submit';const actions=el('div','','erp-actions');actions.append(save,btn('닫기',clearEditor));f.append(actions);f.addEventListener('submit',e=>{e.preventDefault();if(!f.reportValidity())return;const d=Object.fromEntries(new FormData(f));void run(async()=>{await rpc('erp_sales_assign_agent',{p_party_id:d.party_id,p_agent_id:d.agent_id,p_relationship:d.relationship,p_starts_on:d.starts_on,p_reason:d.reason});state=await rpc('erp_sales_bootstrap');f.dataset.dirty='false';clearEditor();draw();report('영업 관계를 저장했습니다.');});});
+  const save=el('button','관계 저장','button primary');save.type='submit';const actions=el('div','','erp-actions');actions.append(btn('닫기',clearEditor),save);f.append(actions);f.addEventListener('submit',e=>{e.preventDefault();if(!f.reportValidity())return;const d=Object.fromEntries(new FormData(f));void run(async()=>{await rpc('erp_sales_assign_agent',{p_party_id:d.party_id,p_agent_id:d.agent_id,p_relationship:d.relationship,p_starts_on:d.starts_on,p_reason:d.reason});state=await rpc('erp_sales_bootstrap');f.dataset.dirty='false';clearEditor();draw();report('영업 관계를 저장했습니다.');return body.querySelector('.erp-party-toolbar .erp-actions button:last-child');});});
  }
  function drawMasters(){
   const views=[['customer','고객·판매처'],['supplier','공급처·매입처'],['all','전체 거래처'],['agent','영업자·영업 관계']];
   const picker=el('div','','erp-party-views');picker.setAttribute('role','group');picker.setAttribute('aria-label','거래처 보기');
-  for(const [key,label] of views){const b=btn(label,()=>{if(!clearEditor())return;masterView=key;draw();});b.setAttribute('aria-pressed',String(masterView===key));picker.append(b);}
-  body.append(picker);
+  for(const [key,label] of views){const b=btn(label,()=>{if(!clearEditor())return;masterView=key;draw();body.querySelector('.erp-party-views [aria-pressed=true]').focus({preventScroll:true});});b.setAttribute('aria-pressed',String(masterView===key));picker.append(b);}
+  const toolbar=el('div','','erp-party-toolbar');toolbar.append(picker);body.append(toolbar);
+  const edit=(kind,row)=>{
+   const button=btn(state.canWrite?'수정':'보기',()=>masterEditor(kind,row));
+   button.dataset.masterId=row.id;
+   return button;
+  };
   const actions=el('div','','erp-actions');
   if(state.canWrite){
    if(masterView==='customer')actions.append(btn('고객 등록',()=>masterEditor('party',{},'customer'),true));
@@ -361,17 +398,15 @@
    if(masterView==='all')actions.append(btn('거래처 등록',()=>masterEditor('party'),true));
    if(masterView==='agent')actions.append(btn('영업자 등록',()=>masterEditor('agent'),true),btn('영업 관계 연결',assignmentEditor));
   }
-  body.append(actions);
+  if(actions.childElementCount)toolbar.append(actions);
   if(masterView!=='agent'){
    const rows=state.parties.filter(r=>masterView==='all'||r.relationships.includes(masterView));
-   const title=masterView==='customer'?'고객·판매처':masterView==='supplier'?'공급처·매입처':'전체 거래처';
-   body.append(el('h3',title));
    body.append(el('p','같은 업체가 고객과 공급처를 겸할 수 있습니다. 회사 정보는 한 번만 저장됩니다.','help'));
    if(!rows.length)body.append(el('p',masterView==='customer'?'등록된 고객이 없습니다. 기존 거래처에 고객 역할을 추가하거나 고객을 등록하세요.':masterView==='supplier'?'등록된 공급처가 없습니다. 공급처를 등록하면 매입·직배송 거래에서 선택할 수 있습니다.':'등록된 거래처가 없습니다.','message'));
-   body.append(table(['거래처','구분','거래 관계','상태',''],rows.map(r=>[r.name,kinds[r.kind],r.relationships.map(x=>({customer:'고객',supplier:'공급처',sales_contact:'영업 관계'})[x]).join(' · '),r.active?'활성':'중단',btn(state.canWrite?'수정':'보기',()=>masterEditor('party',r))])));
+   body.append(table(['거래처','구분','거래 관계','상태',''],rows.map(r=>[r.name,kinds[r.kind],r.relationships.map(x=>({customer:'고객',supplier:'공급처',sales_contact:'영업 관계'})[x]).join(' · '),r.active?'활성':'중단',edit('party',r)])));
   }else{
    body.append(el('h3','영업자'));
-   body.append(table(['영업자','연락처','상태',''],state.agents.map(r=>[r.name,r.phone,r.active?'활성':'중단',btn(state.canWrite?'수정':'보기',()=>masterEditor('agent',r))])));
+   body.append(table(['영업자','연락처','상태',''],state.agents.map(r=>[r.name,r.phone,r.active?'활성':'중단',edit('agent',r)])));
    const history=el('details');history.append(el('summary',`영업 관계 이력 ${state.assignments.length}건`),table(['거래처','영업자','관계','시작일','종료일 (미포함)','사유'],state.assignments.map(r=>[labelFor('parties',r.party_id),labelFor('agents',r.agent_id),kinds[r.relationship],r.starts_on,r.ends_on||'현재',r.reason])));body.append(history);
   }
  }
@@ -677,7 +712,19 @@
   let refreshReceipts,refreshPayouts;
   if(sale?.id&&kind==='product'){
    const delivery=el('section','','app-form-section');delivery.id='erp-sale-shipping';delivery.append(el('h4',data.shipping_method==='taejang_stock'?'태장 재고 출고 상태':'공급처 직배송 상태'),el('p',kinds[data.shippingCurrent||data.shipping_status]||'—'));const next=field(delivery,'next_shipping','배송 상태 기록','select',data.shippingCurrent||data.shipping_status,[['preparing','배송 준비'],['shipped','발송'],['delivered','배송 완료']]);
-   if(state.canWrite)delivery.append(btn('배송 상태 저장',()=>{const value=next.value;void run(async()=>{const result=await rpc('erp_sales_shipping',{p_id:data.id,p_status:value});f.dataset.dirty='false';saleEditor(result);report('배송 상태를 이력으로 기록했습니다. 매출 원본은 유지됩니다.');});}));else next.disabled=true;editor.append(delivery);
+   if(state.canWrite)delivery.append(btn('배송 상태 저장',()=>{
+    if(f.dataset.dirty==='true'){
+     report('변경한 매출 내용을 먼저 저장한 뒤 배송 상태를 다시 선택해 주세요.',true);
+     return;
+    }
+    const value=next.value;
+    void run(async()=>{
+     const result=await rpc('erp_sales_shipping',{p_id:data.id,p_status:value});
+     saleEditor(result);
+     report('배송 상태를 이력으로 기록했습니다. 매출 원본은 유지됩니다.');
+    });
+   }));else next.disabled=true;
+   editor.append(delivery);
   }
   if(locked&&phase2) refreshReceipts=drawReceipts(data.id,data.total_amount,()=>refreshPayouts?.());
   if(locked&&phase2&&(data.supplier_id||(data.agent_id&&Number(data.commission?.value)>0))) refreshPayouts=drawPayouts(data.id,data.sales_date);
@@ -1916,7 +1963,7 @@
   const owner=window.TaejangApp,actor=owner.getSession?.()?.user?.id;
   const available=featureChecks(owner,actor);
   if(tab!=='contracts')salesTab=tab;
-  tab=view==='contracts'?'contracts':salesTab;const generation=++epoch;const main=document.getElementById('dashboard-main');if(!main)return;root=el('section','','erp-sales');status=el('p','불러오는 중입니다.','message');status.setAttribute('role','status');status.tabIndex=-1;root.append(el('h2',view==='contracts'?'용역 계약·월 매출':'매출·정산'),status);main.replaceChildren(root);
+  tab=view==='contracts'?'contracts':salesTab;const generation=++epoch;const main=document.getElementById('dashboard-main');if(!main)return;root=el('section','','erp-sales');status=el('p','불러오는 중입니다.','message');status.setAttribute('role','status');status.tabIndex=-1;root.append(el('h2',view==='contracts'?'용역 계약·월 매출':'매출·정산',view==='contracts'?'':'sr-only'),status);main.replaceChildren(root);
   try{
    const failedChecks=[];
    const readyCheck=async(rpcName,label)=>{
@@ -2010,5 +2057,5 @@
  }
  function scrub(){features=null;if(root?.isConnected&&!allowed()){epoch++;state=null;root.replaceChildren(el('p','접근 권한을 다시 확인해 주세요.','message error'));}}
  for(const event of ['taejang-capabilities-ready','taejang-menu-authority-changed','taejang-app-ready'])document.addEventListener(event,scrub);
- window.TaejangErpSales={open,hasUnsavedChanges:()=>Boolean(root?.isConnected&&editor?.querySelector('form[data-dirty="true"]'))};
+ window.TaejangErpSales={open,hasUnsavedChanges:()=>Boolean(root?.isConnected&&editor?.querySelector('form[data-dirty="true"],form[data-retained-item-dirty="true"]'))};
 })();

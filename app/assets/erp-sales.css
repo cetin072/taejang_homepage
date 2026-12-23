@@ -37,7 +37,7 @@
 @media(max-width:700px) { .erp-sales .erp-fields { grid-template-columns:minmax(0,1fr); } .erp-tabs button { flex:1 1 40%; } }
 
 .erp-tabs button { background:#fff;color:var(--app-brand,#176e60);border:1px solid var(--authoring-stroke,#cfdcd4); }
-.erp-tabs button[aria-selected=true] { background:var(--app-brand,#176e60);color:#fff; }
+.erp-tabs button[aria-selected=true] { background:var(--erp-accent-soft,#e9f0fb);color:var(--erp-selected-text,#1f437a); }
 .erp-tabs button:focus-visible { outline:3px solid var(--focus,#e2a700);outline-offset:3px; }
 .erp-editor-dialog .erp-sale-workflow,.erp-editor-dialog .erp-editor section { scroll-margin-top:60px; }
 .erp-editor [data-confirmed=true] :disabled { opacity:1;cursor:default; }
@@ -45,7 +45,6 @@
 /* Customer/supplier/agent choices are one visual level below the ERP module tabs. */
 .erp-sales .erp-party-views { display:flex;gap:7px;flex-wrap:wrap;padding:8px 0 12px;margin-block:4px 14px;border-bottom:1px solid #dce5df; }
 .erp-sales .erp-party-views .button { border-radius:9px;background:#f5f8f6;color:#25493c;border:1px solid #d2e0d7; }
-.erp-sales .erp-party-views .button[aria-pressed=true] { background:#dcece3;color:#184e36;border-color:#9bc6ae;font-weight:700; }
 .erp-sales .erp-party-views .button:focus-visible { outline:3px solid #b37e00;outline-offset:2px; }
 
 .erp-sales .erp-fields > fieldset.erp-fields { grid-column:1/-1;min-width:0; }
@@ -170,3 +169,45 @@
 .erp-progress-detail .erp-actions{min-width:0;flex-wrap:wrap;align-items:end}
 .erp-progress-detail label{display:grid;gap:4px;min-width:0}
 .erp-progress-cell strong{overflow-wrap:anywhere}
+
+@media screen {
+ .erp-sales > h2.sr-only { position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%); }
+ .erp-sales .erp-tabs { margin-block:0 12px; }
+ .erp-sales .erp-party-toolbar { display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px; }
+ .erp-sales .erp-party-toolbar :is(.erp-actions,.erp-party-views) { margin:0;padding:0;border:0;gap:6px; }
+ .erp-sales .erp-party-toolbar + .help { margin-block:10px;font-size:.875rem;color:var(--app-muted); }
+ .erp-sales .erp-body > .erp-table-wrap:last-child { margin-bottom:0; }
+ #desktop-app-shell .erp-sales :is(.erp-body,.erp-editor) .button:enabled:not(.primary,.button-danger,[aria-pressed=true]) {
+  background:white;color:#294766;border:1px solid var(--erp-control-border,#bac8d9);
+ }
+ #desktop-app-shell .erp-sales .button[aria-pressed=true]:enabled {
+  background:var(--erp-accent-soft,#e9f0fb);color:var(--erp-selected-text,#1f437a);border-color:var(--app-brand,#285494);font-weight:700;
+ }
+ #desktop-app-shell .erp-sales .button:enabled:hover { filter:brightness(.95); }
+ .erp-sales .erp-body .erp-records td:has(> [data-master-id]) { text-align:right; }
+}
+@media screen and (max-width:700px) {
+ .erp-sales .erp-body { padding:10px; }
+ .erp-sales .erp-tabs,.erp-sales .erp-party-views { display:grid;grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .erp-sales .erp-tabs:has(> :nth-child(9)) { grid-template-columns:repeat(3,minmax(0,1fr)); }
+ #desktop-app-shell .erp-sales .erp-tabs { gap:4px; }
+ .erp-sales .erp-tabs > :nth-child(10):last-child { grid-column:1/-1; }
+ .erp-sales .erp-party-views { width:100%; }
+ #desktop-app-shell .erp-sales :is(.erp-tabs,.erp-party-views) .button { padding-inline:2px;min-width:0;font-size:clamp(.8125rem,3.8vw,.875rem);word-break:keep-all; }
+ .erp-sales .erp-party-toolbar .erp-actions { margin-inline-start:auto; }
+ #desktop-app-shell .erp-sales .erp-body .erp-records { overflow:visible; }
+ .erp-sales .erp-body .erp-records :is(table,tbody) { display:block;min-width:0; }
+ .erp-sales .erp-body .erp-records thead { position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%); }
+ .erp-sales .erp-body .erp-records tbody tr {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 8px;
+  padding:10px;border:1px solid var(--app-border,#d8e0ea);border-radius:9px;
+ }
+ .erp-sales .erp-body .erp-records tr + tr { margin-top:8px; }
+ #desktop-app-shell .erp-sales .erp-body .erp-records tbody td { grid-column:1/-1;padding:0;min-width:0;max-width:none;border:0;white-space:normal; }
+ .erp-sales .erp-body .erp-records td:has(> .erp-cell-label) { display:grid;grid-template-columns:28% minmax(0,1fr);gap:6px;word-break:keep-all; }
+ .erp-sales .erp-body .erp-records tr:has([data-master-id]) td:not(:first-child) { font-size:.9rem; }
+ .erp-sales .erp-body .erp-records .erp-cell-label::before { content:attr(data-label);font-size:.85rem;color:var(--app-muted); }
+ #desktop-app-shell .erp-sales .erp-body .erp-records tr:has([data-master-id]) td:first-child { display:block;grid-column:1;font-weight:700; }
+ .erp-sales .erp-body .erp-records tr:has([data-master-id]) td:first-child > .erp-cell-label { display:none; }
+ #desktop-app-shell .erp-sales .erp-body .erp-records td:has(> [data-master-id]) { grid-area:1/2; }
+}

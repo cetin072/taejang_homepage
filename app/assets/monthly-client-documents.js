@@ -177,7 +177,7 @@
     root.querySelectorAll('[data-mcd-scope="new-month"], [data-mcd-new-month]').forEach(node => { node.disabled = busy; });
     root.querySelectorAll('[data-mcd-scope="snapshot"]').forEach(node => { node.disabled = confirmed || busy; });
     root.querySelectorAll('[data-mcd-scope="company-default"]').forEach(node => { node.disabled = busy; });
-    root.querySelector('[data-mcd-confirm]').setAttribute('aria-describedby', 'mcd-warnings');
+    root.querySelector('[data-mcd-confirm]').setAttribute('aria-describedby', 'mcd-effect mcd-warnings');
   }
 
   async function downloadCompanies(companies,stage='notice') {
@@ -534,7 +534,10 @@
     },true);
     prepare.disabled=true;
     proof.onchange=()=>{done.set(null);prepare.disabled=!proof.files.length;message.textContent='';};
-    dialog.append(el('h3',company.name+' · '+activeMonthKey+' · 3차'),
+    const heading=el('h3',company.name+' · '+activeMonthKey+' · 3차');
+    heading.id='mcd-third-title';
+    dialog.setAttribute('aria-labelledby',heading.id);
+    dialog.append(heading,
       el('p','1·2차 발송 원본을 자동으로 불러옵니다. 이 회사와 해당 월의 산입 증빙 PDF를 선택하세요. 증빙은 이 기기에서만 처리합니다.'),
       proof,mailDraft(company,3),message);
     const actions=el('div',undefined,'mcd-actions');
@@ -583,6 +586,7 @@
     }));
   }
 
+  const expandedCompanies=new Set();
   function dispatchBoard(locked){
     const board=el('section',undefined,'mcd-dispatch'),grid=el('div'),note=el('p',undefined,'help');
     const month=activeMonthKey,version=revision,owner=authoritySequence;
@@ -611,7 +615,20 @@
           progress.textContent=complete+' / '+meter.max+' 완료'+(checking?' · 조회 중':'');
         };
         showProgress(false,false,locked&&financial);
-        label.append(progress,meter);row.append(label);
+        const toggle=button('',()=>{
+          if(expandedCompanies.has(company.id))expandedCompanies.delete(company.id);
+          else expandedCompanies.add(company.id);
+          updateToggle();
+        });
+        toggle.classList.add('mcd-toggle');
+        function updateToggle(){
+          const open=expandedCompanies.has(company.id);
+          toggle.setAttribute('aria-expanded',String(open));
+          toggle.textContent=open?'접기':'상세';
+          toggle.setAttribute('aria-label',company.key+' 단계 '+toggle.textContent);
+        }
+        updateToggle();
+        label.append(progress,meter,toggle);row.append(label);
         for(const step of [1,2,3]){
           const receipt=receipts[step],ready=step===1||!!receipts[step-1];
           const action=button(step+'차 · '+rounds[step],async()=>{
@@ -625,7 +642,7 @@
               finally{action.disabled=false;}
             }else if(step===3)thirdDispatch(company,receipts);
             else openCompanyOutput(company,step===1?'advance':'report',step,sent,invoiceIssued);
-          },ready&&!receipt);
+          });
           action.dataset.dispatch=company.id+'-'+step;
           action.disabled=busy||!ready||Boolean(receipt&&step===3);
           if(receipt)action.classList.add('is-sent');
@@ -695,14 +712,14 @@
       if(!grid.childElementCount)grid.append(el('p','회사 탭에서 이번 달 작성 대상을 선택하세요.'));
     }
     if(!locked){
-      note.textContent='공통 일정을 입력하고 저장·확정하면 직인 PDF를 받을 수 있습니다. 발송 현황은 확정본별로 구분됩니다.';
+      note.textContent='월 확정 후 직인 PDF를 받을 수 있습니다.';
       draw([]);
     }else{
       note.textContent='발송 기록을 확인하고 있습니다.';
       rpc('monthly_dispatch_status',{...dispatchArgs(),p_with_parts:true}).then(data=>{
         if(!valid())return;
         if(!Array.isArray(data?.receipts))throw Error();
-        note.textContent='현재 확정본 기준입니다. 메일 발송 후 발송 완료를 누르면 1·2차 원본이 보관됩니다.';
+        note.textContent='메일 발송 후 완료를 누르면 1·2차 원본이 보관됩니다.';
         draw(data.receipts,data.parts);
       }).catch(()=>{if(valid())note.replaceChildren('발송 기록을 확인하지 못했습니다. ',button('다시 조회',()=>render()));});
     }
@@ -1155,6 +1172,7 @@
 
   let selectedTab = 'common', monthSource = '';
   function editor(title, build, apply) {
+    const trigger=document.activeElement;
     const dialog = el('dialog', undefined, 'mcd-email-dialog app-authoring-dialog');
     dialog.setAttribute('aria-label', title);
     const form = el('form', undefined, 'app-authoring');
@@ -1168,6 +1186,7 @@
       event.preventDefault();
       if (!currentCapability() || busy) return;
       dialog.close(); apply();
+        if(!trigger.isConnected)root?.querySelector('[data-mcd-save]:enabled')?.focus({preventScroll:true});
     };
     dialog.append(form); root.append(dialog);
     dialog.addEventListener('close', () => dialog.remove(), {once:true}); dialog.showModal();
@@ -1236,10 +1255,15 @@
   function render() {
     if (!currentCapability() || !root?.isConnected || !state?.common) return;
     updateEmailStaleness();
+    const previous=document.activeElement;
+    const restoreTab=previous.closest('.mcd-tabs');
+    const restoreCheckbox=previous.matches('[data-mcd-scope="snapshot"]') && !previous.closest('dialog');
     root.replaceChildren();
     const common=state.common,locked=!editableInput();
+    const scope=activeMonthKey+' · 대상 '+state.companies.filter(c=>c.enabled).length+'개사';
     const top=el('section',undefined,'mcd-panel');
-    top.append(el('h2',common.activities?'모회사 월간 업무':'참여기업 월간 서류'));
+    const heading=el('div',undefined,'mcd-month');
+    top.append(heading);
     const picker=el('input');picker.type='month';picker.value=activeMonthKey;picker.disabled=busy;picker.setAttribute('aria-label','기준 월');
     picker.onchange=async()=>{
       const next=picker.value;picker.value=activeMonthKey;
@@ -1248,7 +1272,7 @@
       if(fingerprint()!==savedFingerprint) editor('저장하지 않고 월을 변경할까요?',g=>g.append(el('p','현재 월의 변경사항이 사라집니다.')),change);
       else await change();
     };
-    top.append(picker,el('p',record?(locked?'확정된 월':'작성 중'):monthSource,'mcd-status-line'));
+    heading.append(picker,el('span',record?(locked?'확정':'작성 중'):monthSource,'mcd-status-line'));
     const added=addedCompanies();
     if(added.length){
       const notice=el('p','저장 안 됨 · 이 달부터 참여하는 회사('+added.map(c=>c.key).join(', ')+')의 기본값을 추가했습니다. 회사 정보를 확인하고 저장한 뒤 확정해 주세요.','mcd-warning');
@@ -1258,8 +1282,9 @@
     for(const [key,label] of [['common','공통 입력'],...state.companies.map(c=>[c.id,c.key])]){
       const tab=button(label,()=>{selectedTab=key;render();});tab.setAttribute('aria-pressed',String(selectedTab===key));tabs.append(tab);
     }
+    top.append(tabs);
     if(selectedTab==='common')top.append(dispatchBoard(locked));
-    top.append(tabs);root.append(top);
+    root.append(top);
     const panel=el('section',undefined,'mcd-panel app-authoring');root.append(panel);
     const actions=el('div',undefined,'mcd-actions');
     const edit=(label,fn)=>{const b=button(label,fn);b.disabled=locked||busy;actions.append(b);};
@@ -1319,7 +1344,7 @@
     const summary = el('div'); summary.dataset.mcdSummary='1'; resultPanel.append(summary);
     const outputActions = el('div', undefined, 'mcd-actions');
     const save = button('저장', saveMonth, true); save.dataset.mcdSave='1';
-    const confirm = button('확정', confirmMonth, true); confirm.dataset.mcdConfirm='1';
+    const confirm = button('확정', confirmMonth); confirm.dataset.mcdConfirm='1';
     const unconfirm = button('확정 해제', unconfirmMonth); unconfirm.dataset.mcdUnconfirm='1';
     const docxAll = button(common.activities?'선택 회사 공문 ZIP':'선택 회사 서류 모음', async () => { try {
       const selected = state.companies.filter(company => company.enabled && outputSelection.has(company.id));
@@ -1332,9 +1357,24 @@
         try{await downloadCompanies(selected,'advance');}catch(error){report(friendlyError(error),true);}
       }));
     }
-    outputActions.append(...(locked?[unconfirm]:[save,confirm]),docxAll); if(locked){confirm.hidden=true;save.hidden=true;outputActions.append(confirm,save);} resultPanel.append(outputActions); root.append(resultPanel);
-    const notice = el('p', undefined, 'mcd-inline-status'); notice.dataset.mcdStatus='1'; notice.hidden=true; root.append(notice); statusNode = notice;
+    const effect=el('p',scope+(locked?' · 해제하면 다시 수정할 수 있습니다.':' · 저장 후 확정하면 월 입력이 잠깁니다.'),'mcd-status-line');
+    effect.id='mcd-effect';
+    unconfirm.setAttribute('aria-describedby',effect.id);
+    outputActions.append(locked?unconfirm:confirm,docxAll);
+    if(locked){confirm.hidden=true;save.hidden=true;outputActions.append(confirm,save);}
+    resultPanel.append(effect,outputActions);root.append(resultPanel);
+    const notice=el('p',undefined,'mcd-inline-status');
+    notice.dataset.mcdStatus='1';notice.hidden=true;notice.setAttribute('role','status');statusNode=notice;
+    if(!locked){
+      const bar=el('div',undefined,'mcd-save-bar');
+      const info=el('div');
+      info.append(el('small',scope),el('strong',fingerprint()!==savedFingerprint?'저장 안 됨':record?'저장됨':'새 월'),notice);
+      bar.append(info,save);
+      root.append(bar);
+    }else resultPanel.append(notice);
     drawSummary();
+    if(restoreTab)tabs.querySelector('[aria-pressed=true]').focus({preventScroll:true});
+    else if(restoreCheckbox)panel.querySelector('[data-mcd-scope="snapshot"]')?.focus({preventScroll:true});
   }
 
   function enablePerformanceInputs() {
@@ -1420,6 +1460,7 @@
       if (performanceReady && (!record || record.status !== 'confirmed' || record.templateVersion === 'client-template-2')) enablePerformanceInputs();
       const defaults = monthDefaults(state.defaults, year, month);
       state.companies = (values.companies || []).map(company => ({ ...defaults.find(item => item.id === company.id), ...company, enabled: company.enabled ?? true }));
+      expandedCompanies.clear();
       activeMonthKey = monthKey(year, month);
       savedFingerprint = fingerprint();
       // Drafts saved before a client joined show it as an unsaved addition. Confirmed months stay as saved.
@@ -1445,7 +1486,7 @@
       record = response; revision = Number(response.revision); state.history = await rpc('monthly_client_documents_list');
       savedFingerprint = fingerprint(); message = '월별 서류를 저장했습니다.';
     } catch(error) { message = `저장 실패: ${friendlyError(error)}`; isError = true; }
-    finally { busy=false; render(); report(message, isError); }
+    finally { busy=false; render(); report(message, isError); root?.querySelector('[data-mcd-save]:enabled')?.focus({preventScroll:true}); }
   }
   async function confirmMonth() {
     let message = '', isError = false;
@@ -1482,7 +1523,8 @@
     const regular=el('div',undefined,'monthly-client-documents');
     const single=el('div',undefined,'monthly-client-documents');
     single.hidden=true;
-    root=regular;
+    root=regular;regular.classList.add('mcd-regular');
+    expandedCompanies.clear();
     let singleLoading=false;
     const simulation=el('div',undefined,'monthly-client-documents parent-sim');
     let simulationKey='', loadingSimulation=false;
