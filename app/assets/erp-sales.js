@@ -11,7 +11,7 @@
  let productAutomation=false, settlementAutomation=false;
  let operationFocus,editorOpener,payoutBack;
  let root,status,body,editor,editorDialog,dialogStatus,state,phase2=false,phase3=false,phase4=false,payoutQueue=false,adjustmentQueue=false,adjustmentFollowups=false,amountAdjustments=false,contractMonthLookup=false,tab='sales',busy=false,epoch=0;
- let billing=null;
+ let billing=null,compensationId=null;
  let contractMonth=today().slice(0,7), salesTab='sales';
  let contractPeriod='all',adjustmentKind='',adjustmentStage='approval',masterView='customer';
  const payoutFilters={kind:'',overdue:false};
@@ -21,6 +21,7 @@
  const filters={from:today().slice(0,7)+'-01',to:monthEnd(today()),party:'',kind:'',status:'',agent:''};
  const report=(message,error=false)=>{if(!root?.isConnected)return;const target=editorDialog?.isConnected&&editorDialog.open?dialogStatus:status;target.textContent=message;target.className=error?'message error':'message';target.hidden=!message;};
  function errorText(error, fallback){const m=String(error?.message||error);if(/PGRST202|does not exist|404/.test(m))return '이 환경은 매출 기능의 데이터 준비가 완료되지 않았습니다. 담당자에게 확인해 주세요.';
+  if(/ERP_PARENT_.*(PAYOUT|COMMISSION|COMPENSATION)|ERP_PAYOUT_.*PARENT/.test(m))return '모회사 영업보상은 지급 대기 탭에서 약정별로 처리해 주세요.';
   if(m.includes('ERP_ASSIGNMENT_DATE_ORDER'))return '시작일을 앞당겨 정정하려면 기존 담당 영업자를 선택해 주세요.';
   if(m.includes('ERP_ASSIGNMENT_HISTORY_OVERLAP'))return '직전 담당의 시작일보다 앞선 날짜입니다. 담당 이력을 확인해 주세요.';
   if(m.includes('ERP_WORKSPACE_REVISION_CONFLICT'))return '다른 사람이 이 기록을 수정했습니다. 목록을 다시 열어 최신 내용을 확인해 주세요.';
@@ -840,7 +841,9 @@
     }
     if(detail.due_on)block.append(el('p','월 지급 예정일 '+detail.due_on,'help'));
     if(detail.basis!==null)block.append(el('p','추가 승인 가능액 '+money(available),'help'));
-    if(canAct){
+    if(kind==='commission'&&summary.parent_compensation===true){
+     block.append(el('p','모회사 영업보상은 지급 대기 탭에서 약정별로 처리해 주세요.','help'));
+    }else if(canAct){
      const approve=btn(label+' 승인',()=>{if(canReplaceForm())render(summary,{kind});});
      if(kind==='commission'&&settlementAutomation&&detail.basis!==null&&available===0){
       approve.disabled=true;
@@ -1345,6 +1348,28 @@
   }
  }
  async function drawPayoutQueue(){
+  let parent=body.querySelector('.erp-parent-settlements');
+  if(!parent){
+   parent=el('section','','erp-parent-settlements');
+   body.append(parent);
+   const generation=epoch;
+   const mount=async()=>{
+    parent.replaceChildren(el('p','모회사 영업보상을 조회하고 있습니다.','message'));
+    try{
+     const {mountParentSettlements}=await import('./erp-parent-settlements.mjs');
+     if(generation!==epoch||!parent.isConnected||!allowed())return;
+     await mountParentSettlements(parent,{el,btn,field,formStart,clearEditor,report,rpc,run,money,today,
+      prospectId:compensationId,canAct:()=>generation===epoch&&allowed()&&state.canWrite&&state.canConfirm,
+      master:(kind,id)=>{
+       const row=(kind==='party'?state.parties:state.agents)?.find(record=>record.id===id);
+       return row?btn(kind==='party'?'거래처 보기':'영업자 보기',()=>masterEditor(kind,row)):null;
+      }});
+    }catch{
+     parent.replaceChildren(el('p','모회사 영업보상을 불러오지 못했습니다.','message error'),btn('보상 다시 조회',mount));
+    }
+   };
+   void mount();
+  }
   const yesterday=new Date(today()+'T00:00:00Z');
   yesterday.setUTCDate(yesterday.getUTCDate()-1);
   const list=await rpc('erp_sales_list_pending_payouts',{
@@ -1366,7 +1391,7 @@
    Object.assign(payoutFilters,{kind:kind.value,overdue:scope.value==='overdue'});
    void run(async()=>{await drawPayoutQueue();report('');});
   });
-  body.replaceChildren(form);
+  body.replaceChildren(parent,el('h3','일반 영업비·공급처 지급'),form);
   const count=list.total>list.limit?' ('+list.limit+'건 표시)':'';
   body.append(el('p','지급 대기 '+list.total+'건 · 실제 지급 예정 합계 '+
    BigInt(list.total_cash).toLocaleString('ko-KR')+'원'+count,'erp-total'),
@@ -1433,11 +1458,14 @@
    void run(async()=>{await drawAdjustmentQueue();report('');});
   });
   body.replaceChildren(form);
-  const total=followups?'회수·환불 대기 '+list.total+'건 · 남은 환불 '+BigInt(list.total_refund_remaining).toLocaleString('ko-KR')+'원':'조정 대기 '+list.total+'건';
+  const serviceRefunds=followups&&(adjustmentKind==='service_change'||list.items.some(row=>row.kind==='service_change'));
+  const refundLabel=serviceRefunds?'남은 환불 예정액':'남은 환불';
+  const total=followups?'회수·환불 대기 '+list.total+'건 · '+refundLabel+' '+BigInt(list.total_refund_remaining).toLocaleString('ko-KR')+'원':'조정 대기 '+list.total+'건';
   body.append(el('p',total+(list.total>list.limit?' ('+list.limit+'건 표시)':''),'erp-total'),
    el('p',followups?'승인 후 회수나 환불 기록이 남은 건입니다. 상세에서 실제 처리 내역을 기록하세요.':'승인·반려 전 요청을 오래된 순서로 표시합니다. 상세에서 요청 내용과 원거래를 확인한 뒤 처리하세요.','help'));
+  if(serviceRefunds)body.append(el('p',refundLimitHelp,'help'));
   if(!list.items.length){body.append(el('p','조회 조건에 맞는 조정 대기 요청이 없습니다.','message'));return;}
-  body.append(table([followups?'승인일':'요청일','거래처','구분',...(followups?['회수','남은 환불']:[]),'요청 사유',''],list.items.map(row=>[
+  body.append(table([followups?'승인일':'요청일','거래처','구분',...(followups?['회수',refundLabel]:[]),'요청 사유',''],list.items.map(row=>[
    followups?row.approved_on:row.requested_on,row.party_name,adjustmentLabels[row.kind],
    ...(followups?[row.recall_pending?'회수 대기':row.kind==='return_goods'?'회수 기록 완료':'해당 없음',money(row.refund_remaining)]:[]),row.reason,
    btn('상세',()=>void run(async()=>saleEditor(await rpc('erp_sales_get',{p_id:row.sale_id}))))
@@ -1694,6 +1722,8 @@
  const adjustmentLabels={cancel_order:'배송 전 취소',return_goods:'반품',service_change:'용역 매출 조정',
   sales_change:'확정 매출 조정',commission_change:'지급 영업비 조정'};
  const adjustmentActions={approve:'승인',reject:'반려',recall:'공급처 회수 확인',refund:'실제 환불 기록'};
+ const serviceRefundHelp='승인 감액과 확인된 초과입금 중 적은 금액까지 실제 고객 환불을 수동으로 기록합니다. 자동 송금은 없습니다.';
+ const refundLimitHelp='용역 조정 승인 후 매출 증액이나 입금 취소로 실제 환불 가능액이 남은 예정액보다 줄어들 수 있습니다. 환불 기록 전에 현재 초과입금을 확인하세요.';
  function adjustmentEffect(kind,commissionAction,events=null){
   if(kind==='service_change'||kind==='sales_change'){
    const decision=events?.find(event=>['approve','reject'].includes(event.action));
@@ -1781,6 +1811,7 @@
    const credit=field(grid,'credit_amount','반품 매출 차감액 (원)','number','');
    credit.min='1';credit.step='1';credit.max=String(sale.total_amount);
    const refund=field(grid,'refund_plan','환불 예정액 (원)','number','0');refund.step='1';
+   const refundNotice=el('p',serviceRefundHelp,'help');
    const amount=amountField(grid,'조정 후 매출 (원)','0');
    const commission=field(grid,'commission_action','지급 영업비 처리','select','offset',commissionActions);
    const reason=field(grid,'adjustment_reason','요청 사유','text','',[],true);reason.maxLength=500;
@@ -1791,14 +1822,15 @@
    function sync(){
     const returns=kind.value==='return_goods';
     const productAction=returns||kind.value==='cancel_order';
+    refundNotice.hidden=kind.value!=='service_change';
     toggle(line,returns);toggle(quantity,returns&&Boolean(line.value),true);
-    toggle(credit,returns,true);toggle(refund,productAction,true);toggle(amount,!productAction,true);
+    toggle(credit,returns,true);toggle(refund,productAction||kind.value==='service_change',true);toggle(amount,!productAction,true);
     toggle(commission,kind.value==='commission_change',true);
     amount.closest('label').querySelector('span').textContent=kind.value==='commission_change'?'영업비 조정액 (원)':'조정 후 매출 (원)';
     effect.textContent=adjustmentEffect(kind.value,commission.value);
    }
    kind.addEventListener('change',sync);line.addEventListener('change',sync);commission.addEventListener('change',sync);sync();
-   f.append(grid,effect);
+   f.append(grid,effect,refundNotice);
    const id=crypto.randomUUID();
    supportSubmit(f,'조정 요청 저장',async()=>{
     const returns=kind.value==='return_goods';
@@ -1806,7 +1838,7 @@
     const updated=await rpc('erp_sales_request_adjustment',{p_sale_id:sale.id,p_request_id:id,
      p_kind:kind.value,p_reason:reason.value,p_detail:{
       line_id:returns?line.value||null:null,quantity:returns&&line.value?Number(quantity.value):null,
-      credit_amount:returns?Number(credit.value):null,refund_plan:productAction?Number(refund.value):0,amount:productAction?null:Number(amount.value),
+      credit_amount:returns?Number(credit.value):null,refund_plan:productAction||kind.value==='service_change'?Number(refund.value):0,amount:productAction?null:Number(amount.value),
       commission_action:kind.value==='commission_change'?commission.value:null
      }});
     render(updated);report('조정 요청을 저장했습니다.');
@@ -1822,6 +1854,28 @@
    const note=field(grid,'event_note','처리 근거','text','',[],true);note.maxLength=500;
    const amount=action==='refund'?amountField(grid,'실제 환불액 (원)'):null;
    f.append(el('h5',adjustmentActions[action]),grid,el('p',adjustmentEffect(row.kind,row.detail.commission_action,row.events),'help'));
+   if(row.kind==='service_change'&&row.detail.refund_plan>0&&action!=='reject'){
+    const remaining=row.detail.refund_plan-row.events.filter(event=>event.action==='refund').reduce((sum,event)=>sum+Number(event.amount),0);
+    f.append(el('p','남은 환불 예정액 '+money(remaining)+' · '+serviceRefundHelp,'help'));
+    if(amount){
+     const balance=el('p','','help');
+     balance.setAttribute('role','status');
+     const refreshBalance=async()=>{
+      balance.textContent='현재 초과입금 조회 중';
+      amount.max='0';
+      try{
+       const receipt=await rpc('erp_sales_get_receipts',{p_sale_id:sale.id});
+       if(receipt.overpaid==null||!Number.isFinite(Number(receipt.overpaid)))throw new Error();
+       const limit=Math.min(remaining,Number(receipt.overpaid));
+       amount.max=String(limit);
+       balance.textContent='현재 초과입금 '+money(receipt.overpaid)+' · 환불 기록 가능액 '+money(limit);
+      }catch{balance.textContent='초과입금을 확인하지 못했습니다. 다시 조회해 주세요.';}
+     };
+     const reload=btn('초과입금 다시 조회',()=>void run(refreshBalance));
+     f.append(el('p',refundLimitHelp,'help'),balance,reload);
+     void run(refreshBalance);
+    }
+   }
    const id=crypto.randomUUID();
    supportSubmit(f,'처리 저장',async()=>{
     const applies=amountAdjustments&&action==='approve'&&['service_change','sales_change'].includes(row.kind);
@@ -2004,6 +2058,9 @@
    adjustmentFollowups=adjustmentQueue&&followupsReady===true;
    if(!adjustmentFollowups)adjustmentStage='approval';
    if(!adjustmentQueue&&tab==='adjustments')tab='sales';
+   const target=new URLSearchParams(window.location.search).get('compensation');
+   compensationId=view!=='contracts'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(target)?target.toLowerCase():null;
+   if(compensationId&&payoutQueue)tab='payouts';
    if(!payoutQueue&&tab==='payouts')tab='sales';
    if(!phase4&&tab==='close')tab='sales';
    if(!phase3&&['purchases','stock'].includes(tab))tab='sales';

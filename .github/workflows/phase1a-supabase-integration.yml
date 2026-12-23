@@ -91,6 +91,8 @@ jobs:
           CHROME_PATH=$(command -v google-chrome) node tests/erp-parent-materials-browser.mjs
           node tests/erp-parent-register-isolated.mjs
           CHROME_PATH=$(command -v google-chrome) node tests/erp-parent-register-browser.mjs
+          node tests/erp-parent-compensation-isolated.mjs
+          CHROME_PATH=$(command -v google-chrome) node tests/erp-parent-compensation-browser.mjs
 
       - name: Test ERP persisted workflows and PC mobile UI in isolated PostgreSQL
         if: steps.scope.outputs.sales == 'true'

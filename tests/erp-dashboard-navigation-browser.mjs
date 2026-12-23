@@ -116,6 +116,23 @@ try {
   await page.evaluate(()=>{window.denied=true;window.leave=true;});
   await open('settings');
   assert.equal(await page.locator('.platform-settings-shell').count(),0);
+  const link = '?view=erp_sales.manage&compensation=dfae1e90-2742-428b-8857-9acecb2f5b9a';
+  await page.evaluate(search => {
+    window.dirty = window.denied = false;
+    history.pushState({taejangMenuView:true}, '', search);
+    dispatchEvent(new PopStateEvent('popstate', {state:history.state}));
+  }, link);
+  await page.waitForSelector('main input');
+  await open('attendance.view');
+  assert.equal(new URL(page.url()).search, '?view=attendance.view');
+  await page.goBack();
+  await page.waitForSelector('main input');
+  assert.equal(new URL(page.url()).search, link);
+  await open('erp_sales.manage');
+  assert.equal(new URL(page.url()).search, '?view=erp_sales.manage');
+  await page.evaluate(()=>window.TaejangMenuAuthority={beforeOpen:async()=>false});
+  await page.goBack();
+  await page.waitForFunction(()=>location.search==='?view=erp_sales.manage' && !document.querySelector('main input'));
   assert.deepEqual(errors,[]);
   console.log('Dashboard navigation, edit protection, settings and focus passed');
 } finally {

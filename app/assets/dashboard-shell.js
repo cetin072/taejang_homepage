@@ -395,6 +395,7 @@
   function viewUrl(key, serviceDocument) {
     const url = new URL(location.href);
     url.searchParams.set('view', key);
+    url.searchParams.delete('compensation');
     url.searchParams.delete('serviceCompany');
     url.searchParams.delete('serviceMonth');
     url.searchParams.delete('billingStep');
@@ -539,7 +540,14 @@
     el('dashboard-main').replaceChildren(notice);
   }
   const accessUnavailable = '일시적으로 권한을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+  function clearCompensationLink() {
+    const url = new URL(location.href);
+    if (!url.searchParams.has('compensation')) return;
+    url.searchParams.delete('compensation');
+    history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+  }
   function showRevokedView(key) {
+    clearCompensationLink();
     if (key === 'payroll.manage' || key === 'payslip.issue') window.TaejangMonthEndPayroll?.close();
     activeView = null;
     activeViewAddress = null;
@@ -555,7 +563,9 @@
   async function navigateView({ key, historyMode, serviceDocument, address }) {
     const leaveBilling = key==='erp_sales.contracts' && !serviceDocument && historyMode==='push'
       && new URL(activeViewAddress||location.href,location.origin).searchParams.has('billingStep');
-    if (!leaveBilling && key === activeView && (!serviceDocument && historyMode !== 'pop' || address === activeViewAddress)) {
+    const leaveCompensation = historyMode === 'push' && key === activeView
+      && new URL(activeViewAddress || location.href, location.origin).searchParams.has('compensation');
+    if (!leaveBilling && !leaveCompensation && key === activeView && (!serviceDocument && historyMode !== 'pop' || address === activeViewAddress)) {
       closeSidebar();
       focusView();
       if (historyMode === 'push' && activeViewAddress && currentAddress() !== activeViewAddress) {
@@ -585,6 +595,7 @@
       // The previous form remains interactive during the authority request.
       if (!dirtyAtStart && currentViewDirty() && !mayLeaveView()) return;
       if (historyMode === 'push' && currentAddress() !== address) history.pushState({taejangMenuView:true}, '', address);
+      if (!allowed) clearCompensationLink();
       if (activeView === 'settings') window.TaejangPlatformUiSettings?.leaveSettings?.();
       if (activeView === 'payroll.manage' || activeView === 'payslip.issue') window.TaejangMonthEndPayroll?.close();
       closeSidebar();

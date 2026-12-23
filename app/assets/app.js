@@ -397,6 +397,18 @@
     }
   }
 
+  function entrySearch(search, pendingView, role, simulated) {
+    const params = new URLSearchParams(search);
+    const requestedView = params.get('view') || pendingView;
+    if (!requestedView) return '';
+    const query = '?view=' + encodeURIComponent(requestedView);
+    const ids = params.getAll('compensation');
+    if (role !== 'operations_manager' || simulated || params.getAll('view').length !== 1
+        || !['crm.parent_pipeline', 'erp_sales.manage'].includes(params.get('view'))
+        || ids.length !== 1 || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(ids[0])) return query;
+    return query + '&compensation=' + ids[0];
+  }
+
   async function renderEntry(current, route) {
     state.context = current;
     state.route = route;
@@ -416,9 +428,10 @@
     element('profile-position').textContent = current.position?.name || '미배정';
     element('profile-roles').textContent = boardTools.array(current.roles).map(role => role.name).join(', ') || '미배정';
     element('super-admin-slot').hidden = route.code !== 'super_admin';
-    const requestedView = new URLSearchParams(window.location.search).get('view') || sessionStorage.getItem('taejang.pending-menu-view');
+    const search = entrySearch(window.location.search, sessionStorage.getItem('taejang.pending-menu-view'),
+      route.code, current.role_simulation?.active);
     sessionStorage.removeItem('taejang.pending-menu-view');
-    window.history.replaceState({taejangMenuView:true}, '', window.location.pathname + (requestedView ? '?view=' + encodeURIComponent(requestedView) : ''));
+    window.history.replaceState({taejangMenuView:true}, '', window.location.pathname + search);
     window.TaejangApp = {
       rpc,
       isTodayManager,
