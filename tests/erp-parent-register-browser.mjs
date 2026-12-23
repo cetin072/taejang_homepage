@@ -194,7 +194,8 @@ try {
   // The confirmed earlier month never shows the new client, even when its tab was selected.
   await btn('정기 용역').click();
   await page.getByLabel('기준 월').fill(month(0));
-  await page.getByText('확정된 월').waitFor();
+  await page.locator('.mcd-month .mcd-status-line').filter({ hasText:/^확정$/ }).waitFor();
+  await btn('확정 해제').waitFor();
   await page.waitForFunction(expected => document.querySelector('[aria-label="기준 월"]')?.value === expected, month(0));
   assert.deepEqual(await tabs.allInnerTexts(), ['공통 입력', ...four.map(c => c.key)]);
   assert.equal(await tab('공통 입력').getAttribute('aria-pressed'), 'true');
