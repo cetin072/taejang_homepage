@@ -46,6 +46,33 @@ try {
     const count = async(n)=>assert.equal(await page.locator('.employee-list-row').count(),n);
     const setFail = value=>page.evaluate(value=>{window.fail=value;},value);
     const file = ()=>page.locator('.employee-photo-actions input[type=file]').first().setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:image});
+    // A task lead heads their own shift, retaining the displayed position.
+    await page.goto('http://127.0.0.1:'+server.address().port);
+    await page.evaluate(async()=>{
+      const positions=[
+        {id:'lead',code:'task_field_lead',name:'업무반장',sort_order:60},
+        {id:'worker',code:'general_worker',name:'일반 근로자',sort_order:90},
+        {id:'manager',code:'field_manager',name:'현장 관리자',sort_order:70}
+      ];
+      fixtureContext.positions=positions;
+      fixtureContext.employees=['worker','worker','lead','lead','manager'].map((id,i)=>({
+        ...fixtureContext.employees[i],position_id:id,position_name:positions.find(p=>p.id===id).name,
+        work_shift:['오전반','오후반','오후반','오전반','오전반'][i]
+      }));
+      await TaejangEmployeeManagement.openEmployeeManagement();
+    });
+    const shiftGroups=page.locator('.employee-list-shift');
+    const rowIds=locator=>locator.locator('.employee-list-row').evaluateAll(rows=>rows.map(row=>row.dataset.employeeId));
+    assert.deepEqual(await shiftGroups.locator('h3').allTextContents(),['일반 근로자 · 오전반','일반 근로자 · 오후반']);
+    assert.deepEqual(await rowIds(shiftGroups.nth(0)),['fixture-3','fixture-0']);
+    assert.deepEqual(await rowIds(shiftGroups.nth(1)),['fixture-2','fixture-1']);
+    assert.equal((await rowIds(page))[0],'fixture-4');
+    assert.equal(await shiftGroups.getByText('업무반장',{exact:true}).count(),2);
+    await fits();
+    await page.getByPlaceholder('이름, 직원번호 또는 부서').fill('업무반장');
+    assert.deepEqual(await rowIds(page),['fixture-3','fixture-2']);
+    await page.getByLabel('정렬',{exact:true}).selectOption('employee_asc');
+    assert.deepEqual(await rowIds(page),['fixture-2','fixture-3']);
     // Use real shell routes with synthetic data, including a grant without directory access.
     await page.goto('http://127.0.0.1:'+server.address().port);
     await page.evaluate(()=>{

@@ -103,8 +103,17 @@
   const workShifts = ['오전반', '오후반', '근무반 미지정'];
   const workShift = employee => workShifts.includes(employee.work_shift) ? employee.work_shift : '근무반 미지정';
 
+  // Only the list grouping changes. Keep the actual position for labels and validation.
+  function listGroup(ranks) {
+    const worker = [...ranks.values()].find(p => p.code === 'general_worker');
+    return position => position?.code === 'task_field_lead'
+      ? worker || { ...position, code:'general_worker', name:'일반 근로자' }
+      : position;
+  }
+
   function sortEmployees(employees, positions, sort = 'position') {
     const ranks = positionRanks(positions);
+    const group = listGroup(ranks);
     const byId = (a, b) => compareText(a.employee_id, b.employee_id) || compareText(a.id, b.id);
     return arr(employees).slice().sort((a, b) => {
       const departed = Number(a.employment_status === 'departed') - Number(b.employment_status === 'departed');
@@ -119,8 +128,13 @@
       if (sort === 'employee_asc') return byId(a, b);
       if (positionIssue(a, ranks) || positionIssue(b, ranks)) return byId(a, b);
       const ap = ranks.get(a.position_id), bp = ranks.get(b.position_id);
-      if (ap.rank !== bp.rank) return ap.rank - bp.rank;
-      if (workerPositions.has(ap.code)) return workShifts.indexOf(workShift(a)) - workShifts.indexOf(workShift(b)) || byId(a, b);
+      const ag = group(ap), bg = group(bp);
+      if (ag.rank !== bg.rank) return ag.rank - bg.rank;
+      if (workerPositions.has(ag.code)) {
+        return workShifts.indexOf(workShift(a)) - workShifts.indexOf(workShift(b))
+          || Number(bp.code === 'task_field_lead') - Number(ap.code === 'task_field_lead')
+          || byId(a, b);
+      }
       return byId(a, b);
     });
   }
@@ -171,6 +185,7 @@
       const list = el('div', null, 'employee-list');
       const checks = el('div', null, 'erp-queue-tabs');
       const ranks = positionRanks(context.positions);
+      const groupPosition = listGroup(ranks);
       let active = '전체';
       const groups = [
         ['전체', () => true],
@@ -202,9 +217,10 @@
         ordered.forEach(employee => {
           const departed = employee.employment_status === 'departed';
           const issue = positionIssue(employee, ranks);
-          const worker = workerPositions.has(ranks.get(employee.position_id)?.code);
+          const position = groupPosition(ranks.get(employee.position_id));
+          const worker = workerPositions.has(position?.code);
           const groupByShift = (listState.sort || 'position') === 'position';
-          const shiftGroup = groupByShift && !issue && worker ? `${ranks.get(employee.position_id).name} · ${workShift(employee)}` : '';
+          const shiftGroup = groupByShift && !issue && worker ? `${position.name} · ${workShift(employee)}` : '';
           const title = [departed ? '퇴직 직원' : !listState.employment ? '재직 직원' : '',
             issue ? '직책 확인 필요' : shiftGroup].filter(Boolean).join(' · ');
           const groupKey = [departed, Boolean(issue), shiftGroup].join('|');
