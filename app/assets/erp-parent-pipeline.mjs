@@ -728,7 +728,7 @@ function performerField(item, wide = false) {
   const owner = item.owner?.trim();
   const suggested = owner || item.last_salesperson?.trim();
   return el('div', { class:wide ? 'ppl-field is-wide' : 'ppl-field' },
-    field('실제 수행자 (방문·연락한 사람)', person),
+    field('영업자 이름 (실제 수행자)', person),
     el('small',{class:'ppl-hint',text:[item.referrer && '소개자 '+item.referrer,item.reward_candidate && '영업비 대상(약정 전) '+item.reward_candidate,'수행자를 바꿔도 담당자와 보상 약정은 유지됩니다.'].filter(Boolean).join(' · ')}),
     suggested && suggested.length <= 60 && button((owner ? '담당자 ' : '마지막 영업자 ') + suggested + ' 선택', () => {
       person.value = suggested;
