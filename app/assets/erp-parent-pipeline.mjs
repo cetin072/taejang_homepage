@@ -841,7 +841,7 @@ async function showPanel(panel, selected, returnToList) {
     postNote(item) && el('p', { class:'ppl-hint', text:(combinedPost(item) ? '1차 등기 · 통합 발송 완료' : '1차 등기우편 발송 완료') + ' · ' + postNote(item) }),
     detail.activities.length ? history(detail) : el('p', { class:'ppl-empty', text:'아직 기록이 없습니다.' }));
   const info = el('div', { class:'ppl-info' },
-    data.can_write && open && button('회사 정보 수정', () => openCompany(item), { class:'ppl-log' }),
+    data.can_write && open && button('기본 정보 수정', () => openCompany(item), { class:'ppl-log' }),
     stale(item,data.today) && el('p', { class:'ppl-hint', text:'정보 갱신 필요' }),
     ...attention(item,data.today).map(text => el('span', { class:'ppl-badge is-warn', text })),
     companyFacts(item));

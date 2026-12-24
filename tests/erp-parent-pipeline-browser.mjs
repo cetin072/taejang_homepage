@@ -596,7 +596,7 @@ for(const width of [1366,390,320]){
 
  await row.locator('.ppl-pick').click();
  await page.locator('.ppl-switch [data-tab=info]').click();
- await page.getByText('회사 정보 수정',{exact:true}).click();
+ await page.getByText('기본 정보 수정',{exact:true}).click();
  await checkWidth();
  await page.locator('[name=reward_candidate]').fill('Another');
  page.once('dialog',d=>d.dismiss());

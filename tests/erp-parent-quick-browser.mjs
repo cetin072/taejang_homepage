@@ -56,7 +56,25 @@ try {
   for (const name of ['전화 완료','번호 오류']) await inView(box.getByRole('button', { name, exact:true }));
   await line('전화사02').locator('.ppl-pick').click();
   assert.equal(await page.evaluate(() => document.activeElement.name), 'quick-note', '회사를 누르면 바로 메모를 칠 수 있다');
-  console.log('ok - 접촉 전 회사의 첫 화면');
+  // 상단 연락처와 하단 더보기·회사 정보가 함께 열려 있어도 수정 링크의 이름은 구분된다.
+  await panel.locator('.ppl-reach details > summary').click();
+  await panel.locator('.ppl-everything > summary').click();
+  await panel.locator('.ppl-more > summary').click();
+  await panel.locator('[data-tab=info]').click();
+  for (const name of ['회사 정보 수정','정보 수정','기본 정보 수정'])
+    assert.equal(await panel.getByRole('button', { name, exact:true }).count(), 1, name);
+  await press('회사 정보 수정', panel.locator('.ppl-reach'));
+  const companyDialog = page.locator('dialog.ppl-dialog');
+  await companyDialog.getByRole('heading', { name:'전화사02 정보 수정' }).waitFor();
+  assert.deepEqual(await companyDialog.locator('[name=status] option').allTextContents(), ['진행','보류','종료']);
+  await companyDialog.getByRole('button', { name:'닫기', exact:true }).click();
+  await companyDialog.waitFor({ state:'detached' });
+  // 원래 접힌 첫 화면에서 이후 전화 흐름을 검사한다.
+  await page.goto(url);
+  await page.locator('[data-group=pending]').click();
+  await choose('전화사02');
+  await line('전화사02').locator('.ppl-pick').click();
+  console.log('ok - 접촉 전 회사의 첫 화면과 수정 링크 구분');
 
   // 메모를 치다 다른 회사를 봐도 남는다.
   await page.keyboard.type('치던 메모');
@@ -204,6 +222,16 @@ try {
     await server.noOverflow(page, 'call ' + width);
     await inView(box.getByRole('button', { name:'번호 오류' }), height);
     await page.screenshot({ path:path.join(shots, `call-${width}.png`) });
+    await panel.locator('.ppl-reach details > summary').click();
+    await server.noOverflow(page, 'contact detail ' + width);
+    await page.screenshot({ path:path.join(shots, `contact-edit-${width}.png`) });
+    await press('회사 정보 수정', panel.locator('.ppl-reach'));
+    await page.locator('dialog [name=status]').waitFor();
+    await server.noOverflow(page, 'edit company ' + width);
+    await page.screenshot({ path:path.join(shots, `contact-edit-dialog-${width}.png`) });
+    await page.locator('dialog').getByRole('button', { name:'닫기', exact:true }).click();
+    await page.locator('dialog').waitFor({ state:'detached' });
+    await panel.locator('.ppl-reach details > summary').click();
     await press('부재중');
     await box.getByRole('button', { name:'다음 회사 →' }).click();
     await heading(width === 390 ? '전화사11' : '전화사12');
