@@ -1,0 +1,154 @@
+// 통화 스크립트 창을 실제 Chromium과 격리 PGlite로 검사한다. 합성 자료만 쓴다.
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import { randomUUID as uuid } from 'node:crypto';
+import { chromium } from 'playwright';
+import { createCompensationDatabase, LEAD } from './helpers/erp-parent-compensation-db.mjs';
+import { startParentServer } from './helpers/erp-parent-browser-server.mjs';
+import { parseScript, readLine, replacePart } from '../app/assets/erp-parent-script.mjs';
+
+const TEXT = `# 가상 기본 전화
+통화 전에 이름을 채웁니다.
+
+## 1. 첫마디
+"안녕하세요, 가상 담당자입니다. 담당 부서와 통화할 수 있을까요?"
+- 무슨 일이냐고 물으면: "가상 안내입니다."
+- 자리에 없으면: "편한 시간을 알려주시겠어요?" → 다시 전화
+
+## 2. 약속
+"언제가 편하세요?"
+
+# 상대가 이렇게 말하면
+## 자주 듣는 말
+${['공문 못 받았는데요','지금 바빠요','비용이 얼마예요?','관심 없어요','자료만 보내주세요'].map((said, i) => `- ${said}: (소개가 없으면) "가상 답변 ${i + 1}입니다."`).join('\n')}
+
+# 지킬 것
+- 확답하지 않습니다: 계산해 보고 답합니다.`;
+
+// 한 항목만 바꿔도 나머지 글은 그대로다.
+const tabs = parseScript(TEXT);
+assert.deepEqual(tabs.map(tab => [tab.title, tab.parts.length]), [['가상 기본 전화',3],['상대가 이렇게 말하면',1],['지킬 것',1]]);
+for (const part of tabs.flatMap(tab => tab.parts)) {
+  const same = [part.title && '## ' + part.title, ...part.lines].filter(Boolean).join('\n');
+  assert.deepEqual(parseScript(replacePart(TEXT, part, same)).map(t => t.parts.map(p => [p.title, p.lines.filter(Boolean)])),
+    tabs.map(t => t.parts.map(p => [p.title, p.lines.filter(Boolean)])));
+}
+assert.doesNotMatch(replacePart(TEXT, tabs[0].parts[2], ''), /2\. 약속|언제가/);
+assert.equal(readLine('- 확답하지 않습니다: 계산해 보고 답합니다.').kind, 'rule');
+assert.deepEqual(parseScript('제목 없는 글').map(t => t.title), ['기본']);
+
+const db = await createCompensationDatabase();
+const shots = path.resolve(process.env.PPL_SHOTS || 'admin-ui-qa-artifacts/erp-parent-script');
+await mkdir(shots, { recursive:true });
+await db.raw(`create table public.positions(id uuid primary key default gen_random_uuid(),name text);
+  alter table public.profiles add column position_id uuid references public.positions(id);`);
+for (let i = 1; i <= 12; i++) await db.rpc('erp_sales_parent_save', { p_id:uuid(), p_revision:0, p_data:{ name:'가상 미회신사 ' + String(i).padStart(2,'0'),
+  phone:'(055) 000-' + (1000 + i), employee_count:100 + i, info_source:'경남경총 회원사 명단', memo:'[1차 등기우편 발송 완료]' } });
+await db.rpc('erp_sales_parent_set_access', { p_profile_id:LEAD, p_level:'record', p_expected:null });
+
+const server = await startParentServer(db, { scripts:'<script src="/app/assets/menu-authority.js"></script>' });
+const browser = await chromium.launch({ headless:true, executablePath:server.executablePath });
+const errors = [];
+const press = (scope, name) => scope.getByRole('button', { name, exact:true }).click();
+async function open(actor, viewport = { width:1258, height:700 }) {
+  const page = await browser.newPage({ viewport });
+  page.setDefaultTimeout(8000);
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(server.base + `?view=crm.parent_pipeline&actor=${actor}`);
+  await page.locator('.ppl-groups').waitFor();
+  await page.locator('[data-group=mail]').click();
+  await page.locator('.ppl-pick').filter({ hasText:'가상 미회신사 01' }).click();
+  return page;
+}
+try {
+  const ops = await open('ops');
+  const box = ops.locator('.psc');
+  const panel = ops.locator('.ppl-panel');
+  await press(panel, '스크립트 보기');
+  // 처음에는 붙여 넣어 게시한다. 빈 내용은 게시하지 않는다.
+  await press(box, '스크립트 쓰기');
+  await press(box, '게시');
+  await box.getByRole('alert').filter({ hasText:'스크립트 내용을 입력해 주세요.' }).waitFor();
+  await box.getByLabel('스크립트 내용').fill(TEXT);
+  await press(box, '게시');
+  await box.getByText('1판을 게시했습니다.').waitFor();
+  await box.locator('.psc-say').filter({ hasText:'담당 부서와 통화할 수' }).waitFor();
+  await ops.screenshot({ path:path.join(shots, '01-basic.png') });
+
+  // 창이 회사 화면을 가리지 않고, 띄운 채 메모·저장·다음 회사까지 된다.
+  const [a, b] = [await box.boundingBox(), await panel.boundingBox()];
+  assert.ok(a.x + a.width <= b.x + 1, '오른쪽 회사 화면을 가리지 않는다');
+  await press(box, '상대가 이렇게 말하면');
+  assert.equal(await box.locator('details.psc-reply').count(), 5);
+  await box.locator('summary').filter({ hasText:'비용이 얼마예요?' }).click();
+  await box.getByText('"가상 답변 3입니다."').waitFor();
+  await ops.screenshot({ path:path.join(shots, '02-replies.png') });
+  await panel.locator('.ppl-now').getByLabel('메모', { exact:true }).fill('비용을 물어봄');
+  await press(panel, '전화 완료');
+  await panel.getByText(/✓ 전화 완료 저장됨/).waitFor();
+  await press(panel, '다음 회사 →');
+  await panel.getByRole('heading', { name:'가상 미회신사 02' }).waitFor();
+  assert.equal(await box.getByText('"가상 답변 3입니다."').isVisible(), true, '읽던 자리가 남는다');
+
+  // 한 항목만 고쳐 게시하면 보던 탭에 머문다. 저장 실패 때 입력이 남는다.
+  await press(box, '가상 기본 전화');
+  await press(box, '2. 약속 고치기');
+  const area = box.getByLabel('스크립트 내용');
+  assert.equal(await area.inputValue(), '## 2. 약속\n"언제가 편하세요?"');
+  await area.fill('## 2. 약속\n"오전과 오후 중 언제가 편하세요?"');
+  await box.getByLabel('바꾼 이유').fill('가상 통화 반영');
+  assert.equal(await ops.evaluate(async () => (await import('/app/assets/erp-parent-pipeline.mjs')).hasUnsavedChanges()), true);
+  await ops.screenshot({ path:path.join(shots, '03-edit.png') });
+  ops.once('dialog', dialog => dialog.dismiss());
+  await press(box, '닫기');
+  assert.equal(await area.inputValue(), '## 2. 약속\n"오전과 오후 중 언제가 편하세요?"');
+  await ops.route('**/fixture-rpc', route => route.abort());
+  await press(box, '게시');
+  await box.getByRole('alert').filter({ hasText:'게시하지 못했습니다.' }).waitFor();
+  await ops.unroute('**/fixture-rpc');
+  await press(box, '게시');
+  await box.getByText('2판을 게시했습니다.').waitFor();
+  await box.locator('.psc-say').filter({ hasText:'오전과 오후 중' }).waitFor();
+  assert.equal((await db.rpc('erp_sales_parent_script')).body, TEXT.replace('"언제가', '"오전과 오후 중 언제가'));
+
+  // 다른 사람이 먼저 게시했으면 덮지 않고 입력을 남긴다.
+  await press(box, '1. 첫마디 고치기');
+  await area.fill('## 1. 첫마디\n"늦은 수정"');
+  await db.rpc('erp_sales_parent_publish_script', { p_expected:2, p_body:TEXT + '\n- 먼저 게시한 줄', p_note:'' });
+  await press(box, '게시');
+  await box.getByRole('alert').filter({ hasText:'다른 사람이 새 판을 게시했습니다' }).waitFor();
+  assert.equal(await area.inputValue(), '## 1. 첫마디\n"늦은 수정"');
+  ops.once('dialog', dialog => dialog.accept());
+  await press(box, '새 판 열기');
+  await box.getByText(/^3판 ·/).waitFor();
+
+  // 지난 판을 보고 새 판으로 되돌린다.
+  await press(box, '지난 판');
+  await box.getByText('가상 통화 반영').waitFor();
+  await ops.screenshot({ path:path.join(shots, '04-versions.png') });
+  await press(box, '2판 보기');
+  await box.getByText(/^2판 ·/).waitFor();
+  assert.equal(await box.getByRole('button', { name:/고치기$/ }).count(), 0);
+  ops.once('dialog', dialog => dialog.accept());
+  await press(box, '이 판으로 되돌리기');
+  await box.getByText('4판을 게시했습니다.').waitFor();
+  await ops.keyboard.press('Escape');
+  await box.waitFor({ state:'detached' });
+  assert.equal(await panel.getByRole('button', { name:'스크립트 보기', exact:true }).evaluate(node => node === document.activeElement), true);
+
+  // 지정된 사람은 기록까지여도 읽기만 한다.
+  const viewer = await open('lead');
+  await press(viewer.locator('.ppl-panel'), '스크립트 보기');
+  await viewer.locator('.psc-say').first().waitFor();
+  assert.equal(await viewer.locator('.psc').getByRole('button', { name:/고치기$|지난 판|스크립트 쓰기/ }).count(), 0);
+
+  const phone = await open('ops', { width:390, height:760 });
+  await press(phone.locator('.ppl-panel'), '스크립트 보기');
+  await phone.locator('.psc.is-sheet .psc-say').first().waitFor();
+  await server.noOverflow(phone, '390 스크립트');
+  assert.equal(await phone.locator('.psc').evaluate(node => node.scrollWidth <= node.clientWidth), true);
+  await phone.screenshot({ path:path.join(shots, '05-390.png') });
+  assert.deepEqual(errors, []);
+  console.log('ok - 통화 스크립트 보기·항목 고치기·게시·충돌·되돌리기, 띄운 채 통화 기록, 390 화면');
+} finally { await browser.close(); server.close(); await db.close(); }

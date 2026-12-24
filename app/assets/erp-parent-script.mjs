@@ -1,0 +1,228 @@
+// 전화하면서 보는 통화 스크립트 창. 회사 화면의 메모·결과 버튼을 함께 쓸 수 있게 화면을 막지 않는다.
+// 권한과 게시 판 관리는 erp_sales_parent_script·erp_sales_parent_publish_script RPC가 최종 책임진다.
+const HELP = '# 는 위쪽 탭, ## 는 소제목입니다. 따옴표로 시작하는 줄은 그대로 읽을 말로 크게 보이고, ‘- 상대 말: "우리 답"’은 상대 말별 답으로 보입니다. 나머지 줄은 참고 설명입니다.';
+const FOLD = 5;
+
+// 본문을 탭(#)과 항목(##)으로 나눈다. from·to는 항목이 차지하는 줄이며 그 항목만 고칠 때 쓴다.
+export function parseScript(body) {
+  const tabs = [];
+  const lines = body.split('\n');
+  let tab, part;
+  const openTab = title => tabs.push(tab = { title, parts:[] });
+  const openPart = (title, from) => tab.parts.push(part = { title, from, to:from, lines:[] });
+  lines.forEach((line, at) => {
+    const [, mark, title] = line.match(/^(##?)\s+(.*\S)\s*$/) || [];
+    if (mark === '#') { openTab(title); part = null; return; }
+    if (mark) { if (!tab) openTab('기본'); openPart(title, at); part.to = at + 1; return; }
+    if (!part) {
+      if (!line.trim()) return;
+      if (!tab) openTab('기본');
+      openPart('', at);
+    }
+    part.lines.push(line);
+    part.to = at + 1;
+  });
+  return tabs;
+}
+
+export function replacePart(body, part, text) {
+  const lines = body.split('\n');
+  const next = text.trim();
+  lines.splice(part.from, part.to - part.from, ...(next ? [next, ''] : []));
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+export function readLine(line) {
+  const text = line.trim();
+  const reply = text.match(/^[-•]\s*(.+?)\s*:\s*(["“(].*)$/);
+  if (reply && /["“]/.test(reply[2])) return { kind:'reply', label:reply[1], text:reply[2] };
+  if (/^[-•]\s*/.test(text)) return { kind:'rule', text:text.replace(/^[-•]\s*/, '') };
+  return { kind:/^["“]/.test(text) ? 'say' : 'note', text };
+}
+
+const when = value => new Date(value).toLocaleString('ko-KR', { timeZone:'Asia/Seoul', month:'numeric', day:'numeric', hourCycle:'h23', hour:'2-digit', minute:'2-digit' });
+
+export function openScript(host, { el, button, rpc, errorText, place, onclose }) {
+  const title = el('h3', { tabindex:'-1', text:'통화 스크립트' });
+  const stamp = el('small', { class:'psc-stamp' });
+  const tools = el('div', { class:'psc-tools' });
+  const tabBar = el('div', { class:'psc-tabs', role:'group', 'aria-label':'스크립트 종류' });
+  const status = el('p', { class:'psc-status', role:'status' });
+  const body = el('div', { class:'psc-body' });
+  const node = el('section', { class:'psc', 'aria-label':'통화 스크립트', onkeydown:event => {
+    if (event.key === 'Escape' && !event.isComposing) { event.stopPropagation(); close(); }
+  } }, el('header', { class:'psc-head' }, el('div', {}, title, stamp), tools, button('닫기', () => close())), tabBar, status, body);
+  let state = null, tabTitle = null, tabAt = 0, dirty = false, busy = false;
+
+  function leave() { return !busy && (!dirty || window.confirm('게시하지 않은 내용이 있습니다. 버릴까요?')); }
+  function close() {
+    if (!leave()) return false;
+    dirty = false;
+    observer.disconnect();
+    node.remove();
+    onclose();
+    return true;
+  }
+  const observer = new ResizeObserver(() => { if (node.isConnected) place(node); else observer.disconnect(); });
+  host.append(node);
+  observer.observe(host);
+  place(node);
+  title.focus({ preventScroll:true });
+
+  async function load(message = '') {
+    dirty = false;
+    tools.replaceChildren(); tabBar.replaceChildren(); stamp.textContent = '';
+    status.textContent = '스크립트를 불러오는 중…';
+    body.replaceChildren();
+    try { state = await rpc('erp_sales_parent_script', {}); }
+    catch (error) {
+      status.textContent = '';
+      body.replaceChildren(el('p', { class:'psc-error', role:'alert', text:String(error?.message).includes('ERP_FORBIDDEN') ? errorText(error) : '스크립트를 불러오지 못했습니다.' }),
+        button('다시 시도', () => void load()));
+      return;
+    }
+    if (!node.isConnected) return;
+    status.textContent = message;
+    show();
+  }
+
+  // 상대 말 하나와 우리 답. 많으면 접어서 상대 말만 한눈에 보이게 한다.
+  const spoken = text => text.split(/("[^"]*"|“[^”]*”)/).filter(piece => piece.trim())
+    .map(piece => el('span', { class:/^["“]/.test(piece) ? 'psc-quote' : 'psc-cue', text:piece.trim() }));
+  function content(lines) {
+    const rows = lines.filter(line => line.trim()).map(readLine);
+    const fold = rows.filter(row => row.kind === 'reply').length >= FOLD;
+    return rows.map(row => {
+      if (row.kind === 'reply') return fold
+        ? el('details', { class:'psc-reply' }, el('summary', { text:row.label }), el('p', {}, ...spoken(row.text)))
+        : el('div', { class:'psc-reply is-open' }, el('strong', { text:row.label }), el('p', {}, ...spoken(row.text)));
+      return el('p', { class:'psc-' + row.kind }, ...(row.kind === 'say' ? spoken(row.text) : [row.text]));
+    });
+  }
+
+  // old가 있으면 지난 판을 읽기만 한다.
+  function show(old = null) {
+    const view = old || state;
+    const tabs = parseScript(view.body);
+    stamp.textContent = view.version ? `${view.version}판 · ${when(view.published_at)} · ${view.published_by}` : '';
+    tools.replaceChildren(...(old ? [button('이 판으로 되돌리기', event => {
+      const from = event.currentTarget;
+      if (window.confirm(`${old.version}판 내용을 새 판으로 게시할까요?`)) void publish(old.body, `${old.version}판으로 되돌림`, from);
+    }), button('지금 판 보기', () => show())]
+      : state.can_edit && state.version ? [button('전체 고치기', () => editAll()), button('지난 판', () => showVersions())] : []));
+    if (!tabs.length) {
+      tabBar.replaceChildren();
+      body.replaceChildren(el('p', { class:'psc-note', text:state.can_edit ? '아직 게시한 스크립트가 없습니다.' : '아직 게시한 스크립트가 없습니다. 운영총괄이 게시하면 여기에 보입니다.' }),
+        state.can_edit ? button('스크립트 쓰기', () => editAll(), { kind:'button' }) : '');
+      return;
+    }
+    // 게시한 뒤에도 보던 탭에 머문다. 이름을 바꿨으면 같은 자리를 연다.
+    const found = tabs.findIndex(tab => tab.title === tabTitle);
+    const pick = at => {
+      tabAt = at; tabTitle = tabs[at].title;
+      [...tabBar.children].forEach((control, i) => control.setAttribute('aria-pressed', String(i === at)));
+      body.replaceChildren(...tabs[at].parts.map(part => card(part, !old && state.can_edit)));
+      body.scrollTop = 0;
+    };
+    tabBar.replaceChildren(...tabs.map((tab, at) => button(tab.title, () => { if (leave()) { dirty = false; status.textContent = ''; pick(at); } }, { kind:'psc-tab' })));
+    tabBar.hidden = tabs.length < 2;
+    pick(found >= 0 ? found : Math.min(tabAt, tabs.length - 1));
+  }
+
+  function card(part, editable) {
+    const box = el('article', { class:'psc-part' });
+    const draw = () => box.replaceChildren(
+      el('div', { class:'psc-part-head' }, el('h4', { text:part.title }),
+        editable && button('고치기', () => {
+          if (!leave()) return;
+          dirty = false;
+          // 한 번에 한 항목만 고친다.
+          const top = body.scrollTop;
+          show();
+          body.scrollTop = top;
+          const target = [...body.children].find(child => child.source?.from === part.from);
+          target?.edit();
+        }, { kind:'psc-edit', 'aria-label':(part.title || '첫 안내') + ' 고치기' })),
+      ...content(part.lines));
+    box.source = part;
+    box.edit = () => {
+      const text = [part.title && '## ' + part.title, ...part.lines].filter(line => line !== '').join('\n').trim();
+      box.replaceChildren(editor(text, value => replacePart(state.body, part, value), draw));
+      box.querySelector('textarea').focus();
+    };
+    draw();
+    return box;
+  }
+
+  function editor(text, compose, cancel) {
+    const area = el('textarea', { name:'script', 'aria-label':'스크립트 내용', maxlength:40000 });
+    area.value = text;
+    area.rows = Math.min(24, Math.max(6, text.split('\n').reduce((sum, line) => sum + Math.ceil((line.length + 1) / 34), 1)));
+    const note = el('input', { name:'script-note', maxlength:200, autocomplete:'off', placeholder:'무엇을 왜 바꿨나요 (안 써도 됩니다)', 'aria-label':'바꾼 이유' });
+    const failure = el('p', { class:'psc-error', role:'alert', hidden:true });
+    const send = button('게시', () => {
+      const next = compose(area.value);
+      if (!next.trim()) { failure.textContent = '스크립트 내용을 입력해 주세요.'; failure.hidden = false; return; }
+      void publish(next, note.value, send, failure);
+    }, { kind:'button' });
+    const box = el('div', { class:'psc-editor' }, area, el('p', { class:'psc-note', text:HELP }), note, failure,
+      el('div', { class:'psc-actions' }, button('취소', () => { if (leave()) { dirty = false; cancel(); } }), send));
+    box.addEventListener('input', () => { dirty = true; });
+    return box;
+  }
+
+  function editAll() {
+    if (!leave()) return;
+    dirty = false;
+    tabBar.replaceChildren(); tools.replaceChildren();
+    status.textContent = '';
+    body.replaceChildren(editor(state.body, value => value, () => show()));
+    body.querySelector('textarea').rows = 20;
+    body.querySelector('textarea').focus();
+  }
+
+  async function publish(next, note, from, failure) {
+    if (busy) return;
+    busy = node.inert = true;
+    try {
+      state = await rpc('erp_sales_parent_publish_script', { p_expected:state.version, p_body:next, p_note:note });
+      dirty = false;
+      status.textContent = `${state.version}판을 게시했습니다. 지금부터 모두 이 판을 봅니다.`;
+      busy = node.inert = false;
+      const top = body.scrollTop;
+      show();
+      body.scrollTop = top;
+      title.focus({ preventScroll:true });
+    } catch (error) {
+      busy = node.inert = false;
+      const conflict = /ERP_REVISION_CONFLICT/.test(error?.message);
+      const text = conflict ? '그 사이 다른 사람이 새 판을 게시했습니다. 고친 내용을 복사해 둔 뒤 새 판을 열어 다시 고쳐 주세요.'
+        : /ERP_/.test(error?.message) ? errorText(error) : '게시하지 못했습니다. 입력은 그대로 있습니다. 연결을 확인하고 다시 눌러 주세요.';
+      if (failure) {
+        failure.replaceChildren(text, conflict ? button('새 판 열기', () => { if (leave()) void load(); }) : '');
+        failure.hidden = false;
+      } else status.textContent = text;
+      from.focus({ preventScroll:true });
+    }
+  }
+
+  function showVersions() {
+    if (!leave()) return;
+    dirty = false;
+    tabBar.replaceChildren();
+    status.textContent = '';
+    tools.replaceChildren(button('지금 판 보기', () => show()));
+    body.replaceChildren(el('ul', { class:'psc-versions' }, ...state.versions.map((row, i) => el('li', {},
+      el('span', {}, el('strong', { text:`${row.version}판${i ? '' : ' · 지금 게시 중'}` }),
+        el('small', { text:[when(row.published_at), row.published_by, row.note].filter(Boolean).join(' · ') })),
+      i > 0 && button('보기', async () => {
+        try {
+          const old = await rpc('erp_sales_parent_script', { p_version:row.version });
+          if (node.isConnected) show(old);
+        } catch { status.textContent = '지난 판을 불러오지 못했습니다.'; }
+      }, { 'aria-label':row.version + '판 보기' })))));
+  }
+
+  void load();
+  return { node, close, dirty:() => node.isConnected && (dirty || busy) };
+}
