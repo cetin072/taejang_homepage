@@ -24,7 +24,8 @@ await db.raw(`create table public.positions(id uuid primary key default gen_rand
 const save = (name, extra = {}) => db.rpc('erp_sales_parent_save', { p_id:uuid(), p_revision:0, p_data:{ name, ...extra } });
 await save('가상 태양정공', { employee_count:300 });
 await save('가상 채운회사', { employment_status:'fulfilled' });
-const server = await startParentServer(db);
+const server = await startParentServer(db, { caps:['erp_sales.read','erp_sales.write','erp_sales.confirm','monthly_client_documents.manage'],
+  scripts:['menu-authority','capability-ui-gates'].map(name => `<script src="/app/assets/${name}.js"></script>`).join('') });
 const browser = await chromium.launch({ headless:true, executablePath:server.executablePath });
 const errors = [];
 const open = async (viewport = { width:1258, height:900 }, actor = 'ops') => {
@@ -161,6 +162,11 @@ try {
   // 보기만 지정한 사람은 조회만 한다.
   await db.rpc('erp_sales_parent_set_access', { p_profile_id:LEAD, p_level:'view', p_expected:null });
   assert.equal((await db.rpc('erp_sales_parent_leads', { p_filter:{} }, { actor:LEAD })).can_write, false);
+  const viewer = await open({ width:1258, height:900 }, 'lead');
+  await viewer.locator('.pld-line').first().waitFor();
+  const text = await viewer.locator('.pld').innerText();
+  assert.doesNotMatch(text, /납부 기록|가상 납부/);
+  assert.equal(await viewer.getByRole('button', { name:/후보로 등록|명단 올리기|연결 해제/ }).count(), 0);
   assert.deepEqual(errors, []);
   console.log('ok - 발굴 명단 올리기·중요도·필터·등록·고용 충족·제외·휴대폰 화면');
 } finally { await browser.close(); server.close(); await db.close(); }

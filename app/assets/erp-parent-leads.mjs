@@ -199,8 +199,9 @@ export function mountLeads(container, state, ui) {
     const count = extra.filter(applied).length;
     more.textContent = count ? `세부 필터 · ${count}개 적용` : '세부 필터';
     loadButton.hidden = !data.can_import;
-    summary.replaceChildren(...(data.stored ? [el('details', {}, el('summary', { text:`명단 ${data.stored.toLocaleString('ko-KR')}곳 · 납부 기록은 상대에게 말하지 마세요` }),
-      el('p', { text:'지난 기준일 자료라 지금은 고용을 채운 곳이 있을 수 있습니다. 납부 기록은 언제 낸 것인지 확인되지 않은 내부 참고 자료입니다. 추정은 부족 인원 × 월 1,295,000원 × 12개월로 셈한 최소액입니다.' }))] : []));
+    summary.replaceChildren(...(data.stored ? [el('details', {}, el('summary', { text:`명단 ${data.stored.toLocaleString('ko-KR')}곳${data.levy_hidden ? '' : ' · 납부 기록은 상대에게 말하지 마세요'}` }),
+      el('p', { text:'지난 기준일 자료라 지금은 고용을 채운 곳이 있을 수 있습니다. ' + (data.levy_hidden
+        ? '보기 권한에서는 납부 기록을 빼고 공개된 고용 현황만으로 순위를 매깁니다. ' : '납부 기록은 언제 낸 것인지 확인되지 않은 내부 참고 자료입니다. ') + '추정은 부족 인원 × 월 1,295,000원 × 12개월로 셈한 최소액입니다.' }))] : []));
     if (!data.stored) return results.replaceChildren(el('div', { class:'ppl-empty' }, el('p', { text:'아직 올린 명단이 없습니다.' }),
       el('p', { class:'ppl-hint', text:data.can_import ? '‘명단 올리기’에서 CSV 파일을 고르세요.' : '운영총괄이 명단을 올리면 여기에 보입니다.' })));
     const pages = Math.max(1, Math.ceil(data.total / data.page_size));

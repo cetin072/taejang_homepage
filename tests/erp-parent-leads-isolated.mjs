@@ -142,7 +142,14 @@ try {
     const seen = await list({}, lead);
     assert.deepEqual([seen.can_write, seen.can_import], [level === 'record', false], level);
     await rejects(load([rows[0]], lead), 'ERP_FORBIDDEN');
+    // 납부 기록은 기록 권한부터 보인다. 보기만 하는 사람에게는 금액·출처·순위·정렬·거르기 어디에도 드러나지 않는다.
+    const paid = (await list({ place:'all', search:'가상경남소' }, lead)).items[0];
+    const marks = (await db.rpc('erp_sales_parent_list', {}, lead)).leads[p_prospect_id];
+    const cut = (await list({ place:'all', levy:'any', search:'가상경남소' }, lead)).total;
+    assert.deepEqual([paid.levy_paid, paid.source, paid.scale, paid.grade, marks.levy_paid, marks.grade, cut, seen.levy_hidden],
+      level === 'view' ? [null, '', 0, 4, null, 4, 0, true] : [10000000, '가상 납부', 10000000, 1, 300000000, 1, 1, false], level);
     if (level === 'view') {
+      for (const name of ['erp_sales_parent_leads','erp_sales_parent_list']) assert.doesNotMatch(JSON.stringify(await db.rpc(name, name.endsWith('leads') ? { p_filter:{ place:'all' } } : {}, lead)), /가상 납부|가상 갱신|300000000/, name);
       await rejects(settle(seoul.id, 'excluded', '사유', null, lead), 'ERP_FORBIDDEN');
       await rejects(register(seoul.id, {}, lead), 'ERP_FORBIDDEN');
       await rejects(db.rpc('erp_sales_parent_lead_unlink', { p_id:kept.id, p_prospect_id:old }, lead), 'ERP_FORBIDDEN');
