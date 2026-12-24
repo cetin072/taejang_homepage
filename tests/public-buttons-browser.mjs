@@ -25,7 +25,9 @@ async function checkCatalog(page) {
       tested.add(hash);
     }
   }
-  assert.ok(tested.size >= 25, 'missing catalog dialogs: ' + tested.size);
+  // Group classes lead to their own pages, where the same form opens.
+  for (const id of ['team', 'group']) assert.equal(await catalog.locator(`.grid a[href="/products/${id}"]`).count(), 1, id);
+  assert.ok(tested.size >= 23, 'missing catalog dialogs: ' + tested.size);
   console.log('PASS catalog dialogs', tested.size, page.viewportSize().width);
 }
 
