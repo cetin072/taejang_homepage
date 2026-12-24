@@ -124,6 +124,8 @@ try {
   assert.deepEqual([state.activities.length, state.activities[0].note, state.prospect.contact_count], [1, '치던 메모\n첫 덧붙임\n둘째 덧붙임', 1]);
   // 저장 뒤 적다가 목록에서 다른 회사를 눌러도 돌아오면 이어진다.
   await press('부재중');
+  // 저장하는 동안에는 화면이 잠겨 사람은 적을 수 없다. 저장이 끝난 뒤에 적는다.
+  await box.getByText(/✓ 부재중 저장됨/).waitFor();
   await memo.fill('두고 간 메모');
   await choose('전화사05');
   await choose('전화사03');
