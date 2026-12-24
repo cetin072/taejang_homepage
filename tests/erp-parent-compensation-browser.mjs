@@ -72,6 +72,7 @@ async function run(width, height) {
     await press(page.locator('[data-company="' + company.id + '"] .ppl-pick'));
     const workspace = page.locator('.ppl-panel');
     const compensation = workspace.locator('.ppl-switch [data-tab=compensation]');
+    await press(workspace.locator('.ppl-everything > summary'));
     await compensation.waitFor();
     assert.equal(await compensation.innerText(),'보상');
     assert.equal(await button('영업자·보상 약정',workspace).count(),0);
@@ -256,7 +257,8 @@ async function run(width, height) {
     const party = await db.rpc('erp_sales_save_master',{ p_kind:'party',
       p_data:{name:'가상 한빛산업',kind:'company',business_number:'9000000099',relationships:['customer']} });
     await page.goto(crm);
-    await press(button('약정 찾기'));
+    await press(button('영업자 현황'));
+    await press(button('약정 찾기',dialog));
     await panel.getByRole('searchbox').fill(legacy.name);
     await press(button(legacy.name + ' · 기존 모회사',panel));
     await press(button('기존 거래처 연결',panel));
