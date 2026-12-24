@@ -57,6 +57,10 @@ for (const [off, on] of [
   await db.raw(on);
   assert.equal(await db.rpc('baro_seller_access', {}, { actor:SHIPPING }), true);
 }
+// Someone allowed to view or record in the parent pipeline is still not allowed here.
+await db.raw(`insert into private.erp_parent_access(profile_id,level,granted_by) values('${OTHER_LEAD}','record','${OPS}')`);
+assert.ok(await db.rpc('erp_sales_parent_list', {}, { actor:OTHER_LEAD }));
+await denied({ actor:OTHER_LEAD });
 await db.raw(`insert into public.role_simulation_modes(profile_id,role_code,expires_at) values('${OPS}','operations_manager',now()+interval '1 hour')`);
 await denied({ actor:OPS });
 await db.raw('delete from public.role_simulation_modes');

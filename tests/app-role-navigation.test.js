@@ -338,7 +338,7 @@ test('menu regrouping preserves every active canonical destination and restricte
   assert.deepEqual(plain(registry.byKey('strategy.reports').visibleRoles), ['operations_manager']);
   assert.deepEqual(plain(registry.byKey('erp_sales.manage').visibleRoles), ['operations_manager']);
   assert.deepEqual(plain(registry.byKey('crm.parent_pipeline').visibleRoles), ['operations_manager']);
-  assert.equal(registry.byKey('crm.parent_pipeline').authorityKey, 'erp_sales.manage');
+  assert.equal(registry.byKey('crm.parent_pipeline').authorityKey, undefined, '매출·정산 결정과 분리한다');
   assert.deepEqual(plain(registry.byKey('payroll.manage').visibleRoles), ['operations_manager']);
   assert.deepEqual(plain(registry.byKey('logistics.manage').visibleRoles), ['department_lead', 'promotion_lead', 'operations_manager', 'ceo']);
   // Department leads share one role code, so only the server's seat decision opens the seller menu.
