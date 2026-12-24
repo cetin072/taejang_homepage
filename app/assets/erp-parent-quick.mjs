@@ -54,8 +54,13 @@ export function telNumber(phone) {
 export function phoneParts(phone) {
   if ((phone?.match(NUMBER) || []).length < 2) return [{ text:phone || '', tel:telNumber(phone) }];
   return phone.split(/[/,;|·\n]/).flatMap(piece => {
-    const starts = [...piece.matchAll(NUMBER)].map(found => found.index);
-    return starts.length < 2 ? [piece] : starts.map((from, i) => piece.slice(i ? from : 0, starts[i + 1]));
+    // 번호 앞의 여는 괄호와 ‘팩스’ 같은 말은 뒤 번호에 붙인다. 닫힌 괄호나 내선까지는 앞 번호에 남긴다.
+    const found = [...piece.matchAll(NUMBER)];
+    const cuts = found.slice(1).map((next, i) => {
+      const end = found[i].index + found[i][0].length;
+      return end + piece.slice(end, next.index).match(/^.*[\d)]|^/)[0].length;
+    });
+    return [0, ...cuts].map((from, i) => piece.slice(from, cuts[i]));
   }).map(piece => ({ text:piece.trim(), tel:telNumber(piece) })).filter(part => part.text);
 }
 
