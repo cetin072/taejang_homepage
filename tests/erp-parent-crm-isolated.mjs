@@ -262,6 +262,11 @@ async function checkStageSteps(db) {
   }
   row = await log(id, 'sent');
   assert.equal(row.contact_count, contacts);
+  const stagesBefore = JSON.stringify(row.stages);
+  row = await log(id, 'notice', 0, { counterpart:'안내 수신처' });
+  assert.deepEqual([row.contact_count, JSON.stringify(row.stages), row.counterpart], [contacts, stagesBefore, '상대'], '일반 안내는 단계와 접촉을 바꾸지 않는다');
+  for (const kind of ['reply','meeting','report']) await assert.rejects(log(id, 'notice', 0, { kind }), /ERP_INVALID_INPUT/);
+  assert.equal((await log(id, 'connected')).contact_count, contacts + 1, '메일로 받은 회신은 접촉이다');
   await assert.rejects(log(id, 'contract_signed'), /ERP_INVALID_INPUT/);
   await assert.rejects(log(id, 'contract_draft', 0, { kind:'handoff' }), /ERP_INVALID_INPUT/);
   await assert.rejects(log(id, 'contract_draft', 0, { kind:'report' }), /ERP_INVALID_INPUT/);

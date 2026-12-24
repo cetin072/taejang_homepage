@@ -626,6 +626,160 @@ for(const width of [1366,390,320]){
   } finally { await db.close(); }
 }
 
+// 2026-12-24 재검수 지적의 재현 순서를 그대로 확인한다.
+async function checkFollowups({ page, dialog, panel, item, circle, submit, record, detail, make, setStage, mail, db }) {
+  const toast = text => page.locator('.ppl-toast').filter({ hasText:text }).waitFor();
+  const closed = () => dialog.waitFor({ state:'detached' });
+  const pick = async (id, group = 'all') => { await page.locator('[data-group=' + group + ']').click(); await item(id).locator('.ppl-pick').click(); };
+  const confirmStage = async (id, key, step) => {
+    await circle(id, key).click();
+    await dialog.locator('[name=state][value=confirmed]').check();
+    if (step) await dialog.locator('[name=step][value=' + step + ']').check();
+    await dialog.getByLabel('근거 메모').fill('가상 ' + key);
+  };
+  const post = await make('우편가', mail), next = await make('우편나', mail), flow = await make('흐름사'), promise = await make('확약사', { next_action:'[고객 약속 확정] 방문', next_action_on:today });
+  await page.reload();
+  await page.locator('.ppl-item').first().waitFor();
+
+  // ① 메일은 결과 없이 저장되지 않고, 일반 안내는 접촉과 단계를 바꾸지 않는다.
+  await record(post, '');
+  await dialog.getByText(/결과를 꼭 골라야 합니다/).waitFor();
+  await submit('기록 저장');
+  assert.equal(await dialog.count(), 1);
+  assert.equal(await dialog.locator('[name=outcome]').evaluate(n => n.validity.valueMissing), true);
+  await dialog.getByLabel('전화', { exact:true }).check();
+  assert.equal(await dialog.locator('[name=outcome]').evaluate(n => n.required), false);
+  await dialog.getByLabel('자료 전달', { exact:true }).check();
+  assert.equal(await dialog.locator('[name=outcome]').evaluate(n => n.required), true);
+  await dialog.locator('[name=outcome]').selectOption('notice');
+  await submit('기록 저장');
+  await closed();
+  await toast('일반 안내 발송 · 진행표 유지');
+  const noticed = await detail(post);
+  assert.deepEqual([noticed.contact_count, noticed.stages], [0, {}]);
+
+  // ⑤ 미회신에서 답을 기록하면 목록에서는 빠져도 저장한 회사를 계속 보여 준다.
+  await pick(post, 'pending');
+  await panel.getByRole('button', { name:'우편가 활동 기록' }).click();
+  await dialog.getByLabel('메일', { exact:true }).check();
+  await dialog.getByLabel('한 줄 메모').fill('가상 회신');
+  await dialog.locator('[name=salesperson]').fill('영업자');
+  await dialog.locator('[name=outcome]').selectOption('connected');
+  await submit('기록 저장');
+  await closed();
+  await toast('현재 목록에서는 빠졌습니다');
+  assert.equal(await item(post).count(), 0);
+  assert.equal(await item(next).count(), 1);
+  await panel.getByRole('heading', { name:'우편가' }).waitFor();
+  assert.equal(await page.locator('.ppl-item.is-selected').count(), 0);
+  assert.match(await page.locator('.ppl-dropped').innerText(), /우편가 · 저장 후 현재 목록 조건에서 빠졌습니다/);
+  await item(next).locator('.ppl-pick').click();
+  await panel.getByRole('heading', { name:'우편나' }).waitFor();
+
+  // ⑤ 모바일에서도 상세를 유지하고 목록으로 돌아올 수 있다.
+  await page.setViewportSize({ width:390, height:844 });
+  await page.locator('[data-group=pending]').click();
+  await item(next).locator('.ppl-pick').click();
+  await panel.getByRole('button', { name:'우편나 활동 기록' }).click();
+  await dialog.getByLabel('전화', { exact:true }).check();
+  await dialog.getByLabel('한 줄 메모').fill('가상 통화');
+  await dialog.locator('[name=salesperson]').fill('영업자');
+  await submit('기록 저장');
+  await closed();
+  await panel.getByRole('heading', { name:'우편나' }).waitFor();
+  assert.ok(await panel.isVisible());
+  await page.screenshot({ path:path.join(shots, 'dropped-390.png') });
+  await panel.getByRole('button', { name:'목록으로' }).click();
+  await page.locator('.ppl-dropped').getByRole('button', { name:'회사 열기' }).click();
+  await panel.getByRole('heading', { name:'우편나' }).waitFor();
+  await panel.getByRole('button', { name:'목록으로' }).click();
+  await page.setViewportSize({ width:1440, height:900 });
+
+  // ⑥ 상태나 구분을 바꾸면 이전 근거를 새 근거로 쓰지 않고, 되돌리면 복원한다.
+  await record(flow, 'contract_draft');
+  await submit('기록 저장');
+  await closed();
+  await circle(flow, 'contract').click();
+  const memo = dialog.getByLabel('근거 메모');
+  assert.match(await memo.inputValue(), /가상 계약서 발송/);
+  await dialog.locator('[name=step][value=final]').check();
+  assert.equal(await memo.inputValue(), '');
+  await dialog.getByText(/이전 근거.*가상 계약서 발송/).waitFor();
+  await dialog.locator('[name=step][value=draft]').check();
+  assert.match(await memo.inputValue(), /가상 계약서 발송/);
+  await dialog.locator('[name=step][value=final]').check();
+  await submit('저장');
+  await closed();
+  assert.deepEqual([(await detail(flow)).stages.contract.step, (await detail(flow)).stages.contract.note], ['final','']);
+  // ⑦ 저장 뒤 같은 동그라미로 돌아온다.
+  await toast('계약 · 최종안 합의');
+  assert.equal(await circle(flow, 'contract').evaluate(n => n === document.activeElement), true);
+
+  // ④ 지난 활동은 저장 전후 모두 유지된 단계를 알린다.
+  await record(flow, 'contract_draft');
+  await dialog.getByText(/현재 상태가 바뀝니다: 계약 · 최종안 합의 → 초안 발송/).waitFor();
+  await dialog.locator('details > summary').filter({ hasText:'고급 설정' }).click();
+  await dialog.getByRole('button', { name:'어제 같은 시각' }).click();
+  await dialog.getByText(/현재 상태\(계약 · 최종안 합의\)가 앞서 있어 그대로 유지됩니다/).waitFor();
+  await submit('기록 저장');
+  await toast('단계는 최신 상태(계약 · 최종안 합의) 유지');
+  if (await dialog.count()) await dialog.getByRole('button', { name:'닫기' }).click();
+
+  // ③ 확인할 때 할 일을 유지하거나 함께 완료하고, 두 번째 저장 실패를 정확히 알린다.
+  assert.equal((await detail(flow)).next_action, '계약서 회신 확인');
+  await pick(flow);
+  await circle(flow, 'contract').click();
+  assert.equal(await dialog.locator('[name=task]').first().isVisible(), false);
+  await dialog.getByRole('button', { name:'닫기' }).click();
+  await confirmStage(flow, 'contract');
+  await dialog.getByText(/저장된 할 일.*계약서 회신 확인/).waitFor();
+  assert.ok(await dialog.locator('[name=task][value=keep]').isChecked());
+  await dialog.locator('[name=task][value=done]').check();
+  await page.screenshot({ path:path.join(shots, 'stage-task-1440.png') });
+  await page.evaluate(() => { const real = window.TaejangApp.rpc; window.TaejangApp.rpc = (name, params) => {
+    if (name !== 'erp_sales_parent_save') return real(name, params);
+    window.TaejangApp.rpc = real; return Promise.reject(new Error('synthetic failure')); }; });
+  await submit('저장');
+  await dialog.getByText(/계약 단계는 저장했습니다. 할 일은 완료 처리하지 못해 그대로 남아 있습니다/).waitFor();
+  let row = await detail(flow);
+  assert.deepEqual([row.stages.contract.state, row.next_action], ['confirmed','계약서 회신 확인']);
+  await dialog.getByRole('button', { name:'닫기' }).click();
+  await confirmStage(flow, 'payment', 'first');
+  await dialog.locator('[name=task][value=done]').check();
+  await submit('저장');
+  await closed();
+  await toast('출자금 · 1차 입금');
+  row = await detail(flow);
+  assert.deepEqual([row.stages.payment.step, row.next_action, row.next_action_on], ['first','',null]);
+  await pick(promise);
+  await confirmStage(promise, 'contract');
+  await dialog.getByText(/고객과 확정한 약속이라 그대로 유지합니다/).waitFor();
+  assert.equal(await dialog.locator('[name=task]').count(), 0);
+  await submit('저장');
+  await closed();
+  assert.equal((await detail(promise)).next_action, '[고객 약속 확정] 방문');
+
+  // ② 증자분과 등재가 남으면 유치 완료로 보지 않는다.
+  await pick(flow, 'active');
+  await confirmStage(flow, 'register'); await submit('저장'); await closed();
+  await confirmStage(flow, 'inclusion'); await submit('저장'); await closed();
+  await panel.getByText('등재 대기', { exact:true }).waitFor();
+  await panel.getByText('증자분 남음', { exact:true }).waitFor();
+  assert.ok(await panel.locator('.ppl-todo').isVisible());
+  assert.equal(await page.getByText(/유치 완료 \d+곳/).count(), 0);
+  await page.screenshot({ path:path.join(shots, 'share-left-1440.png') });
+  await db.raw("insert into public.monthly_client_document_company_defaults(company_id,company_key,legal_name,equity_share,contract_cap,payment_days,document_sequence,start_month) values('parent-" + flow + "','흐름사','흐름사',1,1,10,6,date '2027-01-01'); update private.erp_parent_prospects set document_company_id='parent-' || id where name='흐름사'");
+  await page.reload();
+  await pick(flow, 'active');
+  await panel.getByText('증자분 남음', { exact:true }).waitFor();
+  await confirmStage(flow, 'payment', 'full');
+  await submit('저장');
+  await closed();
+  await page.locator('.ppl-dropped').getByText(/유치가 끝나 목록에서 빠졌습니다/).waitFor();
+  await panel.getByRole('heading', { name:'흐름사' }).waitFor();
+  console.log('PASS review followups');
+}
+
 async function checkStageFlow(browser) {
   const db = await createParentDatabase();
   try {
@@ -691,7 +845,7 @@ async function checkStageFlow(browser) {
     await page.locator('.ppl-table').evaluate(n => { n.scrollTop = n.scrollHeight; });
     const top = await page.locator('.ppl-table').evaluate(n => n.scrollTop);
     assert.ok(top > 0);
-    assert.match(await circle(targetId, 'contract').getAttribute('aria-label'), /계약 · 미착수 · 단계 변경/);
+    assert.match(await circle(targetId, 'contract').getAttribute('aria-label'), /계약 · 시작 전 · 단계 변경/);
     await circle(targetId, 'contract').focus();
     await page.keyboard.press('Enter');
     assert.equal(await dialog.locator('[name=step]').first().isVisible(), false);
@@ -781,8 +935,12 @@ async function checkStageFlow(browser) {
     await dialog.getByLabel('근거 메모').fill('가상 첫 산입월');
     await submit('저장');
     await dialog.waitFor({ state:'detached' });
-    await page.locator('.ppl-toast').filter({ hasText:'목록에서 제외' }).waitFor();
+    await page.locator('.ppl-toast').filter({ hasText:'목록에서는 빠졌습니다' }).waitFor();
     assert.equal(await item(joined).count(), 0);
+    await panel.getByRole('heading', { name:'등재사' }).waitFor();
+    assert.equal(await panel.getByRole('button', { name:/활동 기록/ }).count(), 0, '유치가 끝난 회사에는 활동을 더하지 않는다');
+
+    await checkFollowups({ page, dialog, panel, item, circle, submit, record, detail, make, setStage, mail, db });
 
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height:844 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { companyGroup, sortItems, attention, activityDefaults, unconfirmedLabel, isComplete, supportsCrm, schedule, matchesCompany, totals, byPerformer, STAGES, stageValue, isFinished, uniquePeople, replyDay } from '../app/assets/erp-parent-pipeline.mjs';
+import { companyGroup, sortItems, attention, activityDefaults, unconfirmedLabel, isComplete, supportsCrm, schedule, matchesCompany, totals, byPerformer, STAGES, stageValue, isFinished, resultText, uniquePeople, replyDay } from '../app/assets/erp-parent-pipeline.mjs';
 
 test('영업 그룹은 기존 모회사를 제외하고 등재 대기는 협의 진행에 남긴다', () => {
   const item = { status:'active', info_source:'경남경총 회원사', memo:'[1차 등기우편 발송 완료]' };
@@ -130,8 +130,8 @@ test('접촉·발송 기록이 있으면 확인 대기로 설명하되 단계를
   const item = { contact_count:1, kind_counts:{ first_material:1 }, stages:{} };
   assert.equal(unconfirmedLabel(item, 'contact'), '기록 있음 · 확인 전');
   assert.equal(unconfirmedLabel(item, 'material'), '발송 기록 · 수신 미확인');
-  assert.equal(unconfirmedLabel(item, 'review'), '미착수');
-  assert.equal(unconfirmedLabel({ kind_counts:{ report:1 } }, 'contact'), '미착수');
+  assert.equal(unconfirmedLabel(item, 'review'), '시작 전');
+  assert.equal(unconfirmedLabel({ kind_counts:{ report:1 } }, 'contact'), '시작 전');
   assert.equal(isComplete(item), false);
   assert.deepEqual(item.stages, {});
 });
@@ -149,7 +149,7 @@ test('표시 단계는 7칸이고 자료 근거만으로는 제안·협의를 �
   assert.equal(companyGroup(post), 'mail', '파생된 진행은 우편 후속 분류를 바꾸지 않는다');
 });
 
-test('등재 뒤에도 산입 확인 전까지 목록과 일정에 남고 기존 모회사는 제외한다', () => {
+test('산입·증자분·월간 등재가 모두 끝나기 전까지 목록과 일정에 남고 기존 모회사는 제외한다', () => {
   const stages = Object.fromEntries(['contract','payment','register'].map(key => [key, { state:'confirmed' }]));
   const done = { id:'x', status:'active', stage_model:7, stages, next_action:'공단 등록 확인', next_action_on:today };
   const registered = { ...done, document_company_id:'parent-x' };
@@ -161,9 +161,27 @@ test('등재 뒤에도 산입 확인 전까지 목록과 일정에 남고 기존
   const counted = { ...registered, stages:{ ...stages, inclusion:{ state:'confirmed' } } };
   assert.equal(companyGroup(counted), null);
   assert.equal(schedule(counted, today), null);
+  const paid = step => ({ ...counted, stages:{ ...counted.stages, payment:{ state:'confirmed', step } } });
+  assert.equal(isFinished(paid('full')), true);
+  for (const open of [paid('first'), { ...counted, document_company_id:null }]) {
+    assert.equal(isComplete(open), true);
+    assert.equal(isFinished(open), false);
+    assert.equal(companyGroup(open), 'active');
+    assert.equal(schedule(open, today).due, 'today');
+  }
   assert.equal(companyGroup({ ...registered, document_company_id:'other' }), null);
   assert.equal(companyGroup({ ...registered, status_note:'기존 모회사 · 제외' }), null);
   assert.equal(companyGroup({ ...registered, stage_model:undefined }), null, '이전 서버에서는 종전처럼 제외한다');
+});
+
+test('저장 안내는 서버가 돌려준 실제 단계로 쓴다', () => {
+  const row = stages => ({ stages });
+  assert.equal(resultText(row({ contract:{ state:'progress', step:'draft' } }), 'contract_draft'), '계약 · 초안 발송');
+  assert.equal(resultText(row({ contract:{ state:'progress', step:'final' } }), 'contract_draft'), '단계는 최신 상태(계약 · 최종안 합의) 유지');
+  assert.equal(resultText(row({ contract:{ state:'confirmed', step:'' } }), 'contract_draft'), '단계는 최신 상태(계약 · 확인) 유지');
+  assert.equal(resultText(row({ material:{ state:'progress' } }), 'sent'), '제안·협의 · 진행');
+  assert.match(resultText(row({}), 'notice'), /진행표 유지/);
+  assert.equal(resultText(row({}), ''), '');
 });
 
 test('묶음으로 적힌 상대는 표시에서 한 번만 세고 회신 확인일은 주말을 피한다', () => {

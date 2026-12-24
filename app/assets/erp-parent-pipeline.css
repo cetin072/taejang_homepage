@@ -262,6 +262,9 @@
 @media(forced-colors:active){
   .ppl-segments label:has(:checked){outline:2px solid Highlight;outline-offset:-4px}
 }
+.ppl-stage-task{padding:10px 12px;border-left:3px solid var(--ppl-line);background:var(--ppl-soft);border-radius:6px}
+.ppl-stage-task p{margin:0 0 6px;overflow-wrap:anywhere}
+.ppl-dropped{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:8px 0}
 
 /* 빠른 활동 기록 */
 .ppl-form.ppl-fast .ppl-form-actions{position:sticky;bottom:-16px;border-top:1px solid #dfe6ec}
@@ -281,6 +284,7 @@
 .ppl-fast .ppl-fast-plan .ppl-badge{background:#e6f1fb;color:#155c87}
 .ppl-fast .ppl-fast-plan span:last-child{flex:1 1 12em;min-width:0;white-space:pre-wrap}
 .ppl-fast .ppl-hint{font-size:.8rem;overflow-wrap:anywhere;margin:0}
+.ppl-fast .ppl-need{padding:8px 10px;border-radius:8px;background:#fff4e2;color:#6b4300;font-size:.84rem}
 .ppl-fast .ppl-visit{display:flex;align-items:center;gap:6px;min-height:44px;font-size:.87rem}
 .ppl-fast details{border-top:1px solid var(--line,#d8e0ea);min-width:0}
 .ppl-fast summary{cursor:pointer;font-size:.9rem;font-weight:700;line-height:44px}

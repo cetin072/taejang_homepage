@@ -20,14 +20,14 @@ alter table private.erp_parent_activities
   drop constraint erp_parent_activities_outcome_check,
   add constraint erp_parent_activities_outcome_check
     check (outcome in ('','attempt','sent','received','connected','discussion','connected_received','meeting_received',
-      'verbal_confirmed','contract_draft','contract_negotiating','contract_final',
+      'notice','verbal_confirmed','contract_draft','contract_negotiating','contract_final',
       'payment_requested','register_prep','inclusion_filed'));
 
 -- 상대와 실제로 대화한 활동만 접촉으로 센다. 한쪽의 발송·요청과 내부 준비는 제외한다.
 create function private.erp_parent_is_contact(p_kind text, p_outcome text) returns boolean
 language sql immutable set search_path='' as $$
   select p_kind not in ('introduction','report','handoff')
-    and p_outcome not in ('attempt','sent','received','contract_draft','payment_requested','register_prep','inclusion_filed')
+    and p_outcome not in ('attempt','notice','sent','received','contract_draft','payment_requested','register_prep','inclusion_filed')
 $$;
 revoke all on function private.erp_parent_is_contact(text, text) from public, anon, authenticated;
 
@@ -176,13 +176,13 @@ begin
      or v_stage not in ('','contact','material','review','verbal','contract','payment','register','inclusion')
   then raise exception 'ERP_INVALID_INPUT'; end if;
   if v_result not in ('','attempt','sent','received','connected','discussion','connected_received','meeting_received',
-    'verbal_confirmed','contract_draft','contract_negotiating','contract_final','payment_requested','register_prep','inclusion_filed')
+    'notice','verbal_confirmed','contract_draft','contract_negotiating','contract_final','payment_requested','register_prep','inclusion_filed')
   then raise exception 'ERP_INVALID_INPUT'; end if;
   if not (case v_kind
     when 'report' then v_result in ('','sent','received')
     when 'first_material' then v_result in ('','sent')
-    when 'reply' then v_result not in ('attempt','sent','received')
-    when 'meeting' then v_result not in ('attempt','sent','received')
+    when 'reply' then v_result not in ('attempt','notice','sent','received')
+    when 'meeting' then v_result not in ('attempt','notice','sent','received')
     when 'contact' then v_result <> 'received'
     when 'followup' then v_result <> 'received'
     else v_result='' end) then raise exception 'ERP_INVALID_INPUT'; end if;
