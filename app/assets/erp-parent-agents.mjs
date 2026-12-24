@@ -186,7 +186,7 @@ async function requireNewName(rpc, name, own) {
 }
 
 export async function openAgents(selected, ui) {
-  const { el, button, field, input, area, form, openDialog, rpc, today, items, canWrite, groupOf, stageText, dateText,
+  const { el, button, field, input, area, form, openDialog, rpc, today, items, canWrite, limited, groupOf, stageText, dateText,
     openCompany, openAgreements, reopen, nested } = ui;
   const body = el('div', { class:'agt' }, el('p', { role:'status', text:'영업자 현황을 불러오는 중…' }));
   openDialog('영업자 현황', body);
@@ -231,7 +231,7 @@ export async function openAgents(selected, ui) {
             el('span', { class:n ? '' : 'is-zero' }, label + ' ', el('strong', { text:n + '곳' })))),
           el('small', { text:recent(agent) })));
       })) : el('p', { class:'ppl-empty', text:'등록한 영업자가 없습니다.' }),
-      el('p', { class:'ppl-hint', text:'회사에 연결한 영업자와 거래처 원장의 담당, 약정 참여를 함께 셉니다. 유치 중은 협의 중인 회사만, 소개와 관리는 보류·기존 모회사까지 셉니다. 최근 활동은 활동 기록의 수행자 이름이 같을 때만 표시합니다.' }));
+      el('p', { class:'ppl-hint', text:`회사에 연결한 영업자와 거래처 원장의 담당${limited ? '을' : ', 약정 참여를'} 함께 셉니다. 유치 중은 협의 중인 회사만, 소개와 관리는 보류·기존 모회사까지 셉니다. 최근 활동은 활동 기록의 수행자 이름이 같을 때만 표시합니다.` }));
   }
 
   function detail(agent) {
@@ -246,7 +246,7 @@ export async function openAgents(selected, ui) {
         el('span', { class:'ppl-badges' },
           item?.topics?.ours > 0 && el('span', { class:'ppl-badge is-warn', text:'우리 차례 ' + item.topics.ours }),
           el('span', { class:'ppl-badge', text:item ? stageText(item) : '유치 현황에 없는 거래처' }),
-          el('span', { class:'ppl-badge' + (company.agreement === 'approved' ? ' is-done' : ''),
+          !limited && el('span', { class:'ppl-badge' + (company.agreement === 'approved' ? ' is-done' : ''),
             text:{ approved:'약정 승인', draft:'약정 초안' }[company.agreement] || '약정 없음' })),
         el('small', { text:'다음 · ' + (next || '없음') })));
     }
@@ -256,9 +256,9 @@ export async function openAgents(selected, ui) {
     show(tools(button('← 영업자 목록', list), canWrite && button('영업자 수정', () => edit(agent))), heading,
       el('p', { class:'ppl-hint', text:`소개 ${count.referral}곳 · 유치 중 ${count.acquiring}곳 · 관리 ${count.managing}곳 · ${recent(agent)}` }),
       open.length ? el('ul', { class:'agt-list' }, ...open.map(row))
-        : el('p', { class:'ppl-empty', text:'연결한 회사가 없습니다. 회사 화면의 ‘영업자 연결’에서 추가하세요.' }),
+        : el('p', { class:'ppl-empty', text:'연결한 회사가 없습니다.' + (canWrite ? ' 회사 화면의 ‘영업자 연결’에서 추가하세요.' : '') }),
       ended.length > 0 && el('details', {}, el('summary', { text:`지난 연결 ${ended.length}곳` }), el('ul', { class:'agt-list' }, ...ended.map(row))),
-      el('p', { class:'ppl-hint', text:'연결만으로 보상이 확정되지 않습니다. 금액은 회사의 보상 약정에서 확인하세요.' }));
+      !limited && el('p', { class:'ppl-hint', text:'연결만으로 보상이 확정되지 않습니다. 금액은 회사의 보상 약정에서 확인하세요.' }));
     heading.focus({ preventScroll:true });
   }
   const agent = overview.agents.find(a => a.id === selected);

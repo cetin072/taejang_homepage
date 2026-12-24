@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261224-parent-access', date:'2026-12-24', title:'모회사 유치 현황을 볼 사람 지정', roles:['operations_manager'],
+    summary:'모회사 유치 현황 위쪽의 ‘볼 사람 지정’에서 직원을 골라 이 메뉴를 보여 줄 수 있습니다. ‘보기만’은 조회만, ‘기록까지’는 활동·협의·단계·일정·회사 정보·자료 저장까지 할 수 있습니다. 보상 약정, 매출·정산, 월간 용역 서류 등재, 영업자 등록과 연결은 지정해도 열리지 않습니다. 해제하면 바로 볼 수 없습니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'
+  },
+  {
     key:'20261224-parent-negotiation', date:'2026-12-24', title:'모회사 안건별 협의와 영업자 현황', roles:['operations_manager'],
     summary:'회사 화면의 협의 탭에서 인원·지분·용역비 같은 안건별로 상대 의견과 우리 답변을 기록하세요. 우리 차례인 안건이 먼저 보이고 답을 기다린 날수가 표시됩니다. 상대가 나중에 답하겠다고 하면 ‘다음 차례’를 상대로 고르고, 합의·보류·차례 변경은 안건의 ‘안건 정리’에서 하세요. 바꾼 시각과 사유가 대화에 남습니다. 지난 활동은 활동 이력의 ‘안건 연결’에서 직접 연결할 수 있습니다. 약정 찾기는 영업자 현황 안으로 옮겼습니다. 영업자 현황에서 한 사람이 맡은 회사를 모두 볼 수 있으니, 회사마다 소개·유치·관리 영업자를 연결해 주세요. 연결한 영업자 이름으로 회사를 검색할 수 있고, 기존 모회사에는 ‘관리 기록’을 남길 수 있습니다. 연결만으로 보상이 확정되지는 않습니다. 100인 이상 후보 찾기는 없앴고, 직원 수 필터와 회사 추가는 그대로 쓸 수 있습니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'

@@ -202,6 +202,7 @@ test('CRM tests and dependencies select their actual consumers in both direction
     'tests/erp-parent-pipeline-isolated.mjs', 'tests/helpers/erp-parent-browser-server.mjs',
     'tests/erp-parent-register-isolated.mjs', 'tests/erp-parent-register-browser.mjs',
     'app/assets/erp-parent-topics.mjs', 'app/assets/erp-parent-agents.mjs',
+    'app/assets/erp-parent-access.mjs', 'tests/erp-parent-access-isolated.mjs', 'tests/erp-parent-access-browser.mjs',
     'tests/erp-parent-topics-isolated.mjs', 'tests/erp-parent-topics-browser.mjs']) {
     const plan = validationPlan([file]);
     assert.equal(plan.scope, 'targeted', file);
@@ -240,7 +241,7 @@ test('CRM workflow runs the isolated database, browser, registration and negotia
   const crm = steps.find(step => step.startsWith('name: Verify parent CRM'));
   assert.match(crm, /^ +node tests\/erp-parent-materials-isolated\.mjs\r?$/m);
   assert.match(crm, /^ +CHROME_PATH=\$\(command -v google-chrome\) node tests\/erp-parent-materials-browser\.mjs\r?$/m);
-  for (const command of ['pipeline-isolated','crm-isolated','pipeline-ui','topics-isolated','topics-browser','pipeline-browser','register-isolated','register-browser']) {
+  for (const command of ['pipeline-isolated','crm-isolated','pipeline-ui','topics-isolated','topics-browser','access-isolated','access-browser','pipeline-browser','register-isolated','register-browser']) {
     assert.ok(crm.includes('tests/erp-parent-' + command + '.mjs'), command);
   }
   assert.doesNotMatch(crm, /erp-product|general-quotation|erp-sales-browser/);

@@ -71,6 +71,7 @@ register('updates', `
 register('parent_crm', `
   app/assets/erp-parent-topics.mjs app/assets/erp-parent-agents.mjs
   tests/erp-parent-topics-isolated.mjs tests/erp-parent-topics-browser.mjs
+  app/assets/erp-parent-access.mjs tests/erp-parent-access-isolated.mjs tests/erp-parent-access-browser.mjs
   tests/erp-parent-crm-isolated.mjs tests/erp-parent-pipeline-ui.mjs
   app/assets/erp-parent-pipeline.mjs app/assets/erp-parent-pipeline.css tests/helpers/erp-parent-pipeline-db.mjs
   tests/erp-parent-pipeline-isolated.mjs tests/erp-parent-pipeline-browser.mjs

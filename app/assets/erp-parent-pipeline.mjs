@@ -159,6 +159,7 @@ const ERRORS = Object.freeze({
   ERP_PARENT_ASSIGNMENT_DUPLICATE:'이미 같은 역할로 연결된 영업자입니다.',
   ERP_PARENT_ASSIGNMENT_DATE:'종료일은 시작일부터 오늘까지 선택할 수 있습니다.',
   ERP_PARENT_ASSIGNMENT_ENDED:'이미 다른 날짜로 종료한 연결입니다. 창을 닫고 확인해 주세요.',
+  ERP_PARENT_ACCESS_TARGET:'지정할 수 없는 계정입니다. 활동 중인 직원 계정인지 확인해 주세요.',
   ERP_INVALID_INPUT:'입력값을 확인해 주세요. 접촉 일시는 지금 이전이어야 합니다.'
 });
 export const errorText = error => ERRORS[String(error?.message || '').match(/ERP_[A-Z_]+/)?.[0]]
@@ -267,6 +268,11 @@ async function openAgreements(company) {
   }
 }
 
+async function showAccess() {
+  const { openAccess } = await import('./erp-parent-access.mjs');
+  if (root?.isConnected && data) void openAccess({ ...formUi(), errorText });
+}
+
 function toast(text) {
   const node = el('div', { class:'ppl-toast', role:'status', 'aria-live':'polite' });
   root.querySelector(':scope > .ppl-toast')?.remove();
@@ -363,6 +369,7 @@ function render(keep = false) {
       crm() && el('p', { class:'ppl-summary', text:`${data.today} 기준 · 전체 ${data.items.length}곳 · 1차 등기 발송 ${data.items.filter(sentPost).length}곳` }),
       (data.can_write || mayOpenAgreements() || topicsOn()) && el('div', { class:'ppl-actions' },
         topicsOn() ? button('영업자 현황', () => showAgents()) : mayOpenAgreements() && button('약정 찾기', () => openAgreements()),
+        data.access_manager && button('볼 사람 지정', () => void showAccess()),
         data.can_write && button('활동 기록', () => openActivity(null), { kind:'button', disabled:!data.items.length }),
         data.can_write && button('회사 추가', () => openCompany(null)))),
     ...(crm() ? [filters()] : []), results);
@@ -742,14 +749,17 @@ async function openNegotiation(id) {
 const isExisting = item => companyGroup(item) === null;
 const EXISTING = '기존 모회사 · 관리 중';
 
+// 지정받은 사람은 영업자를 보기만 한다. 등록과 연결은 운영총괄이 한다.
+const mayLinkAgents = () => data.can_write && !data.limited;
+
 function agentUi(item) {
   const existing = isExisting(item);
-  return { ...formUi(), existing, expanded:existing || peopleOpen === item.id, ontoggle:on => { if (!existing) peopleOpen = on ? item.id : null; },
+  return { ...formUi(), canWrite:mayLinkAgents(), existing, expanded:existing || peopleOpen === item.id, ontoggle:on => { if (!existing) peopleOpen = on ? item.id : null; },
     openAgent:showAgents, openAssign:preset => openAssign(item, preset, { ...formUi(existing ? () => openDetail(item.id) : null), existing }) };
 }
 
 function showAgents(selected) {
-  void openAgents(selected, { ...formUi(), items:data.allItems, groupOf:companyGroup, dateText,
+  void openAgents(selected, { ...formUi(), canWrite:mayLinkAgents(), limited:data.limited, items:data.allItems, groupOf:companyGroup, dateText,
     stageText:item => isExisting(item) ? EXISTING : progressBadge(item),
     openCompany:goToCompany, openAgreements:mayOpenAgreements() && openAgreements, reopen:showAgents });
 }
@@ -1485,7 +1495,7 @@ function companyFields(item) {
   const entry = (label, name, attrs = {}) => field(label, input({ name, maxlength:300, value:item?.[name] ?? '', ...attrs }));
   return [
     entry('실무 담당자 (서류·면담)', 'owner'), entry('소개자', 'referrer'),
-    ...(data.activity_results ? [entry('영업비 대상자 (약정 전)', 'reward_candidate', {maxlength:60}),
+    ...(data.activity_results && !data.limited ? [entry('영업비 대상자 (약정 전)', 'reward_candidate', {maxlength:60}),
       el('p',{class:'ppl-hint',text:'실무 담당과 별개입니다. 지급은 보상 약정에서 등록 영업자를 확인하고 승인해야 합니다.'})] : []),
     entry('직원 수 (미상은 공란)', 'employee_count', { type:'number', min:0, max:2147483647, step:1 }),
     field('고용 상태', select('employment_status', Object.entries(JOBS), item?.employment_status || 'unknown')),
@@ -1528,7 +1538,7 @@ function openCompany(item) {
   const syncParty = () => {
     const match = data.parties.find(p => p.id === party.value);
     if (match) name.value = match.name;
-    name.readOnly = Boolean(match);
+    name.readOnly = Boolean(match || (data.limited && item?.party_id));
   };
   party.addEventListener('change', syncParty);
   syncParty();
@@ -1540,7 +1550,7 @@ function openCompany(item) {
   const nextOn = input({ type:'date', name:'next_action_on', value:item?.next_action_on || '' });
   openDialog(item ? `${item.name} 정보 수정` : '회사 추가',
     form('저장', [
-      field('기존 거래처 연결', party, true), field('회사 이름', name, true), field('상태', status),
+      !data.limited && field('기존 거래처 연결', party, true), field('회사 이름', name, true), field('상태', status),
       field('보류·종료 사유', reason), field('상대 창구', input({ name:'counterpart', maxlength:300, value:item?.counterpart || '' }), true),
       field('다음 행동', input({ name:'next_action', maxlength:500, value:item?.next_action || '' }), true),
       field('다음 날짜', nextOn), quickDates(nextOn),

@@ -405,6 +405,15 @@ button.agt-row:hover{background:var(--ppl-soft);border-color:var(--ppl-line)}
 .agt-company{grid-template-columns:minmax(0,1.2fr) minmax(0,1.1fr) minmax(0,1.3fr) minmax(0,1.4fr)}
 .agt-links li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line,#dfe6ec)}
 .agt-links small{display:block;color:var(--muted,#526175)}
+.pac h4{margin:12px 0 4px}
+.pac .ppl-hint{margin:4px 0}
+.pac-status{margin:4px 0;color:#176b4d;font-weight:700}
+.pac-status:empty{display:none}
+.pac-add input[type=search]{width:100%;box-sizing:border-box;min-height:44px}
+.pac-results{max-height:176px;overflow:auto;margin:6px 0;border:1px solid var(--line,#dfe6ec);border-radius:10px}
+.pac-results label{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;cursor:pointer}
+.pac-results input{flex:none;width:20px;height:20px;min-height:0;margin:0}
+.pac-results label+label{border-top:1px solid var(--line,#dfe6ec)}
 @media(max-width:760px){
   .ntg-methods{grid-template-columns:repeat(4,minmax(0,1fr))}
   .ntg-split{grid-template-columns:minmax(0,1fr)}
