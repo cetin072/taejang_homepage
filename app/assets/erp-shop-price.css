@@ -7,7 +7,7 @@
 .shp-cell b{font-weight:600}
 .shp .is-blank b,.shp .is-late b{color:var(--ppl-warn)}
 .shp .is-late b{font-weight:800}
-.shp .shp-cell small{white-space:normal;overflow-wrap:normal}
+.shp .shp-cell small{white-space:normal;overflow-wrap:normal;word-break:keep-all}
 .shp .shp-cell.is-late,.shp small.is-late{background:none;color:var(--ppl-warn)}
 .shp-label{display:none;font-style:normal;font-size:.72rem;color:var(--muted,#526175)}
 .shp .is-lower{background:var(--ppl-busy-bg);color:var(--ppl-busy)}
