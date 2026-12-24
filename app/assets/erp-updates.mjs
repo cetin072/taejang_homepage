@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261224-baro-sellers', date:'2026-12-24', title:'바로물류 영업 화면', roles:['operations_manager','logistics_lead'],
+    summary:'매출·정산관리의 바로물류 영업에서 제안할 스마트스토어를 관리하세요. 오늘 연락할 곳·답장 온 곳·새로 찾은 곳을 누르면 목록이 걸러지고, 동그라미를 누르면 단계를 바로 바꿀 수 있습니다. 후보는 시트에서 복사해 한 번에 가져오며 이미 있는 스토어는 덮어쓰지 않습니다. 이 화면은 메시지를 보내지 않으니 연락 전에 상대의 사전 동의를 확인하세요. 운영총괄과 물류팀장만 사용할 수 있습니다.',
+    menu:'logistics.sales', menuLabel:'바로물류 영업'
+  },
+  {
     key:'20261224-parent-access', date:'2026-12-24', title:'모회사 유치 현황을 볼 사람 지정', roles:['operations_manager'],
     summary:'모회사 유치 현황 위쪽의 ‘볼 사람 지정’에서 직원을 골라 이 메뉴를 보여 줄 수 있습니다. ‘보기만’은 조회만, ‘기록까지’는 활동·협의·단계·일정·회사 정보·자료 저장까지 할 수 있습니다. 보상 약정, 매출·정산, 월간 용역 서류 등재, 영업자 등록과 연결은 지정해도 열리지 않습니다. 해제하면 바로 볼 수 없습니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'

@@ -1,0 +1,24 @@
+/* 모회사 유치 현황(erp-parent-pipeline.css)의 요소와 색을 그대로 쓰고, 링크와 가져오기 배치만 더한다. */
+.brs .ppl-line{grid-template-columns:26% repeat(7,minmax(0,1fr)) 21%}
+.brs-links{display:flex;gap:12px;margin-top:2px}
+.brs-link{display:inline-flex;align-items:center;min-height:26px;font-size:.78rem;font-weight:600;color:var(--ppl-selected);white-space:nowrap}
+.brs-links:empty{display:none}
+.brs-name{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;min-width:0}
+.brs-name b{max-width:100%}
+.brs-name .ppl-badge{flex:none;padding-block:0}
+.brs .brs-tools{display:flex;flex-wrap:wrap}
+.brs .brs-tools>.button{flex:1 1 40%;margin:0}
+.brs .ppl-tools a{display:inline-flex;align-items:center;justify-content:center;text-align:center;text-decoration:none}
+.brs .ppl-facts a{color:var(--ppl-selected);overflow-wrap:anywhere}
+.brs-stop{padding:8px 10px;border-radius:8px;background:var(--ppl-warn-bg);color:var(--ppl-warn);font-weight:700;margin:6px 0}
+.brs-check{display:flex;align-items:center;gap:8px;min-height:44px;font-size:.87rem;font-weight:600;margin:0}
+.brs-check input{width:18px;height:18px;min-height:0;margin:0;flex:none}
+.brs .ppl-form textarea[name=rows]{white-space:pre;overflow:auto}
+.brs-preview{max-height:38dvh;overflow:auto;border-bottom:1px solid var(--line,#d8e0ea)}
+.brs-preview li{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:.85rem}
+.brs-preview small{flex-basis:100%;color:var(--ppl-warn)}
+@container (max-width:699px){
+  .brs .ppl-line{grid-template-columns:repeat(7,minmax(0,1fr))}
+  .brs-links{gap:4px;margin:-4px 0 -8px -10px}
+  .brs-link{min-height:44px;padding:0 10px;font-size:.85rem}
+}

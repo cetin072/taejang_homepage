@@ -71,6 +71,7 @@ async function boot(width, role, task, simulation = false) {
     if (!url.pathname.startsWith('/rest/v1/rpc/')) return route.continue();
     const name = url.pathname.split('/').pop(), args = req.postDataJSON(); calls.push({ name, args });
     if (name === 'can_view_employee_org_chart') return send(true);
+    if (name === 'baro_seller_access' && Object.keys(args).length === 0) return send(false);
     if (name === 'get_my_access_context') return send({ id: 'synthetic', authenticated: true, account_status: 'active', roles: [{ code: role }], role_simulation: { active: simulation, role_code: role } });
     if (name === 'list_manageable_today_records') return send({ message: 'TASK_API_FAILED' }, 503);
     if (name === 'get_today_board_admin_options') {

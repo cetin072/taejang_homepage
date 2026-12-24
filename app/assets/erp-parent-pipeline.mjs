@@ -1969,3 +1969,6 @@ function showDetail(detail) {
     detail.activities.length ? history(detail, existing ? () => openDetail(item.id) : null)
       : el('p', { text:'아직 기록이 없습니다.' }));
 }
+
+// 바로물류 영업 화면이 같은 표시 요소를 재사용한다. 상태나 데이터는 공유하지 않는다.
+export const ui = Object.freeze({ el, button, field, input, area, select, segments, marker, shiftDate, loadStyle });

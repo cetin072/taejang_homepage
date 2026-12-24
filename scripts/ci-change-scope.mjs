@@ -81,6 +81,12 @@ register('parent_crm', `
   app/assets/erp-parent-materials.css app/assets/erp-parent-materials.mjs
   tests/erp-parent-materials-isolated.mjs tests/erp-parent-materials-browser.mjs
 `);
+// The seller screen imports the parent pipeline UI, so a change to either runs both.
+register('parent_crm', `
+  app/assets/erp-baro-sellers.mjs app/assets/erp-baro-sellers.css app/assets/erp-baro-import.mjs
+  tests/erp-baro-sellers-isolated.mjs tests/erp-baro-sellers-browser.mjs tests/erp-baro-import.test.mjs
+  tests/helpers/erp-baro-sellers-db.mjs
+`);
 register('monthly', `
   app/assets/monthly-client-documents.js app/assets/monthly-client-documents.css
   app/assets/erp-single-service-documents.mjs

@@ -24,6 +24,7 @@
     { key:'erp_sales.quotation', authorityKey:'erp_sales.manage', label:'공용 견적서', section:'매출·정산관리', capabilities:['erp_sales.read'], visibleRoles:['operations_manager'] },
 
     { key:'logistics.manage', label:'물류 견적·거래', section:'매출·정산관리', capabilities:[], visibleRoles:['department_lead','promotion_lead','operations_manager','ceo'] },
+    { key:'logistics.sales', label:'바로물류 영업', section:'매출·정산관리', capabilities:[], visibleRoles:['operations_manager','department_lead','logistics_lead'] },
 
     { key:'erp_sales.contracts', authorityKey:'erp_sales.manage', label:'용역 계약·월 매출', section:'용역 관리', capabilities:['erp_sales.read'], visibleRoles:['operations_manager'] },
     { key:'monthly_client_documents.manage', label:'월간 용역 서류', section:'용역 관리', capabilities:['monthly_client_documents.manage'], visibleRoles:['operations_manager'] },
@@ -155,6 +156,8 @@
   // Organization membership is required even when a personal grant is present.
   function availableToAccount(item, app) {
     if (item?.key === 'strategy.sites') return app?.getContext?.()?.can_view_sites === true && !app.getContext().role_simulation?.active;
+    // The server decides which lead holds the logistics seat; the shared lead role is not enough.
+    if (item?.key === 'logistics.sales') return app?.getContext?.()?.can_manage_sellers === true && !app.getContext().role_simulation?.active;
     return Boolean(item && (item.key !== 'employee.organization' || app?.getContext?.()?.can_view_org_chart === true));
   }
 

@@ -115,6 +115,7 @@ test('workflow steps consume the intended selectors for isolated and full change
     },
     'phase1a-supabase-integration': {
       'Verify parent CRM and monthly registration': 'parent_crm',
+      'Verify logistics seller outreach': 'parent_crm',
       'Verify ERP update center receipts and actions': 'updates',
       'Check ERP update catalog and role visibility': 'updates',
       'Run active static platform checks': 'platform_static',
@@ -223,6 +224,23 @@ test('CRM tests and dependencies select their actual consumers in both direction
   const mixed = [...registeredPost, 'location.html', 'app/assets/notice-admin.js'];
   assert.equal(validationPlan(mixed).flags.notice, true);
   assert.deepEqual(selectBrowserChecks(mixed), ['navigation','location','seo']);
+});
+
+test('the seller screen and the parent pipeline it reuses select the same checks', () => {
+  for (const file of ['app/assets/erp-baro-sellers.mjs', 'app/assets/erp-baro-sellers.css', 'app/assets/erp-baro-import.mjs',
+    'tests/helpers/erp-baro-sellers-db.mjs', 'tests/erp-baro-sellers-isolated.mjs', 'tests/erp-baro-sellers-browser.mjs',
+    'tests/erp-baro-import.test.mjs', 'app/assets/erp-parent-pipeline.mjs']) {
+    const plan = validationPlan([file]);
+    assert.equal(plan.scope, 'targeted', file);
+    assert.deepEqual(Object.keys(plan.flags).filter(key => plan.flags[key]).sort(), ['parent_crm', 'platform'], file);
+  }
+  for (const file of ['app/assets/erp-updates.mjs', 'app/assets/notice-admin.js', 'location.html']) {
+    assert.equal(validationPlan([file]).flags.parent_crm, false, file);
+  }
+  assert.equal(validationPlan(['supabase/migrations/20261224200000_baro_sellers.sql']).scope, 'full');
+  const yaml = readFileSync(new URL('../.github/workflows/phase1a-supabase-integration.yml', import.meta.url), 'utf8');
+  const step = yaml.split(/^      - /m).find(block => block.startsWith('name: Verify logistics seller outreach'));
+  for (const command of ['import.test', 'sellers-isolated', 'sellers-browser']) assert.ok(step.includes('tests/erp-baro-' + command + '.mjs'), command);
 });
 
 test('CRM cannot narrow SQL, permission, shared logic, unknown or CI changes', () => {

@@ -6,7 +6,8 @@ import path from 'node:path';
 import { OPS, LEAD } from './erp-parent-pipeline-db.mjs';
 
 const root = process.cwd();
-export async function startParentServer(db, { caps = ['erp_sales.read', 'erp_sales.write'], scripts = '', stubs = {} } = {}) {
+export async function startParentServer(db, { caps = ['erp_sales.read', 'erp_sales.write'], scripts = '', stubs = {},
+  people = { ops:[OPS, 'operations_manager'], lead:[LEAD, 'promotion_lead'] }, sellers = false } = {}) {
   const index = await readFile('app/index.html', 'utf8');
   // The shell nests sections, so take it up to its matching close tag.
   const shellStart = index.indexOf('<section id="desktop-app-shell"');
@@ -23,12 +24,12 @@ ${styles.map(href => `<link rel="stylesheet" href="${href}">`).join('')}</head>
 <body class="desktop-app-mode"><button id="logout-button" hidden></button><main class="staff-shell"><section id="general-worker-board" hidden></section>${shell}</main>
 <script>
 window.fixtureActor=new URLSearchParams(location.search).get('actor')||'ops';window.fixtureErrors=[];window.addEventListener('error',e=>fixtureErrors.push(e.message));
-const ops=()=>fixtureActor==='ops';const role=()=>ops()?'operations_manager':'promotion_lead';const caps=${JSON.stringify(caps)};
-window.TaejangApp={getSession:()=>({user:{id:fixtureActor}}),hasCapabilityContract:()=>true,can:c=>ops()&&caps.includes(c),getRoute:role,getActualRoute:role,getActualRoles:()=>[role()],getEffectiveRoles:()=>[role()],getAccessContext:()=>({role_simulation:null}),getContext:()=>({display_name:'격리 검수 · 합성 사용자'}),
-rpc:async(name,params={})=>{if(!/^(erp_sales_(parent_|bootstrap|service_month|save_master)|monthly_)|^get_my_menu_authority$/.test(name))return {};const fail=window.fixtureFailNext;if(/_save|_record|_register/.test(name))window.fixtureFailNext=false;const r=await fetch('/fixture-rpc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,params,actor:fixtureActor,fail:fail&&!name.endsWith('_list')})});const d=await r.json();if(!r.ok)throw new Error(d.message);return d;}};
+const ops=()=>fixtureActor==='ops';const role=()=>(${JSON.stringify(Object.fromEntries(Object.entries(people).map(([key, [, code]]) => [key, code])))})[fixtureActor];let sellers=false;const caps=${JSON.stringify(caps)};
+window.TaejangApp={getSession:()=>({user:{id:fixtureActor}}),hasCapabilityContract:()=>true,can:c=>ops()&&caps.includes(c),getRoute:role,getActualRoute:role,getActualRoles:()=>[role()],getEffectiveRoles:()=>[role()],getAccessContext:()=>({role_simulation:null}),getContext:()=>({display_name:'격리 검수 · 합성 사용자',can_manage_sellers:sellers}),
+rpc:async(name,params={})=>{if(!/^(baro_seller_|erp_sales_(parent_|bootstrap|service_month|save_master)|monthly_)|^get_my_menu_authority$/.test(name))return {};const fail=window.fixtureFailNext;if(/_save|_record|_register|_import/.test(name))window.fixtureFailNext=false;const r=await fetch('/fixture-rpc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,params,actor:fixtureActor,fail:fail&&!name.endsWith('_list')})});const d=await r.json();if(!r.ok)throw new Error(d.message);return d;}};
 window.TaejangMenuAuthority={allowed:(k,f)=>f,beforeOpen:async(k,f)=>f,delegated:()=>false,hasDelegatedMenus:()=>false};
 </script><script src="/app/assets/platform-navigation-registry.js"></script><script src="/app/assets/dashboard-shell.js"></script><script src="/app/assets/role-navigation-priority.js"></script>${scripts}
-<script>document.dispatchEvent(new CustomEvent('taejang-app-ready',{detail:{route:role(),label:'격리 검수'}}));</script></body></html>`;
+<script>(async()=>{${sellers ? "sellers=(await TaejangApp.rpc('baro_seller_access').catch(()=>false))===true;" : ''}document.dispatchEvent(new CustomEvent('taejang-app-ready',{detail:{route:role(),label:'격리 검수'}}));})();</script></body></html>`;
 
   const server = createServer(async (req, res) => {
     try {
@@ -37,7 +38,7 @@ window.TaejangMenuAuthority={allowed:(k,f)=>f,beforeOpen:async(k,f)=>f,delegated
         let body = ''; for await (const part of req) body += part;
         const input = JSON.parse(body);
         if (input.fail) { res.writeHead(503, { 'content-type':'application/json' }); res.end('{"message":"synthetic network failure"}'); return; }
-        const actor = input.actor === 'ops' ? OPS : LEAD;
+        const actor = people[input.actor][0];
         const data = stubs[input.name] ?? (input.name === 'get_my_menu_authority'
           ? (await db.as(actor, 'authenticated', 'select public.get_my_menu_authority() as result'))[0].result
           : await db.rpc(input.name, input.params, { actor }));
