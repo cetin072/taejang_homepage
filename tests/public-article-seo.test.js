@@ -2,7 +2,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } = require('node:fs');
+const { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
@@ -79,7 +79,7 @@ test('published activity and workplace stories are crawlable without JS', () => 
       const url = 'https://taejang.co.kr/' + (page === 'index.html' ? '' : page.slice(0,-5));
       assert.ok(map.includes('<loc>' + url + '</loc>'), 'published page belongs in sitemap: ' + page);
     }
-    const { products, productPath } = require('../assets/js/resources-catalog.js');
+    const { products, productPath, phones } = require('../assets/js/resources-catalog.js');
     const hub = readFileSync(path.join(dist, 'resources.html'), 'utf8');
     assert.ok(products.length >= 17);
     const titles = new Set(), descriptions = new Set(), stories = new Set();
@@ -90,11 +90,34 @@ test('published activity and workplace stories are crawlable without JS', () => 
       assert.ok(hub.includes('href="' + route + '"'));
       assert.ok(map.includes('<loc>' + url + '</loc>'));
       assert.ok(html.includes('rel="canonical" href="' + url + '"'));
-      assert.ok(html.includes('href="/resources#' + (item.cat === '단체' ? 'teams/' : '') + item.id + '"'));
       assert.equal(html.match(/<h1\b/g)?.length, 1);
-      assert.ok(html.includes('data-inquiry="' + item.id + '"') && html.includes('<dialog aria-labelledby="catalog-title">')
-        && html.includes('src="/assets/js/resources-catalog.js"'), 'the inquiry form opens on the product page');
+      assert.ok(html.includes('data-inquiry="' + item.id + '"') && html.includes('<dialog id="apply" aria-labelledby="catalog-title" open>')
+        && html.includes('src="/assets/js/resources-catalog.js"'), 'the application form opens on the product page');
+      const form = html.match(/<form name="taejang-product-apply"[\s\S]*?<\/form>/)[0];
+      assert.match(form, /method="POST" action="\/thanks" data-netlify="true" netlify-honeypot="bot-field"/);
+      for (const field of ['form-name', 'subject', 'bot-field', 'product', 'option', 'wish-date', 'quantity', 'organization', 'name', 'contact', 'email', 'documents', 'message', 'privacy-consent'])
+        assert.equal(form.split('name="' + field + '"').length, 2, route + ' form registers ' + field);
+      assert.ok(form.includes('name="product" value="' + item.name + '"'));
+      for (const field of ['quantity', 'name', 'contact', 'privacy-consent'])
+        assert.match(form, new RegExp('<input[^>]*name="' + field + '"[^>]*required'), route + ' requires ' + field);
+      assert.doesNotMatch(form, /name="email"[^>]*required|name="privacy-consent"[^>]*checked/);
+      assert.match(form, /href="\/privacy"/);
+      assert.match(form, /지금 결제하지 않습니다/);
+      assert.deepEqual(phones, ['010-4015-3567', '055-222-3777']);
+      for (const phone of phones) assert.ok(html.includes('href="tel:' + phone.replaceAll('-', '') + '">' + phone + '</a>'), route + ' ' + phone);
+      assert.doesNotMatch(html, /성인|작업실|개별 안내<|메일로 (?:보내|문의)|수강료<\/dt><dd>수강료|모란도 예시|채색 장면 예시/, route + ' has no superseded wording');
+      if (item.story?.look) assert.match(html, /크기는 문의해 주세요/);
+      if (item.id === 'forest') assert.match(html, /2~3명이어도 수업을 진행하며[\s\S]*혼자 신청하시는 경우 일정을 상담해 드립니다/);
+      if (item.id === 'kit') assert.match(html, /배송비는 상담할 때 안내합니다/);
       if (item.cat === '클래스') {
+        assert.match(html, /태장 사무실[\s\S]*경남 창원시 의창구 평산로 33 신화 더 플렉스시티 422·423호[\s\S]*href="\/location"/);
+        assert.match(html, /어린이도 참여할 수 있습니다\. 신청할 때 나이를 적어 주세요\./);
+        assert.match(html, /태장 작업장에서 태장 직원들이 만드는 모습입니다/);
+        assert.equal(item.guide.scenes.length, 2);
+        for (const [file, alt, width] of item.guide.scenes) {
+          const image = path.join(repo, 'assets/images', file + '.webp');
+          assert.ok(statSync(image).size < 100 * 1024 && alt.length > 5 && width <= 700, file);
+        }
         for (const id of ['finish', 'steps', 'included', 'teacher', 'apply', 'place', 'faq', 'compare'])
           assert.ok(html.includes('id="class-' + id + '"'), route + ' explains ' + id);
         for (const other of products.filter(x => x.cat === '클래스' && x !== item))
@@ -109,7 +132,7 @@ test('published activity and workplace stories are crawlable without JS', () => 
         .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
       stories.add(story);
       assert.ok(story.length >= 600, route + ' explains the product itself: ' + story.length);
-      const gallery = html.split('<div class="class-photos">')[1].split('<div class="class-side">')[0];
+      const gallery = html.split(/<div class="class-photos(?: is-even)?">/)[1].split('<div class="class-side">')[0];
       assert.ok([...gallery.matchAll(/<img [^>]*alt="([^"]*)"/g)].every(match => match[1].length > 5), route + ' describes its photos');
       if (item.story) for (const id of ['faq', 'related']) assert.ok(html.includes('id="class-' + id + '"'), route + ' has ' + id);
       for (const [, file] of html.matchAll(/<img src="(\/[^"]+)"/g)) assert.ok(existsSync(path.join(dist, file)), file);
@@ -139,6 +162,7 @@ test('published activity and workplace stories are crawlable without JS', () => 
       assert.match(tile, /<img [^>]*width="960" height="640" loading="lazy"/);
     }
     assert.match(tiles, /href="\/resources"/);
+    assert.ok(home.indexOf('home-classes-title') < home.indexOf('home-partners-title'), 'classes come right after the introduction');
     const styles = home.match(/href="\/(assets\/css\/home-[0-9a-f]+\.css)"/)[1];
     assert.match(readFileSync(path.join(dist, styles), 'utf8'), /\.home-class-grid/, 'tile styles survive home style bundling');
     const llms = readFileSync(path.join(dist, 'llms.txt'), 'utf8');

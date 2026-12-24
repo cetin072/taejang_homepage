@@ -232,7 +232,7 @@ export async function exercisePublicHeaders(browser, base, root, output) {
       await dialog.waitFor({state:'hidden'});
       assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), '테라리움 원데이 바로 신청', 'focus returns to the opener');
       await catalog.getByRole('link', {name:'기업·기관 상담'}).click();
-      await catalog.getByRole('link', {name:/규격·견적 문의/}).click();
+      await catalog.getByRole('link', {name:/규격·견적 신청/}).click();
       await dialog.getByRole('heading', {name:'뉴질랜드 천일염',exact:true}).waitFor({state:'visible'});
       await dialog.getByRole('button', {name:'닫기'}).click();
       await catalog.getByRole('link', {name:'클래스', exact:true}).click();
@@ -244,6 +244,26 @@ export async function exercisePublicHeaders(browser, base, root, output) {
       await page.getByRole('dialog').getByLabel('인원').fill('2');
       assert.match(await page.getByRole('dialog').locator('.total').innerText(), /146,000원/);
       assert.ok(new URL(page.url()).pathname.startsWith('/products/forest'), 'the form opens without leaving the class page');
+      // Nothing leaves this machine: the POST is answered here and its payload inspected.
+      const sent = [];
+      await page.route('**/thanks', route => { sent.push(new URLSearchParams(route.request().postData())); return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:'<h1>받음</h1>'}); });
+      const applied = page.getByRole('dialog');
+      await applied.getByRole('button', {name:'수강 신청 보내기'}).click();
+      assert.match(await applied.getByRole('alert').innerText(), /신청하시는 분, 연락처, 개인정보 동의/);
+      assert.equal(sent.length, 0, 'an incomplete form is not sent');
+      assert.deepEqual(await applied.locator('a[href^="tel:"]').evaluateAll(links => links.map(a => a.getAttribute('href'))), ['tel:01040153567','tel:0552223777']);
+      await applied.getByLabel('신청하시는 분').fill('시험');
+      await applied.getByLabel('연락처').fill('010-0000-0000');
+      await applied.getByRole('checkbox').check();
+      await applied.getByRole('button', {name:'수강 신청 보내기'}).click();
+      await page.getByRole('heading', {name:'받음'}).waitFor();
+      assert.equal(sent.length, 1);
+      for (const [key, value] of Object.entries({'form-name':'taejang-product-apply',product:'테라리움 원데이',quantity:'2',name:'시험',contact:'010-0000-0000',email:'','privacy-consent':'동의함'}))
+        assert.equal(sent[0].get(key), value, 'submitted ' + key);
+      await page.unroute('**/thanks');
+      await page.goBack();
+      await page.locator('a[data-inquiry]:visible').first().click();
+      await page.getByRole('dialog').waitFor();
       await page.keyboard.press('Escape');
       assert.equal(await page.getByRole('dialog').count(), 0);
       assert.ok(await apply.evaluate(el => el === document.activeElement));
