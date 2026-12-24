@@ -94,7 +94,8 @@ try {
   await panel.getByText('아직 접촉 안 함').waitFor();
   await panel.locator('.ppl-everything .ppl-pane-tab').first().waitFor({ state:'attached' });
   assert.equal(await panel.locator('.ppl-now').count(), 0);
-  for (const name of ['번호 수정','번호 넣기','전화 완료','메모 추가','되돌리기','저장']) assert.equal(await panel.getByRole('button', { name, exact:true }).count(), 0, name);
+  await panel.locator('.ppl-reach details > summary').click();
+  for (const name of ['회사 정보 수정','정보 수정','기본 정보 수정','번호 넣기','전화 완료','메모 추가','되돌리기','저장']) assert.equal(await panel.getByRole('button', { name, exact:true }).count(), 0, name);
   await viewer.screenshot({ path:path.join(shots, '03-viewer.png') });
   await viewer.locator('[data-group=active]').click();
   await viewer.locator('.ppl-pick').filter({ hasText:'가상 협의사' }).click();
@@ -105,6 +106,7 @@ try {
   const none = ['볼 사람 지정','활동 기록','+ 활동 기록','회사 추가','영업자 연결','변경','완료','+ 새 안건','상대 의견','우리 답변','보상','정보 수정','월간 용역 서류에 등재'];
   for (const name of none) assert.equal(await viewer.getByRole('button', { name, exact:true }).count(), 0, name);
   await press(panel, '회사 정보');
+  assert.equal(await panel.getByRole('button', { name:'기본 정보 수정', exact:true }).count(), 0);
   assert.doesNotMatch(await viewer.locator('.ppl').innerText(), /비공개 대상자|영업비 대상/);
   await panel.locator('[data-tab=materials]').click();
   await panel.locator('.pmt-history').waitFor();

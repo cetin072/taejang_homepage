@@ -74,7 +74,7 @@ export function contactLine(item, { el, button, sizeLabel, canWrite, edit }) {
     el('details', {}, el('summary', {}, el('span', { text:who + ' · ' + sizeLabel(item) }), el('small', { text:'더보기' })),
       el('dl', { class:'ppl-facts' }, ...[['대표(명단)', person], ['주소', address], ['실무 담당', item.owner], ['소개자', item.referrer]]
         .filter(([, value]) => value).flatMap(([term, value]) => [el('dt', { text:term }), el('dd', { text:value })])),
-      item.phone && canWrite && button('번호 수정', edit, { kind:'ppl-link' })));
+      item.phone && canWrite && button('회사 정보 수정', edit, { kind:'ppl-link' })));
 }
 
 // 저장 전에는 결과·방법 버튼을, 저장 뒤에는 다음 회사와 메모 더하기를 보여 준다.
