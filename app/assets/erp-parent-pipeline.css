@@ -436,6 +436,8 @@ button.agt-row:hover{background:var(--ppl-soft);border-color:var(--ppl-line)}
 /* 버튼이 다음 줄로 밀리면 통화 결과 버튼이 화면 밖으로 나가므로 한 줄에 둔다. 번호가 길면 번호만 줄을 바꾼다. */
 .ppl-reach-number{display:flex;align-items:center;gap:6px}
 .ppl-reach-number .ppl-phone{min-width:0}
+.ppl-reach-number:has(.ppl-phones){flex-wrap:wrap}
+.ppl-phones{display:grid;justify-items:start;min-width:0}
 .ppl .ppl-reach-number .ppl-log{flex:none;padding:4px 7px;white-space:nowrap}
 .ppl .ppl-phone{color:var(--ppl-selected);font-size:1.45rem;line-height:34px;font-weight:800;font-variant-numeric:tabular-nums;text-underline-offset:4px}
 .ppl-reach summary{display:flex;align-items:baseline;gap:8px;min-height:26px;cursor:pointer;list-style:none;font-size:.88rem}
@@ -476,6 +478,7 @@ button.agt-row:hover{background:var(--ppl-soft);border-color:var(--ppl-line)}
 .ppl .ppl-now-results .button,.ppl .ppl-now-methods .button{min-width:0;min-height:38px;padding:2px;font-size:.8rem;word-break:keep-all}
 .ppl .ppl-now-results .button[aria-expanded=true]{background:var(--ppl-soft);border-color:var(--ppl-line)}
 .ppl-now-dates{display:flex;flex-wrap:wrap;gap:4px}
+.ppl-now-dates .ppl-hint{flex:1 0 100%;color:var(--ppl-warn);font-weight:700}
 .ppl-now-dates input{flex:1 1 130px;width:auto;min-height:36px;font-size:.88rem}
 .ppl-now-row{display:flex;gap:6px}
 .ppl-now-methods{flex:1;min-width:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
@@ -491,7 +494,7 @@ button.agt-row:hover{background:var(--ppl-soft);border-color:var(--ppl-line)}
 .ppl-line.ppl-callrow{grid-template-columns:minmax(0,1.5fr) minmax(0,1.1fr) minmax(0,1fr) minmax(0,.8fr);text-align:left;min-height:52px}
 .ppl-line.ppl-callrow.ppl-labels{min-height:32px}
 .ppl-callrow>span{padding:0 6px;min-width:0}
-.ppl-tel{font-variant-numeric:tabular-nums;white-space:nowrap}
+.ppl-tel{font-variant-numeric:tabular-nums;white-space:pre;overflow:hidden;text-overflow:ellipsis}
 .ppl-called b{font-weight:400;color:var(--muted,#526175)}
 .ppl-called.is-done b{font-weight:700;color:var(--ppl-ok)}
 @container (max-width:960px){
@@ -520,7 +523,7 @@ button.agt-row:hover{background:var(--ppl-soft);border-color:var(--ppl-line)}
 .psc.is-sheet .psc-tabs{flex-wrap:nowrap;overflow-x:auto}
 .psc.is-sheet .psc-tab{flex:none}
 .ppl.has-sheet{padding-bottom:calc(48dvh + 16px)}
-.ppl.has-sheet :is(button,input,textarea,select,summary){scroll-margin-bottom:calc(48dvh + 12px)}
+.ppl.has-sheet :is(button,input,textarea,select,summary,.ppl-now-dates){scroll-margin-bottom:calc(48dvh + 12px)}
 .ppl.has-sheet .ppl-toast{bottom:calc(48dvh + 12px)}
 .psc-stamp{display:block;color:#526175;font-size:.78rem}
 .psc-tools{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}

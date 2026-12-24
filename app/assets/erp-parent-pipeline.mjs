@@ -1,7 +1,7 @@
 // 모회사 유치 현황. 권한과 입력 검증은 erp_sales_parent_* RPC가 최종 책임진다.
 import { SIDES, STATES, agreedNote, negotiationView, openLink, openRecord, openSettle, sortTopics } from './erp-parent-topics.mjs';
 import { openAgents, openAssign, peopleSection } from './erp-parent-agents.mjs';
-import { CALLS, calledToday, callOnly, callRank, callStatus, callTally, contactLine, needsCall, recordBox, rosterFacts } from './erp-parent-quick.mjs';
+import { CALLS, calledToday, callOnly, callRank, callStatus, callTally, contactLine, needsCall, phoneParts, recordBox, rosterFacts } from './erp-parent-quick.mjs';
 
 // now는 배지에 쓰는 진행 중 표현이다.
 export const STAGES = Object.freeze([
@@ -635,7 +635,7 @@ function callRow(item, onselect) {
     onclick:event => onselect(event.detail > 0) },
     el('button', { type:'button', class:'ppl-who ppl-pick', 'aria-label':item.name, 'aria-pressed':'false' },
       el('b', { text:item.name }), el('small', { title:note, text:note })),
-    el('span', { class:'ppl-tel', text:item.phone || '번호 없음' }),
+    el('span', { class:'ppl-tel', title:item.phone, text:phoneParts(item.phone).map(part => part.text).join('\n') || '번호 없음' }),
     el('span', { class:'ppl-called' + (status.today ? ' is-done' : '') }, el('b', { text:status.text }), status.detail && el('small', { text:status.detail })),
     el('span', { class:'ppl-when', title:item.next_action },
       el('b', { class:plan?.due === 'late' ? 'is-late' : '', text:plan?.on ? dateText(plan.on) : '—' }), el('small', { text:item.next_action })));

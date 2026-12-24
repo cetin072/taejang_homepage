@@ -13,7 +13,7 @@ await mkdir(shots, { recursive:true });
 const save = async (name, data) => { const p_id = uuid(); await db.rpc('erp_sales_parent_save', { p_id, p_revision:0, p_data:{ name, ...data } }); return p_id; };
 const detail = p_id => db.rpc('erp_sales_parent_detail', { p_id });
 const cold = [];
-for (let i = 1; i <= 12; i++) cold.push(await save('전화사' + String(i).padStart(2,'0'), { phone:i === 12 ? '' : `(055) 000-${1000 + i}`, employee_count:100 + i,
+for (let i = 1; i <= 12; i++) cold.push(await save('전화사' + String(i).padStart(2,'0'), { phone:i === 12 ? '' : i === 9 ? '010-0000-1009 / 055-0000-2009' : `(055) 000-${1000 + i}`, employee_count:100 + i,
   info_source:'경남경총 회원사 명단', memo:`[1차 등기우편 발송 완료]\n대표: 김가상${i} / 직위: 대표이사 (명단 기재)\n주소: 가상시 가상로 ${i}` }));
 const active = await save('협의사', { phone:'055-000-7777', counterpart:'이가상 부장', employee_count:117, next_action:'견적 회신 확인', next_action_on:'2027-03-02' });
 const topic_id = uuid();
@@ -105,7 +105,7 @@ try {
   await panel.locator('.ppl-recent').getByText('치던 메모').waitFor();
   assert.deepEqual(await names(), order, '처리한 행이 자리를 지킨다');
   await line('전화사02').getByText('✓ 전화 완료').waitFor();
-  assert.match(await page.locator('.ppl-tally').textContent(), /오늘 1통 · 통화 1 · 부재 0 · 남은 11곳/);
+  assert.match(await page.locator('.ppl-tally').textContent(), /오늘 1통 · 통화 1 · 부재 0 · 남은 10곳/);
   await inView(box.getByRole('button', { name:'다음 회사 →' }));
   await inView(box.getByRole('button', { name:'메모 추가' }));
   // 저장 뒤 메모는 같은 기록에 붙고, 적다 만 메모는 다음 회사를 눌러도 저장된다.
@@ -137,7 +137,12 @@ try {
   await box.getByRole('button', { name:'전화 완료', exact:true }).waitFor();
   assert.equal((await detail(cold[2])).activities.length, 0);
   await panel.getByText('아직 접촉 안 함').waitFor();
+  // 다시 전화는 날짜를 골라야 저장된다. 그 안내와 날짜 버튼이 화면 안에 보인다.
   await press('다시 전화');
+  await box.getByText('아직 저장 전입니다. 다시 전화할 날짜를 골라야 저장됩니다.').waitFor();
+  await inView(box.locator('.ppl-now-dates'));
+  assert.equal((await detail(cold[2])).activities.length, 0);
+  await page.screenshot({ path:path.join(shots, 'later.png') });
   await press('내일');
   await box.getByText(/✓ 다시 전화 저장됨/).waitFor();
   assert.equal((await detail(cold[2])).prospect.next_action, '다시 전화');
@@ -234,9 +239,28 @@ try {
     await panel.locator('.ppl-reach details > summary').click();
     await press('부재중');
     await box.getByRole('button', { name:'다음 회사 →' }).click();
-    await heading(width === 390 ? '전화사11' : '전화사12');
+    if (width === 390) await heading('전화사11');
+    else assert.notEqual(await panel.locator('.ppl-panel-head h3').textContent(), '전화사12', '번호 없는 회사는 건너뛴다');
     assert.ok(await panel.locator('.ppl-return').isVisible(), '모바일은 상세에 머문다');
   }
+  // 번호가 둘이면 따로 걸고, 목록에서도 겹치지 않는다.
+  for (const [width, height] of [[1258,700],[1024,700],[820,1180],[390,844]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto(url);
+    await page.locator('[data-group=mail]').click();
+    const row = line('전화사09');
+    const cell = await row.locator('.ppl-tel').evaluate(node => [node.scrollWidth - node.clientWidth, node.textContent]);
+    assert.ok(cell[0] <= 0, `목록 번호 ${width}`);
+    assert.equal(cell[1], '010-0000-1009\n055-0000-2009');
+    await page.screenshot({ path:path.join(shots, `two-list-${width}.png`) });
+    await choose('전화사09');
+    assert.deepEqual(await panel.locator('a.ppl-phone').evaluateAll(nodes => nodes.map(node => node.getAttribute('href'))), ['tel:01000001009','tel:05500002009']);
+    await server.noOverflow(page, 'two numbers ' + width);
+    await inView(box.getByRole('button', { name:'번호 오류' }), height);
+    await page.screenshot({ path:path.join(shots, `two-${width}.png`) });
+  }
+  await panel.locator('.ppl-return').click();
+  await choose('전화사12');
   await panel.getByText('전화번호 없음').waitFor();
   await press('번호 넣기', panel);
   await page.locator('dialog').getByLabel('대표 전화번호').fill('055-000-1012');
