@@ -83,3 +83,26 @@ test('published legacy article drops only its consumed id and unapproved IDs use
   );
   assert.equal(legacy(new Request('https://preview.example/workplace?id=unknown'), next), null);
 });
+
+test('search notification runs only after a confirmed live publication and cannot fail a release', async () => {
+  const yaml = (await readFile(new URL('../.github/workflows/production-release.yml', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
+  const steps = yaml.split('\n      - ').slice(1);
+  const at = name => steps.findIndex(step => step.startsWith('name: ' + name));
+  const save = at('Save the public sitemaps before release');
+  const release = at('Check main and request');
+  const notify = at('Notify search engines');
+  assert.ok(save >= 0 && save < release && release < notify);
+  for (const step of [steps[save], steps[notify]]) {
+    assert.match(step, /\n        continue-on-error: true\n/);
+    assert.match(step, /\n        timeout-minutes: [12]\n/);
+    assert.doesNotMatch(step, /secrets\./);
+  }
+  assert.doesNotMatch(steps[release], /continue-on-error/);
+  assert.match(steps[notify], /if: success\(\) && \(github\.event_name == 'schedule' \|\| inputs\.action == 'deploy-now'\)/);
+  assert.ok(steps[notify].indexOf('!= PUBLISHED') < steps[notify].indexOf('node tools/indexnow.mjs'));
+  assert.match(steps[notify], /!= PUBLISHED \]; then\n[^\n]*\n\s+exit 0\n/);
+  for (const file of ['package.json', 'netlify.toml', 'scripts/build-netlify-publish.mjs'])
+    assert.doesNotMatch(await readFile(new URL('../' + file, import.meta.url), 'utf8'), /indexnow\.mjs/, 'previews never submit: ' + file);
+  const { INDEXNOW_KEY } = JSON.parse(await readFile(new URL('../site-config.json', import.meta.url), 'utf8'));
+  assert.match(INDEXNOW_KEY, /^[0-9a-f]{32}$/);
+});

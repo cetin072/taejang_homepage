@@ -73,3 +73,20 @@ html:not(.photo-review-mode) [data-photo-slot] > :not(img) {
     left: 10px;
   }
 }
+
+/* Classes on the home page, filled from the catalog at build time. */
+.home-class-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:20px; margin:0; padding:0; list-style:none; }
+.home-class-grid a { display:flex; flex-direction:column; height:100%; color:var(--ink); word-break:keep-all; }
+.home-class-grid img { display:block; width:100%; height:auto; aspect-ratio:4/3; object-fit:cover; margin-bottom:14px; }
+.home-class-type { color:var(--green); font-size:14px; font-weight:700; }
+.home-class-grid h3 { margin:2px 0 6px; color:var(--green-deep); font:700 21px/1.45 var(--myeongjo); }
+.home-class-grid p { margin:0; color:var(--ink-soft); font-size:15px; line-height:1.6; }
+.home-class-grid strong { margin-top:auto; padding-top:10px; color:var(--green-deep); font-size:17px; }
+.home-class-grid small { font-size:14px; font-weight:400; }
+.home-class-grid a:hover h3 { text-decoration:underline; text-underline-offset:4px; }
+.home-class-grid a:focus-visible { outline:3px solid var(--green-deep); outline-offset:4px; }
+@media (max-width:760px) {
+  .home-class-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px 14px; }
+  .home-class-grid h3 { font-size:18px; }
+  .home-class-grid p { font-size:14px; }
+}
