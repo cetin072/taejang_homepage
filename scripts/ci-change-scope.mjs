@@ -69,8 +69,9 @@ register('updates', `
   tests/erp-dashboard-navigation-browser.mjs tests/erp-design-system.test.mjs
 `);
 register('parent_crm', `
-  app/assets/erp-parent-topics.mjs app/assets/erp-parent-agents.mjs
+  app/assets/erp-parent-topics.mjs app/assets/erp-parent-agents.mjs app/assets/erp-parent-quick.mjs
   tests/erp-parent-topics-isolated.mjs tests/erp-parent-topics-browser.mjs
+  tests/erp-parent-quick-isolated.mjs tests/erp-parent-quick-browser.mjs
   tests/erp-parent-crm-isolated.mjs tests/erp-parent-pipeline-ui.mjs
   app/assets/erp-parent-pipeline.mjs app/assets/erp-parent-pipeline.css tests/helpers/erp-parent-pipeline-db.mjs
   tests/erp-parent-pipeline-isolated.mjs tests/erp-parent-pipeline-browser.mjs

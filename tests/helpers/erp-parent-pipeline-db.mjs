@@ -12,9 +12,10 @@ export async function applyParentCrm(db) {
 export const STAGE_MIGRATIONS=['supabase/migrations/20261223053000_erp_parent_activity_results.sql',
   'supabase/migrations/20261224030000_erp_parent_stage_steps.sql'];
 export const TOPIC_MIGRATION='supabase/migrations/20261224120000_erp_parent_topics_agents.sql';
-// topics:false keeps the previous server so old and new contracts can be compared.
-export async function applyStageSteps(db, { topics = true } = {}) {
-  for (const file of [...STAGE_MIGRATIONS, ...(topics ? [TOPIC_MIGRATION] : [])]) await db.raw(readFileSync(file, 'utf8'));
+export const QUICK_MIGRATION='supabase/migrations/20261224150000_erp_parent_quick_records.sql';
+// topics:false or quick:false keeps the previous server so old and new contracts can be compared.
+export async function applyStageSteps(db, { topics = true, quick = topics } = {}) {
+  for (const file of [...STAGE_MIGRATIONS, ...(topics ? [TOPIC_MIGRATION] : []), ...(quick ? [QUICK_MIGRATION] : [])]) await db.raw(readFileSync(file, 'utf8'));
 }
 // register:false stops before the monthly-register migration for before/after comparison.
 export async function createParentDatabase({ register = true } = {}) {

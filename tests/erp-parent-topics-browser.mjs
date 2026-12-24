@@ -58,6 +58,8 @@ try {
   async function choose(name) {
     await page.locator('.ppl-pick').filter({ hasText:name }).click();
     await panel.getByRole('heading', { name }).waitFor();
+    // 협의·이력·사람은 자세히 보기 안에 있다.
+    if (await panel.locator('.ppl-everything').getAttribute('open') === null) await panel.locator('.ppl-everything > summary').click();
     await panel.locator('.ppl-pane-tab[aria-pressed=true]').waitFor();
   }
   await page.goto(url);
@@ -309,15 +311,14 @@ try {
     await server.noOverflow(page, 'negotiation ' + width);
     await page.screenshot({ path:path.join(shots, `negotiation-${width}.png`) });
     if (width === 1258) {
-      // 긴 할 일과 합의 두 건이 있어도 첫 화면에서 안건의 마지막 말이 보인다.
-      const bottom = await panel.locator('.ntg-card .ntg-head').first().evaluate(node => node.getBoundingClientRect().bottom);
-      assert.ok(bottom <= height, '첫 안건 하단 ' + bottom);
+      const bottom = await panel.locator('.ppl-turns').evaluate(node => node.getBoundingClientRect().bottom);
+      assert.ok(bottom <= height, '우리 차례 줄 하단 ' + bottom);
       const pick = page.locator('.ppl-pick').filter({ hasText:'다 회사' });
       assert.ok(await pick.locator('.ppl-count').evaluate(node => node.scrollWidth <= node.clientWidth), '접촉 횟수가 잘리지 않는다');
       await pick.focus();
       await page.keyboard.press('Tab');
       await page.keyboard.press('Enter');
-      assert.equal(await page.evaluate(() => document.activeElement.dataset.tab), 'topics', '선택한 회사로 건너뛰기');
+      assert.equal(await page.evaluate(() => document.activeElement.name), 'quick-note', '선택한 회사로 건너뛰기');
     }
     await panel.locator('.ntg-head').first().click();
     await press('상대 의견', panel);
@@ -336,6 +337,7 @@ try {
   });
   await reader.goto(url);
   await reader.locator('.ppl-pick').filter({ hasText:'다 회사' }).click();
+  await reader.locator('.ppl-everything > summary').click();
   await reader.locator('.ntg-head').first().click();
   await reader.locator('.ntg-say').first().waitFor();
   for (const name of ['상대 의견','안건 정리','합의로 정리','+ 새 안건','영업자 연결']) assert.equal(await reader.getByRole('button', { name }).count(), 0, name);

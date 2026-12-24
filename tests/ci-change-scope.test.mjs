@@ -201,8 +201,9 @@ test('CRM tests and dependencies select their actual consumers in both direction
   for (const file of ['tests/erp-parent-pipeline-ui.mjs', 'tests/erp-parent-crm-isolated.mjs',
     'tests/erp-parent-pipeline-isolated.mjs', 'tests/helpers/erp-parent-browser-server.mjs',
     'tests/erp-parent-register-isolated.mjs', 'tests/erp-parent-register-browser.mjs',
-    'app/assets/erp-parent-topics.mjs', 'app/assets/erp-parent-agents.mjs',
-    'tests/erp-parent-topics-isolated.mjs', 'tests/erp-parent-topics-browser.mjs']) {
+    'app/assets/erp-parent-topics.mjs', 'app/assets/erp-parent-agents.mjs', 'app/assets/erp-parent-quick.mjs',
+    'tests/erp-parent-topics-isolated.mjs', 'tests/erp-parent-topics-browser.mjs',
+    'tests/erp-parent-quick-isolated.mjs', 'tests/erp-parent-quick-browser.mjs']) {
     const plan = validationPlan([file]);
     assert.equal(plan.scope, 'targeted', file);
     assert.deepEqual(plan.groups, ['parent_crm'], file);
