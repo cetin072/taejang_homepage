@@ -114,6 +114,13 @@ jobs:
           CHROME_PATH=$(command -v google-chrome) node tests/erp-sales-layout.mjs
           CHROME_PATH=$(command -v google-chrome) node tests/general-quotation-browser.mjs
 
+      - name: Verify shop price decisions and records
+        if: steps.scope.outputs.parent_crm == 'true'
+        run: |
+          node --test tests/erp-shop-price-core.test.mjs
+          node tests/erp-shop-price-isolated.mjs
+          CHROME_PATH=$(command -v google-chrome) node tests/erp-shop-price-browser.mjs
+
       - name: Keep synthetic ERP browser screenshots
         if: always() && steps.scope.outputs.parent_crm == 'true'
         uses: actions/upload-artifact@v4
@@ -125,6 +132,7 @@ jobs:
             admin-ui-qa-artifacts/erp-parent-pipeline/
             admin-ui-qa-artifacts/erp-parent-register/
             admin-ui-qa-artifacts/erp-workflow/
+            admin-ui-qa-artifacts/erp-shop-price/
             admin-ui-qa-artifacts/general-quotation/
           if-no-files-found: ignore
           retention-days: 7

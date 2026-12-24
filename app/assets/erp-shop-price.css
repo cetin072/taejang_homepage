@@ -1,0 +1,35 @@
+/* 모회사 유치 현황(erp-parent-pipeline.css)의 요소와 색을 그대로 쓰고, 금액 열과 가져오기 배치만 더한다. */
+.shp .ppl-groups{grid-template-columns:repeat(5,minmax(0,1fr))}
+.shp .ppl-line{grid-template-columns:28% repeat(6,minmax(0,1fr));padding:6px 0}
+.shp .ppl-labels{padding:0}
+.shp .ppl-pick{display:block;width:100%;text-align:left}
+.shp-cell{min-width:0;padding:0 3px;font-variant-numeric:tabular-nums}
+.shp-cell b{font-weight:600}
+.shp .is-blank b,.shp .is-late b{color:var(--ppl-warn)}
+.shp .is-late b{font-weight:800}
+.shp .shp-cell small{white-space:normal;overflow-wrap:normal;word-break:keep-all}
+.shp .shp-cell.is-late,.shp small.is-late{background:none;color:var(--ppl-warn)}
+.shp-label{display:none;font-style:normal;font-size:.72rem;color:var(--muted,#526175)}
+.shp .is-lower{background:var(--ppl-busy-bg);color:var(--ppl-busy)}
+.shp-links{display:flex;gap:12px;margin-top:2px}
+.shp-links a{display:inline-flex;align-items:center;min-height:26px;font-size:.78rem;font-weight:600;color:var(--ppl-selected);white-space:nowrap}
+.shp .shp-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.shp a.button{display:inline-flex;align-items:center;justify-content:center;text-align:center;text-decoration:none}
+.shp-rivals .ppl-actions{margin-left:auto;gap:4px}
+.shp-preview{max-height:38dvh;overflow:auto;border-bottom:1px solid var(--line,#d8e0ea)}
+.shp-preview li{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:.85rem}
+.shp-preview strong{min-width:0;overflow-wrap:anywhere}
+.shp-preview small{flex-basis:100%}
+.shp .ppl-form textarea[name=rows]{white-space:pre;overflow:auto}
+@container (max-width:699px){
+  .shp .ppl-groups{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .shp .ppl-groups .ppl-group{min-height:44px;justify-content:space-between;padding:6px 10px}
+  .shp .ppl-groups .ppl-group:first-child{grid-column:1/-1}
+  .shp .ppl-line:not(.ppl-labels){grid-template-columns:repeat(3,minmax(0,1fr));row-gap:8px;padding:9px 6px;text-align:left}
+  .shp .ppl-line .ppl-who{grid-column:1/-1}
+  .shp .ppl-line .ppl-pick b{white-space:normal}
+  .shp-label{display:block}
+  .shp .shp-cell{padding:0 8px}
+  .shp-links{gap:4px;margin:0 0 -6px -10px}
+  .shp-links a{min-height:44px;padding:0 10px;font-size:.85rem}
+}

@@ -16,7 +16,6 @@ try {
     if (path === '/') return route.fulfill({ contentType:'text/html', body:'<link rel="stylesheet" href="/erp-parent-pipeline.css"><aside class="ppl-panel"><main class="ppl-materials"></main></aside>' });
     if (!/^\/erp-parent-(pipeline|topics|agents|quick|materials)\.(mjs|css)$/.test(path)) return route.abort();
     let body = await readFile(new URL('../app/assets' + path, import.meta.url), 'utf8');
-    if (path === '/erp-parent-pipeline.mjs') body += '\nexport { el, button };';
     await route.fulfill({ body, contentType:path.endsWith('.css') ? 'text/css' : 'text/javascript' });
   });
   await page.goto('https://fixture.invalid/');

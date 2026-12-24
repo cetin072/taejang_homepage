@@ -332,6 +332,15 @@
         }
       },
       {
+        key: 'shop.prices',
+        label: '쇼핑몰 가격',
+        run: async () => {
+          const shop = await import('/app/assets/erp-shop-price.mjs');
+          window.TaejangShopPrice = shop;
+          return shop.mountShopPrice(el('dashboard-main'));
+        }
+      },
+      {
         key: 'erp_sales.manage',
         label: '기준정보·매출 관리',
         run: () => window.TaejangErpSalesLoader?.()
@@ -454,6 +463,7 @@
     if(activeView === 'daily_work.manage')return window.TaejangDailyWork?.dailyWorkDirty?.() ?? hasFieldChanges();
     if(activeView === 'daily_briefing.manage')return window.TaejangDailyBriefing?.briefingDirty?.() ?? hasFieldChanges();
     if(activeView === 'strategy.reports')return window.TaejangStrategyReports?.strategyReportsDirty?.() ?? hasFieldChanges();
+    if(activeView === 'shop.prices')return window.TaejangShopPrice?.hasUnsavedChanges?.() ?? false;
     if(activeView === 'logistics.manage')return window.TaejangLogistics?.hasUnsavedChanges?.() ?? hasFieldChanges();
     return activeView === 'erp_sales.manage' || activeView === 'erp_sales.contracts'
       ? (window.TaejangErpSales?.hasUnsavedChanges?.() ?? hasFieldChanges()) : hasFieldChanges();

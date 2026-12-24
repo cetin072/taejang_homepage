@@ -93,6 +93,12 @@ register('monthly', `
   tests/monthly-client-document-email.test.js tests/monthly-client-document-render.mjs
   tests/monthly-client-document-stages-render.mjs scripts/render-monthly-client-document.mjs
 `);
+// The shop price screen imports the parent pipeline display helpers and styles, so either change runs both.
+register('parent_crm', `
+  app/assets/erp-shop-price.mjs app/assets/erp-shop-price.css app/assets/erp-shop-price-core.mjs
+  tests/erp-shop-price-core.test.mjs tests/erp-shop-price-isolated.mjs tests/erp-shop-price-browser.mjs
+  tests/helpers/erp-shop-price-db.mjs
+`);
 
 const noticeMigration = 'supabase/migrations/20261123150000_notice_visual_body.sql';
 function groupsFor(file) {

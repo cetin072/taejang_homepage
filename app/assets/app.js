@@ -449,11 +449,15 @@
     const siteAccess = state.config.siteDashboardEnabled === true && route.code !== 'general_worker' && !current.role_simulation?.active
       ? Promise.race([rpc('site_dashboard_access').catch(() => false),
           new Promise(resolve => setTimeout(() => resolve(false), 2500))]) : false;
+    const shopAccess = ['operations_manager', 'department_lead', 'logistics_lead'].includes(route.code) && !current.role_simulation?.active
+      ? Promise.race([rpc('shop_price_access').catch(() => false),
+          new Promise(resolve => setTimeout(() => resolve(false), 2500))]) : false;
     const membership = rpc('can_view_employee_org_chart').catch(() => false);
     const capabilitiesResolved = await resolveCapabilityContext();
     await loadManagerModules();
     current.can_view_sites = (await siteAccess) === true;
     current.can_view_org_chart = (await membership) === true;
+    current.can_manage_shop_prices = (await shopAccess) === true;
     showManagerModuleStatus();
     document.dispatchEvent(new CustomEvent('taejang-app-ready', { detail: { route: route.code, label: route.label, capabilitiesResolved } }));
     // #501 is released separately. Show this only after its route is available.

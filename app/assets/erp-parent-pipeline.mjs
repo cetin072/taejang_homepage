@@ -234,6 +234,9 @@ function loadStyle() {
 
 async function rpc(name, params) { return window.TaejangApp.rpc(name, params); }
 
+// 쇼핑몰 가격 화면이 같은 표시 요소를 재사용한다. 상태와 데이터는 공유하지 않는다.
+export { el, button, field, input, area, select, segments, loadStyle };
+
 export async function mountParentPipeline(container) {
   loadStyle();
   root = el('section', { class:'dashboard-section ppl', 'aria-label':'모회사 유치 현황' });

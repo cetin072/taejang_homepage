@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261224-shop-price', date:'2026-12-24', title:'쇼핑몰 가격 화면', roles:['operations_manager','logistics_lead'],
+    summary:'매출·정산관리의 쇼핑몰 가격에서 상품별 매입가·경쟁가·마진을 보고 고칠 상품을 고르세요. 먼저 스마트스토어 상품목록 CSV를 가져오고 매입가를 표에서 복사해 붙여넣습니다. 손실 상품과 내릴 수 있는 상품을 누르면 권장가가 나옵니다. 이 화면은 판단과 기록만 하며 네이버 가격을 바꾸지 않습니다. 스마트스토어에서 직접 고친 뒤 ‘네이버에 반영함’을 남겨 주세요. 운영총괄과 물류팀장만 사용할 수 있습니다.',
+    menu:'shop.prices', menuLabel:'쇼핑몰 가격'
+  },
+  {
     key:'20261224-parent-access', date:'2026-12-24', title:'모회사 유치 현황을 볼 사람 지정', roles:['operations_manager'],
     summary:'모회사 유치 현황 위쪽의 ‘볼 사람 지정’에서 직원을 골라 이 메뉴를 보여 줄 수 있습니다. ‘보기만’은 조회만, ‘기록까지’는 활동·협의·단계·일정·회사 정보·자료 저장까지 할 수 있습니다. 보상 약정, 매출·정산, 월간 용역 서류 등재, 영업자 등록과 연결은 지정해도 열리지 않습니다. 해제하면 바로 볼 수 없습니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'
