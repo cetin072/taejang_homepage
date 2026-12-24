@@ -69,7 +69,7 @@ async function run(width, height) {
 
     const crm = server.base + '?view=crm.parent_pipeline';
     await page.goto(crm);
-    await press(page.locator('[data-company="' + company.id + '"]'));
+    await press(page.locator('[data-company="' + company.id + '"] .ppl-pick'));
     const workspace = page.locator('.ppl-panel');
     const compensation = workspace.locator('.ppl-switch [data-tab=compensation]');
     await compensation.waitFor();
@@ -77,10 +77,9 @@ async function run(width, height) {
     assert.equal(await button('영업자·보상 약정',workspace).count(),0);
     await shot('company');
     await press(workspace.locator('.ppl-more > summary'));
-    await press(button('상세 보기',workspace));
+    await press(button('단계별 근거',workspace));
     const dialog = page.locator('dialog[open]');
-    const open = button('영업자·보상 약정', dialog);
-    await open.waitFor();
+    await dialog.getByText(/^산입 시작 · /).waitFor();
     await shot('company-detail');
     await press(button('닫기',dialog));
     await press(compensation);

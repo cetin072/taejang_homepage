@@ -9,6 +9,11 @@ export async function applyParentCrm(db) {
   await db.raw(readFileSync('supabase/migrations/20261222083201_erp_parent_crm_v2.sql', 'utf8'));
   await db.raw(readFileSync('supabase/migrations/20261222150546_erp_parent_activity_expected_revision.sql', 'utf8'));
 }
+export const STAGE_MIGRATIONS=['supabase/migrations/20261223053000_erp_parent_activity_results.sql',
+  'supabase/migrations/20261224030000_erp_parent_stage_steps.sql'];
+export async function applyStageSteps(db) {
+  for (const file of STAGE_MIGRATIONS) await db.raw(readFileSync(file, 'utf8'));
+}
 // register:false stops before the monthly-register migration for before/after comparison.
 export async function createParentDatabase({ register = true } = {}) {
   const db = new PGlite();

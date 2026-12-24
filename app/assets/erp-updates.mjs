@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261224-parent-stages', date:'2026-12-24', title:'모회사 진행표 7단계와 바로 변경', roles:['operations_manager'],
+    summary:'진행표가 접촉, 제안·협의, 구두 확정, 계약, 출자금, 주주명부, 산입 시작의 7단계로 바뀌었습니다. 동그라미를 누르면 단계를 바로 바꿀 수 있습니다. 활동을 기록할 때 이번 결과를 고르면 진행 상태가 반영되며, 메일·자료 전달은 결과를 꼭 골라야 합니다. 날인·입금·등재·산입 확인은 단계 창에서 날짜와 근거를 직접 입력하세요. 이미 계약서를 보낸 회사는 계약 단계에서 초안 발송·문구 조율·최종안 합의 중 하나를 골라 주세요.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'
+  },
+  {
     key:'20261223-parent-compensation', date:'2026-12-23', title:'모회사 영업자·보상 약정 검토', roles:['operations_manager'],
     summary:'회사 상세에서 영업자별 역할과 배분 근거를 확인하세요. 매출·정산에서는 해당 용역월의 실제 수금과 지급 이력을 대조하세요. 주식대금은 제외하며 시뮬레이션 금액은 지급 승인이나 송금 근거로 쓸 수 없습니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'

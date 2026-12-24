@@ -1,7 +1,7 @@
 ﻿// In-memory PGlite only. No environment variables, HTTP clients or hosted database.
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { createParentDatabase, OPS, LEAD } from './erp-parent-pipeline-db.mjs';
+import { applyStageSteps, createParentDatabase, OPS, LEAD } from './erp-parent-pipeline-db.mjs';
 
 export { OPS, LEAD };
 export const WORKER = '10000000-0000-4000-8000-000000000002';
@@ -22,6 +22,7 @@ export async function createCompensationDatabase({ compensation = true } = {}) {
       await db.raw(sql);
       const serviceRefund = '20261223023655_erp_service_refund.sql';
       if (existsSync(dir + serviceRefund)) await apply(serviceRefund);
+      await applyStageSteps(db);
     }
     await db.raw(`
       insert into public.roles(code,name) values ('general_worker','Synthetic Worker');

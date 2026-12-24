@@ -108,7 +108,7 @@ try {
   await page.getByText(`등재됨 · ${month(1)}부터`).waitFor();
   assert.equal(await page.getByRole('button', { name:'가상나 주식회사 월간 용역 서류에 등재' }).count(), 0);
   await page.locator(`[data-company="${b}"] [data-stage=payment]`).click();
-  assert.deepEqual(await dialog.getByLabel('상태').locator('option').allInnerTexts(), ['확인됨 · 입금 확인']);
+  assert.deepEqual(await dialog.locator('[name=state]').evaluateAll(nodes => nodes.map(n => n.value)), ['confirmed']);
   await dialog.getByRole('button', { name:'닫기' }).click();
   for (const width of [390, 320, 1440]) {
     await page.setViewportSize({ width, height:900 });

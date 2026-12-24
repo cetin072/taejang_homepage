@@ -55,7 +55,9 @@ export async function mountMaterials(container, company, context) {
   const actions = (...children) => el('div', { class:'ppl-actions' }, ...children);
   const link = (text, href) => el('a', { text, href, target:'_blank', rel:'noopener noreferrer' });
   const notice = el('div', { role:'status' });
-  const recommended = (templates.find(([key]) => company.stages?.[key]?.state !== 'confirmed') || templates.at(-1))[1];
+  // 확인된 가장 앞선 단계의 다음 문서를 권한다. 건너뛴 이전 단계의 자료로 되돌아가지 않는다.
+  const reached = templates.findLastIndex(([key]) => company.stages?.[key]?.state === 'confirmed');
+  const recommended = templates[Math.min(reached + 1, templates.length - 1)][1];
   let revision, savedDraft, editor, busy = false;
   let pending, remember, conflict;
   const observer = new MutationObserver(records => {
