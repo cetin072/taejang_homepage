@@ -46,6 +46,14 @@ jobs:
           node-version: 24
       - name: Verify fixed-slot release regressions
         run: node --test tests/scheduled-netlify-release.test.mjs
+      # Search engines are told about changed pages only after a confirmed publication.
+      # Both notification steps may fail without affecting the release.
+      - name: Save the public sitemaps before release
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          curl -fsS --max-time 20 https://taejang.co.kr/sitemap.xml -o "$RUNNER_TEMP/sitemap-before.xml"
+          curl -fsS --max-time 20 https://taejang.co.kr/sitemap-promotions.xml -o "$RUNNER_TEMP/sitemap-promotions-before.xml"
       - name: Check main and request one scheduled or explicitly requested Git build
         env:
           RELEASE_ACTION: ${{ inputs.action }}
@@ -55,6 +63,16 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ (github.event_name == 'schedule' || (inputs.action == 'deploy-now' && github.ref == 'refs/heads/main')) && secrets.SUPABASE_ACCESS_TOKEN || '' }}
           PRODUCTION_SUPABASE_PROJECT_REF: jgsxpdflgkqroecfjzxq
         run: node scripts/scheduled-netlify-release.mjs check deployment/release-policy.json
+      - name: Notify search engines of changed pages
+        if: success() && (github.event_name == 'schedule' || inputs.action == 'deploy-now')
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          if [ "$(jq -r .status "$RUNNER_TEMP/production-release-result.json")" != PUBLISHED ]; then
+            echo 'No new publication; nothing to submit.'
+            exit 0
+          fi
+          node tools/indexnow.mjs "$RUNNER_TEMP/sitemap-before.xml" "$RUNNER_TEMP/sitemap-promotions-before.xml"
       - name: Retain check result
         if: always()
         uses: actions/upload-artifact@v4

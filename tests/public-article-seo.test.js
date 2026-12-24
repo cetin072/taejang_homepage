@@ -82,6 +82,7 @@ test('published activity and workplace stories are crawlable without JS', () => 
     const { products, productPath } = require('../assets/js/resources-catalog.js');
     const hub = readFileSync(path.join(dist, 'resources.html'), 'utf8');
     assert.ok(products.length >= 17);
+    const titles = new Set(), descriptions = new Set(), stories = new Set();
     for (const item of products) {
       const route = productPath(item);
       const html = readFileSync(path.join(dist, route + '.html'), 'utf8');
@@ -98,8 +99,20 @@ test('published activity and workplace stories are crawlable without JS', () => 
           assert.ok(html.includes('id="class-' + id + '"'), route + ' explains ' + id);
         for (const other of products.filter(x => x.cat === '클래스' && x !== item))
           assert.ok(html.includes('href="' + productPath(other) + '"'), 'classes can be compared');
-        for (const [, file] of html.matchAll(/<img src="(\/[^"]+)"/g)) assert.ok(existsSync(path.join(dist, file)), file);
       }
+      const title = html.match(/<title>(.*?)<\/title>/)[1];
+      const description = html.match(/<meta name="description" content="([^"]+)"/)[1];
+      titles.add(title);
+      descriptions.add(description);
+      assert.ok(description.length >= 80 && description.length <= 160, route + ' description length ' + description.length);
+      const story = html.split('<div class="class-body">')[1].split('<div class="catalog class-more">')[0]
+        .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      stories.add(story);
+      assert.ok(story.length >= 600, route + ' explains the product itself: ' + story.length);
+      const gallery = html.split('<div class="class-photos">')[1].split('<div class="class-side">')[0];
+      assert.ok([...gallery.matchAll(/<img [^>]*alt="([^"]*)"/g)].every(match => match[1].length > 5), route + ' describes its photos');
+      if (item.story) for (const id of ['faq', 'related']) assert.ok(html.includes('id="class-' + id + '"'), route + ' has ' + id);
+      for (const [, file] of html.matchAll(/<img src="(\/[^"]+)"/g)) assert.ok(existsSync(path.join(dist, file)), file);
       const graph = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1])['@graph'];
       const entity = graph.find(node => ['Product', 'Service'].includes(node['@type']));
       assert.equal(entity.url, url);
@@ -108,8 +121,34 @@ test('published activity and workplace stories are crawlable without JS', () => 
         assert.equal(entity.offers.price, item.price);
         assert.equal(entity.offers.priceCurrency, 'KRW');
         assert.ok(html.includes(item.price.toLocaleString('ko-KR') + '원'));
-      }
+      } else if (item.price) {
+        assert.deepEqual(entity.offers, { '@type': 'Offer', price: item.price, priceCurrency: 'KRW', url });
+        assert.ok(entity.provider);
+      } else assert.equal(entity.offers, undefined, 'unconfirmed prices stay out of structured data');
     }
+    for (const values of [titles, descriptions, stories]) assert.equal(values.size, products.length, 'product pages are distinct');
+
+    const home = readFileSync(path.join(dist, 'index.html'), 'utf8');
+    const tiles = home.match(/<section class="section home-classes"[\s\S]*?<\/section>/)[0];
+    const lessons = products.filter(item => item.cat === '클래스');
+    assert.deepEqual([...tiles.matchAll(/<li><a href="([^"]+)"/g)].map(match => match[1]), lessons.map(productPath));
+    for (const [i, tile] of tiles.split('<li>').slice(1).entries()) {
+      const item = lessons[i];
+      for (const text of [item.name, item.guide.take, item.guide.time, item.price ? item.price.toLocaleString('ko-KR') + '원' : '수강료 문의'])
+        assert.ok(tile.includes(text), item.id + ' home tile: ' + text);
+      assert.match(tile, /<img [^>]*width="960" height="640" loading="lazy"/);
+    }
+    assert.match(tiles, /href="\/resources"/);
+    const styles = home.match(/href="\/(assets\/css\/home-[0-9a-f]+\.css)"/)[1];
+    assert.match(readFileSync(path.join(dist, styles), 'utf8'), /\.home-class-grid/, 'tile styles survive home style bundling');
+    const llms = readFileSync(path.join(dist, 'llms.txt'), 'utf8');
+    for (const route of ['/resources', '/terrarium', '/minhwa-gallery', '/new-zealand-salt',
+      ...['forest', 'flower', 'series', 'art', 'kit', 'craft', 'team', 'group'].map(id => '/products/' + id)]) {
+      assert.ok(llms.includes('(https://taejang.co.kr' + route + ')'), 'llms.txt lists ' + route);
+      assert.ok(existsSync(path.join(dist, route + '.html')), route);
+    }
+    for (const id of ['forest', 'series', 'kit'])
+      assert.ok(llms.split('\n').find(line => line.includes('/products/' + id + ')')).includes(products.find(x => x.id === id).price.toLocaleString('ko-KR') + '원'));
     assert.equal((map.match(/<url>/g) || []).length, publicPages.length + approved.length + products.length,
       'Sitemap includes one generated URL for each approved article and catalog detail');
     const redirects = readFileSync(path.join(dist, '_redirects'), 'utf8').trim().split(/\r?\n/);
