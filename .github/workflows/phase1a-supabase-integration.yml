@@ -86,13 +86,19 @@ jobs:
           node tests/erp-parent-pipeline-isolated.mjs
           node tests/erp-parent-crm-isolated.mjs
           node tests/erp-parent-materials-isolated.mjs
-          node --test tests/erp-parent-pipeline-ui.mjs tests/erp-parent-discovery.test.mjs
+          node tests/erp-parent-topics-isolated.mjs
+          node tests/erp-parent-quick-isolated.mjs
+          node tests/erp-parent-access-isolated.mjs
+          node --test tests/erp-parent-pipeline-ui.mjs
           CHROME_PATH=$(command -v google-chrome) node tests/erp-parent-pipeline-browser.mjs
           CHROME_PATH=$(command -v google-chrome) node tests/erp-parent-materials-browser.mjs
           node tests/erp-parent-register-isolated.mjs
           CHROME_PATH=$(command -v google-chrome) node tests/erp-parent-register-browser.mjs
           node tests/erp-parent-compensation-isolated.mjs
           CHROME_PATH=$(command -v google-chrome) node tests/erp-parent-compensation-browser.mjs
+          CHROME_PATH=$(command -v google-chrome) node tests/erp-parent-topics-browser.mjs
+          CHROME_PATH=$(command -v google-chrome) node tests/erp-parent-quick-browser.mjs
+          CHROME_PATH=$(command -v google-chrome) node tests/erp-parent-access-browser.mjs
 
       - name: Test ERP persisted workflows and PC mobile UI in isolated PostgreSQL
         if: steps.scope.outputs.sales == 'true'

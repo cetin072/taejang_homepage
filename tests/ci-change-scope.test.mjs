@@ -202,7 +202,10 @@ test('CRM tests and dependencies select their actual consumers in both direction
   for (const file of ['tests/erp-parent-pipeline-ui.mjs', 'tests/erp-parent-crm-isolated.mjs',
     'tests/erp-parent-pipeline-isolated.mjs', 'tests/helpers/erp-parent-browser-server.mjs',
     'tests/erp-parent-register-isolated.mjs', 'tests/erp-parent-register-browser.mjs',
-    'app/assets/erp-parent-discovery.mjs', 'tests/erp-parent-discovery.test.mjs']) {
+    'app/assets/erp-parent-topics.mjs', 'app/assets/erp-parent-agents.mjs', 'app/assets/erp-parent-quick.mjs',
+    'app/assets/erp-parent-access.mjs', 'tests/erp-parent-access-isolated.mjs', 'tests/erp-parent-access-browser.mjs',
+    'tests/erp-parent-topics-isolated.mjs', 'tests/erp-parent-topics-browser.mjs',
+    'tests/erp-parent-quick-isolated.mjs', 'tests/erp-parent-quick-browser.mjs']) {
     const plan = validationPlan([file]);
     assert.equal(plan.scope, 'targeted', file);
     assert.deepEqual(plan.groups, ['parent_crm'], file);
@@ -243,19 +246,19 @@ test('the shop price screen and the parent pipeline it reuses select the same ch
     assert.deepEqual(Object.keys(plan.flags).filter(key => plan.flags[key]).sort(), ['parent_crm', 'platform'], file);
     assert.deepEqual(selectBrowserChecks([file]), [], file);
   }
-  assert.equal(validationPlan(['supabase/migrations/20261224080000_shop_price.sql']).scope, 'full');
+  assert.equal(validationPlan(['supabase/migrations/20261224190000_shop_price.sql']).scope, 'full');
   const yaml = readFileSync(new URL('../.github/workflows/phase1a-supabase-integration.yml', import.meta.url), 'utf8');
   const step = yaml.split(/^      - /m).find(block => block.startsWith('name: Verify shop price'));
   for (const command of ['core.test', 'isolated', 'browser']) assert.ok(step.includes('tests/erp-shop-price-' + command + '.mjs'), command);
 });
 
-test('CRM workflow runs the isolated database, browser, registration and discovery commands', () => {
+test('CRM workflow runs the isolated database, browser, registration and negotiation commands', () => {
   const yaml = readFileSync(new URL('../.github/workflows/phase1a-supabase-integration.yml', import.meta.url), 'utf8');
   const steps = yaml.split(/^      - /m);
   const crm = steps.find(step => step.startsWith('name: Verify parent CRM'));
   assert.match(crm, /^ +node tests\/erp-parent-materials-isolated\.mjs\r?$/m);
   assert.match(crm, /^ +CHROME_PATH=\$\(command -v google-chrome\) node tests\/erp-parent-materials-browser\.mjs\r?$/m);
-  for (const command of ['pipeline-isolated','crm-isolated','pipeline-ui','discovery.test','pipeline-browser','register-isolated','register-browser']) {
+  for (const command of ['pipeline-isolated','crm-isolated','pipeline-ui','topics-isolated','topics-browser','access-isolated','access-browser','pipeline-browser','register-isolated','register-browser']) {
     assert.ok(crm.includes('tests/erp-parent-' + command + '.mjs'), command);
   }
   assert.doesNotMatch(crm, /erp-product|general-quotation|erp-sales-browser/);

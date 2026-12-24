@@ -25,7 +25,7 @@ ${styles.map(href => `<link rel="stylesheet" href="${href}">`).join('')}</head>
 window.fixtureActor=new URLSearchParams(location.search).get('actor')||'ops';window.fixtureErrors=[];window.addEventListener('error',e=>fixtureErrors.push(e.message));
 const ops=()=>fixtureActor==='ops';const role=()=>ops()?'operations_manager':'promotion_lead';const caps=${JSON.stringify(caps)};
 window.TaejangApp={getSession:()=>({user:{id:fixtureActor}}),hasCapabilityContract:()=>true,can:c=>ops()&&caps.includes(c),getRoute:role,getActualRoute:role,getActualRoles:()=>[role()],getEffectiveRoles:()=>[role()],getAccessContext:()=>({role_simulation:null}),getContext:()=>({display_name:'격리 검수 · 합성 사용자'}),
-rpc:async(name,params={})=>{if(!/^(erp_sales_(parent_|bootstrap|service_month)|monthly_)/.test(name))return {};const fail=window.fixtureFailNext;if(/_save|_record|_register/.test(name))window.fixtureFailNext=false;const r=await fetch('/fixture-rpc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,params,actor:fixtureActor,fail:fail&&!name.endsWith('_list')})});const d=await r.json();if(!r.ok)throw new Error(d.message);return d;}};
+rpc:async(name,params={})=>{if(!/^(erp_sales_(parent_|bootstrap|service_month|save_master)|monthly_)|^get_my_menu_authority$/.test(name))return {};const fail=window.fixtureFailNext;if(/_save|_record|_register/.test(name))window.fixtureFailNext=false;const r=await fetch('/fixture-rpc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,params,actor:fixtureActor,fail:fail&&!name.endsWith('_list')})});const d=await r.json();if(!r.ok)throw new Error(d.message);return d;}};
 window.TaejangMenuAuthority={allowed:(k,f)=>f,beforeOpen:async(k,f)=>f,delegated:()=>false,hasDelegatedMenus:()=>false};
 </script><script src="/app/assets/platform-navigation-registry.js"></script><script src="/app/assets/dashboard-shell.js"></script><script src="/app/assets/role-navigation-priority.js"></script>${scripts}
 <script>document.dispatchEvent(new CustomEvent('taejang-app-ready',{detail:{route:role(),label:'격리 검수'}}));</script></body></html>`;
@@ -37,7 +37,10 @@ window.TaejangMenuAuthority={allowed:(k,f)=>f,beforeOpen:async(k,f)=>f,delegated
         let body = ''; for await (const part of req) body += part;
         const input = JSON.parse(body);
         if (input.fail) { res.writeHead(503, { 'content-type':'application/json' }); res.end('{"message":"synthetic network failure"}'); return; }
-        const data = stubs[input.name] ?? await db.rpc(input.name, input.params, { actor:input.actor === 'ops' ? OPS : LEAD });
+        const actor = input.actor === 'ops' ? OPS : LEAD;
+        const data = stubs[input.name] ?? (input.name === 'get_my_menu_authority'
+          ? (await db.as(actor, 'authenticated', 'select public.get_my_menu_authority() as result'))[0].result
+          : await db.rpc(input.name, input.params, { actor }));
         res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(data)); return;
       }
       if (url.pathname === '/app/') { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end(html); return; }
