@@ -1,0 +1,231 @@
+// 회사에 연결한 등록 영업자와 영업자별 회사 묶음. 연결은 담당 표시이며 보상 지급을 확정하지 않는다.
+const ROLES = { referral:'소개', sales:'유치', management:'관리' };
+const LABELS = { ...ROLES, support:'지원', renewal:'갱신' };
+const SOURCES = { company:'회사 연결', ledger:'거래처 원장', agreement:'약정' };
+const LEDGER = ' (거래처 원장)';
+
+// 회사 연결, 거래처 원장 담당, 약정 참여를 한 회사로 합치고 출처는 역할마다 남긴다.
+export function agentCompanies(agentId, overview, items, today, groupOf) {
+  const rows = new Map();
+  function company(prospectId, name) {
+    const key = prospectId || 'party:' + name;
+    if (!rows.has(key)) {
+      const item = items.find(i => i.id === prospectId) || null;
+      rows.set(key, { item, name:item?.name || name, group:item ? groupOf(item) : null, roles:[], agreement:'', open:false });
+    }
+    return rows.get(key);
+  }
+  function add(row, role, source, open) {
+    let entry = row.roles.find(r => r.role === role && r.open === open);
+    if (!entry) row.roles.push(entry = { role, open, sources:[] });
+    if (!entry.sources.includes(source)) entry.sources.push(source);
+    row.open ||= open;
+  }
+  for (const link of overview.links) {
+    if (link.agent_id === agentId) add(company(link.prospect_id, link.party_name), link.role, link.source, !link.ends_on || link.ends_on > today);
+  }
+  for (const deal of overview.agreements) {
+    if (deal.agent_id !== agentId) continue;
+    const row = company(deal.prospect_id);
+    if (row.agreement !== 'approved') row.agreement = deal.status;
+    for (const role of deal.roles || []) add(row, role, 'agreement', true);
+  }
+  const rank = row => !row.open ? 3 : ['active','mail'].includes(row.group) ? 0 : row.group === null ? 1 : 2;
+  return [...rows.values()].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'ko'));
+}
+
+export function agentCounts(companies) {
+  const has = (row, roles) => row.roles.some(r => r.open && roles.includes(r.role));
+  return {
+    acquiring:companies.filter(row => ['active','mail'].includes(row.group) && has(row, ['referral','sales','support'])).length,
+    managing:companies.filter(row => has(row, ['management','renewal'])).length
+  };
+}
+
+const roleText = ({ role, sources }) => LABELS[role] + (sources.length > 1 || sources[0] !== 'company'
+  ? ` (${sources.map(source => SOURCES[source]).join('·')})` : '');
+
+export function peopleSection(detail, { el, button, canWrite, openAssign }) {
+  const item = detail.prospect;
+  const linked = role => detail.assignments.filter(a => !a.ends_on && a.role === role).map(a => a.name);
+  const ledger = relationship => detail.ledger_assignments.filter(a => !a.ends_on && a.relationship === relationship).map(a => a.name);
+  const merged = (role, relationship) => {
+    const own = linked(role);
+    return [...own, ...ledger(relationship).filter(name => !own.includes(name)).map(name => name + LEDGER)].join(', ');
+  };
+  const referral = linked('referral');
+  const text = item.referrer?.trim();
+  const introduced = [...referral, text && !referral.includes(text) && text + ' (미연결)'].filter(Boolean).join(', ');
+  const same = canWrite && !detail.assignments.some(a => !a.ends_on && a.role === 'referral' && a.agent_id === detail.referrer_agent?.id)
+    && detail.referrer_agent;
+  const row = (label, value, blank) => (value || blank) && el('div', {}, el('dt', { text:label }),
+    el('dd', { class:value ? '' : 'is-blank', text:value || blank }));
+  return el('section', { class:'ppl-people', 'aria-label':'사람' },
+    el('dl', {}, row('태장 실무 담당', item.owner, '미정'), row('상대 실무자', item.counterpart, '미정'), row('소개', introduced),
+      row('유치 영업자', merged('sales','acquisition'), '미연결'),
+      row('관리 영업자', merged('management','management'), item.document_company_id && '미연결'),
+      row('지원', ledger('support').map(name => name + LEDGER).join(', '))),
+    canWrite && button('영업자 연결', () => openAssign(), { kind:'ppl-link' }),
+    same && el('p', { class:'ppl-hint' }, '소개자와 이름이 같은 등록 영업자가 있습니다. ',
+      button(`${same.name} 소개로 연결`, () => openAssign({ agent_id:same.id, role:'referral' }), { kind:'ppl-link' })));
+}
+
+export async function openAssign(item, preset, ui) {
+  const { el, button, field, input, area, select, segments, form, openDialog, rpc, today, existing, after } = ui;
+  const body = el('div', {}, el('p', { role:'status', text:'영업자를 불러오는 중…' }));
+  openDialog(item.name + ' · 영업자 연결', body);
+  let overview, detail;
+  try {
+    [overview, detail] = await Promise.all([rpc('erp_sales_parent_agents', {}), rpc('erp_sales_parent_detail', { p_id:item.id })]);
+  } catch {
+    if (body.isConnected) body.replaceChildren(el('p', { role:'alert', text:'영업자를 불러오지 못했습니다.' }),
+      button('다시 시도', () => openAssign(item, preset, ui)));
+    return;
+  }
+  if (!body.isConnected) return;
+  const id = crypto.randomUUID();
+  const agent = select('agent_id', [['','영업자 선택'], ...overview.agents.filter(a => a.active).map(a => [a.id, a.name]),
+    ['new','+ 새 영업자 등록 후 연결']], preset?.agent_id || '');
+  agent.required = true;
+  const name = input({ name:'name', maxlength:60, autocomplete:'off' });
+  const nameField = field('새 영업자 이름', name, true);
+  function sync() {
+    const on = agent.value === 'new';
+    nameField.hidden = name.disabled = !on;
+    name.required = on;
+  }
+  agent.addEventListener('change', sync);
+  sync();
+  const roles = segments('역할', 'role', Object.entries(ROLES), preset?.role || (existing ? 'management' : 'sales'));
+  const referrer = detail.prospect.referrer?.trim();
+  const register = referrer && !overview.agents.some(a => a.name.trim() === referrer) && el('p', { class:'ppl-hint is-wide' },
+    `소개자 ‘${referrer}’ 이름의 등록 영업자가 없습니다. 같은 사람이 다른 이름으로 등록돼 있는지 먼저 확인하세요. `,
+    button('등록 후 연결', () => {
+      agent.value = 'new';
+      sync();
+      name.value = referrer.slice(0, 60);
+      roles.querySelector('[value=referral]').checked = true;
+      agent.dispatchEvent(new Event('input', { bubbles:true }));
+    }, { class:'ppl-log' }));
+
+  function endLink(link) {
+    openDialog(`${item.name} · ${link.name} ${ROLES[link.role]} 종료`,
+      el('p', { class:'ppl-hint', text:'연결 이력은 남습니다. 약정과 거래처 원장의 담당은 바뀌지 않습니다.' }),
+      form('종료 저장', [field('종료일', input({ type:'date', name:'on', required:true, min:link.starts_on, max:today, value:today }))],
+        async values => {
+          await rpc('erp_sales_parent_end_assignment', { p_id:link.id, p_on:values.on });
+          return `종료했습니다 · ${link.name} ${ROLES[link.role]}`;
+        }, null, after));
+  }
+  const row = link => el('li', {}, el('span', {}, el('strong', { text:`${ROLES[link.role]} · ${link.name}` }),
+    el('small', { text:[`${link.starts_on} ~ ${link.ends_on || '진행 중'}`, link.memo].filter(Boolean).join(' · ') })),
+    !link.ends_on && button('종료', () => endLink(link), { class:'ppl-log', 'aria-label':`${link.name} ${ROLES[link.role]} 종료` }));
+  const open = detail.assignments.filter(a => !a.ends_on);
+  const ended = detail.assignments.filter(a => a.ends_on);
+  let created;
+  body.replaceChildren(...[
+    open.length > 0 && el('ul', { class:'agt-links' }, ...open.map(row)),
+    ended.length > 0 && el('details', {}, el('summary', { text:`종료한 연결 ${ended.length}건` }), el('ul', { class:'agt-links' }, ...ended.map(row))),
+    form('연결 저장', [register, field('등록 영업자', agent, true), nameField, roles,
+      field('시작일', input({ type:'date', name:'starts_on', required:true, max:today, value:today })),
+      field('메모 (선택)', area({ name:'memo', rows:2, maxlength:500 }), true),
+      el('p', { class:'ppl-hint is-wide', text:'담당을 표시하는 연결입니다. 보상은 약정을 승인하고 정산해야 확정됩니다.' })].filter(Boolean),
+    async values => {
+      let agentId = values.agent_id;
+      if (agentId === 'new') {
+        const title = values.name.trim();
+        if (created?.name !== title) {
+          // 응답을 놓친 등록을 다시 만들지 않도록 최신 명단과 먼저 대조한다.
+          await requireNewName(rpc, title);
+          created = await rpc('erp_sales_save_master', { p_kind:'agent', p_data:{ name:title } });
+        }
+        agentId = created.id;
+      }
+      await rpc('erp_sales_parent_assign', { p_id:id, p_prospect_id:item.id,
+        p_data:{ agent_id:agentId, role:values.role, starts_on:values.starts_on, memo:values.memo } });
+      return `연결했습니다 · ${item.name} · ${ROLES[values.role]}`;
+    }, null, after)].filter(Boolean));
+}
+
+async function requireNewName(rpc, name, own) {
+  const { agents } = await rpc('erp_sales_parent_agents', {});
+  if (agents.some(a => a.id !== own && a.name.trim() === name)) throw new Error('ERP_PARENT_AGENT_EXISTS');
+}
+
+export async function openAgents(selected, ui) {
+  const { el, button, field, input, area, form, openDialog, rpc, today, items, canWrite, groupOf, stageText, dateText,
+    openCompany, openAgreements, reopen } = ui;
+  const body = el('div', { class:'agt' }, el('p', { role:'status', text:'영업자 현황을 불러오는 중…' }));
+  openDialog('영업자 현황', body);
+  body.closest('dialog').classList.add('is-large');
+  let overview;
+  try { overview = await rpc('erp_sales_parent_agents', {}); }
+  catch {
+    if (body.isConnected) body.replaceChildren(el('p', { role:'alert', text:'영업자 현황을 불러오지 못했습니다.' }),
+      button('다시 시도', () => openAgents(selected, ui)));
+    return;
+  }
+  if (!body.isConnected) return;
+  const companies = agent => agentCompanies(agent.id, overview, items, today, groupOf);
+  const recent = agent => '최근 활동 ' + (agent.last_activity_at
+    ? dateText(new Date(agent.last_activity_at).toLocaleDateString('en-CA', { timeZone:'Asia/Seoul' })) : '기록 없음');
+  const show = (...nodes) => { body.replaceChildren(...nodes.filter(Boolean)); body.closest('dialog').scrollTop = 0; };
+  const tools = (...nodes) => el('div', { class:'ppl-actions' }, ...nodes);
+
+  function edit(agent) {
+    const base = agent || { name:'', phone:'', memo:'' };
+    openDialog(agent ? agent.name + ' · 영업자 수정' : '영업자 등록', form('저장', [
+      field('이름', input({ name:'name', required:true, maxlength:60, value:base.name })),
+      field('연락처', input({ name:'phone', maxlength:40, value:base.phone })),
+      field('메모', area({ name:'memo', rows:3, maxlength:2000 }, base.memo), true),
+      agent && el('label', { class:'is-wide' }, input({ type:'checkbox', name:'active', checked:agent.active }), ' 활동 중인 영업자')
+    ].filter(Boolean), async values => {
+      const name = values.name.trim();
+      if (name !== agent?.name) await requireNewName(rpc, name, agent?.id);
+      await rpc('erp_sales_save_master', { p_kind:'agent', p_id:agent?.id ?? null, p_revision:agent?.revision ?? 0,
+        p_data:{ name, phone:values.phone, memo:values.memo, active:agent ? values.active === 'on' : true } });
+      return `저장했습니다 · ${name}`;
+    }, null, () => reopen(agent?.id)));
+  }
+
+  function list() {
+    show(tools(canWrite && button('영업자 등록', () => edit(null)), openAgreements && button('약정 찾기', () => openAgreements())),
+      overview.agents.length ? el('ul', { class:'agt-list' }, ...overview.agents.map(agent => {
+        const count = agentCounts(companies(agent));
+        return el('li', {}, el('button', { type:'button', class:'agt-row', 'data-agent':agent.id, onclick:() => detail(agent) },
+          el('b', { text:agent.name + (agent.active ? '' : ' · 비활성') }),
+          el('span', {}, '유치 중 ', el('strong', { text:count.acquiring + '곳' })),
+          el('span', {}, '모회사 관리 ', el('strong', { text:count.managing + '곳' })),
+          el('small', { text:recent(agent) })));
+      })) : el('p', { class:'ppl-empty', text:'등록한 영업자가 없습니다.' }),
+      el('p', { class:'ppl-hint', text:'회사에 연결한 영업자와 거래처 원장의 담당, 약정 참여를 함께 셉니다. 최근 활동은 활동 기록의 수행자 이름이 같을 때만 표시합니다.' }));
+  }
+
+  function detail(agent) {
+    const all = companies(agent);
+    const count = agentCounts(all);
+    function row(company) {
+      const { item } = company;
+      const next = item && [item.next_action_on && dateText(item.next_action_on), item.next_action].filter(Boolean).join(' · ');
+      return el('li', {}, el(item ? 'button' : 'div', { ...(item && { type:'button', onclick:() => openCompany(item) }), class:'agt-row agt-company' },
+        el('b', { text:company.name }),
+        el('span', { text:company.roles.filter(r => r.open === company.open).map(roleText).join(', ') }),
+        el('span', { class:'ppl-badges' }, el('span', { class:'ppl-badge', text:item ? stageText(item) : '유치 현황에 없는 거래처' }),
+          el('span', { class:'ppl-badge' + (company.agreement === 'approved' ? ' is-done' : ''),
+            text:{ approved:'약정 승인', draft:'약정 초안' }[company.agreement] || '약정 없음' })),
+        el('small', { text:'다음 · ' + (next || '없음') })));
+    }
+    const open = all.filter(company => company.open);
+    const ended = all.filter(company => !company.open);
+    const heading = el('h4', { tabindex:'-1', text:agent.name });
+    show(tools(button('← 영업자 목록', list), canWrite && button('영업자 수정', () => edit(agent))), heading,
+      el('p', { class:'ppl-hint', text:`유치 중 ${count.acquiring}곳 · 모회사 관리 ${count.managing}곳 · ${recent(agent)}` }),
+      open.length ? el('ul', { class:'agt-list' }, ...open.map(row))
+        : el('p', { class:'ppl-empty', text:'연결한 회사가 없습니다. 회사 화면의 ‘영업자 연결’에서 추가하세요.' }),
+      ended.length > 0 && el('details', {}, el('summary', { text:`지난 연결 ${ended.length}곳` }), el('ul', { class:'agt-list' }, ...ended.map(row))),
+      el('p', { class:'ppl-hint', text:'연결만으로 보상이 확정되지 않습니다. 금액은 회사의 보상 약정에서 확인하세요.' }));
+    heading.focus({ preventScroll:true });
+  }
+  const agent = overview.agents.find(a => a.id === selected);
+  if (agent) detail(agent); else list();
+}

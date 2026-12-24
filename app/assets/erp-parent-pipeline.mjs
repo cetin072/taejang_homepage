@@ -1,4 +1,7 @@
 // 모회사 유치 현황. 권한과 입력 검증은 erp_sales_parent_* RPC가 최종 책임진다.
+import { SIDES, STATES, agreedNote, negotiationView, openLink, openRecord, openSettle, sortTopics } from './erp-parent-topics.mjs';
+import { openAgents, openAssign, peopleSection } from './erp-parent-agents.mjs';
+
 // now는 배지에 쓰는 진행 중 표현이다.
 export const STAGES = Object.freeze([
   { key:'contact', label:'접촉', now:'연락 시도', progress:'연락 시도', confirmed:'담당자와 대화함' },
@@ -146,6 +149,13 @@ const ERRORS = Object.freeze({
   ERP_PARENT_START_PAST:'시작 월은 이번 달부터 선택할 수 있습니다.',
   ERP_PARENT_MONTH_LOCKED:'시작 월 이후에 확정했거나 발송이 진행된 서류가 있습니다. 그다음 달부터 선택해 주세요.',
   ERP_PARENT_REGISTER_INVALID:'등재 값을 확인해 주세요. 약칭은 20자, 법인명은 40자 이내이며 약칭에는 파일 이름에 쓸 수 없는 문자를 넣을 수 없습니다.',
+  ERP_PARENT_TOPIC_DUPLICATE:'같은 이름의 안건이 이미 있습니다. 그 안건에 이어서 기록해 주세요.',
+  ERP_PARENT_CONCLUSION_REQUIRED:'합의로 정리하려면 결론 한 줄이 필요합니다.',
+  ERP_PARENT_AGENT:'활동 중인 등록 영업자를 선택해 주세요.',
+  ERP_PARENT_AGENT_EXISTS:'같은 이름의 등록 영업자가 있습니다. 새로 만들지 말고 목록에서 선택해 주세요.',
+  ERP_PARENT_ASSIGNMENT_DUPLICATE:'이미 같은 역할로 연결된 영업자입니다.',
+  ERP_PARENT_ASSIGNMENT_DATE:'종료일은 시작일부터 오늘까지 선택할 수 있습니다.',
+  ERP_PARENT_ASSIGNMENT_ENDED:'이미 다른 날짜로 종료한 연결입니다. 창을 닫고 확인해 주세요.',
   ERP_INVALID_INPUT:'입력값을 확인해 주세요. 접촉 일시는 지금 이전이어야 합니다.'
 });
 export const errorText = error => ERRORS[String(error?.message || '').match(/ERP_[A-Z_]+/)?.[0]]
@@ -159,6 +169,8 @@ const ready = item => item.status === 'active' && isComplete(item) && !item.docu
 const isShortcut = () => filter === 'ready' || filter === 'pending';
 // 새 단계가 없는 서버에서는 저장할 수 없는 산입 칸을 숨긴다.
 const stageModel = () => data?.stage_model === 7;
+// 안건과 영업자 연결이 없는 서버에서는 이전 화면 그대로 쓴다.
+const topicsOn = () => crm() && data.topics === true;
 const stages = () => stageModel() ? STAGES : STAGES.filter(stage => stage.key !== 'inclusion');
 
 export function companyGroup(item) {
@@ -215,7 +227,7 @@ export async function mountParentPipeline(container) {
   criteria = {};
   selectedId = null;
   mobileList = null;
-  panelTab = 'activity';
+  panelTab = null;
   data = null; dialog = null; dirty = false; saving = false; outdated = false; filter = 'active';
   container.replaceChildren(root);
   const id = new URLSearchParams(window.location.search).get('compensation');
@@ -277,7 +289,7 @@ async function refresh() {
       if (filter === 'mail' || isShortcut()) filter = 'active';
       data = list;
     } else {
-      // Discovery and party deduplication still need the full ledger.
+      // Party deduplication and the agent view still need the full ledger.
       data = { ...list, allItems:list.items, items:list.items.filter(item => companyGroup(item) !== null) };
       if (filter === 'done') filter = 'active';
       const selected = data.items.find(item => item.id === selectedId);
@@ -340,31 +352,16 @@ function filters() {
     button('초기화', () => { criteria = {}; filter = 'active'; render(); root.querySelector('[name=search]').focus(); }), advanced);
 }
 
-async function findCandidates() {
-  const target = root;
-  try {
-    const { openDiscovery } = await import('./erp-parent-discovery.mjs');
-    if (target !== root || !target.isConnected || !crm() || !data.can_write || dialog) return;
-    await openDiscovery(data.allItems, seed => {
-      if (target === root && target.isConnected && crm() && data.can_write && !dialog) openCompany(null, seed);
-    });
-  } catch {
-    if (target === root && target.isConnected) window.alert('후보 검색을 열지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.');
-  }
-}
-
 // keep는 저장 뒤 다시 그릴 때만 쓴다. 조건에서 빠진 회사도 오른쪽에 그대로 둔다.
 function render(keep = false) {
   const results = el('div', { class:'ppl-results' });
   root.replaceChildren(
     el('header', { class:'ppl-head' },
       crm() && el('p', { class:'ppl-summary', text:`${data.today} 기준 · 전체 ${data.items.length}곳 · 1차 등기 발송 ${data.items.filter(sentPost).length}곳` }),
-      (data.can_write || mayOpenAgreements()) && el('div', { class:'ppl-actions' },
-        mayOpenAgreements() && button('약정 찾기', () => openAgreements()),
+      (data.can_write || mayOpenAgreements() || topicsOn()) && el('div', { class:'ppl-actions' },
+        topicsOn() ? button('영업자 현황', () => showAgents()) : mayOpenAgreements() && button('약정 찾기', () => openAgreements()),
         data.can_write && button('활동 기록', () => openActivity(null), { kind:'button', disabled:!data.items.length }),
-        data.can_write && button('회사 추가', () => openCompany(null)),
-        data.can_write && crm() && el('button', { type:'button', class:'button button-quiet', onclick:findCandidates, 'aria-label':'100인 이상 후보 찾기' },
-          el('span', { class:'ppl-target', text:'100인 이상 ' }), '후보 찾기'))),
+        data.can_write && button('회사 추가', () => openCompany(null)))),
     ...(crm() ? [filters()] : []), results);
   renderResults(keep);
 }
@@ -436,7 +433,7 @@ function renderWorkspace(items, keep) {
     const previous = current?.dataset.company;
     current?.classList.remove('is-selected');
     current?.querySelector('.ppl-pick').setAttribute('aria-pressed','false');
-    if (selectedId !== item.id) panelTab = 'activity';
+    if (selectedId !== item.id) panelTab = null;
     selectedId = item.id;
     const chosen = board.querySelector(`[data-company="${item.id}"]`);
     chosen?.classList.add('is-selected');
@@ -513,7 +510,7 @@ function workspaceRow(item, onselect, onstage) {
   const plan = schedule(item, data.today);
   const date = plan?.on;
   const action = item.next_action || (ready(item) ? '등재 대기' : plan && isComplete(item) && shareLeft(item) ? '증자분 입금 확인' : !plan ? (item.status === 'active' ? '유치 완료' : '종료 · 일정 제외') : item.status_note || '미정');
-  const info = [...new Set([item.status !== 'active' && STATUSES[item.status], recent(item), postNote(item), shareLeft(item) && '증자분 남음', ...attention(item,data.today)])].filter(Boolean).join(' · ');
+  const info = [...new Set([item.topics?.ours > 0 && `협의 우리 차례 ${item.topics.ours}`, item.status !== 'active' && STATUSES[item.status], recent(item), postNote(item), shareLeft(item) && '증자분 남음', ...attention(item,data.today)])].filter(Boolean).join(' · ');
   // 행 전체는 선택 영역이고, 단계 동그라미는 각각 별도 버튼이다.
   return el('div', { class:'ppl-line ppl-item', role:'group', 'data-company':item.id, 'aria-label':item.name,
     onclick:event => { if (!event.target.closest('.ppl-phase')) onselect(); } },
@@ -619,17 +616,18 @@ async function showPanel(panel, selected, returnToList) {
   const materials = el('div', { class:'ppl-materials' });
   const activity = el('div', { class:'ppl-activity' },
     postNote(item) && el('p', { class:'ppl-hint', text:(combinedPost(item) ? '1차 등기 · 통합 발송 완료' : '1차 등기우편 발송 완료') + ' · ' + postNote(item) }),
-    detail.activities.length ? history(detail.activities) : el('p', { class:'ppl-empty', text:'아직 기록이 없습니다.' }));
+    detail.activities.length ? history(detail) : el('p', { class:'ppl-empty', text:'아직 기록이 없습니다.' }));
   const info = el('div', { class:'ppl-info' },
     data.can_write && open && button('회사 정보 수정', () => openCompany(item), { class:'ppl-log' }),
     stale(item,data.today) && el('p', { class:'ppl-hint', text:'정보 갱신 필요' }),
     ...attention(item,data.today).map(text => el('span', { class:'ppl-badge is-warn', text })),
     companyFacts(item));
-  const panes = { activity, materials, info };
+  const negotiation = topicsOn() && el('div', {}, negotiationView(detail, topicUi(detail, { history:() => switchTab('activity') })));
+  const panes = { ...(negotiation && { topics:negotiation }), activity, materials, info };
   if (mayOpenAgreements()) panes.compensation = el('div', {},
     item.reward_candidate && el('p', { text:'영업비 대상(약정 전) ' + item.reward_candidate }),
     button('영업자·보상 약정', () => openAgreements(item)));
-  const labels = { activity:'활동 이력', materials:'자료함', info:'회사 정보', compensation:'보상' };
+  const labels = { topics:'협의', activity:'활동 이력', materials:'자료함', info:'회사 정보', compensation:'보상' };
   let mounted = false;
   let materialTarget;
   function revealMaterials() {
@@ -677,9 +675,10 @@ async function showPanel(panel, selected, returnToList) {
       data.can_write && button('등기 상태 기록', () => openPostal(item)),
       button('단계별 근거', () => openDialog(item.name + ' · 단계별 근거', evidence(item)))));
   const body = el('div', {},
-    el('p', { class:'ppl-meta', text:[item.owner && '실무 담당 ' + item.owner, item.referrer && '소개자 ' + item.referrer,
+    topicsOn() ? null : el('p', { class:'ppl-meta', text:[item.owner && '실무 담당 ' + item.owner, item.referrer && '소개자 ' + item.referrer,
       item.employee_count != null && sizeLabel(item)].filter(Boolean).join(' · ') }),
     nextTask(item),
+    topicsOn() && peopleSection(detail, agentUi(item)),
     documentAction(item),
     open && el('div', { class:'ppl-tools' },
       data.can_write && button('+ 활동 기록', () => openActivity(item), { kind:'button', class:'ppl-log', 'aria-label':item.name + ' 활동 기록' }),
@@ -689,7 +688,68 @@ async function showPanel(panel, selected, returnToList) {
     el('span', { class:'ppl-badges' }, el('span', { class:'ppl-badge', text:progressBadge(item) }),
       shareLeft(item) && !progressBadge(item).includes('증자분') && el('span', { class:'ppl-badge is-warn', text:'증자분 남음' })),
     back), body);
-  void switchTab(panes[panelTab] ? panelTab : 'activity');
+  // 조건을 맞추는 동안에는 협의를, 그 뒤에는 활동 이력을 먼저 보여 준다.
+  const negotiating = panes.topics && (stageValue(item,'verbal').state !== 'confirmed' || item.topics.ours + item.topics.waiting > 0);
+  void switchTab(panes[panelTab] ? panelTab : negotiating ? 'topics' : 'activity');
+}
+
+// 협의·영업자 모듈이 이 화면의 입력창과 저장 규칙을 그대로 쓰게 한다.
+const formUi = after => ({ el, button, field, input, area, select, form, segments, performerField, quickDates, localNow,
+  // 크게 보기나 회사 창에서 연 입력창은 닫거나 저장하면 그 창으로 돌아간다.
+  openDialog:(...content) => { openDialog(...content); dialog.returnTo = after; },
+  rpc, sendActivity, parts:eventParts, canWrite:data.can_write, today:data.today, after });
+
+function topicUi(detail, { wide = false, history:showHistory } = {}) {
+  const item = detail.prospect;
+  const open = run => run(formUi(wide ? () => openNegotiation(item.id) : null));
+  const review = STAGES.find(stage => stage.key === 'review');
+  return { ...formUi(), wide, actions:{
+    record:(topic, side) => open(ui => openRecord(item, detail, topic, side, { ...ui, promised:taskInfo(item.next_action).type === 'confirmed' })),
+    settle:(topic, target) => open(ui => openSettle(item, topic, target, ui)),
+    enlarge:() => openNegotiation(item.id),
+    history:showHistory,
+    confirmReview:data.can_write && stageValue(item,'review').state !== 'confirmed'
+      && (() => openStage(item, review, agreedNote(sortTopics(detail.topics))))
+  } };
+}
+
+async function openNegotiation(id) {
+  const body = el('div', {}, el('p', { role:'status', text:'협의를 불러오는 중…' }));
+  openDialog('협의 정리', body);
+  dialog.classList.add('is-large');
+  try {
+    const detail = await rpc('erp_sales_parent_detail', { p_id:id });
+    if (!body.isConnected) return;
+    dialog.querySelector('h3').textContent = detail.prospect.name + ' · 협의';
+    body.replaceChildren(negotiationView(detail, topicUi(detail, { wide:true, history:() => { closeDialog(true); root.querySelector('[data-tab=activity]')?.click(); } })));
+  } catch {
+    if (body.isConnected) body.replaceChildren(el('p', { role:'alert', text:'협의를 불러오지 못했습니다.' }), button('다시 시도', () => openNegotiation(id)));
+  }
+}
+
+function agentUi(item) {
+  const existing = companyGroup(item) === null;
+  return { ...formUi(), openAssign:preset => openAssign(item, preset, { ...formUi(existing ? () => openDetail(item.id) : null), existing }) };
+}
+
+function showAgents(selected) {
+  void openAgents(selected, { ...formUi(), items:data.allItems, groupOf:companyGroup, dateText,
+    stageText:item => companyGroup(item) === null ? '기존 모회사' : progressBadge(item),
+    openCompany:goToCompany, openAgreements:mayOpenAgreements() && openAgreements, reopen:showAgents });
+}
+
+function goToCompany(item) {
+  closeDialog(true);
+  // 기존 모회사는 유치 목록에 없으므로 회사 창으로 연다.
+  if (companyGroup(item) === null) return void openDetail(item.id);
+  criteria = {};
+  filter = companyGroup(item);
+  selectedId = item.id;
+  panelTab = null;
+  render();
+  const line = root.querySelector(`[data-company="${item.id}"]`);
+  line?.scrollIntoView({ block:'nearest' });
+  line?.querySelector('.ppl-pick').click();
 }
 
 function documentAction(item) {
@@ -766,12 +826,14 @@ function openDialog(title, ...children) {
 function closeDialog(force = false) {
   if (!dialog) return true;
   if (!force && (saving || (dirty && !window.confirm('저장하지 않은 입력이 있습니다. 창을 닫을까요?')))) return false;
+  const back = dialog.returnTo;
   dialog.close();
   dialog.remove();
   dialog = null;
   dirty = false;
   // After a conflict the list behind the dialog is old; reload it once closed.
   if (outdated && !force) { outdated = false; void refresh(); }
+  else if (!force) back?.();
   return true;
 }
 
@@ -843,7 +905,7 @@ function segments(label, name, options, value) {
       el('span', {}, el('b', { text }), hint && el('small', { text:hint })))));
 }
 
-function openStage(item, stage) {
+function openStage(item, stage, agreed = null) {
   const value = stageValue(item,stage.key);
   const receipt = stage.key === 'review' && moved(item.stages?.material) && item.stages.material;
   const basis = receipt && el('p', { class:'ppl-hint', text:'자료 ' + (receipt.state === 'confirmed' ? '수신·회신 확인' : '발송 기록')
@@ -931,6 +993,13 @@ function openStage(item, stage) {
         (root.querySelector(`[data-company="${item.id}"] [data-stage="${stage.key}"]`)
           || root.querySelector('.ppl-dropped button'))?.focus({ preventScroll:true });
       }));
+  if (agreed) {
+    // 합의한 안건은 근거 초안으로만 넣는다. 확인은 사람이 저장한다.
+    states.querySelector('[value=confirmed]').checked = true;
+    sync();
+    note.value = agreed;
+    dirty = true;
+  }
 }
 
 // 저장 안내와 미리보기는 서버가 가진 상태를 같은 표현으로 읽는다.
@@ -1009,6 +1078,7 @@ export function resultText(item, outcome) {
   return [...reached, kept.length && `단계는 최신 상태(${kept.join(', ')}) 유지`].filter(Boolean).join(' · ')
     || (outcome === 'notice' ? '일반 안내 발송 · 진행표 유지' : '');
 }
+const ONE_WAY = ['attempt','notice','sent','received','contract_draft','payment_requested','register_prep','inclusion_filed'];
 const LATE_OUTCOMES = Object.keys(OUTCOME_STAGE).filter(key => LATE.includes(OUTCOME_STAGE[key]));
 // 3일 뒤가 주말이면 다음 월요일로 옮긴다.
 export function replyDay(today) {
@@ -1041,20 +1111,21 @@ function performerField(item, wide = false, quick = false) {
 async function loadActivityCompany(body, id, renderForm) {
   const loading = el('p', { role:'status', text:'회사 정보를 불러오는 중…' });
   body.replaceChildren(loading);
-  let prospect;
-  try { ({ prospect } = await rpc('erp_sales_parent_detail', { p_id:id })); }
+  let detail;
+  try { detail = await rpc('erp_sales_parent_detail', { p_id:id }); }
   catch {
     if (loading.isConnected) body.replaceChildren(el('p', { role:'alert', text:'회사 정보를 불러오지 못했습니다.' }),
       button('다시 시도', () => loadActivityCompany(body,id,renderForm)));
     return;
   }
   if (!loading.isConnected) return;
+  const { prospect } = detail;
   if (prospect.id !== id || !companyGroup(prospect)) {
     outdated = true;
     body.replaceChildren(el('p', { role:'alert', text:'영업 대상이 변경되었습니다. 창을 닫고 다시 확인해 주세요.' }));
     return;
   }
-  renderForm(prospect);
+  renderForm(prospect, detail);
 }
 
 function openPostal(selected) {
@@ -1098,8 +1169,8 @@ function openActivity(selected, initialKind = 'contact') {
     selected?.id || selectedId || data.items[0]?.id);
   const forms = new Map();
   const body = el('div');
-  function showForm(current) {
-    if (!forms.has(current.id)) forms.set(current.id, activityForm(current, initialKind, company));
+  function showForm(current, detail) {
+    if (!forms.has(current.id)) forms.set(current.id, activityForm(current, initialKind, company, detail?.topics));
     body.replaceChildren(forms.get(current.id));
     (body.querySelector('[name=channel]:checked') || body.querySelector('[name=channel]')).focus();
   }
@@ -1125,7 +1196,8 @@ function openActivity(selected, initialKind = 'contact') {
   void showCompany();
 }
 
-async function recordActivity(id, item, values) {
+// 저장된 회사 행을 돌려준다. 안내 문구는 부른 쪽에서 만든다.
+async function sendActivity(id, item, values) {
   if (crm()) {
     const { prospect, activities } = await rpc('erp_sales_parent_detail', { p_id:item.id });
     // A lost response can leave a successful write on the server. Retry with the same request ID.
@@ -1137,10 +1209,15 @@ async function recordActivity(id, item, values) {
   }
   const saved = await rpc('erp_sales_parent_record_activity', { p_id:id, p_prospect_id:item.id, p_data:values });
   selectedId = item.id;
+  return saved;
+}
+
+async function recordActivity(id, item, values) {
+  const saved = await sendActivity(id, item, values);
   return ['저장했습니다', item.name, resultText(saved,values.outcome)].filter(Boolean).join(' · ');
 }
 
-function activityForm(current, initialKind, company) {
+function activityForm(current, initialKind, company, topics) {
   const id = crypto.randomUUID();
   const choices = (label, name, options) => el('fieldset', { class:'ppl-channels is-wide' },
     el('legend', { text:label }), ...options.map(([value,text]) => el('label', {},
@@ -1303,6 +1380,24 @@ function activityForm(current, initialKind, company) {
   kind.addEventListener('change', outcomes);
   outcomes();
 
+  const topic = topicsOn() && topics?.length > 0 && select('topic_id', [['','연결 안 함'],
+    ...sortTopics(topics).map(t => [t.id, `${t.title} · ${STATES[t.state]}`])], '');
+  const side = topic && select('side', [], '');
+  const sideField = topic && field('방향', side);
+  function sides() {
+    // 보고·인계는 내부 메모로, 보내기만 한 결과는 우리 쪽 기록으로만 남긴다.
+    const allowed = internalTargets[kind.value] ? ['internal'] : ONE_WAY.includes(outcome.value) ? ['us'] : ['them','us'];
+    const previous = side.value;
+    side.replaceChildren(new Option('방향 선택',''), ...allowed.map(key => new Option(SIDES[key],key)));
+    side.value = allowed.length === 1 ? allowed[0] : allowed.includes(previous) ? previous : '';
+    sideField.hidden = side.disabled = !topic.value;
+    side.required = Boolean(topic.value);
+  }
+  if (topic) {
+    for (const control of [topic,kind,outcome]) control.addEventListener('change', sides);
+    sides();
+  }
+
   let automaticMeeting = false;
   let prefix = '';
   function validateMemo() {
@@ -1350,6 +1445,7 @@ function activityForm(current, initialKind, company) {
   const node = form('기록 저장', [
       channels, inPerson, field('한 줄 메모', note, true),
       data.activity_results && field('이번 결과 · 진행표 자동 반영', outcome, true), data.activity_results && needsResult, data.activity_results && feedback,
+      topic && field('협의 안건 연결 (선택)', topic), sideField,
       schedule, dateField, actionField, suggestion, planText, person, recipient, advanced,
       el('span', { class:'ppl-hint is-wide ppl-shortcut', text:'활동 기록은 발송·수령 증빙이 아닙니다. Ctrl/⌘ + Enter로 저장' }),
       !crm() && el('datalist', { id:'ppl-people' }, ...data.salespeople.map(name => el('option', { value:name })))
@@ -1359,6 +1455,7 @@ function activityForm(current, initialKind, company) {
         submittedAt ??= useNow ? new Date().toISOString() : new Date(values.at).toISOString();
         return await recordActivity(id, current, {
           ...(crm() ? { kind:values.kind, stage:values.stage, outcome:values.outcome } : {}),
+          ...(values.topic_id && { topic_id:values.topic_id, side:values.side }),
           channel:values.visit ? 'visit' : (CHANNELS[values.channel] ? values.channel : 'other'), occurred_at:submittedAt, salesperson:values.salesperson,
           counterpart:values.counterpart || '', note:prefix + values.note.trim(), ...requestedSchedule()
         });
@@ -1405,14 +1502,13 @@ function openAgreementParty(id) {
     button('약정으로 돌아가기', () => { if (closeDialog()) returnToAgreement(); }));
 }
 
-function openCompany(item, seed = null) {
-  const draft = item || (crm() && seed ? { name:seed.name, info_source:seed.info_source, memo:seed.memo } : null);
+function openCompany(item) {
   const id = item?.id || crypto.randomUUID();
   const used = new Set((data.allItems || data.items).filter(i => i.id !== item?.id).map(i => i.party_id));
   // A registered client keeps its ledger link; inactive parties are not in the list.
   const party = select('party_id', item?.document_company_id ? [[item.party_id, `${item.name} (등재 후 변경 불가)`]]
     : [['', '연결 안 함 (원장에 없는 후보)'], ...data.parties.filter(p => !used.has(p.id)).map(p => [p.id, p.name])], item?.party_id || '');
-  const name = input({ name:'name', required:true, maxlength:200, value:draft?.name || '' });
+  const name = input({ name:'name', required:true, maxlength:200, value:item?.name || '' });
   const syncParty = () => {
     const match = data.parties.find(p => p.id === party.value);
     if (match) name.value = match.name;
@@ -1432,8 +1528,8 @@ function openCompany(item, seed = null) {
       field('보류·종료 사유', reason), field('상대 창구', input({ name:'counterpart', maxlength:300, value:item?.counterpart || '' }), true),
       field('다음 행동', input({ name:'next_action', maxlength:500, value:item?.next_action || '' }), true),
       field('다음 날짜', nextOn), quickDates(nextOn),
-      ...(crm() ? companyFields(draft) : []),
-      field('메모', area({ name:'memo', rows:6, maxlength:12000 }, draft?.memo), true)
+      ...(crm() ? companyFields(item) : []),
+      field('메모', area({ name:'memo', rows:6, maxlength:12000 }, item?.memo), true)
     ], async values => {
       const target = root;
       const payload = crm() ? {
@@ -1446,7 +1542,6 @@ function openCompany(item, seed = null) {
         criteria = {};
       }
     }));
-  if (seed && crm()) dirty = true;
 }
 
 function openRegister(item) {
@@ -1495,7 +1590,7 @@ export function byPerformer(activities) {
   return groups;
 }
 
-function timelineEvent(a) {
+function eventParts(a) {
   const note = a.note || '';
   const postal = POSTAL.find(status => note.startsWith(postalPrefix(status)));
   const tag = note.match(/^\[(카톡|자료 전달|미팅)\]/)?.[1];
@@ -1506,13 +1601,21 @@ function timelineEvent(a) {
   const time = new Date(a.occurred_at).toLocaleTimeString('ko-KR', { timeZone:'Asia/Seoul', hourCycle:'h23', hour:'2-digit', minute:'2-digit' });
   // Legacy date-only imports use noon KST as a placeholder.
   const unknown = /(?:시각|시간)\s*미(?:확인|상)/.test(note) || (time === '12:00' && !/정오|12:00|낮 12시/.test(note));
-  const meta = [!unknown && time, a.salesperson, a.counterpart && '→ ' + a.counterpart].filter(Boolean).join(' · ');
+  const method = tag || (CHANNELS[a.channel] !== '기타' ? CHANNELS[a.channel] : a.kind === 'meeting' ? '미팅' : '');
+  return { postal, method, title:a.side === 'internal' ? '내부 메모' : title, memo, time:unknown ? '' : time };
+}
+
+function timelineEvent(a, link) {
+  const { postal, title, memo, time } = eventParts(a);
+  const meta = [time, a.salesperson, a.counterpart && '→ ' + a.counterpart].filter(Boolean).join(' · ');
   const next = [a.next_action_on,a.next_action].filter(Boolean).join(' · ');
   return el('li', { class:'ppl-event' },
     el('strong', { text:title }),
     memo && el('p', { text:memo.length > 100 ? memo.slice(0,100) + '…' : memo }),
     meta && el('small', { text:meta }),
-    !postal && (a.outcome || a.stage) && el('small', { class:'ppl-result',
+    link && link(a),
+    // 안건 이름표가 있으면 뜻이 겹치는 일반 결과 줄은 줄인다.
+    !postal && (a.outcome || a.stage) && !(a.topic_id && ['','notice','discussion'].includes(a.outcome)) && el('small', { class:'ppl-result',
       text:a.outcome ? '결과 · ' + (OUTCOMES[a.outcome] || a.outcome) : '관련 단계 · ' + stageName(a.stage) }),
     (memo.length > 100 || next) && el('details', {},
       el('summary', { text:memo.length > 100 ? '전체 내용' : '당시 일정' }),
@@ -1520,14 +1623,21 @@ function timelineEvent(a) {
       next && el('p', { text:'당시 다음 행동 · ' + next })));
 }
 
-function history(activities) {
+function history({ activities, prospect, topics }) {
+  const link = topicsOn() && (a => {
+    const topic = topics.find(t => t.id === a.topic_id);
+    const label = topic ? `안건 · ${topic.title} · ${SIDES[a.side]}` : '안건 연결';
+    if (!data.can_write) return topic && el('span', { class:'ppl-topic is-linked', text:label });
+    return button(label, () => openLink(prospect, a, topics, formUi()), { kind:'ppl-topic', class:topic ? 'is-linked' : '',
+      'aria-label':topic ? label + ' · 연결 변경' : label });
+  });
   const list = el('div', { class:'ppl-timeline' });
   function show(entries) {
     const days = new Map();
     for (const entry of [...entries].sort((a,b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at))) {
       const day = kstDay(entry.occurred_at);
       if (!days.has(day)) days.set(day, el('ul', {}));
-      const event = timelineEvent(entry);
+      const event = timelineEvent(entry, link);
       if (!days.get(day).childElementCount) event.prepend(el('time', { datetime:day, text:day }));
       days.get(day).append(event);
     }
@@ -1541,7 +1651,7 @@ function history(activities) {
   who.setAttribute('aria-label','수행자별 이력');
   who.addEventListener('change', () => show(groups.get(who.value) || activities));
   const explanation = el('p', { class:'ppl-hint', hidden:true, text:data.activity_results
-    ? '활동은 모든 기록입니다. 접촉 횟수에서는 소개·보고·인계, 연락 시도, 안내·자료·계약서 발송과 입금 요청, 서류 준비·등록 신청을 뺍니다. 전화·카톡·미팅·기타에서 결과를 고르지 않은 기록은 접촉으로 셉니다.'
+    ? '활동은 모든 기록입니다. 접촉 횟수에서는 소개·보고·인계와 내부 메모, 연락 시도, 안내·자료·계약서 발송과 입금 요청, 서류 준비·등록 신청을 뺍니다. 전화·카톡·미팅·기타에서 결과를 고르지 않은 기록은 접촉으로 셉니다.'
     : '활동은 모든 기록입니다. 접촉 횟수에서는 소개·보고·인계를 뺍니다.' });
   const help = button('?', () => {
     explanation.hidden = !explanation.hidden;
@@ -1578,13 +1688,16 @@ function companyFacts(item) {
 function showDetail(detail) {
   const item = detail.prospect;
   openDialog(item.name,
-    mayOpenAgreements() && button('영업자·보상 약정', () => openAgreements(item)),
-    data.can_write && el('div', { class:'ppl-actions' },
-      button('활동 기록', () => openActivity(item), { kind:'button' }), button('정보 수정', () => openCompany(item)),
-      crm() && button('인계 기록', () => openActivity(item, 'handoff'))),
+    topicsOn() && peopleSection(detail, agentUi(item)),
+    (mayOpenAgreements() || data.can_write) && el('div', { class:'ppl-actions ppl-detail-actions' },
+      // 기존 모회사는 영업 활동 대상이 아니므로 기록 버튼을 내지 않는다.
+      data.can_write && companyGroup(item) !== null && button('활동 기록', () => openActivity(item), { kind:'button' }),
+      data.can_write && button('정보 수정', () => openCompany(item)),
+      data.can_write && crm() && companyGroup(item) !== null && button('인계 기록', () => openActivity(item, 'handoff')),
+      mayOpenAgreements() && button('영업자·보상 약정', () => openAgreements(item))),
     companyFacts(item),
     el('h4', { text:'단계' }),
     evidence(item),
-    detail.activities.length ? history(detail.activities)
+    detail.activities.length ? history(detail)
       : el('p', { text:'아직 기록이 없습니다.' }));
 }

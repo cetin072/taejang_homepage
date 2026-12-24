@@ -785,7 +785,8 @@ async function checkStageFlow(browser) {
   try {
     await applyParentCrm(db);
     await db.raw(await readFile('supabase/migrations/20261222150038_erp_parent_materials.sql', 'utf8'));
-    await applyStageSteps(db);
+    // 안건이 없는 이전 서버에서 새 화면을 검사한다. 새 서버는 erp-parent-topics-browser가 맡는다.
+    await applyStageSteps(db, { topics:false });
     const make = async (name, data = {}) => { const id = randomUUID();
       await db.rpc('erp_sales_parent_save', { p_id:id, p_revision:0, p_data:{ name, ...data } }); return id; };
     const mail = { info_source:'경남경총 회원사 명단', memo:'[1차 등기우편 발송 완료]' };

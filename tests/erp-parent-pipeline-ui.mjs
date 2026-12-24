@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { companyGroup, sortItems, attention, activityDefaults, unconfirmedLabel, isComplete, supportsCrm, schedule, matchesCompany, totals, byPerformer, STAGES, stageValue, isFinished, resultText, uniquePeople, replyDay } from '../app/assets/erp-parent-pipeline.mjs';
+import { allAgreed, recordType, sortTopics, waitingText } from '../app/assets/erp-parent-topics.mjs';
+import { agentCompanies, agentCounts } from '../app/assets/erp-parent-agents.mjs';
 
 test('영업 그룹은 기존 모회사를 제외하고 등재 대기는 협의 진행에 남긴다', () => {
   const item = { status:'active', info_source:'경남경총 회원사', memo:'[1차 등기우편 발송 완료]' };
@@ -190,4 +192,43 @@ test('묶음으로 적힌 상대는 표시에서 한 번만 세고 회신 확인
   assert.equal(replyDay('2026-12-24'), '2026-12-28');
   assert.equal(replyDay('2026-12-23'), '2026-12-28');
   assert.equal(replyDay('2026-12-21'), '2026-12-24');
+});
+
+test('협의는 우리 차례를 먼저, 오래 기다린 답을 그다음에 둔다', () => {
+  const topic = (title, state, last_at) => ({ title, state, last_at });
+  const topics = [topic('합의','agreed'), topic('어제','waiting','2026-12-21T03:00:00Z'), topic('보류','hold'),
+    topic('오래','waiting','2026-12-10T03:00:00Z'), topic('우리','ours','2026-12-20T03:00:00Z')];
+  assert.deepEqual(sortTopics(topics).map(t => t.title), ['우리','오래','어제','보류','합의']);
+  assert.equal(waitingText(topics[3], today), '12일째');
+  assert.equal(waitingText(topic('한국 시각','waiting','2026-12-21T15:30:00Z'), today), '오늘 보냄');
+  assert.equal(waitingText(topics[4], today), '');
+  assert.equal(allAgreed([]), false);
+  assert.equal(allAgreed(topics), false);
+  assert.equal(allAgreed([topics[0]]), true);
+});
+
+test('보내기만 한 답변과 내부 메모는 접촉으로 보내지 않는다', () => {
+  assert.equal(recordType('us','mail').outcome, 'notice');
+  assert.equal(recordType('us','kakao').outcome, 'notice');
+  assert.equal(recordType('us','material').outcome, 'sent');
+  assert.equal(recordType('us','phone').outcome, 'discussion');
+  assert.deepEqual(recordType('them','mail'), { channel:'mail', kind:'reply', outcome:'discussion' });
+  assert.deepEqual(recordType('internal'), { channel:'other', kind:'report', outcome:'' });
+});
+
+test('영업자별 회사는 출처를 남기며 한 번만 세고 기존 모회사를 포함한다', () => {
+  const items = [{ id:'a', name:'가', status:'active' }, { id:'b', name:'나', status:'closed', status_note:'기존 모회사' }, { id:'c', name:'다', status:'hold' }];
+  const link = (source, prospect_id, role, ends_on = null, party_name) => ({ agent_id:'x', source, prospect_id, role, ends_on, party_name });
+  const overview = { links:[link('company','a','referral'), link('company','a','sales'), link('ledger','a','sales'),
+    link('ledger','b','management'), link('company','c','sales'), link('company','b','sales','2026-12-01'),
+    link('ledger',null,'management',null,'원장에만 있는 거래처'), { ...link('company','a','sales'), agent_id:'y' }],
+    agreements:[{ agent_id:'x', prospect_id:'b', status:'draft', roles:['sales'] }, { agent_id:'x', prospect_id:'b', status:'approved', roles:['sales'] }] };
+  const rows = agentCompanies('x', overview, items, today, companyGroup);
+  assert.deepEqual(rows.map(r => r.name), ['가','나','원장에만 있는 거래처','다']);
+  assert.deepEqual(rows[0].roles.find(r => r.role === 'sales').sources, ['company','ledger']);
+  assert.equal(rows[1].agreement, 'approved');
+  assert.deepEqual(agentCounts(rows), { acquiring:1, managing:2 });
+  const ended = agentCompanies('x', { links:[link('company','a','sales','2026-12-01')], agreements:[] }, items, today, companyGroup);
+  assert.equal(ended[0].open, false);
+  assert.deepEqual(agentCounts(ended), { acquiring:0, managing:0 });
 });
