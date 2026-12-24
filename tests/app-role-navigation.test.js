@@ -104,7 +104,7 @@ async function makeDashboard(route) {
   document.addEventListener('taejang-open-account-approval', () => { approvalOpens += 1; });
   const window = {
     addEventListener() {}, setTimeout, fetch: async () => { throw new Error('Unexpected fixture fetch'); },
-    TaejangApp: { hasCapabilityContract: () => true, can: () => true, getRoute: () => route, getContext: () => ({ display_name: 'QA 사용자', can_view_org_chart: route !== 'external_guide', can_view_sites: route === 'operations_manager' }), rpc: async name => name === 'get_my_promotion_workspace' ? { review_items: [], my_items: [] } : [] },
+    TaejangApp: { hasCapabilityContract: () => true, can: () => true, getRoute: () => route, getContext: () => ({ display_name: 'QA 사용자', can_view_org_chart: route !== 'external_guide', can_view_sites: route === 'operations_manager', can_manage_shop_prices: route === 'operations_manager' }), rpc: async name => name === 'get_my_promotion_workspace' ? { review_items: [], my_items: [] } : [] },
     TaejangPromotionWorkspaceV2Api: { openPromotion: mode => promotionModes.push(mode) },
     TaejangEmployeeOrganization: { open: () => employeeViews.push('organization') },
     TaejangEmployeeManagement: { openEmployeeManagement: view => employeeViews.push(view || 'existing') },
@@ -182,7 +182,7 @@ test('menu access follows the registry for each role with no capability or a sin
   const roles = ['general_worker', 'super_admin', 'ceo', 'operations_manager', 'department_lead', 'field_lead', 'promotion_lead', 'promotion_staff'];
   const grants = new Set([null, ...registry.items().flatMap(item => item.capabilities || [])]);
   for (const grant of grants) {
-    const app = { getContext: () => ({ can_view_org_chart: true }), hasCapabilityContract: () => true, can: code => code === grant };
+    const app = { getContext: () => ({ can_view_org_chart: true, can_manage_shop_prices: true }), hasCapabilityContract: () => true, can: code => code === grant };
     for (const item of registry.items().filter(item => !item.public && item.key !== 'platform.settings')) {
       for (const role of roles) {
         const expected = item.key !== 'strategy.sites' && (!item.visibleRoles || item.visibleRoles.includes(role))
@@ -312,7 +312,7 @@ test('central navigation derives one order and the seven work categories from th
   assert.ok(!order.includes('설정'));
   assert.ok(!order.includes('홍보글 관리·복구'));
   const inSection = key => plain(registry.items()).filter(item => registry.sectionForItem(item)?.key === key).map(item => item.key);
-  assert.deepEqual(inSection('sales-settlement'), ['erp_sales.manage', 'erp_sales.quotation', 'logistics.manage']);
+  assert.deepEqual(inSection('sales-settlement'), ['erp_sales.manage', 'erp_sales.quotation', 'logistics.manage', 'shop.prices']);
   assert.deepEqual(inSection('people-attendance'), [
     'employee.manage', 'employee.support_assignments', 'employee.organization', 'employee.new', 'account.approval', 'attendance.view', 'attendance.correct',
     'leave.manage', 'payroll.manage', 'payslip.issue'
@@ -326,7 +326,7 @@ test('menu regrouping preserves every active canonical destination and restricte
   const { registry, plain } = loadNavigationContract();
   const expectedKeys = [
     'dashboard', 'erp.updates', 'daily_work.manage', 'strategy.sites', 'strategy.reports', 'crm.parent_pipeline', 'erp_sales.manage', 'erp_sales.quotation',
-    'logistics.manage', 'erp_sales.contracts', 'monthly_client_documents.manage', 'employee.manage', 'employee.support_assignments', 'employee.organization',
+    'logistics.manage', 'shop.prices', 'erp_sales.contracts', 'monthly_client_documents.manage', 'employee.manage', 'employee.support_assignments', 'employee.organization',
     'employee.new', 'account.approval', 'attendance.view', 'attendance.correct', 'leave.manage',
     'payroll.manage', 'payslip.issue', 'notice.manage', 'daily_briefing.manage', 'promotion.write',
     'promotion.review', 'promotion.revision', 'promotion.sent', 'promotion.publication', 'promotion.existing',
@@ -339,6 +339,16 @@ test('menu regrouping preserves every active canonical destination and restricte
   assert.equal(registry.byKey('crm.parent_pipeline').authorityKey, 'erp_sales.manage');
   assert.deepEqual(plain(registry.byKey('payroll.manage').visibleRoles), ['operations_manager']);
   assert.deepEqual(plain(registry.byKey('logistics.manage').visibleRoles), ['department_lead', 'promotion_lead', 'operations_manager', 'ceo']);
+  // Department leads share one role code, so only the server's seat decision opens the price menu.
+  const shop = (role, allowed, simulated = false) => registry.roleAllows(registry.byKey('shop.prices'), role,
+    { getContext:() => ({ can_manage_shop_prices:allowed, role_simulation:{ active:simulated } }) });
+  assert.equal(shop('operations_manager', true), true);
+  assert.equal(shop('department_lead', true), true);
+  assert.equal(shop('department_lead', false), false);
+  assert.equal(shop('department_lead', undefined), false);
+  assert.equal(shop('operations_manager', true, true), false);
+  assert.equal(shop('promotion_lead', true), false);
+  assert.equal(shop('promotion_staff', true), false);
   assert.deepEqual(plain(registry.byKey('employee.support_assignments').visibleRoles), ['operations_manager']);
   assert.deepEqual(plain(registry.byKey('employee.support_assignments').capabilities), []);
   assert.equal(registry.visibleForRole('erp.updates','promotion_lead'), true);

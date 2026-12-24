@@ -37,6 +37,9 @@ test('preview checks keep shell and staging checks and select the affected ERP a
       for (const asset of ['erp-parent-pipeline.mjs','erp-parent-pipeline.css','erp-parent-discovery.mjs']) {
         assert.equal(requests.includes('/app/assets/' + asset), crm);
       }
+      for (const asset of ['erp-shop-price.mjs','erp-shop-price.css','erp-shop-price-core.mjs']) {
+        assert.equal(requests.includes('/app/assets/' + asset), crm);
+      }
       assert.equal(requests.includes('/app/assets/erp-updates.mjs'), updates);
       assert.equal(requests.includes('/app/assets/erp-update-center.mjs'), updates);
       assert.equal(requests.includes('/app/assets/issue-207-promotion-information-ux.js'), promotion);

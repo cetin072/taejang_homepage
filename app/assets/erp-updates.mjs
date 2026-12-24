@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261224-shop-price', date:'2026-12-24', title:'쇼핑몰 가격 화면', roles:['operations_manager','logistics_lead'],
+    summary:'매출·정산관리의 쇼핑몰 가격에서 상품별 매입가·경쟁가·마진을 보고 고칠 상품을 고르세요. 먼저 스마트스토어 상품목록 CSV를 가져오고 매입가를 표에서 복사해 붙여넣습니다. 손실 상품과 내릴 수 있는 상품을 누르면 권장가가 나옵니다. 이 화면은 판단과 기록만 하며 네이버 가격을 바꾸지 않습니다. 스마트스토어에서 직접 고친 뒤 ‘네이버에 반영함’을 남겨 주세요. 운영총괄과 물류팀장만 사용할 수 있습니다.',
+    menu:'shop.prices', menuLabel:'쇼핑몰 가격'
+  },
+  {
     key:'20261224-parent-stages', date:'2026-12-24', title:'모회사 진행표 7단계와 바로 변경', roles:['operations_manager'],
     summary:'진행표가 접촉, 제안·협의, 구두 확정, 계약, 출자금, 주주명부, 산입 시작의 7단계로 바뀌었습니다. 동그라미를 누르면 단계를 바로 바꿀 수 있습니다. 활동을 기록할 때 이번 결과를 고르면 진행 상태가 반영되며, 메일·자료 전달은 결과를 꼭 골라야 합니다. 날인·입금·등재·산입 확인은 단계 창에서 날짜와 근거를 직접 입력하세요. 이미 계약서를 보낸 회사는 계약 단계에서 초안 발송·문구 조율·최종안 합의 중 하나를 골라 주세요.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'

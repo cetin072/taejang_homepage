@@ -115,6 +115,7 @@ test('workflow steps consume the intended selectors for isolated and full change
     },
     'phase1a-supabase-integration': {
       'Verify parent CRM and monthly registration': 'parent_crm',
+      'Verify shop price decisions and records': 'parent_crm',
       'Verify ERP update center receipts and actions': 'updates',
       'Check ERP update catalog and role visibility': 'updates',
       'Run active static platform checks': 'platform_static',
@@ -231,6 +232,21 @@ test('CRM cannot narrow SQL, permission, shared logic, unknown or CI changes', (
     assert.equal(plan.scope, 'full', file);
     for (const key of ['db','sales','parent_crm','updates','platform_static','promotion_setup','landing']) assert.equal(plan.flags[key], true, key);
   }
+});
+
+test('the shop price screen and the parent pipeline it reuses select the same checks', () => {
+  for (const file of ['app/assets/erp-shop-price.mjs', 'app/assets/erp-shop-price.css', 'app/assets/erp-shop-price-core.mjs',
+    'tests/helpers/erp-shop-price-db.mjs', 'tests/erp-shop-price-core.test.mjs', 'tests/erp-shop-price-isolated.mjs',
+    'tests/erp-shop-price-browser.mjs']) {
+    const plan = validationPlan([file]);
+    assert.equal(plan.scope, 'targeted', file);
+    assert.deepEqual(Object.keys(plan.flags).filter(key => plan.flags[key]).sort(), ['parent_crm', 'platform'], file);
+    assert.deepEqual(selectBrowserChecks([file]), [], file);
+  }
+  assert.equal(validationPlan(['supabase/migrations/20261224080000_shop_price.sql']).scope, 'full');
+  const yaml = readFileSync(new URL('../.github/workflows/phase1a-supabase-integration.yml', import.meta.url), 'utf8');
+  const step = yaml.split(/^      - /m).find(block => block.startsWith('name: Verify shop price'));
+  for (const command of ['core.test', 'isolated', 'browser']) assert.ok(step.includes('tests/erp-shop-price-' + command + '.mjs'), command);
 });
 
 test('CRM workflow runs the isolated database, browser, registration and discovery commands', () => {

@@ -49,6 +49,9 @@ if (groups.includes('parent_crm')) assets.push(
   'app/assets/erp-parent-pipeline.mjs', 'app/assets/erp-parent-pipeline.css', 'app/assets/erp-parent-discovery.mjs'
 );
 if (groups.includes('updates')) assets.push('app/assets/erp-updates.mjs', 'app/assets/erp-update-center.mjs');
+if (groups.includes('parent_crm')) assets.push(
+  'app/assets/erp-shop-price.mjs', 'app/assets/erp-shop-price.css', 'app/assets/erp-shop-price-core.mjs'
+);
 if (!assets.length || groups.some(group => !['parent_crm', 'updates'].includes(group))) assets.push(
   'app/assets/phase-c-workspace-v2.js',
   'app/assets/phase-c-publication-admin.js',
