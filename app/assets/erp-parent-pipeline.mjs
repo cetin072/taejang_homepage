@@ -1133,7 +1133,10 @@ function openDialog(title, ...children) {
   dialog = el('dialog', { class:'ppl-dialog', 'aria-labelledby':'ppl-dialog-title' },
     el('div', { class:'ppl-dialog-head' }, heading, button('닫기', () => closeDialog())),
     ...children);
-  dialog.addEventListener('cancel', event => { event.preventDefault(); closeDialog(); });
+  dialog.addEventListener('cancel', event => {
+    // 파일 고르기를 취소한 것도 여기로 올라온다. 그때는 창을 그대로 둔다.
+    if (event.target !== event.currentTarget) return;
+    event.preventDefault(); closeDialog(); });
   root.append(dialog);
   dirty = false;
   dialog.showModal();

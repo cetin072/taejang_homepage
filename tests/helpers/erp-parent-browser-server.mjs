@@ -34,7 +34,8 @@ window.TaejangMenuAuthority={allowed:(k,f)=>f,beforeOpen:async(k,f)=>f,delegated
     try {
       const url = new URL(req.url, 'http://127.0.0.1');
       if (req.method === 'POST' && url.pathname === '/fixture-rpc') {
-        let body = ''; for await (const part of req) body += part;
+        const parts = []; for await (const part of req) parts.push(part);
+        const body = Buffer.concat(parts).toString('utf8');
         const input = JSON.parse(body);
         if (input.fail) { res.writeHead(503, { 'content-type':'application/json' }); res.end('{"message":"synthetic network failure"}'); return; }
         const actor = input.actor === 'ops' ? OPS : LEAD;

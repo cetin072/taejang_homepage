@@ -22,7 +22,7 @@ try {
 
   const rows = [
     { name:'가상부산 주식회사', region:'부산', city:'남구', industry:'제조업', employee_count:500, duty_count:15, disabled_count:1, repeat_years:10, source:'가상 공표' },
-    { name:'주식회사 가상경남소', region:'경남', city:'창원시', industry:'제조업', employee_count:200, levy_paid:10000000, source:'가상 납부' },
+    { name:'주식회사 가상경남소', region:'경남', city:'창원시', industry:'제조업', employee_count:200, levy_paid:10000000, source:'가상 납부', address:'가상로 2' },
     { name:'주식회사 가상경남대', region:'경남', city:'김해시', industry:'건설업', employee_count:900, levy_paid:300000000, source:'가상 납부', address:'가상로 1' },
     { name:'가상서울', region:'서울', city:'중구', industry:'건설업', employee_count:3000, duty_count:93, disabled_count:0, source:'가상 공표' },
     { name:'가상미상', region:'경남', city:'창원시', industry:'교육', employee_count:5000, employee_basis:'pension', source:'가상 연금' },
@@ -132,6 +132,10 @@ try {
   await load([rows[3]]);
   assert.equal((await list({ place:'excluded' })).total, 1, '다시 올려도 제외가 풀리지 않는다');
   await settle(seoul.id, null);
+  await load([{ name:'가상메모', region:'부산', employee_count:300 }]);
+  const noted = (await list({ search:'가상메모' })).items[0];
+  await settle(noted.id, 'fulfilled', '의무 9명 채움');
+  assert.equal((await register(noted.id)).memo, '고용 충족으로 정리했던 회사: 의무 9명 채움');
   assert.equal((await list({ place:'excluded' })).total, 0);
 
   // 권한: 지정 전에는 못 보고, 보기만은 읽기만, 기록까지는 등록·정리까지. 올리기는 운영총괄만 한다.
@@ -149,6 +153,11 @@ try {
     assert.deepEqual([paid.levy_paid, paid.source, paid.scale, paid.grade, marks.levy_paid, marks.grade, cut, seen.levy_hidden],
       level === 'view' ? [null, '', 0, 4, null, 4, 0, true] : [10000000, '가상 납부', 10000000, 1, 300000000, 1, 1, false], level);
     if (level === 'view') {
+      // 납부 업체만 다르게 비어 있으면 그것이 곧 표시가 된다.
+      assert.equal((await list({ place:'all', search:'가상부산' }, lead)).total, 0, '주소가 빈 줄은 보이지 않는다');
+      const every = [...(await list({ place:'all' }, lead)).items, ...Object.values((await db.rpc('erp_sales_parent_list', {}, lead)).leads)];
+      assert.deepEqual([...new Set(every.map(i => JSON.stringify([i.source, i.employee_basis, i.levy_paid])))], ['["",null,null]']);
+      assert.deepEqual([...new Set((await db.query("select info_source from private.erp_parent_prospects where info_source like '발굴%'")).map(r => r.info_source))], ['발굴 명단']);
       for (const name of ['erp_sales_parent_leads','erp_sales_parent_list']) assert.doesNotMatch(JSON.stringify(await db.rpc(name, name.endsWith('leads') ? { p_filter:{ place:'all' } } : {}, lead)), /가상 납부|가상 갱신|300000000/, name);
       await rejects(settle(seoul.id, 'excluded', '사유', null, lead), 'ERP_FORBIDDEN');
       await rejects(register(seoul.id, {}, lead), 'ERP_FORBIDDEN');

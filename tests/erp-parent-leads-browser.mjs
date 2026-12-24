@@ -51,6 +51,7 @@ try {
   await dialog.getByText('첫 줄에 회사명과 지역 칸이 있어야 합니다.').waitFor();
   assert.equal(await dialog.getByRole('button', { name:'올리기', exact:true }).isDisabled(), true);
   await dialog.locator('input[type=file]').setInputFiles({ name:'b.csv', mimeType:'text/csv', buffer:Buffer.from(csv) });
+  await dialog.locator('input[type=file]').evaluate(node => node.dispatchEvent(new Event('cancel', { bubbles:true })));
   await dialog.getByText('126곳을 읽었습니다.').waitFor();
   await press(dialog, '올리기');
   await page.getByText('새로 126곳, 갱신 0곳을 올렸습니다').waitFor();
@@ -163,9 +164,12 @@ try {
   await db.rpc('erp_sales_parent_set_access', { p_profile_id:LEAD, p_level:'view', p_expected:null });
   assert.equal((await db.rpc('erp_sales_parent_leads', { p_filter:{} }, { actor:LEAD })).can_write, false);
   const viewer = await open({ width:1258, height:900 }, 'lead');
+  // 주소까지 있는 회사만 보인다.
+  await viewer.locator('[data-place=all]').click();
   await viewer.locator('.pld-line').first().waitFor();
+  assert.deepEqual(await viewer.locator('.pld-line strong').allTextContents(), ['가상 바다중공업']);
   const text = await viewer.locator('.pld').innerText();
-  assert.doesNotMatch(text, /납부 기록|가상 납부/);
+  assert.doesNotMatch(text, /납부|상시근로자\)|\(국민연금\)/);
   assert.equal(await viewer.getByRole('button', { name:/후보로 등록|명단 올리기|연결 해제/ }).count(), 0);
   assert.deepEqual(errors, []);
   console.log('ok - 발굴 명단 올리기·중요도·필터·등록·고용 충족·제외·휴대폰 화면');

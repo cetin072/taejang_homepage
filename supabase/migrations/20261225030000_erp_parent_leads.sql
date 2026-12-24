@@ -66,7 +66,8 @@ language sql immutable set search_path='' as $$
 $$;
 
 -- 명단 한 줄의 현재 자리와 순위. 고용을 채웠거나 이미 모회사인 곳은 순위를 0으로 두어 줄 세우지 않는다.
--- 보기만 하는 사람에게는 납부 기록과 그 출처를 빼고, 순위도 공개 자료만으로 셈해 납부 사실이 드러나지 않게 한다.
+-- 보기만 하는 사람에게는 납부 기록을 빼고, 순위도 공개 자료만으로 셈한다. 출처와 인원 기준은 납부 업체를 가려낼 단서라 모든 줄에서 똑같이 뺀다.
+-- 시군구·업종·주소가 빈 줄도 내부 자료에서만 온 곳이라는 단서가 되므로 보이지 않는다.
 -- 부담금은 상시근로자 100명부터라 그보다 작은 곳의 부족 인원은 근거로 쓰지 않는다.
 create function private.erp_parent_lead_rows() returns table (
   lead private.erp_parent_leads, shortage integer, estimate bigint, scale bigint, place text, grade integer, linked jsonb
@@ -74,9 +75,10 @@ create function private.erp_parent_lead_rows() returns table (
   -- 권한은 줄마다가 아니라 한 번만 확인한다.
   with v as materialized (select private.erp_parent_can('write') as levy),
   base as materialized (
-    select case when v.levy or raw.levy_paid is null then raw
-      else jsonb_populate_record(raw, '{"levy_paid":null,"source":""}'::jsonb) end as t
+    select case when v.levy then raw
+      else jsonb_populate_record(raw, '{"levy_paid":null,"source":"","employee_basis":null}'::jsonb) end as t
     from private.erp_parent_leads raw cross join v
+    where v.levy or (raw.city <> '' and raw.industry <> '' and raw.address <> '')
   )
   select b.t, s.shortage, private.erp_parent_lead_scale(0, w.owed), private.erp_parent_lead_scale(l.levy_paid, w.owed), a.place,
     case when a.place = 'fulfilled' or k.existing then 0 else private.erp_parent_lead_grade(l.levy_paid, w.owed, l.region) end,
@@ -245,11 +247,12 @@ begin
     if exists (select 1 from private.erp_parent_prospects p left join public.erp_sales_parties c on c.id = p.party_id
       where p.organization_key = 'taejang' and v_lead.name_key in (private.erp_parent_name_key(p.name), private.erp_parent_name_key(c.name)))
     then v_name := left(v_name, 150) || ' (' || btrim(v_lead.region || ' ' || v_lead.city) || ')'; end if;
-    -- 납부 기록이 있는 곳의 출처는 보기만 하는 사람도 보는 후보 정보에 옮기지 않는다.
+    -- 자세한 출처는 납부 업체를 드러내므로 보기만 하는 사람도 보는 후보 정보에 옮기지 않는다.
     -- 고용 상태는 미확인으로 둔다. 명단은 지난 기준일 자료라 지금과 다를 수 있다.
     perform public.erp_sales_parent_save(p_prospect_id, 0, jsonb_build_object('name', v_name,
-      'employee_count', v_lead.employee_count, 'info_source', case when v_lead.levy_paid is null and v_lead.source <> '' then left('발굴 명단 · ' || v_lead.source, 1000) else '발굴 명단' end,
-      'memo', case when v_lead.address <> '' then '주소: ' || v_lead.address else '' end));
+      'employee_count', v_lead.employee_count, 'info_source', '발굴 명단',
+      'memo', concat_ws(E'\n', case when v_lead.address <> '' then '주소: ' || v_lead.address end,
+        case when v_lead.disposition = 'fulfilled' then '고용 충족으로 정리했던 회사' || case when v_lead.disposition_note <> '' then ': ' || v_lead.disposition_note else '' end end)));
     v_target := p_prospect_id;
   end if;
   update private.erp_parent_leads set prospect_id = v_target, disposition = null, disposition_note = '', recheck_on = null,
