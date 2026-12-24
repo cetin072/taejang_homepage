@@ -151,9 +151,11 @@ try {
   await press(box, '둘 고치기');
   await press(box, '게시');
   await box.getByRole('alert').filter({ hasText:'바뀐 내용이 없습니다.' }).waitFor();
-  await area.fill('"제목 지움"');
-  await press(box, '게시');
-  await box.getByRole('alert').filter({ hasText:'첫 줄은 ‘## 제목’이어야 합니다.' }).waitFor();
+  for (const text of ['"제목 지움"', '## \n"제목 글자만 지움"']) {
+    await area.fill(text);
+    await press(box, '게시');
+    await box.getByRole('alert').filter({ hasText:'첫 줄은 ‘## 제목’이어야 합니다.' }).waitFor();
+  }
   assert.equal((await now()).body, DOUBLE);
   // 비우면 묻고, 거절하면 그대로다.
   await area.fill('');
@@ -169,9 +171,10 @@ try {
   await press(box, '넷 고치기');
   assert.equal(await area.inputValue(), '## 넷\n"넷"');
   await area.fill('');
-  ops.once('dialog', dialog => dialog.accept());
+  ops.once('dialog', dialog => { asked = dialog.message(); void dialog.accept(); });
   await press(box, '게시');
   await box.getByText(/판을 게시했습니다/).waitFor();
+  assert.match(asked, /‘기타’ 탭의 마지막 내용입니다/);
   assert.equal((await now()).body, DOUBLE.replace('\n\n# 기타\n## 넷\n"넷"', ''));
 
   // 띄워 둔 창은 다음 회사로 넘어갈 때 새 판을 받는다. 고치는 중에는 바꾸지 않는다.
@@ -261,7 +264,20 @@ try {
   await mobile.locator('.ppl-now').getByLabel('메모', { exact:true }).fill('휴대폰 메모');
   await press(mobile, '전화 완료');
   await mobile.getByText(/✓ 전화 완료 저장됨/).waitFor();
+  // 저장 뒤 화면을 밀지 않아도 다음 회사 버튼이 창 위에 보인다.
+  const clear = async locator => { const [one, sheet] = [await locator.boundingBox(), await phone.locator('.psc').boundingBox()]; return one.y >= 0 && one.y + one.height <= sheet.y; };
+  assert.ok(await clear(mobile.getByRole('button', { name:'다음 회사 →', exact:true })), '다음 회사');
   await phone.screenshot({ path:path.join(shots, '06-390-saved.png') });
+  await press(mobile, '다음 회사 →');
+  await mobile.locator('.ppl-now').getByRole('button', { name:'관심 있음', exact:true }).click();
+  await mobile.locator('.ppl-saved').waitFor();
+  assert.ok(await clear(mobile.locator('.ppl-saved')), '저장 안내');
+  assert.ok(await clear(mobile.getByRole('button', { name:'다음 회사 →', exact:true })), '관심 있음 뒤 다음 회사');
+  await press(phone.locator('.psc'), '1. 첫마디 고치기');
+  await phone.screenshot({ path:path.join(shots, '07-390-edit.png') });
+  const [writing, scroller] = [await phone.getByLabel('스크립트 내용').boundingBox(), await phone.locator('.psc-body').boundingBox()];
+  assert.ok(writing.y >= scroller.y - 1, '글칸의 첫 줄');
+  await press(phone.locator('.psc'), '취소');
   await press(mobile, '목록으로');
   await phone.locator('.psc').waitFor({ state:'detached' });
   assert.deepEqual(errors, []);

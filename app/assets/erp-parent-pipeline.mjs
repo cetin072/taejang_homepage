@@ -665,8 +665,11 @@ function repaint(id) {
     if (row.top < box.top + head || row.bottom > box.bottom) board.scrollTop += row.top - box.top - head - row.height;
   }
   const panel = root.querySelector('.ppl-panel');
-  if (panel?.classList.contains('is-detail')) panel.scrollIntoView({ block:'start' });
-  else panel?.querySelector('.ppl-now textarea')?.focus({ preventScroll:true });
+  if (panel?.classList.contains('is-detail')) {
+    panel.scrollIntoView({ block:'start' });
+    // 아래쪽 스크립트 창에 저장 안내와 다음 회사 버튼이 가리지 않게 올린다.
+    if (root.classList.contains('has-sheet')) panel.querySelector('.ppl-saved ~ .ppl-main')?.scrollIntoView({ block:'nearest' });
+  } else panel?.querySelector('.ppl-now textarea')?.focus({ preventScroll:true });
 }
 
 // 저장하는 동안 화면을 잠가 연타와 회사 전환을 막는다.

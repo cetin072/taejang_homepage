@@ -115,7 +115,7 @@ export function openScript(host, { el, button, rpc, errorText, place, onclose })
   }
   // 창을 띄운 채 통화를 이어가도 새 판을 읽게 한다. 고치는 중이거나 지난 판을 보는 중이면 바꾸지 않는다.
   async function refresh() {
-    if (!live || busy) return;
+    if (!node.isConnected || !live || busy) return;
     const { version } = state;
     if (!await latest() || state.version === version) return;
     say(`새로 게시된 ${state.version}판으로 바꿨습니다.`);
@@ -195,9 +195,13 @@ export function openScript(host, { el, button, rpc, errorText, place, onclose })
     box.edit = () => {
       const text = [...(part.title ? ['## ' + part.title] : []), ...part.lines].join('\n').trim();
       const compose = value => {
-        if (!value.trim()) return { next:removePart(state.body, part), ask:`‘${part.title || '첫 안내'}’ 항목을 지울까요? 게시하면 모두에게 보이지 않습니다.` };
+        if (!value.trim()) {
+          const only = body.querySelectorAll('.psc-part').length === 1 && !tabBar.hidden;
+          const what = only ? `‘${tabTitle}’ 탭의 마지막 내용입니다. 탭도 함께` : part.title ? `‘${part.title}’ 항목을` : `‘${tabTitle}’ 탭의 맨 앞 안내를`;
+          return { next:removePart(state.body, part), ask:what + ' 지울까요? 게시하면 모두에게 보이지 않습니다.' };
+        }
         // 제목 줄이 없으면 앞 항목에 붙는다.
-        if (part.title && !/^##\s+\S/.test(value.trim())) return { error:'첫 줄은 ‘## 제목’이어야 합니다. 제목이 없으면 앞 항목에 붙어 보입니다. 항목을 지우려면 내용을 모두 비우고 게시하세요.' };
+        if (part.title && !/^##[ \t]+\S/.test(value.trim())) return { error:'첫 줄은 ‘## 제목’이어야 합니다. 제목이 없으면 앞 항목에 붙어 보입니다. 항목을 지우려면 내용을 모두 비우고 게시하세요.' };
         return { next:replacePart(state.body, part, value) };
       };
       screen += 1;
@@ -207,7 +211,7 @@ export function openScript(host, { el, button, rpc, errorText, place, onclose })
         show();
         body.scrollTop = top;
       }));
-      box.querySelector('textarea').focus();
+      begin(box.querySelector('textarea'));
     };
     return box;
   }
@@ -231,6 +235,13 @@ export function openScript(host, { el, button, rpc, errorText, place, onclose })
     return box;
   }
 
+  // 글 끝이 아니라 첫 줄부터 보이게 연다.
+  function begin(area) {
+    area.setSelectionRange(0, 0);
+    area.focus({ preventScroll:true });
+    area.scrollIntoView({ block:'start' });
+  }
+
   function editAll() {
     if (!leave()) return;
     dirty = false;
@@ -238,7 +249,7 @@ export function openScript(host, { el, button, rpc, errorText, place, onclose })
     say('');
     draw(editor(state.body, value => ({ next:value }), () => show()));
     body.querySelector('textarea').rows = 20;
-    body.querySelector('textarea').focus();
+    begin(body.querySelector('textarea'));
   }
 
   async function publish(next, note, from, failure) {
@@ -279,6 +290,7 @@ export function openScript(host, { el, button, rpc, errorText, place, onclose })
     if (!await latest()) return;
     tabBar.replaceChildren();
     say('');
+    stamp.textContent = '';
     tools.replaceChildren(button('지금 판 보기', () => void showNow()));
     draw(el('ul', { class:'psc-versions' }, ...state.versions.map((row, i) => el('li', {},
       el('span', {}, el('strong', { text:`${row.version}판${i ? '' : ' · 지금 게시 중'}` }),
