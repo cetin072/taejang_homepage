@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261225-parent-leads', date:'2026-12-25', title:'모회사 발굴 명단과 중요도', roles:['operations_manager'],
+    summary:'모회사 유치 현황 위쪽의 ‘발굴 명단’에서 아직 접촉하지 않은 기업을 중요도 순으로 볼 수 있습니다. 부담금 근거가 있는 곳, 지역, 부담금 규모 순입니다. 영업할 곳은 ‘후보로 등록’을 누르면 협의 진행으로 넘어갑니다. 이미 의무 고용을 채운 곳은 ‘고용 충족’을 눌러 재확인일까지 빼 두고, 맞지 않는 곳은 ‘제외’하세요. 기존 후보에도 1~3순위가 표시되고 세부 필터에서 중요도로 거를 수 있습니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'처음 한 번은 발굴 명단의 ‘명단 올리기’에서 CSV 파일을 올려 주세요.'
+  },
+  {
     key:'20261224-parent-call-fixes', date:'2026-12-24', title:'전화 돌리기에서 헷갈리던 세 가지 수정', roles:['operations_manager'],
     summary:'‘다시 전화’를 누르면 날짜를 골라야 저장된다고 알려 줍니다. 전화번호가 두 개인 회사는 번호마다 따로 눌러 걸 수 있습니다. ‘다음 회사’는 전화번호가 없는 새 회사를 건너뛰고, 그 회사는 목록 뒤쪽에 남아 번호를 넣으면 다시 걸 곳에 들어갑니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'

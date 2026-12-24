@@ -2,6 +2,7 @@
 import { SIDES, STATES, agreedNote, negotiationView, openLink, openRecord, openSettle, sortTopics } from './erp-parent-topics.mjs';
 import { openAgents, openAssign, peopleSection } from './erp-parent-agents.mjs';
 import { CALLS, calledToday, callOnly, callRank, callStatus, callTally, contactLine, needsCall, phoneParts, recordBox, rosterFacts } from './erp-parent-quick.mjs';
+import { GRADES, emptyFilter, gradeLabel, leadFacts, levyText, mountLeads } from './erp-parent-leads.mjs';
 
 // now는 배지에 쓰는 진행 중 표현이다.
 export const STAGES = Object.freeze([
@@ -166,6 +167,10 @@ const ERRORS = Object.freeze({
   ERP_PARENT_ASSIGNMENT_DATE:'종료일은 시작일부터 오늘까지 선택할 수 있습니다.',
   ERP_PARENT_ASSIGNMENT_ENDED:'이미 다른 날짜로 종료한 연결입니다. 창을 닫고 확인해 주세요.',
   ERP_PARENT_ACCESS_TARGET:'지정할 수 없는 계정입니다. 활동 중인 직원 계정인지 확인해 주세요.',
+  ERP_PARENT_LEAD_LINKED:'이미 후보로 등록한 회사입니다. 후보 관리에서 확인해 주세요.',
+  ERP_PARENT_LEAD_EXCLUDED:'제외한 회사입니다. ‘다시 볼 곳으로’를 누른 뒤 등록해 주세요.',
+  ERP_PARENT_LEAD_SIMILAR:'그 사이 비슷한 후보가 등록됐습니다. 창을 닫고 다시 눌러 확인해 주세요.',
+  ERP_PARENT_LEAD_REPEATED:'파일 안에 같은 회사가 두 번 있습니다. 한 줄만 남겨 주세요.',
   ERP_INVALID_INPUT:'입력값을 확인해 주세요. 접촉 일시는 지금 이전이어야 합니다.'
 });
 export const errorText = error => ERRORS[String(error?.message || '').match(/ERP_[A-Z_]+/)?.[0]]
@@ -183,6 +188,10 @@ const stageModel = () => data?.stage_model === 7;
 const topicsOn = () => crm() && data.topics === true;
 // 바로 기록이 없는 서버에서는 이전 회사 화면을 그대로 쓴다.
 const quickOn = () => topicsOn() && data.quick === true;
+// 발굴 명단이 없는 서버에서는 탭과 중요도를 보이지 않는다.
+const leadsOn = () => crm() && Boolean(data.leads);
+const leadOf = item => data.leads?.[item.id];
+let view = 'prospects', leadState = null;
 const groupLabel = key => key === 'mail' && quickOn() ? '전화 돌리기' : GROUPS[key];
 // held는 처리한 행이 사라지거나 순서가 튀지 않게 잡아 둔 목록 순서, stayed는 방금 저장하고 머무는 회사다.
 let quickDrafts, shown = [], held = null, stayed = null, moreOpen = null, quickBusy = false;
@@ -253,6 +262,7 @@ export async function mountParentPipeline(container) {
   selectedId = null;
   mobileList = null;
   panelTab = null;
+  view = 'prospects'; leadState = { filter:emptyFilter(), changed:false };
   data = null; dialog = null; dirty = false; saving = false; outdated = false; filter = 'active';
   container.replaceChildren(root);
   const id = new URLSearchParams(window.location.search).get('compensation');
@@ -397,10 +407,11 @@ function filters() {
     advanced.hidden = !advanced.hidden;
     label.setAttribute('aria-expanded',String(!advanced.hidden));
   }, { 'aria-controls':'ppl-filters', 'aria-expanded':String(count() > 0) });
-  function count() { return ['role','mailing','size','untouched','refresh'].filter(key => criteria[key]).length; }
+  function count() { return ['grade','role','mailing','size','untouched','refresh'].filter(key => criteria[key]).length; }
   function updateLabel() { label.textContent = count() ? `세부 필터 · ${count()}개 적용` : '세부 필터'; }
   updateLabel();
   const advanced = el('div', { class:'ppl-filters', id:'ppl-filters', hidden:!count() },
+    leadsOn() && choice('중요도', 'grade', [['','전체'],...Object.entries(GRADES).slice(0,3).map(([key,[label,hint]]) => [key,`${label} · ${hint}`]),['levy','1~3순위 · 부담금 근거 있음'],['none','4순위 · 근거 없음']]),
     choice('검색 범위', 'role', [['','통합 검색'],['owner',topicsOn() ? '영업 담당 · 연결한 영업자' : '영업 담당'],['referrer','소개자'],['performer','수행자']]),
     choice('명단·우편', 'mailing', [['','전체 명단'],['members','경남경총 회원사'],['sent','1차 등기 발송'],['pending','미회신 확인 필요']]),
     choice('직원 수', 'size', [['','전체 규모'],['large','100인 이상'],['unknown','규모 미상']]),
@@ -412,10 +423,40 @@ function filters() {
 }
 
 // keep는 저장 뒤 다시 그릴 때만 쓴다. 조건에서 빠진 회사도 오른쪽에 그대로 둔다.
+function viewTabs() {
+  const tab = (key, label) => button(label, () => void showView(key), { class:'ppl-tab', 'data-view':key, 'aria-pressed':String(view === key) });
+  return el('div', { class:'ppl-tabs pld-views', role:'group', 'aria-label':'모회사 유치 보기' }, tab('prospects', '후보 관리'), tab('leads', '발굴 명단'));
+}
+
+async function showView(key) {
+  if (key === view) return;
+  if (key === 'leads' && scriptWindow?.node.isConnected && !scriptWindow.close()) return;
+  view = key;
+  if (key === 'prospects' && leadState.changed) { leadState.changed = false; await refresh(); }
+  else render();
+  root?.querySelector(`[data-view=${key}]`)?.focus({ preventScroll:true });
+}
+
+function renderLeads() {
+  const body = el('div', { class:'pld' });
+  root.style.minHeight = '';
+  root.replaceChildren(body);
+  mountLeads(body, leadState, { ...formUi(), tabs:viewTabs(), closeDialog, errorText, toast, openCompany:async id => {
+    view = 'prospects';
+    leadState.changed = false;
+    await refresh();
+    const item = data?.allItems.find(company => company.id === id);
+    if (item) goToCompany(item);
+  } });
+}
+
 function render(keep = false) {
+  if (view === 'leads' && leadsOn()) return renderLeads();
+  view = 'prospects';
   const results = el('div', { class:'ppl-results' });
   root.replaceChildren(
-    el('header', { class:'ppl-head' },
+    el('header', { class:'ppl-head' + (leadsOn() ? ' has-views' : '') },
+      leadsOn() && viewTabs(),
       crm() && el('p', { class:'ppl-summary', text:`${data.today} 기준 · 전체 ${data.items.length}곳 · 1차 등기 발송 ${data.items.filter(sentPost).length}곳` }),
       (data.can_write || mayOpenAgreements() || topicsOn()) && el('div', { class:'ppl-actions' },
         topicsOn() ? button('영업자 현황', () => showAgents()) : mayOpenAgreements() && button('약정 찾기', () => openAgreements()),
@@ -428,7 +469,9 @@ function render(keep = false) {
 
 function renderResults(keep = false) {
   const conditions = { ...criteria, due:'' };
-  const items = sortItems(data.items.filter(i => matchesCompany(i, data.today, conditions)), data.today);
+  // 고용을 채웠다고 확인한 후보는 부담금 기록이 있어도 우선순위에 넣지 않는다.
+  const graded = i => { const grade = gradeOf(i); return criteria.grade === 'none' ? !(grade < 4) : criteria.grade === 'levy' ? grade < 4 : String(grade) === criteria.grade; };
+  const items = sortItems(data.items.filter(i => matchesCompany(i, data.today, conditions) && (!criteria.grade || graded(i))), data.today);
   if (crm()) return renderWorkspace(items, keep);
   const groups = {
     active: items.filter(i => i.status === 'active' && !isComplete(i)),
@@ -614,7 +657,7 @@ function workspaceRow(item, onselect, onstage) {
   return el('div', { class:'ppl-line ppl-item', role:'group', 'data-company':item.id, 'aria-label':item.name,
     onclick:event => { if (!event.target.closest('.ppl-phase')) onselect(event.detail > 0); } },
     el('button', { type:'button', class:'ppl-who ppl-pick', 'aria-label':item.name, 'aria-pressed':'false' },
-      el('b', { text:item.name }), counts && el('small', { class:'ppl-count', text:counts }), el('small', { title:info, text:info })),
+      el('b', { text:item.name }), gradeMark(item), counts && el('small', { class:'ppl-count', text:counts }), el('small', { title:info, text:info })),
     ...stages().map(stage => {
       const value = stageValue(item,stage.key);
       const title = stage.label + ' · ' + ({ confirmed:'확인 · ', progress:'진행 · ' }[value.state] || '') + stateLabel(item,stage,value);
@@ -634,7 +677,7 @@ function callRow(item, onselect) {
   return el('div', { class:'ppl-line ppl-item ppl-callrow', role:'group', 'data-company':item.id, 'aria-label':item.name,
     onclick:event => onselect(event.detail > 0) },
     el('button', { type:'button', class:'ppl-who ppl-pick', 'aria-label':item.name, 'aria-pressed':'false' },
-      el('b', { text:item.name }), el('small', { title:note, text:note })),
+      el('b', { text:item.name }), gradeMark(item), el('small', { title:note, text:note })),
     el('span', { class:'ppl-tel', title:item.phone, text:phoneParts(item.phone).map(part => part.text).join('\n') || '번호 없음' }),
     el('span', { class:'ppl-called' + (status.today ? ' is-done' : '') }, el('b', { text:status.text }), status.detail && el('small', { text:status.detail })),
     el('span', { class:'ppl-when', title:item.next_action },
@@ -984,6 +1027,8 @@ async function openNegotiation(id) {
   }
 }
 
+const gradeOf = item => item.employment_status === 'fulfilled' ? undefined : leadOf(item)?.grade;
+const gradeMark = item => gradeOf(item) < 4 && el('span', { class:'pld-mark is-' + gradeOf(item), title:levyText(leadOf(item)), text:gradeLabel(leadOf(item)) });
 const isExisting = item => companyGroup(item) === null;
 const EXISTING = '기존 모회사 · 관리 중';
 
@@ -1960,6 +2005,7 @@ function companyFacts(item) {
           ['접촉 횟수', item.contact_count > 0 && item.contact_count + '회'],
           ['활동 종류별', Object.entries(KINDS).filter(([key]) => item.kind_counts?.[key]).map(([key,label]) => (key === 'contact' ? '일반 연락' : label) + ' ' + item.kind_counts[key] + '건').join(' · ')]
         ] : []),
+        ...(leadOf(item) ? leadFacts(leadOf(item)).filter(([term]) => !['직원 수','주소'].includes(term) && (term !== '중요도' || gradeOf(item))).map(([term,value]) => [term === '명단 출처' ? term : '발굴 명단 · ' + term, value]) : []),
         ['메모', item.memo]].filter(([,value]) => value).flatMap(([term, value]) => [el('dt', { text:term }), el('dd', { text:value })]));
 }
 

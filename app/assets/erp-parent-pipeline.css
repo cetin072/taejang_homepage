@@ -570,3 +570,57 @@ details.psc-reply p{margin:0 0 12px;padding:10px 12px;border-radius:10px;backgro
 .psc :focus-visible{outline:2px solid #285494;outline-offset:-2px}
 @media(forced-colors:active){.psc-tab[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-4px}}
 @media(max-width:600px){.psc-head{padding:6px 12px}.psc-tools{flex-wrap:nowrap}.psc .button,.psc-edit{min-height:40px}}
+
+/* 발굴 명단 */
+.ppl-tabs.pld-views{margin:0;flex:none;flex-wrap:nowrap}
+.ppl-head.has-views{align-items:center;flex-wrap:nowrap}
+.ppl-head.has-views .ppl-summary,.ppl-head.has-views .ppl-hint{flex:1 1 0;min-width:0;font-size:.82rem;line-height:1.35;margin:0}
+.ppl-head.has-views .ppl-actions{flex:none;flex-wrap:nowrap;gap:6px}
+.ppl-head.has-views .button{padding:8px 11px}
+@container (max-width:880px){.ppl-head.has-views{flex-wrap:wrap}.ppl-head.has-views .ppl-actions{flex-wrap:wrap}.ppl-head.has-views .ppl-summary,.ppl-head.has-views .ppl-hint{flex-basis:260px}}
+.pld-mark{display:inline-block;flex:none;font-size:.75rem;font-weight:800;line-height:1.5;border-radius:6px;padding:1px 7px;white-space:nowrap;background:#edf0f4;color:#42526a;border:1px solid transparent}
+.pld-mark.is-1{background:#a12622;color:#fff}
+.pld-mark.is-2{background:var(--ppl-warn-bg);color:var(--ppl-warn);border-color:#e0a458}
+.pld-mark.is-3{background:var(--ppl-busy-bg);color:var(--ppl-busy);border-color:#9db5da}
+.ppl-pick .pld-mark{margin-top:2px}
+.pld-search{grid-template-columns:minmax(0,1fr) auto auto auto}
+.pld-search>select,.pld-bar select{min-height:44px;padding:6px 10px;border:1px solid #bac8d9;border-radius:8px;font:inherit;font-size:16px;background:#fff}
+.pld-filters{grid-template-columns:repeat(6,minmax(0,1fr))}
+.pld-places{grid-template-columns:repeat(5,minmax(0,1fr))}
+.pld-grades{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 0 10px}
+.pld-grade{font:inherit;text-align:left;cursor:pointer;min-height:52px;padding:6px 12px;border:1px solid var(--line,#d8e0ea);border-left:5px solid #9aa8ba;border-radius:8px;background:#fff;color:inherit}
+.pld-grade small{display:block;color:var(--muted,#526175);font-size:.78rem}
+.pld-grade.is-1{border-left-color:#a12622}
+.pld-grade.is-2{border-left-color:#d98a2b}
+.pld-grade.is-3{border-left-color:var(--ppl-line)}
+.pld-grade[aria-pressed=true]{background:var(--ppl-soft);box-shadow:inset 0 0 0 2px var(--ppl-line)}
+.pld-bar{justify-content:space-between}
+.pld-bar select,.pld-search>select{width:auto;margin:0}
+.pld-list{list-style:none;margin:10px 0;padding:0;border:1px solid var(--line,#d8e0ea);border-radius:12px;background:#fff}
+.pld-results[aria-busy=true]{opacity:.6}
+.pld-line{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.3fr) minmax(76px,.6fr) auto;gap:6px 14px;align-items:center;padding:10px 12px}
+.pld-line+.pld-line{border-top:1px solid var(--line,#d8e0ea)}
+.pld-name{display:flex;gap:10px;align-items:flex-start;min-width:0}
+.pld-name>div{min-width:0;overflow-wrap:anywhere}
+.pld-line small{display:block;color:var(--muted,#526175);font-size:.82rem;margin-top:2px;word-break:keep-all}
+.pld-size{font-size:.9rem}
+.pld-act{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.pld-pages{display:flex;gap:12px;align-items:center;justify-content:center;margin:12px 0}
+.pld-similar{border:1px solid #e0a458;background:var(--ppl-warn-bg);border-radius:10px;padding:10px 12px;margin:10px 0}
+.pld-similar h4{margin:0 0 4px}
+.pld-similar li{display:flex;gap:8px;align-items:center;justify-content:space-between}
+@container (max-width:950px){
+  .pld-filters{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container (max-width:880px){
+  .pld-line{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto}
+  .pld-act{grid-column:1/-1;justify-content:flex-start}
+}
+@container (max-width:600px){
+  .pld-search{grid-template-columns:minmax(0,1fr) auto auto}
+  .pld-filters,.pld-grades{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pld-places{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .pld-line{grid-template-columns:minmax(0,1fr)}
+  .pld-act .button{min-height:44px;flex:1 1 auto}
+}
+@media(forced-colors:active){.pld-mark{border-color:CanvasText}.pld-grade[aria-pressed=true]{outline:2px solid Highlight}}
