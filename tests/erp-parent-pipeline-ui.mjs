@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { companyGroup, sortItems, attention, activityDefaults, unconfirmedLabel, isComplete, supportsCrm, schedule, matchesCompany, totals, byPerformer, STAGES, stageValue, isFinished, resultText, uniquePeople, replyDay } from '../app/assets/erp-parent-pipeline.mjs';
 import { allAgreed, changeText, recordType, sortTopics, waitingText } from '../app/assets/erp-parent-topics.mjs';
 import { agentCompanies, agentCounts, linkedAgents } from '../app/assets/erp-parent-agents.mjs';
-import { callRank, callTally, needsCall, rosterFacts, telNumber } from '../app/assets/erp-parent-quick.mjs';
+import { callRank, callTally, needsCall, phoneParts, rosterFacts, telNumber } from '../app/assets/erp-parent-quick.mjs';
 
 test('전화만 해 본 회사는 관심이나 다른 실제 접촉이 있을 때만 협의 진행으로 간다', () => {
   const confirmed = { state:'confirmed' };
@@ -19,12 +19,18 @@ test('전화만 해 본 회사는 관심이나 다른 실제 접촉이 있을 �
 
 test('오늘 걸 곳은 새 회사, 지난날 부재중, 다시 전화할 날이 된 회사다', () => {
   const day = '2026-12-22';
-  const make = (result, extra) => ({ status:'active', calls:result ? { count:1, today:{}, last:{ result } } : { count:0, today:{}, last:null }, ...extra });
+  const make = (result, extra) => ({ status:'active', phone:'055-000-0001', calls:result ? { count:1, today:{}, last:{ result } } : { count:0, today:{}, last:null }, ...extra });
   const due = make('callback', { next_action_on:day }), fresh = make(), absent = make('absent');
   for (const item of [due, fresh, absent]) assert.ok(needsCall(item, day));
   const later = make('callback', { next_action_on:'2026-12-23' });
   const done = make('absent', { calls:{ count:2, today:{ absent:1 }, last:{ result:'absent' } } });
   for (const item of [later, done, make('talked'), make('refused'), make('wrong_number'), make('', { status:'hold' })]) assert.ok(!needsCall(item, day));
+  // 번호가 없으면 새로 걸 곳에서 뺀다. 이미 통화했거나 약속한 날이 됐으면 번호 칸이 비어도 남긴다.
+  for (const phone of ['', '미상', undefined]) {
+    assert.ok(!needsCall(make('', { phone }), day));
+    assert.ok(needsCall(make('absent', { phone }), day) && needsCall(make('callback', { phone, next_action_on:day }), day));
+  }
+  assert.equal(callRank(make('', { phone:'' }), day), 3);
   assert.deepEqual([due, fresh, absent, done, make('refused'), make('wrong_number')].map(item => callRank(item, day)), [0,1,2,3,4,5]);
   assert.deepEqual(callTally([due, fresh, done, make('', { calls:{ count:3, today:{ talked:1, refused:1, wrong_number:1 }, last:{ result:'talked' } } })], () => true, day),
     { total:4, talked:2, absent:1, wrong:1, left:2 });
@@ -36,6 +42,13 @@ test('명단 메모의 대표·주소와 걸 수 있는 번호를 읽는다', ()
   assert.deepEqual(rosterFacts('자유 메모'), { person:'', address:'' });
   for (const [text, tel] of [['(055) 000-0001','0550000001'],['(055) 0000-0002','05500000002'],['(055)-000-0004','0550000004'],['(055)000-0005','0550000005'],
     ['02-000-0006 (내선 12)','020000006'],['055-000-0007 / 010-0000-0008','0550000007'],['1588-0009','15880009'],['미상','']]) assert.equal(telNumber(text), tel, text);
+  // 번호가 둘 이상일 때만 나누고 번호마다 따로 건다.
+  const parts = text => phoneParts(text).map(part => [part.text, part.tel]);
+  for (const text of ['055-000-0007 / 010-0000-0008','055-000-0007, 010-0000-0008','055-000-0007 010-0000-0008','055-000-0007\n010-0000-0008'])
+    assert.deepEqual(parts(text), [['055-000-0007','0550000007'],['010-0000-0008','01000000008']], text);
+  assert.deepEqual(parts('대표 (055) 000-0001 (내선 12) / 팩스 055-000-0002'), [['대표 (055) 000-0001 (내선 12)','0550000001'],['팩스 055-000-0002','0550000002']]);
+  assert.deepEqual(parts('02-000-0006 / 내선 12'), [['02-000-0006 / 내선 12','020000006']]);
+  assert.deepEqual([parts('미상'), parts(''), parts(undefined)], [[['미상','']], [['','']], [['','']]]);
 });
 
 test('영업 그룹은 기존 모회사를 제외하고 등재 대기는 협의 진행에 남긴다', () => {

@@ -8,12 +8,13 @@ export const calledToday = item => Object.keys(item.calls?.today || {}).length >
 // 전화만 걸어 봤고 관심이나 다른 실제 접촉이 없는 회사다.
 export const callOnly = item => item.calls?.count > 0 && !item.engaged_count;
 
-// 오늘 이어서 걸 곳: 아직 안 한 곳, 지난날 부재중, 다시 전화할 날이 된 곳.
+// 오늘 이어서 걸 곳: 번호가 있고 아직 안 한 곳, 지난날 부재중, 다시 전화할 날이 된 곳.
+// 대표번호가 없어도 이미 통화했거나 약속한 날이 된 곳은 다른 번호로 걸 수 있으므로 남긴다.
 export function needsCall(item, today) {
   if (item.status !== 'active' || calledToday(item)) return false;
   const last = item.calls?.last?.result;
   if (item.next_action_on) return item.next_action_on <= today;
-  return !last || last === 'absent';
+  return last ? last === 'absent' : Boolean(telNumber(item.phone));
 }
 
 export function callRank(item, today) {
@@ -43,10 +44,19 @@ export function rosterFacts(memo = '') {
     address:memo.match(/(?:^|\n)주소: *([^\n]+)/)?.[1].replace(/\s+/g,' ').trim() || '' };
 }
 
-// 여러 번호나 내선이 함께 적혀 있어도 첫 번호로만 건다.
-export function telNumber(phone = '') {
-  const found = phone.match(/\+?\d{1,3}\)?[-). ]*\d{3,4}[-. ]*\d{4}|1\d{3}[-. ]?\d{4}/)?.[0] || '';
-  return found.replace(/[^\d+]/g,'');
+const NUMBER = /\+?\d{1,3}\)?[-). ]*\d{3,4}[-. ]*\d{4}|1\d{3}[-. ]?\d{4}/g;
+// 적힌 글에서 첫 번호만 읽는다. 내선은 걸지 않는다.
+export function telNumber(phone) {
+  return (phone?.match(NUMBER)?.[0] || '').replace(/[^\d+]/g,'');
+}
+
+// 번호가 둘 이상이면 번호마다 따로 걸 수 있게 나눈다. 하나뿐이면 적힌 글을 그대로 둔다.
+export function phoneParts(phone) {
+  if ((phone?.match(NUMBER) || []).length < 2) return [{ text:phone || '', tel:telNumber(phone) }];
+  return phone.split(/[/,;|·\n]/).flatMap(piece => {
+    const starts = [...piece.matchAll(NUMBER)].map(found => found.index);
+    return starts.length < 2 ? [piece] : starts.map((from, i) => piece.slice(i ? from : 0, starts[i + 1]));
+  }).map(piece => ({ text:piece.trim(), tel:telNumber(piece) })).filter(part => part.text);
 }
 
 export function callStatus(item, dateText, kstDay) {
@@ -59,7 +69,9 @@ export function callStatus(item, dateText, kstDay) {
 
 export function contactLine(item, { el, button, sizeLabel, canWrite, edit, script }) {
   const { person, address } = rosterFacts(item.memo);
-  const tel = telNumber(item.phone);
+  const phones = phoneParts(item.phone).map(({ text, tel }) => tel
+    ? el('a', { class:'ppl-phone', href:'tel:' + tel, text, 'aria-label':'전화 걸기 ' + text })
+    : el('strong', { class:'ppl-phone', text:text || '전화번호 없음' }));
   const copy = button('복사', async () => {
     try { await navigator.clipboard.writeText(item.phone); copy.textContent = '복사됨'; }
     catch { copy.textContent = '복사 실패'; }
@@ -68,8 +80,7 @@ export function contactLine(item, { el, button, sizeLabel, canWrite, edit, scrip
   const who = item.counterpart ? '담당 ' + item.counterpart : person ? `대표 ${person} (명단)` : '담당자 모름';
   return el('section', { class:'ppl-reach', 'aria-label':'연락처' },
     el('div', { class:'ppl-reach-number' },
-      tel ? el('a', { class:'ppl-phone', href:'tel:' + tel, text:item.phone, 'aria-label':'전화 걸기 ' + item.phone })
-        : el('strong', { class:'ppl-phone', text:item.phone || '전화번호 없음' }),
+      phones.length > 1 ? el('div', { class:'ppl-phones' }, ...phones) : phones[0],
       item.phone ? copy : canWrite && button('번호 넣기', edit, { class:'ppl-log' }),
       button('스크립트 보기', script, { class:'ppl-log ppl-script-open' })),
     el('details', {}, el('summary', {}, el('span', { text:who + ' · ' + sizeLabel(item) }), el('small', { text:'더보기' })),
@@ -150,7 +161,8 @@ export function recordBox(item, draft, { cold, saved, next }, ui) {
   const on = el('input', { type:'date', name:'quick-on', min:ui.today, 'aria-label':'다시 전화할 날짜' });
   const later = (value, from) => submit({ result:'callback', next_action_on:value }, from);
   const pick = button('이 날', () => { if (on.value && on.reportValidity()) later(on.value, pick); else on.focus(); }, { class:'ppl-log' });
-  const dates = el('div', { class:'ppl-now-dates', role:'group', 'aria-label':'언제 다시 전화할까요', hidden:true },
+  const dates = el('div', { class:'ppl-now-dates', role:'group', 'aria-label':'언제 다시 전화할까요', 'aria-describedby':'ppl-later-hint', hidden:true },
+    el('p', { id:'ppl-later-hint', class:'ppl-hint', text:'아직 저장 전입니다. 다시 전화할 날짜를 골라야 저장됩니다.' }),
     ...[['내일',1],['3일 뒤',3],['다음 주',7]].map(([label, days]) =>
       button(label, event => later(ui.shiftDate(ui.today, days), event.currentTarget), { class:'ppl-log' })), on, pick);
   const { talked, ...others } = CALLS;
@@ -161,7 +173,9 @@ export function recordBox(item, draft, { cold, saved, next }, ui) {
         if (key !== 'callback') return submit({ result:key }, event.currentTarget);
         dates.hidden = !dates.hidden;
         event.currentTarget.setAttribute('aria-expanded', String(!dates.hidden));
-        if (!dates.hidden) dates.querySelector('button').focus({ preventScroll:true });
+        if (dates.hidden) return;
+        dates.querySelector('button').focus({ preventScroll:true });
+        dates.scrollIntoView({ block:'nearest' });
       }, { 'data-result':key, ...(key === 'callback' && { 'aria-expanded':'false' }) }))), dates, alert, retry);
   return box;
 }
