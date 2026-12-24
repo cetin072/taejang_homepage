@@ -433,7 +433,10 @@ button.agt-row:hover{background:var(--ppl-soft);border-color:var(--ppl-line)}
 /* 회사 첫 화면: 연락처 → 현재 상황 → 바로 기록 → 자세히 보기 */
 .ppl.dashboard-section{margin-top:0}
 .ppl-reach,.ppl-state,.ppl-now{margin-top:6px}
-.ppl-reach-number{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+/* 버튼이 다음 줄로 밀리면 통화 결과 버튼이 화면 밖으로 나가므로 한 줄에 둔다. 번호가 길면 번호만 줄을 바꾼다. */
+.ppl-reach-number{display:flex;align-items:center;gap:6px}
+.ppl-reach-number .ppl-phone{min-width:0}
+.ppl .ppl-reach-number .ppl-log{flex:none;padding:4px 7px;white-space:nowrap}
 .ppl .ppl-phone{color:var(--ppl-selected);font-size:1.45rem;line-height:34px;font-weight:800;font-variant-numeric:tabular-nums;text-underline-offset:4px}
 .ppl-reach summary{display:flex;align-items:baseline;gap:8px;min-height:26px;cursor:pointer;list-style:none;font-size:.88rem}
 .ppl-reach summary::-webkit-details-marker{display:none}
@@ -497,6 +500,7 @@ button.agt-row:hover{background:var(--ppl-soft);border-color:var(--ppl-line)}
 @container (max-width:699px){
   .ppl-tally{margin-left:0;width:100%}
   .ppl .ppl-call-filter .ppl-period{min-height:38px}
+  .ppl-reach-number{flex-wrap:wrap}
   .ppl-line.ppl-callrow{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);row-gap:2px}
   .ppl-callrow .ppl-who{grid-column:1}
   .ppl-callrow .ppl-tel{grid-column:1;grid-row:2;padding-left:8px}

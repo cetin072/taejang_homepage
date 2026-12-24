@@ -44,7 +44,7 @@ await mkdir(shots, { recursive:true });
 await db.raw(`create table public.positions(id uuid primary key default gen_random_uuid(),name text);
   alter table public.profiles add column position_id uuid references public.positions(id);`);
 for (let i = 1; i <= 12; i++) await db.rpc('erp_sales_parent_save', { p_id:uuid(), p_revision:0, p_data:{ name:'가상 미회신사 ' + String(i).padStart(2,'0'),
-  phone:'(055) 000-' + (1000 + i), employee_count:100 + i, info_source:'경남경총 회원사 명단', memo:'[1차 등기우편 발송 완료]' } });
+  phone:'(055) 0000-' + (1000 + i), employee_count:100 + i, info_source:'경남경총 회원사 명단', memo:'[1차 등기우편 발송 완료]' } });
 await db.rpc('erp_sales_parent_set_access', { p_profile_id:LEAD, p_level:'view', p_expected:null });
 
 const server = await startParentServer(db, { scripts:'<script src="/app/assets/menu-authority.js"></script>' });
@@ -79,6 +79,11 @@ try {
   // 창이 회사 화면을 가리지 않고, 띄운 채 메모·저장·다음 회사까지 된다.
   const [a, b] = [await box.boundingBox(), await panel.boundingBox()];
   assert.ok(a.x + a.width <= b.x + 1, '오른쪽 회사 화면을 가리지 않는다');
+  // 버튼을 더해도 번호와 한 줄이고 통화 결과 버튼이 700 높이 안에 남는다.
+  const boxes = await panel.locator('.ppl-reach-number > *').evaluateAll(nodes => nodes.map(node => { const r = node.getBoundingClientRect(); return [r.top, r.bottom]; }));
+  assert.ok(Math.max(...boxes.map(r => r[0])) < Math.min(...boxes.map(r => r[1])), '번호와 버튼이 한 줄이다');
+  const last = await panel.getByRole('button', { name:'번호 오류', exact:true }).boundingBox();
+  assert.ok(last.y + last.height <= 700, '번호 오류');
   await press(box, '상대가 이렇게 말하면');
   assert.equal(await box.locator('details.psc-reply').count(), 5);
   await box.locator('summary').filter({ hasText:'비용이 얼마예요?' }).click();
