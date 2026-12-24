@@ -94,6 +94,13 @@ jobs:
           node tests/erp-parent-compensation-isolated.mjs
           CHROME_PATH=$(command -v google-chrome) node tests/erp-parent-compensation-browser.mjs
 
+      - name: Verify logistics seller outreach
+        if: steps.scope.outputs.parent_crm == 'true'
+        run: |
+          node --test tests/erp-baro-import.test.mjs
+          node tests/erp-baro-sellers-isolated.mjs
+          CHROME_PATH=$(command -v google-chrome) node tests/erp-baro-sellers-browser.mjs
+
       - name: Test ERP persisted workflows and PC mobile UI in isolated PostgreSQL
         if: steps.scope.outputs.sales == 'true'
         run: |
@@ -118,6 +125,7 @@ jobs:
             admin-ui-qa-artifacts/erp-sales-layout/
             admin-ui-qa-artifacts/erp-parent-pipeline/
             admin-ui-qa-artifacts/erp-parent-register/
+            admin-ui-qa-artifacts/erp-baro-sellers/
             admin-ui-qa-artifacts/erp-workflow/
             admin-ui-qa-artifacts/general-quotation/
           if-no-files-found: ignore
