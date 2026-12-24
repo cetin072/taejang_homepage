@@ -30,6 +30,55 @@ const jobs=[
  ['care','환경정비 용역',null,'사업장 위치와 작업 범위, 방문 횟수를 알려 주시면 현장 확인과 견적 절차를 안내합니다.',['정기 환경정비','일회 환경정비','지역 봉사활동 연계']],
  ['papers','공공기관 구매·증빙',null,'희망 품목과 필요한 자료를 적어 주세요. 해당 품목의 확인 자료와 발급 가능한 서류를 안내합니다.',['클래스·출강','기념품·선물','완성 작품','천일염','환경정비 용역']]];
 for(const [id,name,pic,text,values] of jobs)items.push({id,name,pic,meta:'기업·기관 상담',cat:'단체',text,line:text,info:[['회신','품목과 조건 확인 후 개별 견적 안내'],['요청 사항',id==='care'?'현장 위치와 면적, 주기':'예산과 일정, 납품 장소']],option:['요청 분야',values]});
+// Class detail pages are generated from these confirmed facts. Anything not settled belongs in `ask`.
+const terrariumPlace={name:'창원 태장 작업실',text:'경남 창원시 의창구 평산로 33 신화 더 플렉스시티 422·423호',link:['/location','오시는 길 보기']};
+const minhwaPlace={name:'신청 후 개별 안내',text:'희망일과 인원을 보내 주시면 창원 수업 장소를 함께 알려 드립니다.'};
+const baek={name:'백승도 강사',text:'테라리움 원데이와 정규반을 지도합니다. 아래 사진은 모두 강사가 만든 작품입니다.',link:['/terrarium#th-gallery','강사 작품 더 보기'],works:[['styling-02','둥근 유리 속 이끼 정원'],['styling-09','바위 사이의 돌계단'],['styling-04','유리 돔 속 정원']],credit:'강사 작품'};
+const midam={name:'미담 서정희 작가',text:'태장 직원의 민화 활동을 지도하고 있습니다. 붓을 쓰고 색을 채우는 기초부터 한 점을 완성하는 과정까지 함께합니다.',link:['/minhwa-gallery','작가 작품 갤러리 보기'],works:[['minhwa/minhwa-work-06','모란과 원앙'],['minhwa/minhwa-work-01','까치와 호랑이'],['minhwa/minhwa-work-08','푸른 호랑이']],credit:'미담 서정희 작'};
+const guides={
+ forest:{
+  take:'이끼 정원 유리병 한 개',time:'토·일 오후 2~4시',
+  photos:[['styling-05-a','강사 작품','위에서 내려다본 원통형 유리병 속 초록 이끼와 작은 잎식물'],['product-05-moss','강사 작품','유리병 옆면으로 흙과 이끼 층이 보이는 테라리움'],['styling-window','강사 작품','창가 테이블에 놓인 이끼 정원 유리병']],
+  facts:[['시간','토·일 오후 2~4시'],['인원','성인 4~6명 · 혼자 신청 가능'],['장소','창원 태장 작업실'],['완성작','이끼 정원 유리병 한 개']],
+  finish:['내 손으로 심은 이끼 정원을 그날 가져가요','유리 옆면으로 흙과 이끼의 층이 들여다보이는 작은 정원입니다. 사진은 강사 작품이며, 수업에서는 작은 유리병 한 개를 꾸밉니다.'],
+  steps:[['바닥과 흙 쌓기','빈 유리병에 마사와 흙을 차례로 쌓아요.'],['돌 자리 잡기','작은 돌을 놓아 정원의 모양을 잡아요.'],['이끼와 잎식물 심기','촉촉한 이끼와 작은 잎식물로 숲을 채워요.'],['돌보는 법 배우고 포장하기','집에서 빛과 수분을 살피는 법을 배우고, 완성한 정원을 포장해 가져가요.']],
+  included:['수업료','유리병·흙·이끼 등 재료','도구 대여','완성작 포장','집에서 돌보는 방법 안내'],
+  ask:['희망일의 개설 여부','함께하는 인원에 맞춘 일정'],
+  teacher:baek,place:terrariumPlace,
+  faq:[['혼자 신청해도 되나요?','네, 한 분도 신청할 수 있습니다. 한 회에 성인 4~6명이 함께하며, 개설 인원과 강사 일정을 확인해 회신해 드립니다.'],['식물을 키워 본 적이 없어도 괜찮나요?','성인 초보자를 위한 수업입니다. 흙을 쌓는 단계부터 강사와 함께 만들어요.'],['집에서는 어떻게 돌보나요?','강한 직사광선보다 밝은 간접광에 두고, 물은 흙과 식물의 상태를 보고 주세요. 수업에서 돌보는 법을 함께 알려 드립니다.'],['단체로 참여하고 싶어요.','학교, 기업, 기관의 단체 체험은 인원과 장소에 맞춰 따로 상담합니다.',['/products/team','테라리움 단체 체험 보기']]]},
+ flower:{
+  take:'모란 그림 한 장',time:'희망일·시간 상담',
+  photos:[['catalog/peony','채색 장면 예시','한지 위 모란 도안의 꽃과 잎을 붓으로 채색하는 장면'],['minhwa/minhwa-concept-peony-full','모란도 예시','분홍과 붉은 모란이 핀 모란도'],['minhwa/minhwa-work-06','미담 서정희 작','흰 모란과 분홍 모란 아래 물가에 모인 원앙']],
+  facts:[['시간','희망일·시간 상담'],['대상','붓을 처음 잡는 분도 가능'],['장소','창원 · 신청 후 개별 안내'],['완성작','작은 모란 그림 한 장']],
+  finish:['색을 겹쳐 칠한 모란 한 송이를 가져가요','꽃잎에 옅은 색을 깔고 가장자리에 짙은 색을 더하면 모란이 피어나듯 색이 깊어집니다. 완성한 작은 그림 한 장은 집으로 가져갑니다.'],
+  steps:[['도안 살펴보기','모란 도안에서 꽃잎과 잎의 자리를 살펴봐요.'],['연한 밑색 깔기','꽃잎에 옅은 색을 먼저 칠해요.'],['바림으로 색 더하기','꽃잎 끝에 진한 색을 더해 자연스럽게 번지게 하는 바림을 배워요.'],['완성해서 가져가기','색을 마무리한 모란 그림 한 장을 집으로 가져가요.']],
+  included:['모란 도안 채색','바림 기법 지도','완성한 그림 한 장'],includedTitle:'수업에서 함께하는 것',
+  ask:['수강료와 재료 준비 방법','수업 날짜와 소요 시간','창원 수업 장소'],
+  teacher:midam,place:minhwaPlace,
+  faq:[['그림을 배운 적이 없어도 되나요?','네, 붓을 처음 잡는 분도 참여할 수 있습니다. 모란 도안 위에 색을 입히는 수업입니다.'],['수강료는 얼마인가요?','희망일과 인원을 보내 주시면 수업 장소, 소요 시간과 함께 재료와 수강료를 안내해 드립니다. 안내를 받은 뒤 참여 여부를 정하시면 됩니다.'],['바림이 무엇인가요?','옅은 밑색 위에 진한 색을 더해 색이 자연스럽게 이어지도록 칠하는 방법입니다. 꽃잎 끝을 칠하며 배워요.'],['계속 배우고 싶으면 어떻게 하나요?','수요일과 금요일에 열리는 민화 정규반에서 붓 다루기부터 한 폭 완성까지 배울 수 있습니다.',['/products/art','민화 정규반 보기']]]},
+ series:{
+  take:'돌과 유목으로 꾸민 나의 숲',time:'총 4회 · 회당 100분',
+  photos:[['styling-08-a','강사 작품','비스듬히 본 가로형 유리 용기의 유목과 이끼'],['styling-08-b','강사 작품','유목 곁의 붉은 잎과 작은 이끼'],['styling-08-d','강사 작품','가까이 본 거친 유목과 작은 은빛 잎']],
+  facts:[['구성','총 4회 · 회당 100분'],['인원','성인 4~6명'],['장소','창원 태장 작업실'],['시작일','상담 후 결정']],
+  finish:['돌과 유목으로 나만의 풍경을 만들어요','이끼를 심고 끝나는 것이 아니라, 다음 수업에서 다시 살펴보며 가꿉니다. 마지막 시간에는 내 작품에 맞춘 돌봄 기록까지 완성합니다. 사진은 강사 작품입니다.'],
+  stepsTitle:'4회 수업 순서',stepUnit:'회',
+  steps:[['첫 숲','유리 용기 안에 첫 숲을 만들고 이끼를 심어요.'],['이끼 숲','첫 시간에 심은 이끼를 다시 살펴보며 돌보는 법을 익혀요.'],['돌과 유목','돌의 높이와 유목의 방향을 바꾸며 풍경을 만들어요.'],['나의 숲과 돌봄','내 작품에 맞춘 돌봄 기록을 완성해요.']],
+  included:['4회 수업','수업 재료','작품 포장'],
+  ask:['수업 시작일과 요일','회차별 일정','개인 준비물 여부'],
+  teacher:baek,place:terrariumPlace,
+  faq:[['원데이 클래스와 무엇이 다른가요?','원데이는 작은 유리병 하나를 하루에 완성합니다. 정규반은 네 번에 걸쳐 이끼를 다시 살피고, 돌과 유목을 배치하는 법까지 익힙니다.',['/products/forest','테라리움 원데이 보기']],['처음인데 정규반부터 시작해도 되나요?','첫 시간에 첫 숲을 만드는 것부터 시작합니다. 어떤 수업이 맞을지 고민되시면 신청할 때 경험을 적어 주세요.'],['수업 날짜는 어떻게 정하나요?','희망일을 보내 주시면 개설 인원과 강사 일정을 확인해 시작일을 상담합니다.'],['270,000원은 한 번 비용인가요?','네 번 수업 전체의 1인 수강료입니다. 재료와 포장이 포함됩니다.']]},
+ art:{
+  take:'내가 완성한 민화 한 폭',time:'수·금 오전반 또는 오후반',
+  photos:[['workplace/minhwa-fish-scale-painting','태장 직원의 민화 작업','붓으로 잉어 비늘을 한 칸씩 채색하는 모습'],['/images/homepage/photo-02.webp','태장 직원의 민화 작업','물감 팔레트와 붓으로 민화 도안을 채색하는 모습'],['minhwa/minhwa-work-05','미담 서정희 작','금빛 물결을 향해 뛰어오르는 붉은 비늘의 잉어']],
+  facts:[['오전반','수·금 오전 9~12시'],['오후반','수·금 오후 1~4시'],['대상','민화를 처음 배우는 성인'],['장소','창원 · 신청 후 개별 안내']],
+  finish:['기초를 익히며 민화 한 폭을 완성해요','붓에 물감을 머금는 법부터 시작해 선과 바림을 차근차근 연습합니다. 도안에 밑색을 얹고 세부를 다듬으면 나의 첫 민화 한 폭이 됩니다.'],
+  steps:[['붓과 물감 다루기','붓을 잡고 물감을 머금는 법부터 배워요.'],['선과 바림 연습하기','선을 긋고 색을 자연스럽게 잇는 바림을 연습해요.'],['도안에 밑색 얹기','채색 순서를 배우며 도안에 밑색을 칠해요.'],['세부를 다듬어 완성하기','색과 세부를 살펴 민화 한 폭을 마무리해요.']],
+  included:['회당 3시간 수업','붓·채색 기초 지도','한 폭 완성까지의 과정'],includedTitle:'수업에서 함께하는 것',
+  ask:['수강료와 재료 준비 방법','희망 반의 빈자리','창원 수업 장소'],
+  teacher:midam,place:minhwaPlace,
+  faq:[['그림을 처음 배워도 되나요?','네, 민화를 처음 배우는 성인을 위한 수업입니다. 붓을 다루는 법부터 시작합니다.'],['수업 시간은 고를 수 있나요?','수요일과 금요일의 오전반(9~12시), 오후반(1~4시) 중 희망하는 반을 골라 주세요. 빈자리를 확인해 회신해 드립니다.'],['수강료는 얼마인가요?','희망 반의 빈자리, 수업 장소와 함께 개별 안내해 드립니다. 안내를 받은 뒤 참여 여부를 정하시면 됩니다.'],['먼저 하루만 체험해 볼 수 있나요?','모란 한 송이를 채색하는 민화 원데이 클래스가 있습니다.',['/products/flower','민화 원데이 보기']]]}
+};
+for(const [id,guide] of Object.entries(guides))get(id).guide=guide;
 const classes=['forest','flower','series','art'], gifts=['kit','craft'];
 const pages={
  classes:['클래스','테라리움과 민화 클래스','창원에서 이끼 정원 한 병을 꾸미거나 모란 한 송이를 그려 보세요.'],
@@ -44,12 +93,14 @@ const src=x=>x.startsWith('/')?x:'assets/images/'+(x.includes('/')?'':'terrarium
 const productPath=x=>'/products/'+x.id;
 const products=[...classes,...gifts,'team','group',...works.map(w=>w[0])].map(get);
 if(typeof module!=='undefined' && module.exports){
- module.exports={products,productPath,src};
+ module.exports={products,productPath,src,classes:classes.map(get)};
  return;
 }
-const root=document.querySelector('.catalog');
+const modal=document.querySelector('.catalog dialog');
+if(!modal)return;
+const root=modal.closest('.catalog'),browser=root.querySelector('#catalog-browser');
 const $=q=>root.querySelector(q),money=v=>v.toLocaleString('ko-KR')+'원';
-const modal=$('dialog'),email='taejang2025@naver.com';
+const email='taejang2025@naver.com';
 async function copy(btn,str){try{await navigator.clipboard.writeText(str);btn.textContent='복사 완료'}catch{prompt('복사할 내용',str)}}
 
 const localDate=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
@@ -57,23 +108,25 @@ function dates(){let d=new Date(new Date().toLocaleString('en-US',{timeZone:'Asi
 function show(x,agency) {
   const forest=x.id==='forest',art=x.id==='art',course=x.cat==='클래스'||['team','group'].includes(x.id);
   const caption=x.id==='salt'?'10kg 포장':(x.cap||'');
-  const label=agency?'견적·자료 문의':course?'수강 문의':'주문 문의';
+  const label=agency?'견적·자료 문의':course?'수강 신청 문의':'주문 문의';
+  // Products with their own page only need the form here; the page carries the full story.
+  const page=products.includes(x);
   const select=(name,values)=>'<label>'+name+'<select>'+values.map(a=>'<option>'+a+'</option>').join('')+'</select></label>';
   const options=forest?'<label>희망 주말<select>'+dates()+'</select></label>':art?select('희망 반',['수요일 오전','수요일 오후','금요일 오전','금요일 오후']):'<label>희망일<input type="date"></label>';
   const extra=x.option?select(...x.option):x.id==='team'?select('진행 방식',['강사 출강','키트 일괄 납품','상담 후 결정']):x.id==='salt'?select('규격',['5kg','10kg','25kg','복수 규격']):'';
   const qtyLabel=course?'인원':x.id==='care'?'방문 횟수':x.id==='papers'?'예상 수량':'수량';
   const docs=agency?select('필요 서류',['선택 안 함','견적서','견적서와 품목별 증빙','납품 내역·실적 자료','표준사업장 인증서 사본','직접생산 관련 자료','세금계산서 관련 문의']):'';
   $('#detail').innerHTML=`
-    ${x.pic?`<figure><img src="${src(x.detail||x.pic)}" alt="${x.name}"><figcaption>${caption}</figcaption></figure>`:''}
+    ${x.pic&&!page?`<figure><img src="${src(x.detail||x.pic)}" alt="${x.name}"><figcaption>${caption}</figcaption></figure>`:''}
     <article>
       <div class="meta">${x.meta}</div>
-      <h2 id="catalog-title">${x.name}${x.result?'<span>'+x.result+'</span>':''}</h2>
+      <h2 id="catalog-title" tabindex="-1">${x.name}${x.result?'<span>'+x.result+'</span>':''}</h2>
       <strong class="money">${cost(x)}</strong>
-      <p>${x.text}</p>
-      <dl>${x.info.map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('')}</dl>
+      ${page?'':`<p>${x.text}</p>
+      <dl>${x.info.map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('')}</dl>`}
       ${x.id==='salt'?'<a href="new-zealand-salt.html">천일염 산지·제조 과정과 포장 규격 보기 →</a>':''}
       ${agency?'<p>제출 가능한 서류와 우선구매 실적 인정 여부는 품목별로 확인합니다.</p>':''}
-      ${products.includes(x)?`<a href="${productPath(x)}">상세 페이지 보기 →</a>`:''}
+      ${page&&browser?`<a href="${productPath(x)}">${classes.includes(x.id)?'수업 내용 보기':'자세히 보기'} →</a>`:''}
       <h3>${label}</h3>
       <form>
         ${agency?'<label>기업·기관명<input maxlength="80" required></label>':''}
@@ -104,20 +157,37 @@ function show(x,agency) {
     location.href='mailto:'+email+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(message());
   };
   $('#draft').onclick=e=>{if(form.reportValidity())copy(e.currentTarget,subject+'\n'+message())};
-  $('#share').onclick=e=>copy(e.currentTarget,products.includes(x)?location.origin+productPath(x):location.href);
+  $('#share').onclick=e=>copy(e.currentTarget,page?location.origin+productPath(x):location.href);
   if(!modal.open)modal.showModal();
+  $('#catalog-title').focus({preventScroll:true});
   modal.scrollTop=0;
+}
+$('.close').onclick=()=>modal.close();
+modal.onclick=e=>{if(e.target===modal)modal.close()};
+if(!browser){
+ // A product page: its buttons open the same form in place. Without JS they lead to the catalog.
+ document.addEventListener('click',e=>{
+  const link=e.target.closest('a[data-inquiry]');
+  if(!link||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+  const x=get(link.dataset.inquiry);
+  if(x){e.preventDefault();show(x,x.cat==='단체')}
+ });
+ return;
 }
 const grid=$('.grid'),intro=$('#intro'),nav=$('.tabs');
 function card(id){
  const x=get(id),course=classes.includes(id),regular=['art','series'].includes(id);
  const tag=course?(regular?'정규 클래스':'원데이 클래스'):x.cat==='민화'?'민화':x.cat==='완성품'?'테라리움':id==='kit'?'DIY 키트':'맞춤 제작';
- return `<a class="course-card" href="#${id}"><figure><img src="${src(x.pic)}" alt="" ${course?'':'loading="lazy"'}><span class="tag ${regular?'rust':''}">${tag}</span><figcaption>${x.cap||''}</figcaption></figure>
- <div class="inside"><h3>${x.name}</h3><p>${x.line}</p><div class="meta">${x.meta}</div><strong class="money">${cost(x)}</strong><b class="go">${course?'일정·수강 문의':x.cat==='민화'?'원화 구매 문의':'주문 문의'} <span>→</span></b></div></a>`;
+ const page=products.includes(x),ask=course?'바로 신청':x.cat==='민화'?'원화 구매 문의':'주문 문의';
+ const specs=course?`<dl><dt>완성작</dt><dd>${x.guide.take}</dd><dt>시간</dt><dd>${x.guide.time}</dd></dl>`:`<div class="meta">${x.meta}</div>`;
+ // The title link covers the card; only the inquiry button sits above it.
+ return `<div class="course-card"><figure><img src="${src(x.pic)}" alt="" ${course?'':'loading="lazy"'}><span class="tag ${regular?'rust':''}">${tag}</span><figcaption>${x.cap||''}</figcaption></figure>
+ <div class="inside"><h3><a class="card-link" href="${page?productPath(x):'#'+id}">${x.name}</a></h3><p>${x.line}</p>${specs}<strong class="money">${cost(x)}</strong>
+ <div class="card-actions">${page?`<span class="go" aria-hidden="true">${course?'수업 내용 보기':'자세히 보기'} <span>→</span></span><a class="ghost" href="#${id}" aria-label="${x.name} ${ask}">${ask}</a>`:`<span class="go" aria-hidden="true">${ask} <span>→</span></span>`}</div></div></div>`;
 }
 function business(){
  const jobs=[['단체 체험·출강','학교나 회사에서 함께 만들어요. 인원과 장소에 따라 강사와 준비물을 정합니다.',['team','group']],['기념품·선물 제작','예산과 수량에 맞춰 키트, 소품, 작품을 고르고 포장과 배송을 조율합니다.',['presents']],['뉴질랜드 천일염 납품','급식소와 제과·제빵용 가는 소금입니다. 5kg·10kg·25kg 중 필요한 규격과 수량을 알려주세요.',['salt']],['사업장 환경정비','작업 장소와 면적, 주기에 맞춰 정비 범위와 방문 일정을 협의합니다.',['care']],['공공기관 구매·증빙','견적서와 인증서, 납품 실적 자료를 요청하세요. 우선구매 인정 여부는 품목별 확인이 필요합니다.',['papers']]];
- return jobs.map(([name,line,ids],i)=>`<section class="job"><span>0${i+1}</span><div><h3>${name}</h3><p>${line}</p></div><div>${ids.map(id=>`<a class="ghost" href="#teams/${id}">${({team:'테라리움',group:'민화',care:'용역 견적',presents:'선물 견적',papers:'서류 요청',salt:'규격·견적 문의'})[id]} ↗</a>`).join('')}</div></section>`).join('');
+ return jobs.map(([name,line,ids],i)=>`<section class="job"><span>0${i+1}</span><div><h3>${name}</h3><p>${line}</p></div><div>${ids.map(id=>`<a class="ghost" href="${products.includes(get(id))?productPath(get(id)):'#teams/'+id}">${({team:'테라리움',group:'민화',care:'용역 견적',presents:'선물 견적',papers:'서류 요청',salt:'규격·견적 문의'})[id]} ↗</a>`).join('')}</div></section>`).join('');
 }
 function render(key,filter){
  const [,heading,line]=pages[key];
@@ -132,7 +202,7 @@ function render(key,filter){
   ids=[['gift','peony','rock','tiger'],works.map(w=>w[0]),themes.map(w=>w[0])][filter];
  }else if(key==='gifts'){ids=gifts}
  grid.innerHTML=key==='teams'?business():ids.map(card).join('');
- $('#more').innerHTML=key==='classes'?'<strong>처음 오시나요?</strong> 주말 이끼 정원 수업은 혼자 문의하셔도 좋아요. 성인 4~6명이 모이면 태장이 일정을 알려드립니다. <a href="#forest">희망일 고르기 →</a>':key==='gallery'?'식물과 자연석의 모양은 작품마다 다릅니다. 민화 사진은 주제 예시이며, 판매 가능한 원화의 사진과 가격을 별도로 보내 드립니다.':key==='teams'?'견적이 필요하신가요? 희망 일정과 수량을 알려주세요. <a href="#teams/papers">견적·증빙 요청 →</a>':'여러 분께 보낼 선물이라면 예산과 희망 수량을 알려주세요. <a href="#teams/presents">기업 선물 견적 →</a>';
+ $('#more').innerHTML=key==='classes'?'<strong>처음 오시나요?</strong> 주말 이끼 정원 수업은 혼자 문의하셔도 좋아요. 성인 4~6명이 모이면 태장이 일정을 알려드립니다. <a href="/products/forest">테라리움 원데이 살펴보기 →</a>':key==='gallery'?'식물과 자연석의 모양은 작품마다 다릅니다. 민화 사진은 주제 예시이며, 판매 가능한 원화의 사진과 가격을 별도로 보내 드립니다.':key==='teams'?'견적이 필요하신가요? 희망 일정과 수량을 알려주세요. <a href="#teams/papers">견적·증빙 요청 →</a>':'여러 분께 보낼 선물이라면 예산과 희망 수량을 알려주세요. <a href="#teams/presents">기업 선물 견적 →</a>';
 
 }
 // Preserve the existing site's anchors, including app links and skip navigation.
@@ -152,8 +222,6 @@ function sync(){
   if(item)show(item,key==='teams');
   else if(route&&Object.hasOwn(pages,key)&&!$('#catalog-browser').hidden)root.scrollIntoView({block:'start'});
 }
-$('.close').onclick=()=>modal.close();
-modal.onclick=e=>{if(e.target===modal)modal.close()};
 modal.onclose=()=>{
   if(get(location.hash.slice(1).replace(/^teams\//,'')))history.replaceState(null,'','#'+current);
 };

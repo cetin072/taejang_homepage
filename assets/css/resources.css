@@ -378,3 +378,121 @@ body:has(.catalog dialog[open]) { overflow:hidden; }
   .catalog-product figure img { max-height:40vh; }
   .catalog-product article { padding:16px 0; }
 }
+
+/* Cards: the title link covers the card, the inquiry button stays separately clickable. */
+.catalog .course-card { position:relative; }
+.catalog .card-link::after { content:""; position:absolute; inset:0; border-radius:12px; }
+.catalog .card-link:focus-visible { outline:0; }
+.catalog .card-link:focus-visible::after { outline:3px solid #ac5520; outline-offset:-3px; }
+.catalog .course-card dl { grid-template-columns:auto 1fr; gap:4px 10px; margin-top:auto; padding:0; background:none; font-size:14px; }
+.catalog .course-card dt { color:#526756; font-weight:400; }
+.catalog .course-card dl + .money { margin-top:10px; }
+.catalog .card-actions { display:flex; align-items:center; justify-content:space-between; gap:8px; padding-top:12px; border-top:1px solid #dfe5da; }
+.catalog .card-actions .go { flex:auto; gap:6px; justify-content:flex-start; min-height:44px; padding:0; border:0; font-weight:700; }
+.catalog .course-card:hover .go { text-decoration:underline; text-underline-offset:4px; }
+.catalog .card-actions .ghost { position:relative; z-index:1; flex:none; padding:8px 12px; font-size:14px; }
+.catalog .card-actions .ghost:hover { background:#edf1e8; }
+.catalog #catalog-title:focus { outline:0; }
+
+/* Class detail pages */
+.class-crumbs { display:flex; flex-wrap:wrap; align-items:center; gap:0 8px; margin-bottom:8px; color:var(--ink-soft); font-size:14px; }
+.class-crumbs a { display:inline-flex; align-items:center; min-height:44px; }
+.class-crumbs a:hover { text-decoration:underline; }
+.class-page { display:grid; grid-template:"photos side" auto "body side" 1fr / minmax(0,1fr) 372px; gap:0 48px; align-items:start; }
+.class-photos { grid-area:photos; display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.class-photos figure { border-radius:10px; }
+.class-photos figure:first-child { grid-column:1/-1; }
+.class-photos img { display:block; width:100%; aspect-ratio:3/2; object-fit:cover; }
+.class-photos figure:first-child img { aspect-ratio:16/10; }
+.class-side { grid-area:side; align-self:stretch; }
+.class-booking { position:sticky; top:100px; padding:26px 24px; border:1px solid var(--resource-line); border-radius:14px; background:#fff; }
+.class-tag { display:inline-block; padding:4px 12px; border-radius:5px; background:#164d3f; color:#fff; font-size:14px; font-weight:650; }
+.class-booking h1 { margin:12px 0 4px; font-size:30px; line-height:1.35; letter-spacing:-.03em; }
+.class-booking .class-result { font-size:17px; }
+.class-booking .money { margin:14px 0; font-size:26px; }
+.class-booking dl { grid-template-columns:auto 1fr; gap:8px 16px; }
+.class-booking .actions { margin:18px 0 12px; }
+.class-booking .actions a { flex:1 0 100%; }
+.catalog .class-booking .solid, .catalog .class-closing .solid { min-height:52px; font-size:17px; }
+.catalog .solid:hover { background:#123a2d; }
+.catalog .class-note { font-size:14px; }
+.class-body { grid-area:body; }
+.class-body section { padding:40px 0; border-bottom:1px solid #d9dfd4; }
+.class-body section:last-child { border-bottom:0; }
+.class-body h2, .class-more h2 { margin-bottom:16px; font-size:clamp(23px,2.2vw,28px); scroll-margin-top:100px; }
+.class-body h3 { font-size:18px; }
+.class-body p { font-size:16px; line-height:1.75; }
+.class-body .class-lead { margin-bottom:6px; color:#1b392f; font-size:19px; font-weight:700; line-height:1.5; }
+.class-link { display:inline-flex !important; align-items:center; min-height:44px; margin-top:8px; font-weight:700; text-decoration:underline !important; text-underline-offset:4px; }
+.class-body :is(ol,ul) { margin:0; padding:0; list-style:none; }
+.class-steps { display:grid; gap:20px; }
+.class-steps li { display:flex; align-items:flex-start; gap:16px; }
+.class-steps li>span { flex:none; display:grid; place-items:center; width:44px; height:44px; border-radius:50%; background:#e1eadd; color:#164536; font-weight:700; }
+.class-included { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.class-included>div { padding:20px; border-radius:12px; background:#edf1e8; }
+.class-included>div+div { background:#fff; box-shadow:inset 0 0 0 1px var(--resource-line); }
+.class-included li { position:relative; margin-top:8px; padding-left:16px; font-size:16px; }
+.class-included li::before { content:""; position:absolute; left:2px; top:.7em; width:5px; height:5px; border-radius:50%; background:#4c7a63; }
+.class-works { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-top:18px; }
+.class-works img { display:block; width:100%; aspect-ratio:1; object-fit:cover; border-radius:10px; }
+.catalog .class-works figcaption { position:static; margin-top:6px; padding:0; background:none; color:#505f57; font-size:14px; font-weight:400; }
+.class-apply { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:20px; counter-reset:apply; }
+.class-apply li { counter-increment:apply; padding-top:14px; border-top:3px solid #1c4b3c; }
+.class-apply h3::before { content:counter(apply) ". "; }
+.class-apply p { margin-top:4px !important; font-size:15px; }
+.class-faq details { border-top:1px solid #d9dfd4; }
+.class-faq details:last-child { border-bottom:1px solid #d9dfd4; }
+.class-faq summary { display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:56px; padding:10px 0; cursor:pointer; font-size:17px; font-weight:650; list-style:none; }
+.class-faq summary::-webkit-details-marker { display:none; }
+.class-faq summary::after { content:"+"; flex:none; font-size:24px; font-weight:400; line-height:1; }
+.class-faq [open] summary::after { content:"−"; }
+.class-faq details p { padding-bottom:14px; }
+.class-faq .class-link { margin:-8px 0 12px; }
+.class-more { padding-top:40px; border-top:1px solid #d9dfd4; }
+.class-compare { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
+.class-compare>* { display:flex; flex-direction:column; padding:14px; border:1px solid var(--resource-line); border-radius:12px; background:#fff; }
+.class-compare>a:hover { border-color:#7a9589; }
+.class-compare .is-current { border-color:#1c4b3c; background:#edf1e8; }
+.class-compare img { width:100%; aspect-ratio:3/2; object-fit:cover; border-radius:8px; }
+.class-compare h3 { margin:12px 0 8px; font-size:19px; }
+.class-compare dl { flex:auto; align-content:start; grid-template-columns:auto 1fr; gap:4px 10px; padding:0; background:none; font-size:14px; }
+.class-compare dt { font-weight:400; color:#526756; }
+.class-compare b { margin-top:12px; font-size:15px; }
+.class-closing { display:flex; align-items:center; justify-content:space-between; gap:20px; margin-top:40px; padding:32px; border-radius:14px; background:#e1eadd; }
+.class-closing h2 { margin-bottom:6px; }
+.class-closing .solid { flex:none; padding-inline:26px; }
+.class-bar { display:none; }
+@media (max-width:980px) {
+  .class-page { grid-template-columns:minmax(0,1fr) 320px; gap:0 24px; }
+  .class-booking { padding:20px 18px; }
+  .class-booking h1 { font-size:26px; }
+  .class-compare { grid-template-columns:1fr 1fr; }
+  .class-apply { grid-template-columns:1fr; }
+}
+@media (max-width:760px) {
+  .class-detail { padding-bottom:0; }
+  .class-page { display:block; }
+  .class-booking { position:static; margin-top:14px; }
+  .class-body section { padding:30px 0; }
+  .class-closing { flex-direction:column; align-items:stretch; margin:28px 0 32px; padding:22px 18px; }
+  /* Sticky, not fixed: it stops at the end of the page content and never covers the footer. */
+  .class-bar { position:sticky; bottom:0; z-index:20; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 16px calc(10px + env(safe-area-inset-bottom)); border-top:1px solid #cbd5c8; background:#fff; }
+  .class-bar span { display:block; color:#526756; font-size:13px; }
+  .class-bar strong { font-size:18px; color:#154936; }
+  .class-bar small { font-size:13px; font-weight:400; }
+  .catalog.class-bar .solid { min-width:132px; min-height:48px; font-size:16px; }
+  body:has(.catalog dialog[open]) .class-bar { visibility:hidden; }
+}
+@media (max-width:720px) {
+  .catalog .course-card dl { display:block; font-size:13px; }
+  .catalog .course-card dd { margin-bottom:4px; }
+  .catalog .card-actions { flex-direction:column; align-items:stretch; gap:4px; padding-top:4px; }
+}
+@media (max-width:520px) {
+  .class-included, .class-compare { grid-template-columns:minmax(0,1fr); }
+  .class-works { gap:8px; }
+  .class-compare>* { display:grid; grid-template-columns:96px minmax(0,1fr); gap:0 14px; }
+  .class-compare img { grid-row:1/4; aspect-ratio:1; }
+  .class-compare h3 { margin:0 0 4px; }
+  .class-compare b { margin-top:6px; }
+}
