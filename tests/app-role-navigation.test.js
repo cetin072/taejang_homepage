@@ -104,7 +104,7 @@ async function makeDashboard(route) {
   document.addEventListener('taejang-open-account-approval', () => { approvalOpens += 1; });
   const window = {
     addEventListener() {}, setTimeout, fetch: async () => { throw new Error('Unexpected fixture fetch'); },
-    TaejangApp: { hasCapabilityContract: () => true, can: () => true, getRoute: () => route, getContext: () => ({ display_name: 'QA 사용자', can_view_org_chart: route !== 'external_guide', can_view_sites: route === 'operations_manager' }), rpc: async name => name === 'get_my_promotion_workspace' ? { review_items: [], my_items: [] } : [] },
+    TaejangApp: { hasCapabilityContract: () => true, can: () => true, getRoute: () => route, getContext: () => ({ display_name: 'QA 사용자', can_view_org_chart: route !== 'external_guide', can_view_sites: route === 'operations_manager' , can_manage_sellers: route === 'operations_manager'}), rpc: async name => name === 'get_my_promotion_workspace' ? { review_items: [], my_items: [] } : [] },
     TaejangPromotionWorkspaceV2Api: { openPromotion: mode => promotionModes.push(mode) },
     TaejangEmployeeOrganization: { open: () => employeeViews.push('organization') },
     TaejangEmployeeManagement: { openEmployeeManagement: view => employeeViews.push(view || 'existing') },
@@ -185,7 +185,7 @@ test('menu access follows the registry for each role with no capability or a sin
     const app = { getContext: () => ({ can_view_org_chart: true }), hasCapabilityContract: () => true, can: code => code === grant };
     for (const item of registry.items().filter(item => !item.public && item.key !== 'platform.settings')) {
       for (const role of roles) {
-        const expected = item.key !== 'strategy.sites' && (!item.visibleRoles || item.visibleRoles.includes(role))
+        const expected = !['strategy.sites', 'logistics.sales'].includes(item.key) && (!item.visibleRoles || item.visibleRoles.includes(role))
           && (!item.capabilities?.length || item.capabilities.includes(grant));
         assert.equal(registry.roleAllows(item, role, app), expected, [item.key, role, grant].join(' / '));
       }
@@ -203,6 +203,8 @@ test('promotion sidebar visibility follows role work while retaining capabilitie
 
   const visible = qa => new Set(menuLabels(qa.nav));
   assert.ok(visible(operations).has('자동화 사이트 현황'));
+  assert.ok(visible(operations).has('바로물류 영업'));
+  for (const qa of [ceo, promotion, lead]) assert.ok(!visible(qa).has('바로물류 영업'));
   for (const qa of [ceo, promotion, lead]) assert.ok(!visible(qa).has('자동화 사이트 현황'));
   for (const qa of [promotion, lead, operations, ceo]) {
     for (const node of qa.nav.children) {
@@ -312,7 +314,7 @@ test('central navigation derives one order and the seven work categories from th
   assert.ok(!order.includes('설정'));
   assert.ok(!order.includes('홍보글 관리·복구'));
   const inSection = key => plain(registry.items()).filter(item => registry.sectionForItem(item)?.key === key).map(item => item.key);
-  assert.deepEqual(inSection('sales-settlement'), ['erp_sales.manage', 'erp_sales.quotation', 'logistics.manage']);
+  assert.deepEqual(inSection('sales-settlement'), ['erp_sales.manage', 'erp_sales.quotation', 'logistics.manage', 'logistics.sales']);
   assert.deepEqual(inSection('people-attendance'), [
     'employee.manage', 'employee.support_assignments', 'employee.organization', 'employee.new', 'account.approval', 'attendance.view', 'attendance.correct',
     'leave.manage', 'payroll.manage', 'payslip.issue'
@@ -326,7 +328,7 @@ test('menu regrouping preserves every active canonical destination and restricte
   const { registry, plain } = loadNavigationContract();
   const expectedKeys = [
     'dashboard', 'erp.updates', 'daily_work.manage', 'strategy.sites', 'strategy.reports', 'crm.parent_pipeline', 'erp_sales.manage', 'erp_sales.quotation',
-    'logistics.manage', 'erp_sales.contracts', 'monthly_client_documents.manage', 'employee.manage', 'employee.support_assignments', 'employee.organization',
+    'logistics.manage', 'logistics.sales', 'erp_sales.contracts', 'monthly_client_documents.manage', 'employee.manage', 'employee.support_assignments', 'employee.organization',
     'employee.new', 'account.approval', 'attendance.view', 'attendance.correct', 'leave.manage',
     'payroll.manage', 'payslip.issue', 'notice.manage', 'daily_briefing.manage', 'promotion.write',
     'promotion.review', 'promotion.revision', 'promotion.sent', 'promotion.publication', 'promotion.existing',
@@ -339,6 +341,16 @@ test('menu regrouping preserves every active canonical destination and restricte
   assert.equal(registry.byKey('crm.parent_pipeline').authorityKey, 'erp_sales.manage');
   assert.deepEqual(plain(registry.byKey('payroll.manage').visibleRoles), ['operations_manager']);
   assert.deepEqual(plain(registry.byKey('logistics.manage').visibleRoles), ['department_lead', 'promotion_lead', 'operations_manager', 'ceo']);
+  // Department leads share one role code, so only the server's seat decision opens the seller menu.
+  const seller = (role, allowed, simulated = false) => registry.roleAllows(registry.byKey('logistics.sales'), role,
+    { getContext:() => ({ can_manage_sellers:allowed, role_simulation:{ active:simulated } }) });
+  assert.equal(seller('operations_manager', true), true);
+  assert.equal(seller('department_lead', true), true);
+  assert.equal(seller('department_lead', false), false);
+  assert.equal(seller('department_lead', undefined), false);
+  assert.equal(seller('operations_manager', true, true), false);
+  assert.equal(seller('promotion_lead', true), false);
+  assert.equal(seller('promotion_staff', true), false);
   assert.deepEqual(plain(registry.byKey('employee.support_assignments').visibleRoles), ['operations_manager']);
   assert.deepEqual(plain(registry.byKey('employee.support_assignments').capabilities), []);
   assert.equal(registry.visibleForRole('erp.updates','promotion_lead'), true);
