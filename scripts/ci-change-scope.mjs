@@ -72,6 +72,7 @@ register('parent_crm', `
   app/assets/erp-parent-topics.mjs app/assets/erp-parent-agents.mjs app/assets/erp-parent-quick.mjs
   tests/erp-parent-topics-isolated.mjs tests/erp-parent-topics-browser.mjs
   tests/erp-parent-quick-isolated.mjs tests/erp-parent-quick-browser.mjs
+  app/assets/erp-parent-script.mjs tests/erp-parent-script-isolated.mjs tests/erp-parent-script-browser.mjs
   app/assets/erp-parent-access.mjs tests/erp-parent-access-isolated.mjs tests/erp-parent-access-browser.mjs
   tests/erp-parent-crm-isolated.mjs tests/erp-parent-pipeline-ui.mjs
   app/assets/erp-parent-pipeline.mjs app/assets/erp-parent-pipeline.css tests/helpers/erp-parent-pipeline-db.mjs

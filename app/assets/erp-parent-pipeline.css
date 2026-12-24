@@ -433,7 +433,10 @@ button.agt-row:hover{background:var(--ppl-soft);border-color:var(--ppl-line)}
 /* 회사 첫 화면: 연락처 → 현재 상황 → 바로 기록 → 자세히 보기 */
 .ppl.dashboard-section{margin-top:0}
 .ppl-reach,.ppl-state,.ppl-now{margin-top:6px}
-.ppl-reach-number{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+/* 버튼이 다음 줄로 밀리면 통화 결과 버튼이 화면 밖으로 나가므로 한 줄에 둔다. 번호가 길면 번호만 줄을 바꾼다. */
+.ppl-reach-number{display:flex;align-items:center;gap:6px}
+.ppl-reach-number .ppl-phone{min-width:0}
+.ppl .ppl-reach-number .ppl-log{flex:none;padding:4px 7px;white-space:nowrap}
 .ppl .ppl-phone{color:var(--ppl-selected);font-size:1.45rem;line-height:34px;font-weight:800;font-variant-numeric:tabular-nums;text-underline-offset:4px}
 .ppl-reach summary{display:flex;align-items:baseline;gap:8px;min-height:26px;cursor:pointer;list-style:none;font-size:.88rem}
 .ppl-reach summary::-webkit-details-marker{display:none}
@@ -497,6 +500,7 @@ button.agt-row:hover{background:var(--ppl-soft);border-color:var(--ppl-line)}
 @container (max-width:699px){
   .ppl-tally{margin-left:0;width:100%}
   .ppl .ppl-call-filter .ppl-period{min-height:38px}
+  .ppl-reach-number{flex-wrap:wrap}
   .ppl-line.ppl-callrow{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);row-gap:2px}
   .ppl-callrow .ppl-who{grid-column:1}
   .ppl-callrow .ppl-tel{grid-column:1;grid-row:2;padding-left:8px}
@@ -504,3 +508,60 @@ button.agt-row:hover{background:var(--ppl-soft);border-color:var(--ppl-line)}
   .ppl-callrow .ppl-when{grid-column:2;grid-row:2;padding:0 6px}
   .ppl .ppl-now-results .button,.ppl .ppl-now-methods .button,.ppl .ppl-now-row .ppl-main{min-height:44px}
 }
+/* 통화 스크립트: .ppl 바깥에 떠서 목록 위에만 겹친다. */
+.psc{position:fixed;z-index:30;top:12px;bottom:12px;left:12px;width:min(560px,calc(100vw - 24px));box-sizing:border-box;display:flex;flex-direction:column;border:1px solid #9fb4d0;border-radius:14px;background:#fff;color:#182e4b;box-shadow:0 10px 32px rgba(15,25,40,.28);overflow:hidden;word-break:keep-all;overflow-wrap:anywhere}
+.psc.is-sheet{top:auto;left:0;right:0;bottom:0;width:auto;height:48dvh;border-radius:14px 14px 0 0;z-index:60}
+.psc [hidden]{display:none!important}
+.psc-head{display:flex;align-items:center;gap:6px;padding:10px 14px;border-bottom:1px solid #d8e0ea}
+.psc-head>div:first-child{flex:1;min-width:0}
+.psc h3{margin:0;font-size:1.05rem}
+.psc:focus,.psc h3:focus{outline:none}
+.psc.is-sheet:has(.psc-editor){height:92dvh}
+.psc.is-sheet .psc-tabs{flex-wrap:nowrap;overflow-x:auto}
+.psc.is-sheet .psc-tab{flex:none}
+.ppl.has-sheet{padding-bottom:calc(48dvh + 16px)}
+.ppl.has-sheet :is(button,input,textarea,select,summary){scroll-margin-bottom:calc(48dvh + 12px)}
+.ppl.has-sheet .ppl-toast{bottom:calc(48dvh + 12px)}
+.psc-stamp{display:block;color:#526175;font-size:.78rem}
+.psc-tools{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.psc .button{min-height:36px;padding:4px 10px;font-size:.82rem;flex:none}
+.psc-tabs{display:flex;flex-wrap:wrap;gap:4px;padding:8px 14px 0}
+.psc-tab{min-height:40px;padding:4px 12px;border:1px solid #d8e0ea;border-radius:9px;background:#fff;color:#1f437a;font:inherit;font-size:.9rem;font-weight:700;cursor:pointer}
+.psc-tab[aria-pressed=true]{background:#285494;border-color:#285494;color:#fff}
+.psc-status{margin:6px 14px 0;color:#17603f;font-weight:700;font-size:.88rem}
+.psc-status.is-bad{color:#a12622}
+.psc-status:empty{display:none}
+.psc-body{flex:1;min-height:0;overflow:auto;padding:10px 14px 20px;overscroll-behavior:contain}
+.psc-part{padding:8px 0 12px}
+.psc-part+.psc-part{border-top:1px solid #d8e0ea}
+.psc-part-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px}
+.psc h4{margin:0;font-size:.95rem;color:#1f437a}
+.psc-edit{min-height:32px;margin-left:auto;padding:2px 6px;border:0;background:none;color:#1f437a;font:inherit;font-size:.82rem;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.psc-say{margin:6px 0;padding:10px 12px;border-radius:10px;background:#e9f0fb;font-size:1.1rem;line-height:1.65;font-weight:600}
+.psc-note{margin:6px 0;color:#526175;font-size:.86rem;line-height:1.5}
+.psc-rule{position:relative;margin:6px 0;padding-left:14px;font-size:.95rem;line-height:1.55}
+.psc-rule::before{content:'';position:absolute;left:2px;top:.65em;width:5px;height:5px;border-radius:50%;background:#285494}
+.psc-reply p{margin:0;font-size:1.05rem;line-height:1.6}
+.psc-reply.is-open{margin:8px 0;padding-left:12px;border-left:3px solid #b9cbe4}
+.psc-reply.is-open strong{color:#8a4300;font-size:.9rem}
+details.psc-reply{border-bottom:1px solid #e3e9f1}
+details.psc-reply summary{display:flex;align-items:center;min-height:42px;cursor:pointer;font-weight:700;list-style:none}
+details.psc-reply summary::-webkit-details-marker{display:none}
+details.psc-reply summary::after{content:'+';margin-left:auto;padding:0 6px;color:#285494;font-size:1.15rem}
+details.psc-reply[open] summary::after{content:'−'}
+details.psc-reply[open] summary{color:#8a4300}
+details.psc-reply p{margin:0 0 12px;padding:10px 12px;border-radius:10px;background:#e9f0fb;font-weight:600}
+.psc-cue{color:#526175;font-size:.86rem;font-weight:400}
+.psc-quote+.psc-cue,.psc-cue+.psc-quote{margin-left:.35em}
+.psc-editor{display:grid;gap:8px;margin-top:4px}
+.psc-editor :is(textarea,input){box-sizing:border-box;width:100%;margin:0;padding:8px 10px;border:1px solid #8ea4bf;border-radius:8px;background:#fff;color:inherit;font:inherit;font-size:16px;line-height:1.55}
+.psc-editor textarea{resize:vertical}
+.psc-editor .psc-note{margin:0}
+.psc-actions{display:flex;justify-content:flex-end;gap:8px}
+.psc-error{margin:0;color:#a12622;font-weight:700}
+.psc-versions{list-style:none;margin:0;padding:0}
+.psc-versions li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid #e3e9f1}
+.psc-versions small{display:block;color:#526175}
+.psc :focus-visible{outline:2px solid #285494;outline-offset:-2px}
+@media(forced-colors:active){.psc-tab[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-4px}}
+@media(max-width:600px){.psc-head{padding:6px 12px}.psc-tools{flex-wrap:nowrap}.psc .button,.psc-edit{min-height:40px}}

@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261224-parent-script', date:'2026-12-24', title:'전화하면서 보는 통화 스크립트', roles:['operations_manager'],
+    summary:'모회사 유치 현황에서 회사를 누르고 전화번호 옆의 ‘스크립트 보기’를 누르세요. 창을 띄워 둔 채 메모를 적고 통화 결과를 저장하고 다음 회사로 넘어갈 수 있습니다. 통화 뒤 고칠 말이 있으면 그 항목의 ‘고치기’에서 바꾸고 ‘게시’를 누르세요. 이 메뉴를 보는 모든 사람에게 새 스크립트가 보이고, 이미 띄운 창은 다음 회사로 넘어갈 때 바뀝니다. 지난 판은 남아 있어 다시 되돌릴 수 있습니다. 볼 사람 지정에서 ‘기록까지’로 지정한 직원도 고쳐 게시할 수 있고, ‘보기만’은 읽기만 합니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'처음 한 번은 ‘스크립트 쓰기’를 눌러 내용을 붙여 넣고 게시해 주세요.'
+  },
+  {
     key:'20261224-parent-access', date:'2026-12-24', title:'모회사 유치 현황을 볼 사람 지정', roles:['operations_manager'],
     summary:'모회사 유치 현황 위쪽의 ‘볼 사람 지정’에서 직원을 골라 이 메뉴를 보여 줄 수 있습니다. ‘보기만’은 조회만, ‘기록까지’는 활동·협의·단계·일정·회사 정보·자료 저장까지 할 수 있습니다. 보상 약정, 매출·정산, 월간 용역 서류 등재, 영업자 등록과 연결은 지정해도 열리지 않습니다. 해제하면 바로 볼 수 없습니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'

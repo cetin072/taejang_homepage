@@ -57,7 +57,7 @@ export function callStatus(item, dateText, kstDay) {
     detail:today ? `오늘 ${today}회` + (count > today ? ` · 모두 ${count}회` : '') : `${dateText(kstDay(last.at))} · ${count}회` };
 }
 
-export function contactLine(item, { el, button, sizeLabel, canWrite, edit }) {
+export function contactLine(item, { el, button, sizeLabel, canWrite, edit, script }) {
   const { person, address } = rosterFacts(item.memo);
   const tel = telNumber(item.phone);
   const copy = button('복사', async () => {
@@ -70,7 +70,8 @@ export function contactLine(item, { el, button, sizeLabel, canWrite, edit }) {
     el('div', { class:'ppl-reach-number' },
       tel ? el('a', { class:'ppl-phone', href:'tel:' + tel, text:item.phone, 'aria-label':'전화 걸기 ' + item.phone })
         : el('strong', { class:'ppl-phone', text:item.phone || '전화번호 없음' }),
-      item.phone ? copy : canWrite && button('번호 넣기', edit, { class:'ppl-log' })),
+      item.phone ? copy : canWrite && button('번호 넣기', edit, { class:'ppl-log' }),
+      button('스크립트 보기', script, { class:'ppl-log ppl-script-open' })),
     el('details', {}, el('summary', {}, el('span', { text:who + ' · ' + sizeLabel(item) }), el('small', { text:'더보기' })),
       el('dl', { class:'ppl-facts' }, ...[['대표(명단)', person], ['주소', address], ['실무 담당', item.owner], ['소개자', item.referrer]]
         .filter(([, value]) => value).flatMap(([term, value]) => [el('dt', { text:term }), el('dd', { text:value })])),

@@ -203,9 +203,10 @@ export function companyGroup(item) {
   return sentPost(item) && isCold(item) ? 'mail' : 'active';
 }
 let materialDrafts;
+let scriptWindow = null;
 let root = null, data = null, filter = 'active', dialog = null, dirty = false, saving = false, outdated = false;
 
-export function hasUnsavedChanges() { return Boolean(root?.isConnected && (materialDrafts.size || quickBusy || [...quickDrafts.values()].some(draft => draft.note.trim() || draft.edited) || (dialog?.isConnected && (dirty || saving)))); }
+export function hasUnsavedChanges() { return Boolean(root?.isConnected && (scriptWindow?.dirty() || materialDrafts.size || quickBusy || [...quickDrafts.values()].some(draft => draft.note.trim() || draft.edited) || (dialog?.isConnected && (dirty || saving)))); }
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -291,6 +292,35 @@ async function openAgreements(company) {
 async function showAccess() {
   const { openAccess } = await import('./erp-parent-access.mjs');
   if (root?.isConnected && data) void openAccess({ ...formUi(), errorText });
+}
+
+// 목록 위에 겹쳐 띄워 오른쪽 회사 화면의 번호·메모·결과 버튼을 가리지 않는다. 좁은 화면에서는 아래쪽 창으로 뜬다.
+// 목록을 다시 그려도 읽던 자리가 남도록 root 바깥에 둔다.
+function placeScript(node) {
+  const panel = root?.querySelector('.ppl-panel');
+  const list = root?.querySelector('.ppl-left');
+  if (!panel || !list) return;
+  const sheet = getComputedStyle(panel).getPropertyValue('--ppl-mobile').trim() === '1';
+  const box = list.getBoundingClientRect();
+  node.classList.toggle('is-sheet', sheet);
+  // 아래쪽 창이 메모와 결과 버튼을 덮지 않게 그만큼 더 밀어 올릴 수 있다.
+  root.classList.toggle('has-sheet', sheet);
+  node.style.left = sheet ? '' : box.left + 'px';
+  node.style.width = sheet ? '' : box.width + 'px';
+}
+
+async function showScript() {
+  if (scriptWindow?.node.isConnected) { scriptWindow.node.querySelector('h3').focus(); void scriptWindow.refresh(); return; }
+  const target = root;
+  try {
+    const { openScript } = await import('./erp-parent-script.mjs');
+    if (target !== root || !target.isConnected || scriptWindow?.node.isConnected) return;
+    scriptWindow = openScript(target.parentElement, { el, button, rpc, errorText, place:placeScript,
+      onclose:() => {
+        root?.classList.remove('has-sheet');
+        root?.querySelector('.ppl-script-open')?.focus({ preventScroll:true });
+      } });
+  } catch { toast('스크립트 창을 열지 못했습니다'); }
 }
 
 function toast(text) {
@@ -469,6 +499,8 @@ function renderWorkspace(items, keep) {
   const panel = el('aside', { class:'ppl-panel', tabindex:'-1', 'aria-label':'선택 회사' });
   const board = el('div', { class:'ppl-table', style:'--ppl-stages:' + stages().length });
   function returnToList() {
+    // 좁은 화면에서는 스크립트 창이 목록을 덮으므로 함께 닫는다.
+    if (mobileList && scriptWindow?.node.isConnected && !scriptWindow.close()) return;
     panel.classList.remove('is-detail');
     if (mobileList) {
       board.scrollTop = mobileList.top;
@@ -633,8 +665,11 @@ function repaint(id) {
     if (row.top < box.top + head || row.bottom > box.bottom) board.scrollTop += row.top - box.top - head - row.height;
   }
   const panel = root.querySelector('.ppl-panel');
-  if (panel?.classList.contains('is-detail')) panel.scrollIntoView({ block:'start' });
-  else panel?.querySelector('.ppl-now textarea')?.focus({ preventScroll:true });
+  if (panel?.classList.contains('is-detail')) {
+    panel.scrollIntoView({ block:'start' });
+    // 아래쪽 스크립트 창에 저장 안내와 다음 회사 버튼이 가리지 않게 올린다.
+    if (root.classList.contains('has-sheet')) panel.querySelector('.ppl-saved ~ .ppl-main')?.scrollIntoView({ block:'nearest' });
+  } else panel?.querySelector('.ppl-now textarea')?.focus({ preventScroll:true });
 }
 
 // 저장하는 동안 화면을 잠가 연타와 회사 전환을 막는다.
@@ -796,6 +831,7 @@ function nextTask(item) {
 }
 
 async function showPanel(panel, selected, returnToList) {
+  void scriptWindow?.refresh();
   const back = button('목록으로', returnToList, { class:'ppl-return ppl-log' });
   const loading = el('p', { role:'status', text:'회사 정보를 불러오는 중…' });
   const head = item => el('div', { class:'ppl-panel-head' }, el('h3', { text:item.name }),
@@ -815,7 +851,7 @@ async function showPanel(panel, selected, returnToList) {
     detailBox.scrollIntoView({ block:'start' });
   };
   const drawOverview = item => overview.replaceChildren(head(item),
-    contactLine(item, { el, button, sizeLabel, canWrite:data.can_write, edit:() => openCompany(currentRow(item)) }), situation(item, showHistory));
+    contactLine(item, { el, button, sizeLabel, canWrite:data.can_write, edit:() => openCompany(currentRow(item)), script:() => void showScript() }), situation(item, showHistory));
   // 위쪽 화면은 목록의 회사 행으로 바로 그리고, 상세를 받은 뒤에도 입력 중인 칸은 다시 만들지 않는다.
   if (quick) {
     drawOverview(selected);
