@@ -221,17 +221,34 @@ export async function exercisePublicHeaders(browser, base, root, output) {
     if (javaScriptEnabled) {
       const catalog = page.locator('.catalog');
       assert.equal(await catalog.locator('.course-card').count(), 4);
-      await catalog.getByRole('link', {name:/테라리움 원데이/}).click();
+      for (const [name, id] of [['테라리움 원데이','forest'],['민화 원데이','flower'],['테라리움 정규반','series'],['민화 정규반','art']])
+        assert.equal(await catalog.getByRole('link', {name, exact:true}).getAttribute('href'), '/products/'+id, 'the card leads to the class page');
+      await catalog.getByRole('link', {name:'테라리움 원데이 바로 신청'}).click();
       const dialog = catalog.getByRole('dialog');
       await dialog.waitFor();
       await dialog.getByLabel('인원').fill('2');
       assert.match(await dialog.locator('.total').innerText(), /146,000원/);
       await page.keyboard.press('Escape');
       await dialog.waitFor({state:'hidden'});
+      assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), '테라리움 원데이 바로 신청', 'focus returns to the opener');
       await catalog.getByRole('link', {name:'기업·기관 상담'}).click();
       await catalog.getByRole('link', {name:/규격·견적 문의/}).click();
       await dialog.getByRole('heading', {name:'뉴질랜드 천일염',exact:true}).waitFor({state:'visible'});
       await dialog.getByRole('button', {name:'닫기'}).click();
+      await catalog.getByRole('link', {name:'클래스', exact:true}).click();
+      await catalog.locator('.course-card').first().click({position:{x:40,y:80}});
+      await page.waitForURL(url => url.pathname.startsWith('/products/forest'));
+      assert.equal(await page.locator('h1').innerText(), '테라리움 원데이 클래스');
+      const apply = page.locator('a[data-inquiry]:visible').first();
+      await apply.click();
+      await page.getByRole('dialog').getByLabel('인원').fill('2');
+      assert.match(await page.getByRole('dialog').locator('.total').innerText(), /146,000원/);
+      assert.ok(new URL(page.url()).pathname.startsWith('/products/forest'), 'the form opens without leaving the class page');
+      await page.keyboard.press('Escape');
+      assert.equal(await page.getByRole('dialog').count(), 0);
+      assert.ok(await apply.evaluate(el => el === document.activeElement));
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'class page fits viewport');
+      await page.goto(base+'/resources.html');
     }
     await page.locator('footer').getByRole('link', {name:'자료실', exact:true}).click();
     assert.equal(await page.locator('h1').innerText(), '자료실');

@@ -91,6 +91,15 @@ test('published activity and workplace stories are crawlable without JS', () => 
       assert.ok(html.includes('rel="canonical" href="' + url + '"'));
       assert.ok(html.includes('href="/resources#' + (item.cat === '단체' ? 'teams/' : '') + item.id + '"'));
       assert.equal(html.match(/<h1\b/g)?.length, 1);
+      assert.ok(html.includes('data-inquiry="' + item.id + '"') && html.includes('<dialog aria-labelledby="catalog-title">')
+        && html.includes('src="/assets/js/resources-catalog.js"'), 'the inquiry form opens on the product page');
+      if (item.cat === '클래스') {
+        for (const id of ['finish', 'steps', 'included', 'teacher', 'apply', 'place', 'faq', 'compare'])
+          assert.ok(html.includes('id="class-' + id + '"'), route + ' explains ' + id);
+        for (const other of products.filter(x => x.cat === '클래스' && x !== item))
+          assert.ok(html.includes('href="' + productPath(other) + '"'), 'classes can be compared');
+        for (const [, file] of html.matchAll(/<img src="(\/[^"]+)"/g)) assert.ok(existsSync(path.join(dist, file)), file);
+      }
       const graph = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1])['@graph'];
       const entity = graph.find(node => ['Product', 'Service'].includes(node['@type']));
       assert.equal(entity.url, url);
