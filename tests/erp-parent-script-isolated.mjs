@@ -17,7 +17,8 @@ try {
   // 응답을 놓친 같은 게시는 판을 더하지 않고, 예전 판에서 고친 내용은 덮지 않는다.
   assert.equal((await publish(0, first.body)).version, 1);
   await publish(1, '둘째 내용');
-  await rejects(publish(1, '늦은 내용'), 'ERP_REVISION_CONFLICT');
+  // 40001이면 PostgREST가 시간 초과까지 다시 시도해 충돌 안내가 화면에 닿지 않는다.
+  await assert.rejects(publish(1, '늦은 내용'), error => error.message.includes('ERP_REVISION_CONFLICT') && error.code === 'P0001');
   await rejects(publish(null, '판 번호 없음'), 'ERP_REVISION_CONFLICT');
   assert.equal((await read()).body, '둘째 내용');
   assert.equal((await read({}, 1)).body, first.body);

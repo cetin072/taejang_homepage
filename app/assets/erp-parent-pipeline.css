@@ -510,12 +510,18 @@ button.agt-row:hover{background:var(--ppl-soft);border-color:var(--ppl-line)}
 }
 /* 통화 스크립트: .ppl 바깥에 떠서 목록 위에만 겹친다. */
 .psc{position:fixed;z-index:30;top:12px;bottom:12px;left:12px;width:min(560px,calc(100vw - 24px));box-sizing:border-box;display:flex;flex-direction:column;border:1px solid #9fb4d0;border-radius:14px;background:#fff;color:#182e4b;box-shadow:0 10px 32px rgba(15,25,40,.28);overflow:hidden;word-break:keep-all;overflow-wrap:anywhere}
-.psc.is-sheet{top:auto;left:0;right:0;bottom:0;width:auto;height:72dvh;border-radius:14px 14px 0 0;z-index:60}
+.psc.is-sheet{top:auto;left:0;right:0;bottom:0;width:auto;height:48dvh;border-radius:14px 14px 0 0;z-index:60}
 .psc [hidden]{display:none!important}
 .psc-head{display:flex;align-items:center;gap:6px;padding:10px 14px;border-bottom:1px solid #d8e0ea}
 .psc-head>div:first-child{flex:1;min-width:0}
 .psc h3{margin:0;font-size:1.05rem}
-.psc h3:focus{outline:none}
+.psc:focus,.psc h3:focus{outline:none}
+.psc.is-sheet:has(.psc-editor){height:92dvh}
+.psc.is-sheet .psc-tabs{flex-wrap:nowrap;overflow-x:auto}
+.psc.is-sheet .psc-tab{flex:none}
+.ppl.has-sheet{padding-bottom:calc(48dvh + 16px)}
+.ppl.has-sheet :is(button,input,textarea,select,summary){scroll-margin-bottom:calc(48dvh + 12px)}
+.ppl.has-sheet .ppl-toast{bottom:calc(48dvh + 12px)}
 .psc-stamp{display:block;color:#526175;font-size:.78rem}
 .psc-tools{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
 .psc .button{min-height:36px;padding:4px 10px;font-size:.82rem;flex:none}
@@ -523,6 +529,7 @@ button.agt-row:hover{background:var(--ppl-soft);border-color:var(--ppl-line)}
 .psc-tab{min-height:40px;padding:4px 12px;border:1px solid #d8e0ea;border-radius:9px;background:#fff;color:#1f437a;font:inherit;font-size:.9rem;font-weight:700;cursor:pointer}
 .psc-tab[aria-pressed=true]{background:#285494;border-color:#285494;color:#fff}
 .psc-status{margin:6px 14px 0;color:#17603f;font-weight:700;font-size:.88rem}
+.psc-status.is-bad{color:#a12622}
 .psc-status:empty{display:none}
 .psc-body{flex:1;min-height:0;overflow:auto;padding:10px 14px 20px;overscroll-behavior:contain}
 .psc-part{padding:8px 0 12px}
@@ -557,4 +564,4 @@ details.psc-reply p{margin:0 0 12px;padding:10px 12px;border-radius:10px;backgro
 .psc-versions small{display:block;color:#526175}
 .psc :focus-visible{outline:2px solid #285494;outline-offset:-2px}
 @media(forced-colors:active){.psc-tab[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-4px}}
-@media(max-width:600px){.psc-head{flex-wrap:wrap;padding:8px 12px}.psc-tools{order:3;width:100%;justify-content:flex-start}.psc .button,.psc-edit{min-height:40px}}
+@media(max-width:600px){.psc-head{padding:6px 12px}.psc-tools{flex-wrap:nowrap}.psc .button,.psc-edit{min-height:40px}}

@@ -303,18 +303,23 @@ function placeScript(node) {
   const sheet = getComputedStyle(panel).getPropertyValue('--ppl-mobile').trim() === '1';
   const box = list.getBoundingClientRect();
   node.classList.toggle('is-sheet', sheet);
+  // 아래쪽 창이 메모와 결과 버튼을 덮지 않게 그만큼 더 밀어 올릴 수 있다.
+  root.classList.toggle('has-sheet', sheet);
   node.style.left = sheet ? '' : box.left + 'px';
   node.style.width = sheet ? '' : box.width + 'px';
 }
 
 async function showScript() {
-  if (scriptWindow?.node.isConnected) { scriptWindow.node.querySelector('h3').focus(); return; }
+  if (scriptWindow?.node.isConnected) { scriptWindow.node.querySelector('h3').focus(); void scriptWindow.refresh(); return; }
   const target = root;
   try {
     const { openScript } = await import('./erp-parent-script.mjs');
     if (target !== root || !target.isConnected || scriptWindow?.node.isConnected) return;
     scriptWindow = openScript(target.parentElement, { el, button, rpc, errorText, place:placeScript,
-      onclose:() => root?.querySelector('.ppl-script-open')?.focus({ preventScroll:true }) });
+      onclose:() => {
+        root?.classList.remove('has-sheet');
+        root?.querySelector('.ppl-script-open')?.focus({ preventScroll:true });
+      } });
   } catch { toast('스크립트 창을 열지 못했습니다'); }
 }
 
@@ -494,6 +499,8 @@ function renderWorkspace(items, keep) {
   const panel = el('aside', { class:'ppl-panel', tabindex:'-1', 'aria-label':'선택 회사' });
   const board = el('div', { class:'ppl-table', style:'--ppl-stages:' + stages().length });
   function returnToList() {
+    // 좁은 화면에서는 스크립트 창이 목록을 덮으므로 함께 닫는다.
+    if (mobileList && scriptWindow?.node.isConnected && !scriptWindow.close()) return;
     panel.classList.remove('is-detail');
     if (mobileList) {
       board.scrollTop = mobileList.top;
@@ -821,6 +828,7 @@ function nextTask(item) {
 }
 
 async function showPanel(panel, selected, returnToList) {
+  void scriptWindow?.refresh();
   const back = button('목록으로', returnToList, { class:'ppl-return ppl-log' });
   const loading = el('p', { role:'status', text:'회사 정보를 불러오는 중…' });
   const head = item => el('div', { class:'ppl-panel-head' }, el('h3', { text:item.name }),
