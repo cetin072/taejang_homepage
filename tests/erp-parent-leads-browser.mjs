@@ -10,9 +10,11 @@ import { readLeads } from '../app/assets/erp-parent-leads.mjs';
 
 // 파일 읽기: 따옴표·쉼표·BOM·0과 빈칸, 줄 번호가 있는 오류.
 const parsed = readLeads('\uFEFF회사명,지역,직원수,장애인근로자,주소\r\n"가상 ""A"", 공업",경남,"1,200",0,"가상로 1, 2층"\r\n가상B,부산,300,,\r\n');
-assert.deepEqual(parsed, [{ name:'가상 "A", 공업', region:'경남', employee_count:1200, disabled_count:0, address:'가상로 1, 2층' }, { name:'가상B', region:'부산', employee_count:300 }]);
+assert.deepEqual(parsed, [{ name:'가상 "A", 공업', region:'경남', employee_count:1200, disabled_count:0, address:'가상로 1, 2층' }, { name:'가상B', region:'부산', employee_count:300, disabled_count:null, address:null }]);
+assert.deepEqual(readLeads('회사명,지역,구분\n가,경상남도,공공·학교·병원'), [{ name:'가', region:'경남', public_body:true }]);
 for (const [text, message] of [['이름\n가', /회사명과 지역/], ['회사명,지역', /올릴 회사/], ['회사명,지역\n가,', /2번째 줄/], ['회사명,지역,직원수\n가,경남,많음', /2번째 줄의 숫자/],
-  ['회사명,지역\n㈜가,경남\n주식회사 가,경남', /2번째 줄과 3번째 줄이 같은 회사/]]) assert.throws(() => readLeads(text), message);
+  ['회사명,지역\n\n㈜가,경남\n주식회사 가,경남', /3번째 줄과 4번째 줄이 같은 회사/], ['회사명,지역\n가,"경남\n나,부산', /2번째 줄부터 따옴표/], ['회사명,지역,주소\n가,경남,로 1, 2층', /2번째 줄의 칸이/],
+  ['회사명,지역,장애인 수\n가,경남,1', /모르는 칸 이름.*장애인 수/], ['회사명,지역\n가,남쪽', /2번째 줄의 지역/]]) assert.throws(() => readLeads(text), message);
 
 const db = await createCompensationDatabase();
 const shots = path.resolve(process.env.PPL_SHOTS || 'admin-ui-qa-artifacts/erp-parent-leads');
@@ -58,13 +60,16 @@ try {
   assert.deepEqual((await names()).slice(0, 4), ['가상 바다중공업','가상 태양정공 산업','가상 영도물류','가상 모름공업']);
   assert.match(await lines.nth(0).innerText(), /1순위[\s\S]*납부 기록 3억원[\s\S]*고용 현황 모름/);
   assert.match(await lines.nth(2).innerText(), /2순위[\s\S]*추정[\s\S]*장애인 고용 0명 · 12명 부족/);
-  assert.equal(await page.locator('[data-place=linked] b').innerText(), '1');
+  assert.equal(await page.locator('[data-place=fulfilled] b').innerText(), '1', '고용 충족 후보와 같은 이름');
   await page.screenshot({ path:path.join(shots, '01-leads.png') });
   await server.noOverflow(page, 'desktop');
+  assert.equal(await page.locator('.pld-results').getByText('false', { exact:true }).count(), 0);
   await press(page, '다음');
   await page.getByText('2 / 3쪽').waitFor();
   await page.locator('[data-grade="1"]').click();
   await page.getByText('새로 볼 곳 · 1순위 · 2곳').waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.grade), '1', '누른 버튼에 초점이 남는다');
+  assert.doesNotMatch(await page.locator('.pld-results').innerText(), /false/);
   await page.locator('[data-grade="1"]').click();
   await page.locator('select[name=region]').selectOption('');
   await page.locator('[data-grade="3"]').click();
@@ -98,12 +103,18 @@ try {
   await press(page, '가상 영도물류 고용 충족');
   await dialog.locator('input[name=note]').fill('총무팀 통화');
   await page.screenshot({ path:path.join(shots, '03-fulfilled.png') });
+  // 적던 내용과 저장 중인 창은 확인 없이 사라지지 않는다.
+  page.once('dialog', box => box.dismiss());
+  await page.keyboard.press('Escape');
+  assert.equal(await dialog.locator('input[name=note]').inputValue(), '총무팀 통화');
+  await press(dialog, '1년 뒤');
   await press(dialog, '고용 충족으로 정리');
+  await page.locator('.ppl-toast').getByRole('button', { name:'되돌리기' }).waitFor();
   await page.locator('[data-place=fulfilled]').click();
   await page.getByText('총무팀 통화').waitFor();
   await press(page, '가상 영도물류 다시 볼 곳으로');
-  await page.getByText('조건에 맞는 회사가 없습니다.').waitFor();
-  await press(page, '조건 초기화');
+  await page.getByText('고용 충족 · 1곳').waitFor();
+  await press(page, '초기화');
   await press(page, '가상 모름공업 제외');
   await press(dialog, '제외');
   assert.equal(await dialog.isVisible(), true, '사유 없이 제외되지 않는다');
@@ -115,12 +126,31 @@ try {
   await page.locator('[data-place=linked]').click();
   await press(page, '가상 바다중공업 후보 보기');
   await page.locator('.ppl-panel h3').filter({ hasText:'가상 바다중공업' }).waitFor();
-  assert.equal(await page.locator('[data-company]').filter({ hasText:'가상 바다중공업' }).locator('.pld-mark').innerText(), '1순위');
-  assert.equal(await page.locator('[data-company]').filter({ hasText:'가상 채운회사' }).locator('.pld-mark').count(), 0);
+  assert.equal(await page.locator('[data-company]').filter({ hasText:'가상 바다중공업' }).locator('.pld-mark').innerText(), '1순위 · 3억원');
+  assert.equal(await page.locator('[data-company]').filter({ hasText:'가상 채운회사' }).locator('.pld-mark').innerText(), '고용 충족');
   await page.screenshot({ path:path.join(shots, '04-prospects.png') });
   await press(page, '세부 필터');
   await page.locator('select[name=grade]').selectOption('1');
   assert.deepEqual((await page.locator('.ppl-pick b').allTextContents()).sort(), ['가상 바다중공업','가상 태양정공']);
+
+  // 통화해 보니 이미 채운 후보는 한 번에 보류로 옮기고, 명단에서도 순위가 빠진다.
+  await page.locator('[data-company]').filter({ hasText:'가상 바다중공업' }).locator('.ppl-pick').click();
+  await press(page, '이미 고용을 채운 회사예요');
+  await dialog.locator('input[name=note]').fill('의무 20명 모두 채움');
+  await press(dialog, '고용 충족으로 정리');
+  await page.getByText(/가상 바다중공업 · 고용 충족으로 정리하고 보류로/).waitFor();
+  const full = (await db.rpc('erp_sales_parent_list')).items.find(item => item.name === '가상 바다중공업');
+  assert.deepEqual([full.status, full.employment_status, full.status_note, full.memo], ['hold','fulfilled','고용 충족 확인 · 의무 20명 모두 채움','주소: 가상로 1']);
+  assert.ok(full.next_action_on > db.today);
+  await page.screenshot({ path:path.join(shots, '04b-fulfilled-prospect.png') });
+  await page.locator('[data-view=leads]').click();
+  await page.locator('[data-place=fulfilled]').click();
+  await page.getByText('고용 충족 · 2곳').waitFor();
+  // 잘못 이은 후보를 푼다.
+  await page.locator('[data-place=linked]').click();
+  page.once('dialog', box => box.accept());
+  await press(page, '가상 태양정공 산업 연결 해제');
+  await page.getByText('가상 태양정공 산업 · 연결을 풀었습니다').waitFor();
 
   // 휴대폰.
   const phone = await open({ width:390, height:844 });

@@ -2,7 +2,7 @@
 import { SIDES, STATES, agreedNote, negotiationView, openLink, openRecord, openSettle, sortTopics } from './erp-parent-topics.mjs';
 import { openAgents, openAssign, peopleSection } from './erp-parent-agents.mjs';
 import { CALLS, calledToday, callOnly, callRank, callStatus, callTally, contactLine, needsCall, phoneParts, recordBox, rosterFacts } from './erp-parent-quick.mjs';
-import { GRADES, emptyFilter, gradeLabel, leadFacts, levyText, mountLeads } from './erp-parent-leads.mjs';
+import { GRADES, emptyFilter, gradeLabel, leadFacts, levyText, mountLeads, recheckField, scaleText } from './erp-parent-leads.mjs';
 
 // now는 배지에 쓰는 진행 중 표현이다.
 export const STAGES = Object.freeze([
@@ -170,6 +170,7 @@ const ERRORS = Object.freeze({
   ERP_PARENT_LEAD_LINKED:'이미 후보로 등록한 회사입니다. 후보 관리에서 확인해 주세요.',
   ERP_PARENT_LEAD_EXCLUDED:'제외한 회사입니다. ‘다시 볼 곳으로’를 누른 뒤 등록해 주세요.',
   ERP_PARENT_LEAD_SIMILAR:'그 사이 비슷한 후보가 등록됐습니다. 창을 닫고 다시 눌러 확인해 주세요.',
+  ERP_PARENT_LEAD_VALUE:'명단의 값을 저장할 수 없습니다. 지역·숫자·글자 수를 확인해 주세요.',
   ERP_PARENT_LEAD_REPEATED:'파일 안에 같은 회사가 두 번 있습니다. 한 줄만 남겨 주세요.',
   ERP_INVALID_INPUT:'입력값을 확인해 주세요. 접촉 일시는 지금 이전이어야 합니다.'
 });
@@ -333,13 +334,13 @@ async function showScript() {
   } catch { toast('스크립트 창을 열지 못했습니다'); }
 }
 
-function toast(text) {
+function toast(text, action) {
   const node = el('div', { class:'ppl-toast', role:'status', 'aria-live':'polite' });
   root.querySelector(':scope > .ppl-toast')?.remove();
   root.append(node);
   // A live region announces text only when it changes after insertion.
-  setTimeout(() => { node.textContent = text; }, 50);
-  setTimeout(() => node.remove(), 5000);
+  setTimeout(() => { node.textContent = text; if (action) node.append(' ', action); }, 50);
+  setTimeout(() => node.remove(), action ? 9000 : 5000);
 }
 
 async function refresh() {
@@ -441,7 +442,7 @@ function renderLeads() {
   const body = el('div', { class:'pld' });
   root.style.minHeight = '';
   root.replaceChildren(body);
-  mountLeads(body, leadState, { ...formUi(), tabs:viewTabs(), closeDialog, errorText, toast, openCompany:async id => {
+  mountLeads(body, leadState, { ...formUi(), tabs:viewTabs(), closeDialog, hold:(changed, busy) => { dirty = changed; saving = busy; }, errorText, toast, openCompany:async id => {
     view = 'prospects';
     leadState.changed = false;
     await refresh();
@@ -470,7 +471,7 @@ function render(keep = false) {
 function renderResults(keep = false) {
   const conditions = { ...criteria, due:'' };
   // 고용을 채웠다고 확인한 후보는 부담금 기록이 있어도 우선순위에 넣지 않는다.
-  const graded = i => { const grade = gradeOf(i); return criteria.grade === 'none' ? !(grade < 4) : criteria.grade === 'levy' ? grade < 4 : String(grade) === criteria.grade; };
+  const graded = i => { const grade = gradeOf(i); return criteria.grade === 'none' ? !(grade < 4) && i.employment_status !== 'fulfilled' : criteria.grade === 'levy' ? grade < 4 : String(grade) === criteria.grade; };
   const items = sortItems(data.items.filter(i => matchesCompany(i, data.today, conditions) && (!criteria.grade || graded(i))), data.today);
   if (crm()) return renderWorkspace(items, keep);
   const groups = {
@@ -508,11 +509,12 @@ function renderWorkspace(items, keep) {
   list.sort((a,b) => Number(priority(b) < data.today) - Number(priority(a) < data.today)
     || (filter === 'paused' || priority(a) < data.today ? priority(a).localeCompare(priority(b)) : 0));
   const callList = quickOn() && ['mail','pending'].includes(filter);
+  if (leadsOn() && criteria.ranked && !callList) list.sort(byGrade);
   const tally = callList && callTally(data.items, item => companyGroup(item) === 'mail', data.today);
   if (callList) {
     // 오늘 전화한 회사는 결과가 무엇이든 하루 동안 목록에 둔다.
     list.push(...items.filter(item => calledToday(item) && !list.includes(item)));
-    list.sort((a,b) => callRank(a,data.today) - callRank(b,data.today));
+    list.sort((a,b) => callRank(a,data.today) - callRank(b,data.today) || (leadsOn() ? byGrade(a,b) : 0));
     const byResult = key => list.filter(item => key === 'new' ? !item.calls?.count : item.calls?.last?.result === key);
     tally.results = [['new','아직 안 함'],...Object.entries(CALLS)].map(([key,text]) => [key,text,byResult(key).length]);
     if (criteria.call) list = byResult(criteria.call);
@@ -608,6 +610,8 @@ function renderWorkspace(items, keep) {
           el('strong', { role:'status', text:`${groupLabel(filter) || '검색 결과'} · ${callList && !criteria.call ? candidates.length : list.length}곳` }),
           filter === 'paused' && button('보류 재접촉만', () => { criteria.holdOnly = !criteria.holdOnly; update('.ppl-bar .ppl-group'); },
             { kind:'ppl-group', 'aria-pressed':String(Boolean(criteria.holdOnly)) }),
+          leadsOn() && !callList && button('중요도 순', () => { criteria.ranked = !criteria.ranked; update('[data-ranked]'); },
+            { kind:'ppl-group', 'data-ranked':'', 'aria-pressed':String(Boolean(criteria.ranked)) }),
           callList ? el('span', { class:'ppl-tally' }, '오늘 ', el('b', { text:tally.total + '통' }), ` · 통화 ${tally.talked} · 부재 ${tally.absent}`,
             tally.wrong > 0 && ` · 번호 오류 ${tally.wrong}`, ' · 남은 ', el('b', { text:tally.left + '곳' })) :
           el('span', { class:'ppl-key' }, ...['confirmed','progress','none'].map((state,i) =>
@@ -898,7 +902,9 @@ async function showPanel(panel, selected, returnToList) {
   // 위쪽 화면은 목록의 회사 행으로 바로 그리고, 상세를 받은 뒤에도 입력 중인 칸은 다시 만들지 않는다.
   if (quick) {
     drawOverview(selected);
-    panel.replaceChildren(...[overview, data.can_write && quickBox(selected), detailBox].filter(Boolean));
+    panel.replaceChildren(...[overview, data.can_write && quickBox(selected),
+      data.can_write && leadsOn() && !isExisting(selected) && selected.employment_status !== 'fulfilled'
+        && button('이미 고용을 채운 회사예요', () => openFulfilled(currentRow(selected)), { class:'ppl-log pld-full' }), detailBox].filter(Boolean));
   } else panel.replaceChildren(back, loading);
   panel.scrollTop = 0;
   let detail;
@@ -1027,8 +1033,9 @@ async function openNegotiation(id) {
   }
 }
 
-const gradeOf = item => item.employment_status === 'fulfilled' ? undefined : leadOf(item)?.grade;
-const gradeMark = item => gradeOf(item) < 4 && el('span', { class:'pld-mark is-' + gradeOf(item), title:levyText(leadOf(item)), text:gradeLabel(leadOf(item)) });
+const gradeOf = item => item.employment_status === 'fulfilled' ? undefined : leadOf(item)?.grade || undefined;
+const byGrade = (a, b) => (gradeOf(a) || 9) - (gradeOf(b) || 9) || (leadOf(b)?.scale || 0) - (leadOf(a)?.scale || 0);
+const gradeMark = item => item.employment_status === 'fulfilled' && leadsOn() ? el('span', { class:'pld-mark', text:'고용 충족' }) : gradeOf(item) < 4 && el('span', { class:'pld-mark is-' + gradeOf(item), title:levyText(leadOf(item)), text:`${gradeLabel(leadOf(item))} · ${scaleText(leadOf(item))}` });
 const isExisting = item => companyGroup(item) === null;
 const EXISTING = '기존 모회사 · 관리 중';
 
@@ -1810,6 +1817,24 @@ function openAgreementParty(id) {
         p_data:{ party_id, name, status, status_note, counterpart, next_action, next_action_on, memo } });
     }, null, returnToAgreement),
     button('약정으로 돌아가기', () => { if (closeDialog()) returnToAgreement(); }));
+}
+
+// 전화해 보니 이미 고용을 채운 곳. 보류로 옮기고 재확인일에 다시 알린다.
+function openFulfilled(item) {
+  const draft = quickDrafts.get(item.id);
+  const note = input({ name:'note', maxlength:300, value:draft?.note.trim().slice(0, 300) || '', placeholder:'예: 총무팀 통화, 의무 5명·고용 7명' });
+  const recheck = recheckField({ el, input, field, button }, data.today);
+  recheck.date.required = true;
+  openDialog(item.name + ' · 고용 충족', form('고용 충족으로 정리', [
+    el('p', { class:'ppl-hint is-wide', text:'보류로 옮기고, 재확인일이 되면 보류 목록의 일정에 다시 알립니다. 통화 횟수에는 넣지 않습니다.' }),
+    field('확인 내용 (선택)', note, true), recheck.node], async values => {
+    const { party_id, name, counterpart, memo, revision } = currentRow(item);
+    await rpc('erp_sales_parent_save', { p_id:item.id, p_revision:revision, p_data:{ party_id, name, counterpart, memo, status:'hold',
+      status_note:['고용 충족 확인', values.note.trim()].filter(Boolean).join(' · '), employment_status:'fulfilled', verified_on:data.today,
+      next_action:'고용 충족 여부 재확인', next_action_on:values.recheck } });
+    quickDrafts.delete(item.id);
+    return item.name + ' · 고용 충족으로 정리하고 보류로 옮겼습니다';
+  }));
 }
 
 function openCompany(item) {

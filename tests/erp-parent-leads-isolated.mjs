@@ -1,6 +1,7 @@
 // 발굴 명단의 DB 계약. 합성 자료만 쓰는 격리 PostgreSQL에서 실행한다.
 import assert from 'node:assert/strict';
 import { randomUUID as uuid } from 'node:crypto';
+import { nameKey } from '../app/assets/erp-parent-leads.mjs';
 import { createCompensationDatabase, OPS, LEAD, WORKER } from './helpers/erp-parent-compensation-db.mjs';
 
 const db = await createCompensationDatabase();
@@ -28,7 +29,7 @@ try {
     { name:'가상충족', region:'경남', city:'창원시', employee_count:400, duty_count:12, disabled_count:12, source:'가상 공표' },
     { name:'가상 기존', region:'경남', city:'창원시', employee_count:150, levy_paid:20000000, source:'가상 납부' }
   ];
-  assert.deepEqual(await load(rows), { added:7, updated:0 });
+  assert.deepEqual(await load(rows), { added:7, updated:0, unmatched:0 });
   // 후보 원장은 명단을 올려도 바뀌지 않는다.
   assert.deepEqual(await db.query('select * from private.erp_parent_prospects order by id'), before);
 
@@ -44,21 +45,56 @@ try {
   assert.deepEqual([unknown.disabled_count, unknown.shortage, unknown.rate], [null, null, null]);
 
   for (const [filter, expected] of [[{ region:'near' }, 5], [{ region:'far' }, 1], [{ region:'경남', city:'김해시' }, 1], [{ job:'zero' }, 1],
-    [{ job:'short' }, 2], [{ job:'unknown' }, 3], [{ repeat:'3' }, 1], [{ levy:'any' }, 4], [{ levy:'100' }, 3], [{ size:'1000' }, 2],
+    [{ job:'short' }, 2], [{ job:'fit' }, 0], [{ kind:'public' }, 0], [{ kind:'company' }, 6], [{ job:'unknown' }, 3], [{ repeat:'3' }, 1], [{ levy:'any' }, 4], [{ levy:'100' }, 3], [{ size:'1000' }, 2],
     [{ industry:'건설업' }, 2], [{ search:'(주) 가상 경남' }, 2], [{ search:'주식회사' }, 0], [{ grade:'4' }, 2], [{ place:'linked' }, 1], [{ place:'all' }, 7]]) {
     assert.equal((await list(filter)).total, expected, JSON.stringify(filter));
   }
-  for (const bad of [{ place:'x' }, { page:'-1' }, { grade:'9' }, { size:'7' }, { sort:'x;drop' }, []]) await rejects(list(bad), 'ERP_INVALID_INPUT');
+  for (const bad of [{ place:'x' }, { page:'-1' }, { grade:'9' }, { size:'7' }, { kind:'x' }, { sort:'x;drop' }, []]) await rejects(list(bad), 'ERP_INVALID_INPUT');
   assert.deepEqual(names(await list({ sort:'size' })).slice(0, 2), ['가상미상','가상서울']);
 
-  // 다시 올리면 숫자만 갱신하고 빈 값은 지우지 않는다.
-  assert.deepEqual(await load([{ name:'(주)가상경남대', region:'경남', city:'김해시', employee_count:950, source:'가상 갱신' }]), { added:0, updated:1 });
+  // 다시 올리면 파일에 있는 칸만 바꾼다. 없는 칸은 지키고, 비워 둔 칸은 지운다.
+  assert.deepEqual(await load([{ name:'(주)가상경남대', region:'경남', city:'김해시', employee_count:950, source:'가상 갱신' }]), { added:0, updated:1, unmatched:0 });
   const again = (await list({ search:'가상경남대' })).items[0];
   assert.deepEqual([again.employee_count, again.levy_paid, again.address], [950, 300000000, '가상로 1']);
-  for (const bad of [[], [{ name:'', region:'경남' }], [{ name:'가', region:'경남', employee_count:-1 }], [{ name:'가', region:'경남', employee_count:'많음' }], [{ name:'가' }],
-    [{ name:'가', region:'경남', repeat_years:5 }], Array(501).fill(rows[0]), { name:'가' }]) await rejects(load(bad), 'ERP_INVALID_INPUT');
+  for (const bad of [{ name:'', region:'경남' }, { name:'가', region:'경남', employee_count:-1 }, { name:'가', region:'경남', employee_count:'많음' }, { name:'가' },
+    { name:'가', region:'경남', repeat_years:5 }, { name:'가', region:'경남 어딘가' }].map(row => [row])) await rejects(load(bad), 'ERP_PARENT_LEAD_VALUE');
+  for (const bad of [[], Array(501).fill(rows[0]), { name:'가' }]) await rejects(load(bad), 'ERP_INVALID_INPUT');
   await rejects(load([rows[0], rows[0]]), 'ERP_PARENT_LEAD_REPEATED');
-  assert.equal((await list({ place:'all' })).stored, 7);
+
+  await load([{ name:'가상되돌림', region:'부산', employee_count:900, duty_count:27, disabled_count:0, repeat_years:10, levy_paid:5, source:'옛 자료' }]);
+  await load([{ name:'가상되돌림', region:'부산', employee_count:150, duty_count:null, disabled_count:null, repeat_years:null, levy_paid:null, source:'새 자료' }]);
+  const cleared = (await list({ search:'가상되돌림' })).items[0];
+  assert.deepEqual([cleared.employee_count, cleared.shortage, cleared.repeat_years, cleared.levy_paid, cleared.grade], [150, null, null, null, 4]);
+
+  // 다른 회사를 합치거나 잇지 않는다. 100명 미만의 부족 인원은 부담금 근거가 아니다.
+  for (const name of ['㈜가상 A-1','가상A1(1공장)','(재)가상.재단','（주）가상','유한회사 가상,B','ABC 주식회사','주식회사'])
+    assert.equal((await db.query(`select private.erp_parent_name_key('${name}') as k`))[0].k, nameKey(name), name);
+  const twin = uuid();
+  await db.rpc('erp_sales_parent_save', { p_id:twin, p_revision:0, p_data:{ name:'가상쌍둥이' } });
+  assert.deepEqual(await load([{ name:'가상쌍둥이', region:'서울' }, { name:'가상쌍둥이', region:'부산', city:'남구' }, { name:'가상중공업(1공장)', region:'경남' },
+    { name:'가상중공업(2공장)', region:'경남', prospect_name:'없는 후보' }, { name:'가상작은곳', region:'경남', employee_count:80, duty_count:2, disabled_count:0 },
+    { name:'가상병원', region:'경남', public_body:true, levy_paid:7 }]), { added:6, updated:0, unmatched:1 });
+  const twins = (await list({ search:'가상쌍둥이', place:'all' })).items;
+  assert.deepEqual(twins.map(i => i.linked), [null, null]);
+  assert.deepEqual((await list({ search:'가상작은곳' })).items.map(i => [i.grade, i.shortage, i.scale]), [[4, 2, 0]]);
+  assert.deepEqual([(await list({ kind:'company', grade:'1' })).public_bodies, (await list({ kind:'public' })).total], [1, 1]);
+  await rejects(register(twins[0].id), 'ERP_PARENT_LEAD_SIMILAR');
+  const third = await register(twins[0].id, { p_new:true });
+  assert.equal(third.name, '가상쌍둥이 (부산 남구)');
+  // 연결을 풀면 후보는 남고, 다시 올려도 저절로 이어지지 않는다.
+  const kept = (await list({ search:'가상기존', place:'linked' })).items[0];
+  await rejects(db.rpc('erp_sales_parent_lead_unlink', { p_id:kept.id, p_prospect_id:third.id }), 'ERP_PARENT_LEAD_LINKED');
+  await db.rpc('erp_sales_parent_lead_unlink', { p_id:kept.id, p_prospect_id:old });
+  await load([rows[6]]);
+  assert.equal((await list({ search:'가상기존' })).items[0].place, 'open');
+  await register(kept.id, { p_link:old });
+  // 후보가 고용 충족이면 명단에서도 순위를 빼고, 기존 모회사는 따로 알린다.
+  const p_state = (id, p_revision, more) => db.rpc('erp_sales_parent_save', { p_id:id, p_revision, p_data:{ name:'가상쌍둥이 (부산 남구)', ...more } });
+  const full = await p_state(third.id, third.revision, { employment_status:'fulfilled' });
+  assert.deepEqual((await list({ search:'가상쌍둥이', place:'fulfilled' })).items.map(i => i.grade), [0]);
+  await p_state(third.id, full.revision, { status:'closed', status_note:'기존 모회사' });
+  assert.deepEqual((await list({ search:'가상쌍둥이', place:'linked' })).items.map(i => [i.grade, i.linked.existing]), [[0, true]]);
+  const made0 = (await db.query('select count(*)::int n from private.erp_parent_prospects'))[0].n;
 
   // 후보로 등록. 같은 요청은 한 번만 만들고, 고용 상태는 단정하지 않는다.
   const p_prospect_id = uuid();
@@ -68,7 +104,7 @@ try {
   assert.equal((await register(again.id, { p_prospect_id })).id, p_prospect_id);
   await rejects(register(again.id), 'ERP_PARENT_LEAD_LINKED');
   await rejects(settle(again.id, 'excluded', '사유'), 'ERP_PARENT_LEAD_LINKED');
-  assert.equal((await db.query('select count(*)::int n from private.erp_parent_prospects'))[0].n, 2);
+  assert.equal((await db.query('select count(*)::int n from private.erp_parent_prospects'))[0].n, made0 + 1);
   // 후보 목록에는 이름이 같은 기존 후보까지 중요도가 붙는다.
   const board = await db.rpc('erp_sales_parent_list');
   assert.deepEqual([board.leads[p_prospect_id].grade, board.leads[old].grade, board.leads[old].levy_paid], [1, 1, 20000000]);
@@ -109,6 +145,7 @@ try {
     if (level === 'view') {
       await rejects(settle(seoul.id, 'excluded', '사유', null, lead), 'ERP_FORBIDDEN');
       await rejects(register(seoul.id, {}, lead), 'ERP_FORBIDDEN');
+      await rejects(db.rpc('erp_sales_parent_lead_unlink', { p_id:kept.id, p_prospect_id:old }, lead), 'ERP_FORBIDDEN');
     } else assert.equal((await register(seoul.id, {}, lead)).name, '가상서울');
   }
   await rejects(list({}, { actor:WORKER }), 'ERP_FORBIDDEN');
@@ -120,7 +157,7 @@ try {
   const started = performance.now();
   const page = await list({ region:'부산', page:'2' });
   const took = performance.now() - started;
-  assert.deepEqual([page.items.length, page.total], [50, 3001]);
+  assert.deepEqual([page.items.length, page.total], [50, 3002]);
   assert.ok(took < 2500, `목록 ${took}ms`);
   console.log(`ok - 발굴 명단 중요도·필터·올리기·등록·고용 충족·제외와 권한 (3천 곳 ${Math.round(took)}ms)`);
 } finally { await db.close(); }
