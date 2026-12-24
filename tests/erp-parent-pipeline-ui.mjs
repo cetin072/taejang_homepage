@@ -3,6 +3,40 @@ import assert from 'node:assert/strict';
 import { companyGroup, sortItems, attention, activityDefaults, unconfirmedLabel, isComplete, supportsCrm, schedule, matchesCompany, totals, byPerformer, STAGES, stageValue, isFinished, resultText, uniquePeople, replyDay } from '../app/assets/erp-parent-pipeline.mjs';
 import { allAgreed, changeText, recordType, sortTopics, waitingText } from '../app/assets/erp-parent-topics.mjs';
 import { agentCompanies, agentCounts, linkedAgents } from '../app/assets/erp-parent-agents.mjs';
+import { callRank, callTally, needsCall, rosterFacts, telNumber } from '../app/assets/erp-parent-quick.mjs';
+
+test('전화만 해 본 회사는 관심이나 다른 실제 접촉이 있을 때만 협의 진행으로 간다', () => {
+  const confirmed = { state:'confirmed' };
+  const called = { status:'active', info_source:'경남경총 회원사', memo:'[1차 등기우편 발송 완료]', contact_count:1, last_contact_at:'2026-12-22T01:00:00Z',
+    engaged_count:0, calls:{ count:1, today:{ talked:1 }, last:{ result:'talked' } }, stages:{ contact:confirmed } };
+  assert.equal(companyGroup(called), 'mail');
+  assert.equal(companyGroup({ ...called, engaged_count:1 }), 'active');
+  assert.equal(companyGroup({ ...called, kind_counts:{ reply:1 } }), 'active');
+  assert.equal(companyGroup({ ...called, stages:{ contact:confirmed, review:{ state:'progress' } } }), 'active');
+  assert.equal(companyGroup({ ...called, calls:{ count:0 } }), 'active');
+  assert.ok(!matchesCompany(called, '2026-12-22', { mailing:'pending' }), '통화한 회사는 미회신이 아니다');
+});
+
+test('오늘 걸 곳은 새 회사, 지난날 부재중, 다시 전화할 날이 된 회사다', () => {
+  const day = '2026-12-22';
+  const make = (result, extra) => ({ status:'active', calls:result ? { count:1, today:{}, last:{ result } } : { count:0, today:{}, last:null }, ...extra });
+  const due = make('callback', { next_action_on:day }), fresh = make(), absent = make('absent');
+  for (const item of [due, fresh, absent]) assert.ok(needsCall(item, day));
+  const later = make('callback', { next_action_on:'2026-12-23' });
+  const done = make('absent', { calls:{ count:2, today:{ absent:1 }, last:{ result:'absent' } } });
+  for (const item of [later, done, make('talked'), make('refused'), make('wrong_number'), make('', { status:'hold' })]) assert.ok(!needsCall(item, day));
+  assert.deepEqual([due, fresh, absent, done, make('refused'), make('wrong_number')].map(item => callRank(item, day)), [0,1,2,3,4,5]);
+  assert.deepEqual(callTally([due, fresh, done, make('', { calls:{ count:3, today:{ talked:1, refused:1, wrong_number:1 }, last:{ result:'talked' } } })], () => true, day),
+    { total:4, talked:2, absent:1, wrong:1, left:2 });
+});
+
+test('명단 메모의 대표·주소와 걸 수 있는 번호를 읽는다', () => {
+  assert.deepEqual(rosterFacts('출처\n대표: 김가상\n이가상 / 직위: 대표이사\n공장장 (명단 기재, 미확인)\n주소: 가상도  가상시 1 (가상동)\n인원: 1'),
+    { person:'김가상, 이가상 대표이사, 공장장', address:'가상도 가상시 1 (가상동)' });
+  assert.deepEqual(rosterFacts('자유 메모'), { person:'', address:'' });
+  for (const [text, tel] of [['(055) 000-0001','0550000001'],['(055) 0000-0002','05500000002'],['(055)-000-0004','0550000004'],['(055)000-0005','0550000005'],
+    ['02-000-0006 (내선 12)','020000006'],['055-000-0007 / 010-0000-0008','0550000007'],['1588-0009','15880009'],['미상','']]) assert.equal(telNumber(text), tel, text);
+});
 
 test('영업 그룹은 기존 모회사를 제외하고 등재 대기는 협의 진행에 남긴다', () => {
   const item = { status:'active', info_source:'경남경총 회원사', memo:'[1차 등기우편 발송 완료]' };

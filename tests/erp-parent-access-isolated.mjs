@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { randomUUID as uuid } from 'node:crypto';
 import { createCompensationDatabase, OPS, LEAD, WORKER, EXTERNAL } from './helpers/erp-parent-compensation-db.mjs';
-import { ACCESS_MIGRATION, TOPIC_MIGRATION } from './helpers/erp-parent-pipeline-db.mjs';
+import { ACCESS_MIGRATION, QUICK_MIGRATION, TOPIC_MIGRATION } from './helpers/erp-parent-pipeline-db.mjs';
 
 const db = await createCompensationDatabase({ topics:false });
 const lead = { actor:LEAD };
@@ -16,12 +16,17 @@ const access = options => db.rpc('erp_sales_parent_access', {}, options);
 const set = (p_profile_id, p_level, p_expected = null, options) => db.rpc('erp_sales_parent_set_access', { p_profile_id, p_level, p_expected }, options);
 const menu = async actor => (await db.as(actor, 'authenticated', 'select public.get_my_menu_authority() as result'))[0].result;
 const grantOf = async id => (await access()).grants.find(g => g.profile_id === id);
+const quick = (p_prospect_id, p_revision, p_data, options, p_id = uuid()) =>
+  db.rpc('erp_sales_parent_quick_record', { p_id, p_prospect_id, p_revision, p_data }, options);
+const note = (p_id, p_note, options) => db.rpc('erp_sales_parent_quick_note', { p_id, p_request:uuid(), p_note }, options);
+const undo = (p_id, options) => db.rpc('erp_sales_parent_quick_undo', { p_id }, options);
 const record = (p_prospect_id, options, data = {}) => db.rpc('erp_sales_parent_record_activity', { p_id:uuid(), p_prospect_id,
   p_data:{ channel:'phone', kind:'followup', salesperson:'가상 수행자', counterpart:'가상 창구', note:'가상 통화',
     occurred_at:new Date(Date.now() - 60000).toISOString(), ...data } }, options);
 
 try {
-  await db.raw(readFileSync(TOPIC_MIGRATION, 'utf8'));
+  // 운영에 올리는 순서 그대로 적용한다.
+  for (const file of [TOPIC_MIGRATION, QUICK_MIGRATION]) await db.raw(readFileSync(file, 'utf8'));
   await db.raw(`create table public.positions(id uuid primary key default gen_random_uuid(),name text);
     alter table public.profiles add column position_id uuid references public.positions(id);
     insert into public.positions(name) values('가상 팀장');
@@ -30,7 +35,9 @@ try {
   const client = await db.company('가상 계약사');
   const id = client.id;
   const first = (await detail(id)).prospect;
-  await save(id, first.revision, { ...first, reward_candidate:'가상 대상자' });
+  await save(id, first.revision, { ...first, reward_candidate:'가상 대상자', phone:'055-000-1234' });
+  const ownerCall = uuid();
+  await quick(id, (await detail(id)).prospect.revision, { result:'talked', note:'운영총괄 통화' }, {}, ownerCall);
   await db.agreement(db.terms(client));
   const revision = async () => (await detail(id)).prospect.revision;
   const strip = value => { const { access_manager, ...rest } = value; return rest; };
@@ -55,6 +62,14 @@ try {
     where p.proname like 'erp_sales_parent%' and p.proname not in ('erp_sales_parent_access','erp_sales_parent_set_access') order by 1`)), grants);
   console.log('ok - 권한 확인만 정확히 교체, 예상과 다르면 전체 취소, 운영총괄 응답·함수 권한 불변');
 
+  const quickDenied = async () => {
+    const now = await revision();
+    await denied(quick(id, now, { result:'talked' }, lead));
+    await denied(note(ownerCall, '메모', lead));
+    await denied(undo(ownerCall, lead));
+    assert.equal(await revision(), now);
+  };
+  await quickDenied();
   // 지정 전, 권한 없는 지정, 지정할 수 없는 계정.
   await denied(list(lead));
   assert.deepEqual((await menu(LEAD)).decisions, []);
@@ -79,6 +94,12 @@ try {
   assert.equal(view.documents, null);
   assert.deepEqual(view.parties, []);
   assert.equal(view.items.length, before[0].items.length);
+  // 바로 기록이 더한 번호와 최근 기록은 그대로 보이고, 한 줄에는 약속한 항목만 있다.
+  const shownRow = view.items.find(item => item.id === id);
+  const ownerRow = before[0].items.find(item => item.id === id);
+  assert.deepEqual([shownRow.phone, shownRow.recent.note, shownRow.calls.count, shownRow.quick], ['055-000-1234', '운영총괄 통화', 1, null]);
+  assert.equal(ownerRow.reward_candidate, '가상 대상자');
+  assert.deepEqual(shownRow, { ...ownerRow, reward_candidate:'', quick:null });
   const seen = await detail(id, lead);
   assert.deepEqual(seen.agreement_people, []);
   assert.equal(before[1].agreement_people.length > 0, true);
@@ -94,12 +115,35 @@ try {
   assert.deepEqual((await menu(WORKER)).decisions, []);
   await denied(record(id, lead));
   await denied(save(id, await revision(), { name:'변경' }, lead));
+  await quickDenied();
   console.log('ok - 보기만: 목록·상세·자료·영업자 조회와 메뉴 하나, 보상·원장·서류 정보 제외, 저장 차단');
 
   // 기록까지. 이전 지정을 보지 못한 화면의 변경은 거절한다.
   await rejects(set(LEAD, 'record'), 'ERP_REVISION_CONFLICT');
   await set(LEAD, 'record', (await grantOf(LEAD)).id);
   assert.equal((await list(lead)).can_write, true);
+  // 바로 기록: 전화 완료, 메모 추가, 되돌리기. 수행자는 로그인한 본인이다.
+  await rejects(note(ownerCall, '남의 기록', lead), 'ERP_PARENT_QUICK_LOCKED');
+  await rejects(undo(ownerCall, lead), 'ERP_PARENT_QUICK_LOCKED');
+  const start = (await detail(id)).prospect;
+  const [{ name }] = await db.query('select display_name name from public.profiles where id=$1', [LEAD]);
+  await rejects(quick(id, start.revision, { result:'talked', salesperson:'다른 사람' }, lead), 'ERP_INVALID_INPUT');
+  const call = uuid();
+  const called = await quick(id, start.revision, { result:'talked', note:'지정된 사람 통화' }, lead, call);
+  assert.deepEqual([called.reward_candidate, called.quick.id, called.recent.salesperson, called.calls.count], ['', call, name, start.calls.count + 1]);
+  assert.deepEqual(await db.query('select recorded_by from private.erp_parent_activities where id=$1 union select recorded_by from private.erp_parent_quick_records where id=$1', [call]), [{ recorded_by:LEAD }]);
+  const noted = await note(call, '덧붙임', lead);
+  assert.deepEqual([noted.reward_candidate, noted.recent.note], ['', '지정된 사람 통화\n덧붙임']);
+  // 운영총괄도 다른 사람의 기록은 고치거나 되돌리지 못한다.
+  assert.equal((await detail(id)).prospect.quick, null);
+  await rejects(note(call, '남의 기록'), 'ERP_PARENT_QUICK_LOCKED');
+  await rejects(undo(call), 'ERP_PARENT_QUICK_LOCKED');
+  const undone = await undo(call, lead);
+  assert.deepEqual([undone.reward_candidate, undone.calls.count, undone.recent.note, undone.stages], ['', start.calls.count, '운영총괄 통화', start.stages]);
+  assert.equal((await detail(id)).prospect.reward_candidate, '가상 대상자');
+  assert.deepEqual(await db.query("select action, actor_id from public.erp_sales_history where entity_id=$1 and action in ('append_note','undo_quick') order by id", [call]),
+    [{ action:'append_note', actor_id:LEAD }, { action:'undo_quick', actor_id:LEAD }]);
+  console.log('ok - 바로 기록: 전화 완료·메모 추가·되돌리기는 본인 기록만, 수행자는 로그인한 사람');
   const topic = uuid();
   const row = await record(id, lead, { kind:'reply', topic_id:topic, side:'them', topic_title:'가상 안건' });
   assert.equal(row.reward_candidate, '');
@@ -122,7 +166,8 @@ try {
   console.log('ok - 기록까지: 활동·협의·단계·회사 정보·자료 저장, 거래처 연결과 영업비 대상자는 보존');
 
   // 이 화면의 RPC 말고는 매출·보상·서류·영업자·지정 기능이 하나도 열리지 않는다.
-  const open = new Set(['list','detail','agents','materials','save','save_stage','record_activity','save_topic','link_activity','save_materials']
+  const open = new Set(['list','detail','agents','materials','save','save_stage','record_activity','save_topic','link_activity','save_materials',
+    'quick_record','quick_note','quick_undo']
     .map(name => 'erp_sales_parent_' + name));
   const functions = await db.query(`select p.proname name, p.pronargs n, p.proargtypes::oid[]::regtype[]::text[] types from pg_proc p
     where p.pronamespace='public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute')
@@ -162,6 +207,7 @@ try {
   await denied(list(lead));
   await denied(detail(id, lead));
   await denied(record(id, lead));
+  await quickDenied();
   assert.deepEqual((await menu(LEAD)).decisions, []);
   assert.deepEqual(await db.query('select level, revoked_at is not null ended from private.erp_parent_access order by granted_at'),
     [{ level:'view', ended:true }, { level:'record', ended:true }]);

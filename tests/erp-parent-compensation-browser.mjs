@@ -72,6 +72,7 @@ async function run(width, height) {
     await press(page.locator('[data-company="' + company.id + '"] .ppl-pick'));
     const workspace = page.locator('.ppl-panel');
     const compensation = workspace.locator('.ppl-switch [data-tab=compensation]');
+    await press(workspace.locator('.ppl-everything > summary'));
     await compensation.waitFor();
     assert.equal(await compensation.innerText(),'보상');
     assert.equal(await button('영업자·보상 약정',workspace).count(),0);

@@ -110,7 +110,8 @@ begin
   end loop;
   perform pg_temp.erp_parent_patch('public.erp_sales_parent_materials', array[v_read], array[$q$private.erp_parent_guard('read')$q$]);
   foreach v_name in array array['erp_sales_parent_save_stage','erp_sales_parent_record_activity',
-    'erp_sales_parent_save_topic','erp_sales_parent_link_activity','erp_sales_parent_save_materials'] loop
+    'erp_sales_parent_save_topic','erp_sales_parent_link_activity','erp_sales_parent_save_materials',
+    'erp_sales_parent_quick_record','erp_sales_parent_quick_note','erp_sales_parent_quick_undo'] loop
     perform pg_temp.erp_parent_patch('public.' || v_name, array[v_write], array[$q$private.erp_parent_guard('write')$q$]);
   end loop;
   perform pg_temp.erp_parent_patch('public.erp_sales_parent_save', array[v_write || ';'],

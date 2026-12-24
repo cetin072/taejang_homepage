@@ -7,7 +7,7 @@ export { OPS, LEAD };
 export const WORKER = '10000000-0000-4000-8000-000000000002';
 export const EXTERNAL = '10000000-0000-4000-8000-000000000004';
 
-export async function createCompensationDatabase({ compensation = true, topics = true } = {}) {
+export async function createCompensationDatabase({ compensation = true, topics = true, quick = topics } = {}) {
   const db = await createParentDatabase();
   try {
     const dir = 'supabase/migrations/';
@@ -22,7 +22,7 @@ export async function createCompensationDatabase({ compensation = true, topics =
       await db.raw(sql);
       const serviceRefund = '20261223023655_erp_service_refund.sql';
       if (existsSync(dir + serviceRefund)) await apply(serviceRefund);
-      await applyStageSteps(db, { topics });
+      await applyStageSteps(db, { topics, quick });
     }
     await db.raw(`
       insert into public.roles(code,name) values ('general_worker','Synthetic Worker');

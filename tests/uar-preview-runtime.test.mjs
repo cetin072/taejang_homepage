@@ -34,7 +34,7 @@ test('preview checks keep shell and staging checks and select the affected ERP a
       requests.length = 0;
       await import('../scripts/uar-preview-runtime.mjs?' + scope + groups);
       for (const path of ['/staff/', '/app/', '/.netlify/functions/staff-config']) assert.ok(requests.includes(path));
-      for (const asset of ['erp-parent-pipeline.mjs','erp-parent-pipeline.css','erp-parent-topics.mjs','erp-parent-agents.mjs','erp-parent-access.mjs']) {
+      for (const asset of ['erp-parent-pipeline.mjs','erp-parent-pipeline.css','erp-parent-topics.mjs','erp-parent-agents.mjs','erp-parent-quick.mjs','erp-parent-access.mjs']) {
         assert.equal(requests.includes('/app/assets/' + asset), crm);
       }
       assert.equal(requests.includes('/app/assets/erp-updates.mjs'), updates);
