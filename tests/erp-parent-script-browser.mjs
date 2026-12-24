@@ -45,7 +45,7 @@ await db.raw(`create table public.positions(id uuid primary key default gen_rand
   alter table public.profiles add column position_id uuid references public.positions(id);`);
 for (let i = 1; i <= 12; i++) await db.rpc('erp_sales_parent_save', { p_id:uuid(), p_revision:0, p_data:{ name:'가상 미회신사 ' + String(i).padStart(2,'0'),
   phone:'(055) 000-' + (1000 + i), employee_count:100 + i, info_source:'경남경총 회원사 명단', memo:'[1차 등기우편 발송 완료]' } });
-await db.rpc('erp_sales_parent_set_access', { p_profile_id:LEAD, p_level:'record', p_expected:null });
+await db.rpc('erp_sales_parent_set_access', { p_profile_id:LEAD, p_level:'view', p_expected:null });
 
 const server = await startParentServer(db, { scripts:'<script src="/app/assets/menu-authority.js"></script>' });
 const browser = await chromium.launch({ headless:true, executablePath:server.executablePath });
@@ -137,11 +137,19 @@ try {
   await box.waitFor({ state:'detached' });
   assert.equal(await panel.getByRole('button', { name:'스크립트 보기', exact:true }).evaluate(node => node === document.activeElement), true);
 
-  // 지정된 사람은 기록까지여도 읽기만 한다.
+  // 보기만은 읽기만 하고, 기록까지는 직접 고쳐 게시한다.
   const viewer = await open('lead');
   await press(viewer.locator('.ppl-panel'), '스크립트 보기');
   await viewer.locator('.psc-say').first().waitFor();
   assert.equal(await viewer.locator('.psc').getByRole('button', { name:/고치기$|지난 판|스크립트 쓰기/ }).count(), 0);
+  await db.rpc('erp_sales_parent_set_access', { p_profile_id:LEAD, p_level:'record', p_expected:(await db.rpc('erp_sales_parent_access')).grants[0].id });
+  const recorder = await open('lead');
+  await press(recorder.locator('.ppl-panel'), '스크립트 보기');
+  await press(recorder.locator('.psc'), '2. 약속 고치기');
+  await recorder.getByLabel('스크립트 내용').fill('## 2. 약속\n"직원이 고친 말"');
+  await press(recorder.locator('.psc'), '게시');
+  await recorder.locator('.psc').getByText('5판을 게시했습니다.').waitFor();
+  assert.equal((await db.rpc('erp_sales_parent_script')).published_by, 'Synthetic Lead');
 
   const phone = await open('ops', { width:390, height:760 });
   await press(phone.locator('.ppl-panel'), '스크립트 보기');

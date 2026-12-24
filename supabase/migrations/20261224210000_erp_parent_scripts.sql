@@ -1,5 +1,5 @@
 -- 모회사 유치 현황에서 보는 통화 스크립트. 게시할 때마다 새 판을 더하고 지난 판은 고치거나 지우지 않는다.
--- 보기는 이 메뉴를 볼 수 있는 사람 모두, 게시와 지난 판은 운영총괄만 가능하다.
+-- 보기는 이 메뉴를 볼 수 있는 사람 모두, 게시와 지난 판은 운영총괄과 ‘기록까지’로 지정된 사람이 가능하다.
 begin;
 
 create table private.erp_parent_scripts (
@@ -16,7 +16,7 @@ revoke all on private.erp_parent_scripts from public, anon, authenticated;
 create function public.erp_sales_parent_script(p_version integer default null) returns jsonb
 language plpgsql stable security definer set search_path='' as $$
 declare
-  v_edit boolean := coalesce(public.erp_sales_can('write'), false);
+  v_edit boolean := private.erp_parent_can('write');
   v_row private.erp_parent_scripts;
 begin
   perform private.erp_parent_guard('read');
@@ -45,7 +45,7 @@ declare
   v_body text := btrim(replace(coalesce(p_body, ''), E'\r\n', E'\n'), E' \n\t');
   v_note text := btrim(coalesce(p_note, ''));
 begin
-  perform private.erp_sales_guard('write');
+  perform private.erp_parent_guard('write');
   if v_body = '' or char_length(v_body) > 40000 or char_length(v_note) > 200 then raise exception 'ERP_INVALID_INPUT'; end if;
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('erp_parent_scripts'));
   select * into v_last from private.erp_parent_scripts order by version desc limit 1;

@@ -112,7 +112,7 @@ export function openScript(host, { el, button, rpc, errorText, place, onclose })
       : state.can_edit && state.version ? [button('전체 고치기', () => editAll()), button('지난 판', () => showVersions())] : []));
     if (!tabs.length) {
       tabBar.replaceChildren();
-      body.replaceChildren(el('p', { class:'psc-note', text:state.can_edit ? '아직 게시한 스크립트가 없습니다.' : '아직 게시한 스크립트가 없습니다. 운영총괄이 게시하면 여기에 보입니다.' }),
+      body.replaceChildren(el('p', { class:'psc-note', text:state.can_edit ? '아직 게시한 스크립트가 없습니다.' : '아직 게시한 스크립트가 없습니다. 게시하면 여기에 보입니다.' }),
         state.can_edit ? button('스크립트 쓰기', () => editAll(), { kind:'button' }) : '');
       return;
     }
