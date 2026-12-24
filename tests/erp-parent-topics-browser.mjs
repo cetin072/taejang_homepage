@@ -45,6 +45,16 @@ try {
   const gone = () => dialog.waitFor({ state:'detached' }).catch(async error => {
     throw new Error(error.message + (await dialog.getByRole('alert').allTextContents()).join(' '));
   });
+  async function tidy(scope) {
+    const menu = scope.locator('.ntg-quick details');
+    if (await menu.getAttribute('open') === null) await menu.locator('summary').click();
+    return menu;
+  }
+  async function people() {
+    const box = panel.locator('.ppl-people');
+    if (await box.getAttribute('open') === null) await box.locator('summary').click();
+    return box;
+  }
   async function choose(name) {
     await page.locator('.ppl-pick').filter({ hasText:name }).click();
     await panel.getByRole('heading', { name }).waitFor();
@@ -62,6 +72,9 @@ try {
   await choose('다 회사');
   assert.equal(await tab(), '협의');
   await panel.getByText('답 기다림 · 9일째').waitFor();
+  assert.equal(await panel.locator('.ntg-say').count(), 0, '안건은 접힌 채로 시작한다');
+  await card('월 용역비').getByText(/우리 .* 가상 의견 12$/).waitFor();
+  await card('월 용역비').locator('.ntg-head').click();
   assert.equal(await panel.locator('.ntg-say').count(), 5);
   await press('이전 기록 7건 보기', panel);
   assert.equal(await panel.locator('.ntg-say').count(), 12);
@@ -89,7 +102,8 @@ try {
   assert.equal(await dialog.getByLabel('내용').inputValue(), '첫 의견\n두 번째 줄');
   await press('기록 저장', dialog);
   await gone();
-  await card('참여 인원').getByText('우리 차례').waitFor();
+  await card('참여 인원').locator('.ntg-state').getByText('우리 차례').waitFor();
+  await page.waitForFunction(() => document.activeElement?.closest('[data-topic]')?.textContent.includes('참여 인원'), null, { timeout:4000 });
   let state = await detail(a);
   assert.equal(state.topics.length, 1);
   assert.equal(state.activities.length, 2, '협의 기록은 활동 한 건이다');
@@ -97,17 +111,40 @@ try {
   assert.equal(state.prospect.stages.review.state, 'progress');
   const contacts = state.prospect.contact_count;
 
-  await press('우리 답변 기록', card('참여 인원'));
+  await press('우리 답변', card('참여 인원'));
   assert.equal(await dialog.locator('[name=side]:checked').inputValue(), 'us');
   await dialog.locator('[name=method][value=mail]').check();
   await dialog.getByLabel('내용').fill('답변 발송');
   await dialog.getByLabel('현재 결론 한 줄', { exact:false }).fill('2명 제안');
   await press('기록 저장', dialog);
   await gone();
-  await card('참여 인원').getByText('답 기다림 · 오늘 보냄').waitFor();
+  await card('참여 인원').getByText('답 기다림 · 오늘부터').waitFor();
   state = await detail(a);
   assert.equal(state.prospect.contact_count, contacts, '보내기만 한 답변은 접촉이 아니다');
   assert.equal(state.topics[0].conclusion, '2명 제안');
+  // 기록 없이 차례를 바꾸고, 상대가 답을 약속한 기록은 상대 차례로 남긴다.
+  await press('차례 변경', await tidy(card('참여 인원')));
+  assert.equal(await dialog.locator('[name=turn]:checked').inputValue(), 'ours');
+  await dialog.getByLabel('사유 (선택)').fill('자료를 먼저 준비');
+  await press('저장', dialog);
+  await gone();
+  await card('참여 인원').locator('.ntg-state').getByText('우리 차례').waitFor();
+  await card('참여 인원').locator('.ntg-change').filter({ hasText:'우리 차례로 변경' }).filter({ hasText:'사유 · 자료를 먼저 준비' }).filter({ hasText:'처리 Synthetic Ops' }).waitFor();
+  assert.equal((await detail(a)).activities.length, state.activities.length, '차례 변경은 활동을 만들지 않는다');
+  await press('상대 의견', card('참여 인원'));
+  assert.equal(await dialog.locator('[name=next_turn]:checked').inputValue(), 'ours');
+  await dialog.locator('[name=side][value=us]').check();
+  assert.equal(await dialog.locator('[name=next_turn]:checked').inputValue(), 'waiting', '기본값은 방향을 따른다');
+  await dialog.locator('[name=side][value=them]').check();
+  await dialog.locator('[name=next_turn][value=waiting]').check();
+  await dialog.locator('[name=method][value=phone]').check();
+  await dialog.getByLabel('내용').fill('다음 주에 답을 주겠다고 함');
+  await press('기록 저장', dialog);
+  await gone();
+  await card('참여 인원').getByText('답 기다림 · 오늘부터').waitFor();
+  await card('참여 인원').getByText('다음 차례 · 상대').waitFor();
+  assert.equal((await detail(a)).topics[0].last_side, 'them');
+  console.log('ok - 차례 직접 지정과 기록 없는 차례 변경, 변경 줄');
   console.log('ok - 새 안건 원자 저장, 실패 시 입력 보존, 차례 전환과 결론');
 
   await press('활동 기록');
@@ -117,7 +154,7 @@ try {
   await dialog.getByLabel('방향').selectOption('them');
   await press('기록 저장', dialog);
   await gone();
-  await card('참여 인원').getByText('우리 차례').waitFor();
+  await card('참여 인원').locator('.ntg-state').getByText('우리 차례').waitFor();
   await panel.locator('[data-tab=activity]').click();
   await press('안건 연결', panel.locator('.ppl-event').filter({ hasText:'안건 이전 통화' }));
   await dialog.locator('[name=topic]').selectOption('new');
@@ -127,25 +164,42 @@ try {
   await press('연결 저장', dialog);
   await gone();
   await panel.getByRole('button', { name:/안건 · 시작 시기 · 상대 → 우리/ }).waitFor();
-  console.log('ok - 일반 활동과 지난 활동의 안건 연결');
+  const events = panel.locator('.ppl-event');
+  await events.filter({ hasText:'다음 주에 답을 주겠다고 함' }).getByText(/상대 → /).first().waitFor();
+  const total = await events.count();
+  await panel.getByLabel('안건 없는 기록만').check();
+  assert.equal(await events.count(), 0);
+  await panel.getByText('조건에 맞는 기록이 없습니다.').waitFor();
+  await panel.getByLabel('안건 없는 기록만').uncheck();
+  assert.equal(await events.count(), total);
+  await panel.getByRole('button', { name:/안건 · 시작 시기/ }).click();
+  const colour = await dialog.getByRole('button', { name:'연결 해제' }).evaluate(node => getComputedStyle(node).backgroundColor);
+  assert.equal(colour, 'rgb(255, 255, 255)', '해제는 주 버튼으로 보이지 않는다');
+  await press('닫기', dialog);
+  console.log('ok - 일반 활동과 지난 활동의 안건 연결, 받은 말의 방향과 안건 없는 기록 필터');
 
   await panel.locator('[data-tab=topics]').click();
   await press('크게 보기', panel);
   await dialog.locator('.ntg-main').waitFor();
   await page.screenshot({ path:path.join(shots, 'wide-1440.png') });
   await dialog.locator('.ntg-list').getByText('참여 인원').click();
-  await press('합의로 정리', dialog);
+  await press('합의로 정리', await tidy(dialog.locator('.ntg-main')));
+  assert.equal(await dialog.getByLabel('합의한 결론 한 줄').inputValue(), '', '직전 문구를 결론으로 미리 채우지 않는다');
+  await dialog.getByText('직전 문구 · 2명 제안').waitFor();
+  await press('이 문구 사용', dialog);
+  assert.equal(await dialog.getByLabel('합의한 결론 한 줄').inputValue(), '2명 제안');
+  page.once('dialog', event => event.accept());
   await press('닫기', dialog);
   await dialog.locator('.ntg-main').waitFor();
   for (const [title, text] of [['참여 인원','2명 참여'], ['시작 시기','1월 시작']]) {
     await dialog.locator('.ntg-list').getByText(title, { exact:true }).click();
-    await press('합의로 정리', dialog);
-    await dialog.getByLabel('현재 결론 한 줄').fill('');
+    await press('합의로 정리', await tidy(dialog.locator('.ntg-main')));
     await press('저장', dialog);
     assert.equal(await dialog.locator('.ntg-main').count(), 0, '결론 없이는 합의로 저장하지 않는다');
-    await dialog.getByLabel('현재 결론 한 줄').fill(text);
+    await dialog.getByLabel('합의한 결론 한 줄').fill(text);
     await press('저장', dialog);
-    await dialog.locator('.ntg-agreed').getByText(text).waitFor();
+    await dialog.locator('.ntg-agreed li').filter({ hasText:text }).getByText(/^\d\d\.\d\d 합의$/).waitFor();
+    await dialog.locator('.ntg-main .ntg-change').filter({ hasText:'합의로 정리' }).filter({ hasText:'결론 · ' + text }).waitFor();
   }
   await press('단계 확인하기', dialog);
   assert.match(await dialog.getByLabel('근거 메모').inputValue(), /참여 인원: 2명 참여/);
@@ -156,12 +210,13 @@ try {
   assert.equal((await detail(a)).prospect.stages.review.state, 'confirmed');
   console.log('ok - 크게 보기에서 합의 정리, 돌아오기와 단계 확인 제안');
 
+  await (await people()).getByText('미등록 소개 (영업자 미등록)').waitFor();
   await press('영업자 연결', panel);
   await press('등록 후 연결', dialog);
   assert.equal(await dialog.getByLabel('새 영업자 이름').inputValue(), '미등록 소개');
   await press('연결 저장', dialog);
   await gone();
-  await panel.locator('.ppl-people').getByText('미등록 소개', { exact:true }).waitFor();
+  await panel.locator('.ppl-people').getByRole('button', { name:'미등록 소개 맡은 회사 보기' }).waitFor();
   assert.equal((await db.query("select count(*)::int n from public.erp_sales_agents where name='미등록 소개'"))[0].n, 1);
   await press('영업자 연결', panel);
   await dialog.getByLabel('등록 영업자').selectOption({ label:'가상 영업자 가' });
@@ -176,17 +231,37 @@ try {
 
   await press('영업자 현황');
   const row = dialog.locator('.agt-row').filter({ hasText:'가상 영업자 가' });
-  assert.match(await row.textContent(), /유치 중 1곳.*모회사 관리 1곳/);
+  assert.match(await row.textContent(), /소개 1곳.*유치 중 1곳.*관리 1곳/);
+  // 등록 창의 Esc는 영업자 현황으로 한 단계만 돌아간다.
+  await press('영업자 등록', dialog);
+  await dialog.getByRole('heading', { name:'영업자 등록' }).waitFor();
+  await page.keyboard.press('Escape');
+  await dialog.getByRole('heading', { name:'영업자 현황' }).waitFor();
+  await row.waitFor();
   await row.click();
   await dialog.getByRole('button', { name:/라 기존 모회사.*거래처 원장.*기존 모회사.*약정 초안/ }).click();
   await dialog.getByRole('heading', { name:'라 기존 모회사' }).waitFor();
   assert.equal(await dialog.getByRole('button', { name:'활동 기록' }).count(), 0);
+  await dialog.locator('.ppl-badge').getByText('기존 모회사 · 관리 중').waitFor();
+  assert.doesNotMatch(await dialog.innerText(), /종료 ·|시작 전/);
+  assert.match(await dialog.locator('.ppl-people').innerText(), /가상 영업자 가 \(약정 초안\)/);
+  const listed = async () => (await page.locator('.ppl-groups').textContent()) + await page.locator('.ppl-help > summary').textContent();
+  const totals = await listed();
+  await press('관리 기록', dialog);
+  await dialog.getByLabel('내용').fill('가상 관리 점검');
+  await dialog.getByLabel('활동한 사람 (실제 수행자)').fill('담당 가');
+  await press('기록 저장', dialog);
+  await dialog.locator('.ppl-event').getByText('가상 관리 점검').waitFor();
+  assert.equal(await listed(), totals, '관리 기록은 유치 집계를 바꾸지 않는다');
+  const kept = (await detail(parent.id)).prospect;
+  assert.deepEqual([kept.status, kept.status_note], ['closed','기존 모회사']);
   await press('영업자 연결', dialog);
   await dialog.locator('form').waitFor();
   assert.equal(await dialog.locator('[name=role]:checked').inputValue(), 'management');
   await dialog.getByLabel('등록 영업자').selectOption({ label:'가상 영업자 나' });
   await press('연결 저장', dialog);
-  await dialog.getByText('가상 영업자 나, 가상 영업자 가 (거래처 원장)').waitFor();
+  await dialog.locator('.ppl-people').getByRole('button', { name:'가상 영업자 나 맡은 회사 보기' }).waitFor();
+  assert.match(await dialog.locator('.ppl-people').innerText(), /가상 영업자 나, 가상 영업자 가 \(거래처 원장\)/);
   await press('닫기', dialog);
   await choose('나 회사');
   await press('영업자 현황');
@@ -194,13 +269,32 @@ try {
   await dialog.locator('.agt-company').filter({ hasText:'가 회사' }).click();
   await gone();
   await panel.getByRole('heading', { name:'가 회사' }).waitFor();
+  // 실무 담당과 활동 기록에 없는 연결 영업자로도 회사를 찾는다.
+  for (const role of ['', 'owner']) {
+    await page.getByRole('searchbox', { name:'검색어' }).fill('가상 영업자 가');
+    if (role) { await press('세부 필터'); await page.locator('[name=role]').selectOption(role); }
+    assert.deepEqual(await page.locator('.ppl-pick b').allTextContents(), ['가 회사']);
+  }
+  await press('초기화');
+  await choose('가 회사');
+  await (await people()).getByRole('button', { name:'가상 영업자 가 맡은 회사 보기' }).click();
+  await dialog.getByRole('heading', { name:'가상 영업자 가' }).waitFor();
+  await press('닫기', dialog);
   await press('영업자 연결', panel);
-  await press('가상 영업자 가 유치 종료', dialog);
+  await press('가상 영업자 가 유치 역할 변경', dialog);
+  await page.keyboard.press('Escape');
+  await dialog.getByRole('heading', { name:'가 회사 · 영업자 연결' }).waitFor();
+  await press('가상 영업자 가 유치 역할 변경', dialog);
+  await dialog.locator('[name=role][value=management]').check();
+  await press('역할 변경 저장', dialog);
+  await gone();
+  await press('영업자 연결', panel);
+  await press('가상 영업자 가 관리 종료', dialog);
   await press('종료 저장', dialog);
   await gone();
   const links = (await detail(a)).assignments;
-  assert.equal(links.filter(link => link.ends_on).length, 1);
-  assert.equal(links.length, 2);
+  assert.equal(links.filter(link => link.ends_on).length, 2);
+  assert.equal(links.length, 3);
   await press('영업자 현황');
   await press('약정 찾기', dialog);
   await dialog.getByRole('searchbox').waitFor();
@@ -214,7 +308,19 @@ try {
     await panel.locator('.ntg-card').first().waitFor();
     await server.noOverflow(page, 'negotiation ' + width);
     await page.screenshot({ path:path.join(shots, `negotiation-${width}.png`) });
-    await press('상대 의견 기록', panel);
+    if (width === 1258) {
+      // 긴 할 일과 합의 두 건이 있어도 첫 화면에서 안건의 마지막 말이 보인다.
+      const bottom = await panel.locator('.ntg-card .ntg-head').first().evaluate(node => node.getBoundingClientRect().bottom);
+      assert.ok(bottom <= height, '첫 안건 하단 ' + bottom);
+      const pick = page.locator('.ppl-pick').filter({ hasText:'다 회사' });
+      assert.ok(await pick.locator('.ppl-count').evaluate(node => node.scrollWidth <= node.clientWidth), '접촉 횟수가 잘리지 않는다');
+      await pick.focus();
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Enter');
+      assert.equal(await page.evaluate(() => document.activeElement.dataset.tab), 'topics', '선택한 회사로 건너뛰기');
+    }
+    await panel.locator('.ntg-head').first().click();
+    await press('상대 의견', panel);
     assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1), 'dialog ' + width);
     await press('닫기', dialog);
     assert.equal(await panel.getByRole('button', { name:'크게 보기' }).isVisible(), width > 700);
@@ -230,8 +336,9 @@ try {
   });
   await reader.goto(url);
   await reader.locator('.ppl-pick').filter({ hasText:'다 회사' }).click();
+  await reader.locator('.ntg-head').first().click();
   await reader.locator('.ntg-say').first().waitFor();
-  for (const name of ['상대 의견 기록','합의로 정리','+ 새 안건','영업자 연결']) assert.equal(await reader.getByRole('button', { name }).count(), 0, name);
+  for (const name of ['상대 의견','안건 정리','합의로 정리','+ 새 안건','영업자 연결']) assert.equal(await reader.getByRole('button', { name }).count(), 0, name);
   assert.equal(await reader.getByRole('button', { name:'영업자 현황' }).count(), 1);
   console.log('ok - 좁은 화면과 조회 전용 화면');
   assert.deepEqual(errors, []);

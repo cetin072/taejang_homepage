@@ -40,15 +40,16 @@ try {
   await db.raw(readFileSync(TOPIC_MIGRATION, 'utf8'));
   const after = await snapshot([...kept, 'private.erp_parent_activities']);
   for (const row of after['private.erp_parent_activities']) {
-    assert.equal(row.topic_id, null); assert.equal(row.side, '');
-    delete row.topic_id; delete row.side;
+    assert.equal(row.topic_id, null); assert.equal(row.side, ''); assert.equal(row.next_turn, '');
+    delete row.topic_id; delete row.side; delete row.next_turn;
   }
   assert.deepEqual(after, before);
   const list = await db.rpc('erp_sales_parent_list');
   assert.equal(list.topics, true);
   for (const item of list.items) {
     assert.deepEqual(item.topics, { ours:0, waiting:0, agreed:0, hold:0 });
-    const { topics, ...rest } = item;
+    const { topics, agents, ...rest } = item;
+    assert.deepEqual(agents, item.id === client.id ? [{ name:'가상 영업자 가', role:'management' }] : [], '원장 담당도 검색 이름에 든다');
     assert.deepEqual(rest, listed.items.find(row => row.id === item.id));
   }
   assert.equal((await db.query("select count(*)::int n from pg_proc where proname='erp_sales_parent_record_activity'"))[0].n, 1);
@@ -135,12 +136,47 @@ try {
   }
   row = await record(company, { topic_id:people, side:'them', topic_status:'open', topic_conclusion:'3명으로 다시 요청' });
   assert.equal((await find(company, people)).state, 'ours', '합의한 안건을 기록하면서 다시 연다');
+  const events = async () => (await detail(company)).topic_events.filter(e => e.topic_id === people);
+  assert.deepEqual((await events()).map(e => [e.from_status, e.status, e.conclusion, e.by]),
+    [['open','agreed','2명 참여','Synthetic Ops'], ['agreed','open','3명으로 다시 요청','Synthetic Ops']], '합의와 재협의가 차례로 남는다');
+
+  // 차례는 기록할 때 지정하거나 기록 없이 바꿀 수 있고, 뒤의 새 기록이 다시 정한다.
+  row = await record(company, { topic_id:people, side:'them', next_turn:'waiting', note:'다음 주에 답을 주겠다고 함' });
+  current = await find(company, people);
+  assert.deepEqual([current.state, current.last_side], ['waiting','them']);
+  const turnBack = { turn:'ours', reason:'우리가 먼저 자료 준비' };
+  const turned = await topic(people, current.revision, turnBack);
+  assert.deepEqual(await topic(people, current.revision, turnBack), turned, '응답을 놓친 차례 변경');
+  await rejects(topic(people, current.revision, { ...turnBack, reason:'다른 사유' }), 'ERP_REVISION_CONFLICT');
+  assert.equal(turned.contact_count, row.contact_count);
+  assert.equal(turned.topics.ours, 1);
+  current = await find(company, people);
+  assert.equal(current.state, 'ours');
+  assert.deepEqual((await events()).at(-1).turn + (await events()).at(-1).reason, 'ours우리가 먼저 자료 준비');
+  await record(company, { topic_id:people, side:'us', channel:'mail', occurred_at:at(90) });
+  assert.equal((await find(company, people)).state, 'ours', '늦게 입력한 지난 기록은 직접 바꾼 차례를 덮지 않는다');
+  await record(company, { topic_id:people, side:'us', channel:'mail', occurred_at:at(0) });
+  assert.equal((await find(company, people)).state, 'waiting', '새 기록이 차례를 다시 정한다');
+  await rejects(topic(people, current.revision, { reason:'바뀐 것 없음' }), 'ERP_PARENT_TOPIC_UNCHANGED');
+  await rejects(topic(people, current.revision, { status:'hold', turn:'ours' }), 'ERP_INVALID_INPUT');
+  await rejects(topic(people, current.revision, { turn:'x' }), 'ERP_INVALID_INPUT');
+  await rejects(record(company, { topic_id:people, side:'internal', kind:'report', next_turn:'ours' }), 'ERP_INVALID_INPUT');
+  await rejects(record(company, { next_turn:'ours' }), 'ERP_INVALID_INPUT');
+  await topic(people, current.revision, { status:'agreed', conclusion:'3명 참여', reason:'상대 승인' });
+  assert.ok((await find(company, people)).agreed_at);
+  row = await topic(people, current.revision + 1, { status:'open', turn:'ours' });
+  assert.equal((await find(company, people)).state, 'ours');
+  assert.equal((await find(company, people)).agreed_at, null);
+  for (const change of ['update private.erp_parent_topic_events set reason=\'x\'', 'delete from private.erp_parent_topic_events']) {
+    await rejects(db.raw(change), 'ERP_HISTORY_IMMUTABLE');
+  }
+  console.log('ok - 다음 차례 지정, 기록 없는 차례 변경, 합의일과 추가 전용 변경 이력');
   const audits = await db.query("select * from public.erp_sales_history where entity_kind in ('parent_topic','parent_activity')");
   assert.ok(audits.length > 10);
-  assert.doesNotMatch(JSON.stringify(audits), /참여 인원|2명 참여|3명으로|첫 줄/, '감사에는 원문을 복제하지 않는다');
+  assert.doesNotMatch(JSON.stringify(audits), /참여 인원|2명 참여|3명|첫 줄|자료 준비|상대 승인/, '감사에는 원문을 복제하지 않는다');
   console.log('ok - 합의·보류·다시 열기, 결론 필수, revision 충돌과 감사 원문 제외');
 
-  const original = async () => (({ topic_id, side, ...a }) => a)((await db.query('select * from private.erp_parent_activities where id=$1', [oldActivity]))[0]);
+  const original = async () => (({ topic_id, side, next_turn, ...a }) => a)((await db.query('select * from private.erp_parent_activities where id=$1', [oldActivity]))[0]);
   const origin = await original(), price = uuid();
   await rejects(link(oldActivity, row.revision - 1, people, 'them'), 'ERP_REVISION_CONFLICT');
   await rejects(link(oldActivity, row.revision, otherTopic, 'them'), 'ERP_NOT_FOUND');
@@ -182,6 +218,23 @@ try {
   state = await assign(company, { ...referral, starts_on:'2026-12-20' });
   assert.equal(state.assignments.filter(a => a.agent_id === ga.id && a.role === 'referral').length, 2, '종료한 뒤 다시 연결');
   assert.equal(state.assignments.at(-1).ends_on, '2026-12-10', '종료한 이력은 남는다');
+  // 역할 변경은 종료와 새 연결이 함께 남거나 함께 실패한다.
+  const change = (p_id, p_new_id, p_role, p_on, options) => db.rpc('erp_sales_parent_change_assignment', { p_id, p_new_id, p_role, p_on }, options);
+  const links = async () => (await detail(company)).assignments;
+  const sales = (await links()).find(a => !a.ends_on && a.role === 'sales'), moved = uuid();
+  const beforeChange = await links();
+  await rejects(change(sales.id, uuid(), 'referral', db.today), 'ERP_PARENT_ASSIGNMENT_DUPLICATE');
+  await rejects(change(sales.id, uuid(), 'sales', db.today), 'ERP_INVALID_INPUT');
+  await rejects(change(sales.id, uuid(), 'management', '2999-01-01'), 'ERP_PARENT_ASSIGNMENT_DATE');
+  assert.deepEqual(await links(), beforeChange, '실패하면 기존 연결도 종료되지 않는다');
+  state = await change(sales.id, moved, 'management', db.today);
+  assert.deepEqual(await change(sales.id, moved, 'management', db.today), state, '같은 요청 재시도');
+  assert.equal(state.assignments.length, beforeChange.length + 1);
+  assert.equal(state.assignments.find(a => a.id === sales.id).ends_on, db.today);
+  const created = state.assignments.find(a => a.id === moved);
+  assert.deepEqual([created.agent_id, created.role, created.starts_on, created.memo], [ga.id, 'management', db.today, sales.memo]);
+  await rejects(change(sales.id, uuid(), 'management', db.today), 'ERP_PARENT_ASSIGNMENT_ENDED');
+  assert.deepEqual(state.prospect.agents, [{ name:ga.name, role:'management' }, { name:ga.name, role:'referral' }, { name:na.name, role:'referral' }]);
   assert.deepEqual(await snapshot(kept.slice(2)), untouched);
   console.log('ok - 영업자 역할별 연결, 진행 중 중복 차단, 종료 이력, 약정·거래처 담당 불변');
 
@@ -192,6 +245,12 @@ try {
   assert.deepEqual(mine(ga), [['ledger','management']]);
   assert.deepEqual(mine(na), [['company','management']]);
   assert.deepEqual(agents.agreements, [{ prospect_id:client.id, agent_id:ga.id, status:'draft', roles:['referral','sales'] }]);
+  const existing = await detail(client.id);
+  assert.deepEqual(existing.agreement_people, [{ agent_id:ga.id, name:ga.name, status:'draft', roles:['referral','sales'] }]);
+  assert.doesNotMatch(JSON.stringify(existing), /"value"|"cap"|2000000/);
+  // 기존 모회사에도 관리 기록을 남길 수 있고 상태·단계·일정은 그대로다.
+  const managed = await record(client.id, { note:'가상 관리 통화', next_action:existing.prospect.next_action, next_action_on:existing.prospect.next_action_on });
+  assert.deepEqual([managed.status, managed.status_note, managed.stages, managed.next_action], ['closed','기존 모회사',existing.prospect.stages,existing.prospect.next_action]);
   assert.doesNotMatch(JSON.stringify(agents), /"value"|"cap"|2000000/, '금액은 약정 조회에서만 본다');
   assert.equal(agents.agents.find(a => a.id === ga.id).last_activity_at, null);
   await record(company, { salesperson:ga.name, occurred_at:at(30) });
@@ -200,6 +259,7 @@ try {
   await db.rpc('erp_sales_save_master', { p_kind:'agent', p_data:{ name:ga.name } });
   assert.equal(await active(), null, '동명이인이면 활동을 추정하지 않는다');
   assert.equal((await detail(company)).referrer_agent, null);
+  assert.equal((await detail(company)).referrer_matches, 2);
   console.log('ok - 영업자별 기존 모회사 포함 목록, 출처 구분과 약정 유무');
 
   const ready = await db.company('가상 등재 회사');
@@ -223,13 +283,14 @@ try {
     await rejects(link(oldActivity, 1, people, 'them', undefined, options), code);
     await rejects(assign(company, referral, uuid(), options), code);
     await rejects(end(linkId, '2026-12-10', options), code);
+    await rejects(change(linkId, uuid(), 'management', '2026-12-10', options), code);
     await rejects(db.rpc('erp_sales_parent_agents', {}, options), code);
   }
-  for (const name of ['erp_parent_topics','erp_parent_assignments']) {
+  for (const name of ['erp_parent_topics','erp_parent_topic_events','erp_parent_assignments']) {
     await rejects(db.as(OPS, 'authenticated', 'select * from private.' + name), 'permission denied');
     assert.equal((await db.query(`select relrowsecurity from pg_class where oid='private.${name}'::regclass`))[0].relrowsecurity, true);
   }
-  for (const name of ['erp_parent_topic_rows(uuid)','erp_parent_topic_put(uuid,uuid,boolean,text,text,text)']) {
+  for (const name of ['erp_parent_topic_rows(uuid)','erp_parent_agreement_people()','erp_parent_topic_put(uuid,uuid,boolean,text,text,text,timestamp with time zone,text,text)']) {
     assert.equal((await db.query('select has_function_privilege($1,$2,$3) ok', ['authenticated','private.' + name,'execute']))[0].ok, false);
   }
   console.log('ok - 다른 역할·익명·직접 표 접근 차단');

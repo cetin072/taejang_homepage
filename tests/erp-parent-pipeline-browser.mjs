@@ -58,7 +58,7 @@ try {
   // Failed save keeps the input, and the retry stores exactly one record.
   await page.getByRole('button', { name:'C사 활동 기록' }).click();
   const dialog = page.locator('dialog.ppl-dialog');
-  await dialog.getByLabel('영업자 이름').fill('영업자 나');
+  await dialog.getByLabel('활동한 사람 (실제 수행자)').fill('영업자 나');
   await dialog.getByLabel('전화').check();
   await dialog.getByLabel('한 줄 메모').fill('가상 전화 메모');
   await dialog.getByLabel('다음 주').check();
@@ -259,7 +259,7 @@ try {
   await dialog.getByRole('button', { name:'닫기' }).click();
   await panel.getByRole('button', { name:'A사 활동 기록' }).click();
   const memo = dialog.getByLabel('한 줄 메모');
-  const person = dialog.getByLabel('영업자 이름');
+  const person = dialog.getByLabel('활동한 사람 (실제 수행자)');
   const fast = dialog.locator('form.ppl-fast');
   const advanced = fast.locator('details > summary').filter({ hasText:'고급 설정' });
   await fast.waitFor();
@@ -291,13 +291,13 @@ try {
   await advanced.click();
   assert.equal(await dialog.locator('[name=next_action]').inputValue(), 'A사 다음 일정');
   await dialog.locator('[name=company]').selectOption(ids[1]);
-  await dialog.getByRole('button', { name:'마지막 영업자 영업자 가 선택' }).waitFor();
+  await dialog.getByRole('button', { name:'마지막 수행자 영업자 가 선택' }).waitFor();
   assert.equal(await memo.inputValue(), '');
   assert.equal(await person.inputValue(), '');
   assert.equal(await dialog.getByLabel('관련 단계').inputValue(), '');
   assert.notEqual(await dialog.getByLabel('상대 창구').inputValue(), 'A 창구');
   assert.notEqual(await dialog.locator('[name=next_action]').inputValue(), 'A사 다음 일정');
-  await dialog.getByRole('button', { name:'마지막 영업자 영업자 가 선택' }).click();
+  await dialog.getByRole('button', { name:'마지막 수행자 영업자 가 선택' }).click();
   assert.equal(await person.inputValue(), '영업자 가');
   await person.fill('B사 초안');
   await memo.fill('B사 작성 중');
@@ -381,7 +381,7 @@ try {
   await dialog.getByLabel('다음 행동').fill('재조회 확인용 일정');
   await dialog.getByRole('button', { name:'내일', exact:true }).click();
   await dialog.getByRole('button', { name:'일정 저장' }).click();
-  await todo.getByText(/재조회 확인용 일정/).waitFor();
+  await todo.locator('.ppl-one').getByText(/재조회 확인용 일정/).waitFor();
   assert.equal((await detailA()).prospect.next_action_on, tomorrow);
   await todo.getByRole('button', { name:'완료', exact:true }).click();
   await dialog.getByText(/재조회 확인용 일정/).waitFor();

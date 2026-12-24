@@ -1,8 +1,7 @@
 // 회사에 연결한 등록 영업자와 영업자별 회사 묶음. 연결은 담당 표시이며 보상 지급을 확정하지 않는다.
 const ROLES = { referral:'소개', sales:'유치', management:'관리' };
 const LABELS = { ...ROLES, support:'지원', renewal:'갱신' };
-const SOURCES = { company:'회사 연결', ledger:'거래처 원장', agreement:'약정' };
-const LEDGER = ' (거래처 원장)';
+const SOURCES = { company:'회사 연결', ledger:'거래처 원장', agreement:'약정', draft:'약정 초안' };
 
 // 회사 연결, 거래처 원장 담당, 약정 참여를 한 회사로 합치고 출처는 역할마다 남긴다.
 export function agentCompanies(agentId, overview, items, today, groupOf) {
@@ -34,44 +33,65 @@ export function agentCompanies(agentId, overview, items, today, groupOf) {
   return [...rows.values()].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'ko'));
 }
 
+// 소개·유치·관리를 나눠 센다. 유치는 협의 중인 회사만, 소개와 관리는 끝나지 않은 연결을 모두 센다.
 export function agentCounts(companies) {
-  const has = (row, roles) => row.roles.some(r => r.open && roles.includes(r.role));
-  return {
-    acquiring:companies.filter(row => ['active','mail'].includes(row.group) && has(row, ['referral','sales','support'])).length,
-    managing:companies.filter(row => has(row, ['management','renewal'])).length
-  };
+  const count = (roles, groups) => companies.filter(row => (!groups || groups.includes(row.group))
+    && row.roles.some(r => r.open && roles.includes(r.role))).length;
+  return { referral:count(['referral']), acquiring:count(['sales','support'], ['active','mail']), managing:count(['management','renewal']) };
 }
 
-const roleText = ({ role, sources }) => LABELS[role] + (sources.length > 1 || sources[0] !== 'company'
-  ? ` (${sources.map(source => SOURCES[source]).join('·')})` : '');
+const sourceText = sources => sources.length > 1 || sources[0] !== 'company' ? ` (${sources.map(source => SOURCES[source]).join('·')})` : '';
+const roleText = ({ role, sources }) => LABELS[role] + sourceText(sources);
 
-export function peopleSection(detail, { el, button, canWrite, openAssign }) {
+// 한 회사의 영업자를 역할별로 모은다. 약정과 거래처 원장은 읽기만 하며 출처를 남긴다.
+export function linkedAgents(detail, today) {
+  const rows = [];
+  function add(role, { agent_id, name }, source) {
+    let row = rows.find(r => r.role === role && r.agent_id === agent_id);
+    if (!row) rows.push(row = { role, agent_id, name, sources:[] });
+    if (!row.sources.includes(source)) row.sources.push(source);
+  }
+  const open = link => !link.ends_on || link.ends_on > today;
+  for (const link of detail.assignments.filter(open)) add(link.role, link, 'company');
+  for (const link of detail.ledger_assignments.filter(open)) add(link.relationship === 'acquisition' ? 'sales' : link.relationship, link, 'ledger');
+  for (const person of detail.agreement_people) for (const role of person.roles || []) add(role, person, person.status === 'approved' ? 'agreement' : 'draft');
+  return rows;
+}
+
+// 접힌 상태에서는 태장 실무·상대 실무자·영업자만 한두 줄로 보여 준다.
+export function peopleSection(detail, { el, button, canWrite, today, existing, expanded, ontoggle, openAssign, openAgent }) {
   const item = detail.prospect;
-  const linked = role => detail.assignments.filter(a => !a.ends_on && a.role === role).map(a => a.name);
-  const ledger = relationship => detail.ledger_assignments.filter(a => !a.ends_on && a.relationship === relationship).map(a => a.name);
-  const merged = (role, relationship) => {
-    const own = linked(role);
-    return [...own, ...ledger(relationship).filter(name => !own.includes(name)).map(name => name + LEDGER)].join(', ');
-  };
-  const referral = linked('referral');
+  const linked = linkedAgents(detail, today);
+  const of = role => linked.filter(row => row.role === role);
   const text = item.referrer?.trim();
-  const introduced = [...referral, text && !referral.includes(text) && text + ' (미연결)'].filter(Boolean).join(', ');
+  const outside = text && !of('referral').some(row => row.name.trim() === text)
+    && text + (detail.referrer_matches ? ' (등록됨 · 연결 전)' : ' (영업자 미등록)');
   const same = canWrite && !detail.assignments.some(a => !a.ends_on && a.role === 'referral' && a.agent_id === detail.referrer_agent?.id)
     && detail.referrer_agent;
-  const row = (label, value, blank) => (value || blank) && el('div', {}, el('dt', { text:label }),
-    el('dd', { class:value ? '' : 'is-blank', text:value || blank }));
-  return el('section', { class:'ppl-people', 'aria-label':'사람' },
-    el('dl', {}, row('태장 실무 담당', item.owner, '미정'), row('상대 실무자', item.counterpart, '미정'), row('소개', introduced),
-      row('유치 영업자', merged('sales','acquisition'), '미연결'),
-      row('관리 영업자', merged('management','management'), item.document_company_id && '미연결'),
-      row('지원', ledger('support').map(name => name + LEDGER).join(', '))),
-    canWrite && button('영업자 연결', () => openAssign(), { kind:'ppl-link' }),
+  const line = (label, nodes, blank) => (nodes.length > 0 || blank) && el('div', {}, el('dt', { text:label }),
+    el('dd', { class:nodes.length ? '' : 'is-blank' }, ...(nodes.length ? nodes.flatMap((node, i) => i ? [', ', node] : [node]) : [blank])));
+  const names = role => of(role).map(row => el('span', {}, button(row.name, () => openAgent(row.agent_id),
+    { kind:'ppl-link', 'aria-label':row.name + ' 맡은 회사 보기' }), sourceText(row.sources)));
+  const order = existing ? ['management','renewal','sales','support','referral'] : ['sales','support','management','renewal','referral'];
+  const lead = [...new Set(order.flatMap(role => of(role).map(row => row.name)))];
+  const people = lead.length ? '영업 ' + lead[0] + (lead.length > 1 ? ` 외 ${lead.length - 1}` : '') : text ? '소개 ' + text : '영업자 연결 전';
+  const summary = ['태장 ' + (item.owner?.trim() || '미정'), '상대 ' + (item.counterpart?.trim() || '미정'), people].join(' · ');
+  return el('details', { class:'ppl-people', 'aria-label':'사람', open:expanded, ontoggle:event => ontoggle?.(event.currentTarget.open) },
+    existing ? el('summary', { hidden:true }) : el('summary', { title:summary }, el('span', { text:summary }), el('span', { class:'ppl-people-open', text:'담당자와 영업자' })),
+    el('dl', {}, line('태장 실무 담당', item.owner ? [item.owner] : [], '미정'), line('상대 실무자', item.counterpart ? [item.counterpart] : [], '미정'),
+      line('소개', [...names('referral'), outside].filter(Boolean)),
+      line('유치 영업자', names('sales'), !existing && '연결한 영업자 없음'),
+      line('관리 영업자', names('management'), existing && '연결한 영업자 없음'),
+      line('지원', names('support')), line('갱신', names('renewal'))),
+    canWrite && button('영업자 연결', () => openAssign(), { class:'ppl-log' }),
     same && el('p', { class:'ppl-hint' }, '소개자와 이름이 같은 등록 영업자가 있습니다. ',
       button(`${same.name} 소개로 연결`, () => openAssign({ agent_id:same.id, role:'referral' }), { kind:'ppl-link' })));
 }
 
 export async function openAssign(item, preset, ui) {
-  const { el, button, field, input, area, select, segments, form, openDialog, rpc, today, existing, after } = ui;
+  const { el, button, field, input, area, select, segments, form, openDialog, rpc, today, existing, after, nested } = ui;
+  // 여기서 연 창은 닫으면 이 연결 창으로 돌아온다.
+  const openNext = nested(() => openAssign(item, preset, ui)).openDialog;
   const body = el('div', {}, el('p', { role:'status', text:'영업자를 불러오는 중…' }));
   openDialog(item.name + ' · 영업자 연결', body);
   let overview, detail;
@@ -108,8 +128,19 @@ export async function openAssign(item, preset, ui) {
       agent.dispatchEvent(new Event('input', { bubbles:true }));
     }, { class:'ppl-log' }));
 
+  function changeRole(link) {
+    const changedId = crypto.randomUUID();
+    openNext(`${item.name} · ${link.name} 역할 변경`,
+      el('p', { class:'ppl-hint', text:`지금 역할은 ${ROLES[link.role]}입니다. 변경일에 지금 역할을 종료하고 새 역할을 시작합니다. 이력은 남습니다.` }),
+      form('역할 변경 저장', [segments('새 역할', 'role', Object.entries(ROLES).filter(([role]) => role !== link.role)),
+        field('변경일', input({ type:'date', name:'on', required:true, min:link.starts_on, max:today, value:today }))],
+        async values => {
+          await rpc('erp_sales_parent_change_assignment', { p_id:link.id, p_new_id:changedId, p_role:values.role, p_on:values.on });
+          return `역할을 바꿨습니다 · ${link.name} · ${ROLES[link.role]} → ${ROLES[values.role]}`;
+        }, null, after));
+  }
   function endLink(link) {
-    openDialog(`${item.name} · ${link.name} ${ROLES[link.role]} 종료`,
+    openNext(`${item.name} · ${link.name} ${ROLES[link.role]} 종료`,
       el('p', { class:'ppl-hint', text:'연결 이력은 남습니다. 약정과 거래처 원장의 담당은 바뀌지 않습니다.' }),
       form('종료 저장', [field('종료일', input({ type:'date', name:'on', required:true, min:link.starts_on, max:today, value:today }))],
         async values => {
@@ -119,7 +150,9 @@ export async function openAssign(item, preset, ui) {
   }
   const row = link => el('li', {}, el('span', {}, el('strong', { text:`${ROLES[link.role]} · ${link.name}` }),
     el('small', { text:[`${link.starts_on} ~ ${link.ends_on || '진행 중'}`, link.memo].filter(Boolean).join(' · ') })),
-    !link.ends_on && button('종료', () => endLink(link), { class:'ppl-log', 'aria-label':`${link.name} ${ROLES[link.role]} 종료` }));
+    !link.ends_on && el('span', { class:'ppl-actions' },
+      button('역할 변경', () => changeRole(link), { class:'ppl-log', 'aria-label':`${link.name} ${ROLES[link.role]} 역할 변경` }),
+      button('종료', () => endLink(link), { class:'ppl-log', 'aria-label':`${link.name} ${ROLES[link.role]} 종료` })));
   const open = detail.assignments.filter(a => !a.ends_on);
   const ended = detail.assignments.filter(a => a.ends_on);
   let created;
@@ -154,7 +187,7 @@ async function requireNewName(rpc, name, own) {
 
 export async function openAgents(selected, ui) {
   const { el, button, field, input, area, form, openDialog, rpc, today, items, canWrite, groupOf, stageText, dateText,
-    openCompany, openAgreements, reopen } = ui;
+    openCompany, openAgreements, reopen, nested } = ui;
   const body = el('div', { class:'agt' }, el('p', { role:'status', text:'영업자 현황을 불러오는 중…' }));
   openDialog('영업자 현황', body);
   body.closest('dialog').classList.add('is-large');
@@ -174,7 +207,7 @@ export async function openAgents(selected, ui) {
 
   function edit(agent) {
     const base = agent || { name:'', phone:'', memo:'' };
-    openDialog(agent ? agent.name + ' · 영업자 수정' : '영업자 등록', form('저장', [
+    nested(() => reopen(agent?.id)).openDialog(agent ? agent.name + ' · 영업자 수정' : '영업자 등록', form('저장', [
       field('이름', input({ name:'name', required:true, maxlength:60, value:base.name })),
       field('연락처', input({ name:'phone', maxlength:40, value:base.phone })),
       field('메모', area({ name:'memo', rows:3, maxlength:2000 }, base.memo), true),
@@ -194,11 +227,11 @@ export async function openAgents(selected, ui) {
         const count = agentCounts(companies(agent));
         return el('li', {}, el('button', { type:'button', class:'agt-row', 'data-agent':agent.id, onclick:() => detail(agent) },
           el('b', { text:agent.name + (agent.active ? '' : ' · 비활성') }),
-          el('span', {}, '유치 중 ', el('strong', { text:count.acquiring + '곳' })),
-          el('span', {}, '모회사 관리 ', el('strong', { text:count.managing + '곳' })),
+          el('span', { class:'agt-counts' }, ...[['소개',count.referral],['유치 중',count.acquiring],['관리',count.managing]].map(([label, n]) =>
+            el('span', { class:n ? '' : 'is-zero' }, label + ' ', el('strong', { text:n + '곳' })))),
           el('small', { text:recent(agent) })));
       })) : el('p', { class:'ppl-empty', text:'등록한 영업자가 없습니다.' }),
-      el('p', { class:'ppl-hint', text:'회사에 연결한 영업자와 거래처 원장의 담당, 약정 참여를 함께 셉니다. 최근 활동은 활동 기록의 수행자 이름이 같을 때만 표시합니다.' }));
+      el('p', { class:'ppl-hint', text:'회사에 연결한 영업자와 거래처 원장의 담당, 약정 참여를 함께 셉니다. 유치 중은 협의 중인 회사만, 소개와 관리는 보류·기존 모회사까지 셉니다. 최근 활동은 활동 기록의 수행자 이름이 같을 때만 표시합니다.' }));
   }
 
   function detail(agent) {
@@ -210,7 +243,9 @@ export async function openAgents(selected, ui) {
       return el('li', {}, el(item ? 'button' : 'div', { ...(item && { type:'button', onclick:() => openCompany(item) }), class:'agt-row agt-company' },
         el('b', { text:company.name }),
         el('span', { text:company.roles.filter(r => r.open === company.open).map(roleText).join(', ') }),
-        el('span', { class:'ppl-badges' }, el('span', { class:'ppl-badge', text:item ? stageText(item) : '유치 현황에 없는 거래처' }),
+        el('span', { class:'ppl-badges' },
+          item?.topics?.ours > 0 && el('span', { class:'ppl-badge is-warn', text:'우리 차례 ' + item.topics.ours }),
+          el('span', { class:'ppl-badge', text:item ? stageText(item) : '유치 현황에 없는 거래처' }),
           el('span', { class:'ppl-badge' + (company.agreement === 'approved' ? ' is-done' : ''),
             text:{ approved:'약정 승인', draft:'약정 초안' }[company.agreement] || '약정 없음' })),
         el('small', { text:'다음 · ' + (next || '없음') })));
@@ -219,7 +254,7 @@ export async function openAgents(selected, ui) {
     const ended = all.filter(company => !company.open);
     const heading = el('h4', { tabindex:'-1', text:agent.name });
     show(tools(button('← 영업자 목록', list), canWrite && button('영업자 수정', () => edit(agent))), heading,
-      el('p', { class:'ppl-hint', text:`유치 중 ${count.acquiring}곳 · 모회사 관리 ${count.managing}곳 · ${recent(agent)}` }),
+      el('p', { class:'ppl-hint', text:`소개 ${count.referral}곳 · 유치 중 ${count.acquiring}곳 · 관리 ${count.managing}곳 · ${recent(agent)}` }),
       open.length ? el('ul', { class:'agt-list' }, ...open.map(row))
         : el('p', { class:'ppl-empty', text:'연결한 회사가 없습니다. 회사 화면의 ‘영업자 연결’에서 추가하세요.' }),
       ended.length > 0 && el('details', {}, el('summary', { text:`지난 연결 ${ended.length}곳` }), el('ul', { class:'agt-list' }, ...ended.map(row))),

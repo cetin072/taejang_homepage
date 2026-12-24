@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { companyGroup, sortItems, attention, activityDefaults, unconfirmedLabel, isComplete, supportsCrm, schedule, matchesCompany, totals, byPerformer, STAGES, stageValue, isFinished, resultText, uniquePeople, replyDay } from '../app/assets/erp-parent-pipeline.mjs';
-import { allAgreed, recordType, sortTopics, waitingText } from '../app/assets/erp-parent-topics.mjs';
-import { agentCompanies, agentCounts } from '../app/assets/erp-parent-agents.mjs';
+import { allAgreed, changeText, recordType, sortTopics, waitingText } from '../app/assets/erp-parent-topics.mjs';
+import { agentCompanies, agentCounts, linkedAgents } from '../app/assets/erp-parent-agents.mjs';
 
 test('영업 그룹은 기존 모회사를 제외하고 등재 대기는 협의 진행에 남긴다', () => {
   const item = { status:'active', info_source:'경남경총 회원사', memo:'[1차 등기우편 발송 완료]' };
@@ -195,12 +195,12 @@ test('묶음으로 적힌 상대는 표시에서 한 번만 세고 회신 확인
 });
 
 test('협의는 우리 차례를 먼저, 오래 기다린 답을 그다음에 둔다', () => {
-  const topic = (title, state, last_at) => ({ title, state, last_at });
+  const topic = (title, state, turn_at) => ({ title, state, turn_at });
   const topics = [topic('합의','agreed'), topic('어제','waiting','2026-12-21T03:00:00Z'), topic('보류','hold'),
     topic('오래','waiting','2026-12-10T03:00:00Z'), topic('우리','ours','2026-12-20T03:00:00Z')];
   assert.deepEqual(sortTopics(topics).map(t => t.title), ['우리','오래','어제','보류','합의']);
   assert.equal(waitingText(topics[3], today), '12일째');
-  assert.equal(waitingText(topic('한국 시각','waiting','2026-12-21T15:30:00Z'), today), '오늘 보냄');
+  assert.equal(waitingText(topic('한국 시각','waiting','2026-12-21T15:30:00Z'), today), '오늘부터');
   assert.equal(waitingText(topics[4], today), '');
   assert.equal(allAgreed([]), false);
   assert.equal(allAgreed(topics), false);
@@ -227,8 +227,36 @@ test('영업자별 회사는 출처를 남기며 한 번만 세고 기존 모회
   assert.deepEqual(rows.map(r => r.name), ['가','나','원장에만 있는 거래처','다']);
   assert.deepEqual(rows[0].roles.find(r => r.role === 'sales').sources, ['company','ledger']);
   assert.equal(rows[1].agreement, 'approved');
-  assert.deepEqual(agentCounts(rows), { acquiring:1, managing:2 });
+  assert.deepEqual(agentCounts(rows), { referral:1, acquiring:1, managing:2 });
   const ended = agentCompanies('x', { links:[link('company','a','sales','2026-12-01')], agreements:[] }, items, today, companyGroup);
   assert.equal(ended[0].open, false);
-  assert.deepEqual(agentCounts(ended), { acquiring:0, managing:0 });
+  assert.deepEqual(agentCounts(ended), { referral:0, acquiring:0, managing:0 });
+});
+
+test('연결한 영업자는 통합 검색과 영업 담당 필터로 찾는다', () => {
+  const item = { name:'가상', owner:'실무 가', referrer:'', salespeople:['실무 가'], agents:[{ name:'유치 나', role:'sales' }, { name:'소개 다', role:'referral' }] };
+  const find = (search, role) => matchesCompany(item, today, { search, role });
+  assert.ok(find('유치 나'));
+  assert.ok(find('유치 나', 'owner'));
+  assert.ok(find('소개 다', 'referrer'));
+  assert.equal(find('유치 나', 'referrer'), false);
+  assert.equal(find('유치 나', 'performer'), false);
+  assert.equal(matchesCompany({ ...item, agents:undefined }, today, { search:'유치 나' }), false, '이전 서버의 목록도 그대로 읽는다');
+});
+
+test('회사 화면의 영업자는 연결·원장·약정을 역할별로 합치고 끝난 연결은 뺀다', () => {
+  const person = (agent_id, extra) => ({ agent_id, name:agent_id, ends_on:null, ...extra });
+  const rows = linkedAgents({ assignments:[person('가', { role:'management' }), person('나', { role:'sales', ends_on:'2026-12-01' })],
+    ledger_assignments:[person('가', { relationship:'management' }), person('다', { relationship:'acquisition' })],
+    agreement_people:[person('가', { status:'approved', roles:['management','renewal'] }), person('라', { status:'draft', roles:['sales'] })] }, today);
+  assert.deepEqual(rows.map(r => [r.role, r.name, r.sources]), [['management','가',['company','ledger','agreement']],
+    ['sales','다',['ledger']], ['renewal','가',['agreement']], ['sales','라',['draft']]]);
+});
+
+test('안건 변경 줄은 상태·차례·이름·문구 변경을 구분한다', () => {
+  const event = extra => ({ from_status:'open', status:'open', turn:'', title:'', conclusion_changed:false, ...extra });
+  assert.equal(changeText(event({ status:'agreed', conclusion_changed:true })), '합의로 정리');
+  assert.equal(changeText(event({ from_status:'agreed', turn:'ours' })), '다시 협의 · 우리 차례로 변경');
+  assert.equal(changeText(event({ status:'hold' })), '보류');
+  assert.equal(changeText(event({ conclusion_changed:true, title:'새 이름' })), '안건 이름 변경 · 새 이름 · 결론 수정');
 });

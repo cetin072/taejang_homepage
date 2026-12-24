@@ -7,7 +7,7 @@ create table private.erp_parent_topics (
   prospect_id uuid not null references private.erp_parent_prospects(id),
   title text not null check (length(btrim(title)) between 1 and 60),
   conclusion text not null default '' check (length(conclusion) <= 300),
-  -- 우리 차례·답 기다림은 저장하지 않고 열린 안건의 마지막 기록에서 계산한다.
+  -- 우리 차례·답 기다림은 저장하지 않고 열린 안건의 마지막 기록과 직접 바꾼 차례에서 계산한다.
   status text not null default 'open' check (status in ('open','agreed','hold')),
   revision integer not null default 1,
   created_by uuid not null references public.profiles(id),
@@ -25,12 +25,39 @@ alter table private.erp_parent_activities
   add constraint erp_parent_activities_note_check check (length(btrim(note)) between 1 and 2000),
   add column topic_id uuid,
   add column side text not null default '',
+  -- 비어 있으면 방향으로 정한다. 상대가 '다음 주에 답 주겠다'고 한 기록처럼 다를 때만 저장한다.
+  add column next_turn text not null default '',
+  add constraint erp_parent_activities_turn_check
+    check (next_turn in ('','ours','waiting') and (next_turn = '' or side in ('them','us'))),
   add constraint erp_parent_activities_side_check
     check (side in ('','them','us','internal') and (topic_id is null) = (side = '')),
   add constraint erp_parent_activities_topic_fkey
     foreign key (prospect_id, topic_id) references private.erp_parent_topics(prospect_id, id);
 create index erp_parent_activities_topic
   on private.erp_parent_activities (topic_id, occurred_at desc, recorded_at desc) where topic_id is not null;
+
+-- 합의·재협의·보류·차례·문구가 바뀐 사실을 쌓기만 한다. 안건 표에는 현재 값만 남는다.
+create table private.erp_parent_topic_events (
+  id bigint generated always as identity primary key,
+  topic_id uuid not null references private.erp_parent_topics(id),
+  revision integer not null,
+  from_status text not null check (from_status in ('','open','agreed','hold')),
+  status text not null check (status in ('open','agreed','hold')),
+  turn text not null default '' check (turn in ('','ours','waiting')),
+  title text not null default '' check (length(title) <= 60),
+  conclusion text not null default '' check (length(conclusion) <= 300),
+  conclusion_changed boolean not null,
+  reason text not null default '' check (length(reason) <= 300),
+  -- 활동과 함께 바꿨으면 그 활동의 시각이다.
+  occurred_at timestamptz not null,
+  recorded_by uuid not null references public.profiles(id),
+  recorded_at timestamptz not null default now()
+);
+create index erp_parent_topic_events_topic on private.erp_parent_topic_events (topic_id, id desc);
+create function private.erp_parent_topic_events_locked() returns trigger language plpgsql set search_path='' as $$
+begin raise exception using errcode = '55000', message = 'ERP_HISTORY_IMMUTABLE'; end $$;
+create trigger erp_parent_topic_events_locked before update or delete on private.erp_parent_topic_events
+  for each row execute function private.erp_parent_topic_events_locked();
 
 -- 회사 ID가 유치 전후와 월간 서류 등재 뒤에도 같으므로 연결도 그대로 이어진다. 삭제하지 않고 종료한다.
 create table private.erp_parent_assignments (
@@ -53,32 +80,49 @@ create unique index erp_parent_assignments_open
 create index erp_parent_assignments_agent on private.erp_parent_assignments (agent_id);
 
 alter table private.erp_parent_topics enable row level security;
+alter table private.erp_parent_topic_events enable row level security;
 alter table private.erp_parent_assignments enable row level security;
-revoke all on private.erp_parent_topics, private.erp_parent_assignments from public, anon, authenticated;
+revoke all on private.erp_parent_topics, private.erp_parent_topic_events, private.erp_parent_assignments from public, anon, authenticated;
 
 create function private.erp_parent_topic_rows(p_prospect_id uuid)
-returns table (id uuid, title text, conclusion text, status text, revision integer,
-  state text, last_side text, last_at timestamptz, created_at timestamptz, updated_at timestamptz)
+returns table (id uuid, title text, conclusion text, status text, revision integer, state text, turn text, turn_at timestamptz,
+  last_side text, last_at timestamptz, agreed_at timestamptz, created_at timestamptz, updated_at timestamptz)
 language sql stable set search_path='' as $$
   select t.id, t.title, t.conclusion, t.status, t.revision,
-    case when t.status <> 'open' then t.status when latest.side = 'us' then 'waiting' else 'ours' end,
-    latest.side, latest.occurred_at, t.created_at, t.updated_at
+    case when t.status <> 'open' then t.status else now_turn.turn end, now_turn.turn,
+    case when now_turn.manual then manual.occurred_at else latest.occurred_at end,
+    latest.side, latest.occurred_at,
+    case when t.status = 'agreed' then (select e.occurred_at from private.erp_parent_topic_events e
+      where e.topic_id = t.id and e.status = 'agreed' and e.from_status <> 'agreed' order by e.id desc limit 1) end,
+    t.created_at, t.updated_at
   from private.erp_parent_topics t
   left join lateral (
-    select a.side, a.occurred_at from private.erp_parent_activities a
+    select a.side, a.next_turn, a.occurred_at, a.recorded_at from private.erp_parent_activities a
     where a.topic_id = t.id and a.side in ('them','us')
     order by a.occurred_at desc, a.recorded_at desc, a.id desc limit 1
   ) latest on true
+  left join lateral (
+    select e.turn, e.occurred_at, e.recorded_at from private.erp_parent_topic_events e
+    where e.topic_id = t.id and e.turn <> '' order by e.id desc limit 1
+  ) manual on true
+  -- 직접 바꾼 차례는 그 뒤의 새 상대·우리 기록이 있을 때까지 유지한다.
+  cross join lateral (select manual.turn is not null and (latest.side is null
+    or latest.occurred_at <= manual.occurred_at or latest.recorded_at <= manual.recorded_at) as manual) pick
+  cross join lateral (select pick.manual, case when pick.manual then manual.turn
+    when latest.next_turn <> '' then latest.next_turn
+    when latest.side = 'us' then 'waiting' else 'ours' end as turn) now_turn
   where t.prospect_id = p_prospect_id
 $$;
 
 -- 회사 행을 잠근 호출자만 쓴다. null은 그대로 둔다는 뜻이다. 감사에는 안건 원문을 넣지 않는다.
 create function private.erp_parent_topic_put(p_id uuid, p_prospect_id uuid, p_create boolean,
-  p_title text, p_conclusion text, p_status text)
+  p_title text, p_conclusion text, p_status text, p_at timestamptz, p_turn text default null, p_reason text default null)
 returns void language plpgsql set search_path='' as $$
 declare
   v_old private.erp_parent_topics;
   v_new private.erp_parent_topics;
+  v_turn text := '';
+  v_reason text := btrim(coalesce(p_reason, ''));
 begin
   select * into v_old from private.erp_parent_topics where id = p_id for update;
   if p_create and v_old.id is not null then raise exception 'ERP_REQUEST_REUSE'; end if;
@@ -88,10 +132,20 @@ begin
   v_new.conclusion := btrim(coalesce(p_conclusion, v_old.conclusion, ''));
   v_new.status := coalesce(p_status, v_old.status, 'open');
   if length(v_new.title) not between 1 and 60 or length(v_new.conclusion) > 300
-     or v_new.status not in ('open','agreed','hold') then raise exception 'ERP_INVALID_INPUT'; end if;
+     or v_new.status not in ('open','agreed','hold') or length(v_reason) > 300
+     or p_turn is not null and (p_turn not in ('ours','waiting') or v_new.status <> 'open')
+  then raise exception 'ERP_INVALID_INPUT'; end if;
   if v_new.status = 'agreed' and v_new.conclusion = '' then raise exception 'ERP_PARENT_CONCLUSION_REQUIRED'; end if;
-  if (v_new.title, v_new.conclusion, v_new.status) is not distinct from (v_old.title, v_old.conclusion, v_old.status)
-  then return; end if;
+  if p_turn is not null then
+    select case when t.turn <> p_turn then p_turn else '' end into v_turn
+      from private.erp_parent_topic_rows(p_prospect_id) t where t.id = p_id;
+  end if;
+  if v_turn = '' and (v_new.title, v_new.conclusion, v_new.status) is not distinct from (v_old.title, v_old.conclusion, v_old.status)
+  then
+    -- 사유만 적고 바뀐 것이 없으면 조용히 버리지 않는다.
+    if v_reason <> '' then raise exception 'ERP_PARENT_TOPIC_UNCHANGED'; end if;
+    return;
+  end if;
   begin
     if p_create then
       insert into private.erp_parent_topics(id, prospect_id, title, conclusion, status, created_by, updated_by)
@@ -101,14 +155,38 @@ begin
         revision = revision + 1, updated_by = auth.uid(), updated_at = now() where id = p_id;
     end if;
   exception when unique_violation then raise exception 'ERP_PARENT_TOPIC_DUPLICATE'; end;
+  -- 협의 중인 새 안건은 첫 기록이 시작을 알리므로 변경 줄을 만들지 않는다.
+  if not p_create or v_new.status <> 'open' then
+    insert into private.erp_parent_topic_events(topic_id, revision, from_status, status, turn, title,
+      conclusion, conclusion_changed, reason, occurred_at, recorded_by)
+    values (p_id, coalesce(v_old.revision, 0) + 1, coalesce(v_old.status, ''), v_new.status, v_turn,
+      case when v_new.title is distinct from v_old.title and not p_create then v_new.title else '' end,
+      v_new.conclusion, v_new.conclusion is distinct from coalesce(v_old.conclusion, ''), v_reason, p_at, auth.uid());
+  end if;
   perform private.erp_sales_history('parent_topic', p_id, case when p_create then 'create' else 'update' end,
     case when not p_create then jsonb_build_object('status', v_old.status, 'revision', v_old.revision) end,
     jsonb_build_object('prospect_id', p_prospect_id, 'status', v_new.status, 'revision', coalesce(v_old.revision, 0) + 1,
-      'title_changed', v_new.title is distinct from v_old.title,
+      'turn', v_turn, 'title_changed', v_new.title is distinct from v_old.title,
       'conclusion_changed', v_new.conclusion is distinct from coalesce(v_old.conclusion, '')));
 end $$;
 revoke all on function private.erp_parent_topic_rows(uuid),
-  private.erp_parent_topic_put(uuid, uuid, boolean, text, text, text) from public, anon, authenticated;
+  private.erp_parent_topic_put(uuid, uuid, boolean, text, text, text, timestamptz, text, text),
+  private.erp_parent_topic_events_locked() from public, anon, authenticated;
+
+-- 약정 참여자의 유무와 역할만 알린다. 금액은 약정 조회에서만 본다.
+create function private.erp_parent_agreement_people()
+returns table (prospect_id uuid, agent_id uuid, status text, roles jsonb)
+language sql stable set search_path='' as $$
+  select distinct t.prospect_id, (person->>'agent_id')::uuid, t.status, person->'roles'
+  from (
+    select a.prospect_id, a.status, a.terms from private.erp_parent_active_agreements a
+    union all
+    select latest.prospect_id, latest.status, latest.terms from (
+      select distinct on (group_id) * from private.erp_parent_agreements order by group_id, version desc
+    ) latest where latest.status = 'draft'
+  ) t cross join lateral jsonb_array_elements(t.terms->'participants') person
+$$;
+revoke all on function private.erp_parent_agreement_people() from public, anon, authenticated;
 
 create or replace function private.erp_parent_row(p_id uuid) returns jsonb
 language sql stable set search_path='' as $$
@@ -129,6 +207,14 @@ language sql stable set search_path='' as $$
       from public.monthly_client_document_company_defaults d where d.company_id = p.document_company_id),
     'contact_count', a.contact_count, 'last_contact_at', a.last_contact_at,
     'last_salesperson', a.last_salesperson,
+    -- 검색용으로 진행 중인 회사 연결과 거래처 원장 담당의 이름·역할만 싣는다.
+    'agents', coalesce((select jsonb_agg(distinct jsonb_build_object('name', g.name, 'role', l.role)) from (
+        select s.agent_id, s.role, s.ends_on from private.erp_parent_assignments s where s.prospect_id = p.id
+        union all
+        select s.agent_id, case s.relationship when 'acquisition' then 'sales' else s.relationship end, s.ends_on
+        from public.erp_sales_assignments s where s.party_id = p.party_id
+      ) l join public.erp_sales_agents g on g.id = l.agent_id
+      where l.ends_on is null or l.ends_on > (now() at time zone 'Asia/Seoul')::date), '[]'::jsonb),
     'stages', coalesce((select jsonb_object_agg(s.stage,
         jsonb_build_object('state', s.state, 'on', s.stage_on, 'note', s.note, 'step', s.step))
       from private.erp_parent_stages s where s.prospect_id = p.id), '{}'::jsonb),
@@ -186,11 +272,18 @@ begin
     select jsonb_agg(jsonb_build_object('id', a.id, 'channel', a.channel,
       'outcome',a.outcome,'kind', a.kind, 'stage', a.stage, 'occurred_at', a.occurred_at,
       'salesperson', a.salesperson, 'counterpart', a.counterpart, 'note', a.note,
-      'next_action', a.next_action, 'next_action_on', a.next_action_on, 'topic_id', a.topic_id, 'side', a.side)
+      'next_action', a.next_action, 'next_action_on', a.next_action_on, 'topic_id', a.topic_id, 'side', a.side,
+      'next_turn', a.next_turn)
       order by a.occurred_at desc, a.recorded_at desc, a.id desc)
     from private.erp_parent_activities a where a.prospect_id = p_id), '[]'::jsonb),
     'topics', coalesce((select jsonb_agg(to_jsonb(t) order by t.created_at, t.id)
       from private.erp_parent_topic_rows(p_id) t), '[]'::jsonb),
+    'topic_events', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'topic_id', e.topic_id,
+        'from_status', e.from_status, 'status', e.status, 'turn', e.turn, 'title', e.title, 'conclusion', e.conclusion,
+        'conclusion_changed', e.conclusion_changed, 'reason', e.reason, 'occurred_at', e.occurred_at,
+        'by', coalesce(u.display_name, '')) order by e.id)
+      from private.erp_parent_topic_events e join private.erp_parent_topics t on t.id = e.topic_id
+      left join public.profiles u on u.id = e.recorded_by where t.prospect_id = p_id), '[]'::jsonb),
     'assignments', coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'agent_id', s.agent_id, 'name', g.name,
         'active', g.active, 'role', s.role, 'starts_on', s.starts_on, 'ends_on', s.ends_on, 'memo', s.memo)
         order by s.ends_on is not null, s.starts_on desc, g.name, s.id)
@@ -202,6 +295,12 @@ begin
         order by s.ends_on is not null, s.starts_on desc, g.name, s.id)
       from public.erp_sales_assignments s join public.erp_sales_agents g on g.id = s.agent_id
       where s.party_id = (v_row->>'party_id')::uuid), '[]'::jsonb),
+    'agreement_people', coalesce((select jsonb_agg(jsonb_build_object('agent_id', x.agent_id, 'name', g.name,
+        'status', x.status, 'roles', x.roles) order by x.status, g.name, x.agent_id)
+      from private.erp_parent_agreement_people() x join public.erp_sales_agents g on g.id = x.agent_id
+      where x.prospect_id = p_id), '[]'::jsonb),
+    'referrer_matches', (select count(*) from public.erp_sales_agents g where g.organization_key = 'taejang'
+      and btrim(g.name) = btrim(v_row->>'referrer')),
     -- 이름이 정확히 같은 활성 영업자가 한 명일 때만 제안한다. 자동으로 연결하지 않는다.
     'referrer_agent', (select case when count(*) = 1 then jsonb_agg(jsonb_build_object('id', g.id, 'name', g.name))->0 end
       from public.erp_sales_agents g where g.organization_key = 'taejang' and g.active
@@ -226,6 +325,7 @@ declare
   v_next_on date;
   v_topic uuid;
   v_side text;
+  v_turn text;
   v_plan boolean;
   v_request text;
 begin
@@ -239,6 +339,9 @@ begin
   then raise exception 'ERP_INVALID_INPUT'; end if;
   v_topic := nullif(p_data->>'topic_id','')::uuid;
   v_side := coalesce(p_data->>'side','');
+  v_turn := coalesce(p_data->>'next_turn','');
+  if v_turn not in ('','ours','waiting') or (v_turn <> '' and v_side not in ('them','us'))
+  then raise exception 'ERP_INVALID_INPUT'; end if;
   if (v_topic is null) <> (v_side = '') or v_side not in ('','them','us','internal')
      or (v_topic is null and p_data ?| array['topic_title','topic_status','topic_conclusion'])
      -- 내부 메모는 접촉으로 세지 않는 활동 종류로만 남긴다.
@@ -287,7 +390,7 @@ begin
       and channel = v_channel and occurred_at = v_at and salesperson = v_salesperson and note = v_note
       and outcome = v_result and kind = v_kind and stage = v_stage and counterpart = v_counterpart
       and next_action = v_next and next_action_on is not distinct from v_next_on
-      and topic_id is not distinct from v_topic and side = v_side)
+      and topic_id is not distinct from v_topic and side = v_side and next_turn = v_turn)
       -- 안건 제목·상태·결론까지 같은 요청인지 원문 없이 대조한다.
       or (v_topic is not null and not exists(select 1 from public.erp_sales_history
         where entity_kind = 'parent_activity' and entity_id = p_id and action = 'create'
@@ -303,12 +406,12 @@ begin
 
   if v_topic is not null then
     perform private.erp_parent_topic_put(v_topic, p_prospect_id, p_data ? 'topic_title',
-      p_data->>'topic_title', p_data->>'topic_conclusion', p_data->>'topic_status');
+      p_data->>'topic_title', p_data->>'topic_conclusion', p_data->>'topic_status', v_at);
   end if;
 
-  insert into private.erp_parent_activities(id, prospect_id, topic_id, side, outcome, kind, stage, channel, occurred_at, salesperson,
+  insert into private.erp_parent_activities(id, prospect_id, topic_id, side, next_turn, outcome, kind, stage, channel, occurred_at, salesperson,
     counterpart, note, next_action, next_action_on, recorded_by)
-  values (p_id, p_prospect_id, v_topic, v_side, v_result, v_kind, v_stage, v_channel, v_at, v_salesperson, v_counterpart, v_note, v_next, v_next_on, auth.uid());
+  values (p_id, p_prospect_id, v_topic, v_side, v_turn, v_result, v_kind, v_stage, v_channel, v_at, v_salesperson, v_counterpart, v_note, v_next, v_next_on, auth.uid());
 
   update private.erp_parent_prospects p set
     next_action = case when latest.plan then v_next else p.next_action end,
@@ -372,7 +475,7 @@ begin
   return private.erp_parent_row(p_prospect_id);
 end $$;
 
--- 안건의 제목·결론·상태만 고친다. 새 안건은 첫 기록 또는 기존 활동 연결과 함께만 만든다.
+-- 안건의 제목·결론·상태·차례만 고친다. 새 안건은 첫 기록 또는 기존 활동 연결과 함께만 만든다.
 create function public.erp_sales_parent_save_topic(p_id uuid, p_revision integer, p_data jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $$
 declare
@@ -382,7 +485,7 @@ begin
   perform private.erp_sales_guard('write');
   if jsonb_typeof(p_data) is distinct from 'object' or octet_length(p_data::text) > 16000
      or p_data = '{}'::jsonb or exists(select 1 from jsonb_each(p_data) d
-       where d.key not in ('title','conclusion','status') or jsonb_typeof(d.value) <> 'string')
+       where d.key not in ('title','conclusion','status','turn','reason') or jsonb_typeof(d.value) <> 'string')
   then raise exception 'ERP_INVALID_INPUT'; end if;
   select prospect_id into v_prospect from private.erp_parent_topics where id = p_id;
   perform 1 from private.erp_parent_prospects where id = v_prospect and organization_key = 'taejang' for update;
@@ -394,10 +497,14 @@ begin
        and v_old.title = btrim(coalesce(p_data->>'title', v_old.title))
        and v_old.conclusion = btrim(coalesce(p_data->>'conclusion', v_old.conclusion))
        and v_old.status = coalesce(p_data->>'status', v_old.status)
+       and (p_data->>'turn' is null or p_data->>'turn' = (select t.turn from private.erp_parent_topic_rows(v_prospect) t where t.id = p_id))
+       and exists(select 1 from private.erp_parent_topic_events e where e.topic_id = p_id and e.revision = v_old.revision
+         and e.reason = btrim(coalesce(p_data->>'reason', '')))
     then return private.erp_parent_row(v_prospect); end if;
     raise exception using errcode = '40001', message = 'ERP_REVISION_CONFLICT';
   end if;
-  perform private.erp_parent_topic_put(p_id, v_prospect, false, p_data->>'title', p_data->>'conclusion', p_data->>'status');
+  perform private.erp_parent_topic_put(p_id, v_prospect, false, p_data->>'title', p_data->>'conclusion', p_data->>'status',
+    now(), p_data->>'turn', p_data->>'reason');
   update private.erp_parent_prospects set revision = revision + 1, updated_by = auth.uid(), updated_at = now()
     where id = v_prospect;
   return private.erp_parent_row(v_prospect);
@@ -427,15 +534,16 @@ begin
     raise exception using errcode = '40001', message = 'ERP_REVISION_CONFLICT';
   end if;
   if p_title is not null then
-    perform private.erp_parent_topic_put(p_topic_id, v_old.prospect_id, true, p_title, null, null);
+    perform private.erp_parent_topic_put(p_topic_id, v_old.prospect_id, true, p_title, null, null, now());
   elsif p_topic_id is not null and not exists(select 1 from private.erp_parent_topics
     where id = p_topic_id and prospect_id = v_old.prospect_id) then raise exception 'ERP_NOT_FOUND';
   end if;
-  update private.erp_parent_activities set topic_id = p_topic_id, side = v_side where id = p_activity_id;
+  update private.erp_parent_activities set topic_id = p_topic_id, side = v_side,
+    next_turn = case when side = v_side then next_turn else '' end where id = p_activity_id;
   update private.erp_parent_prospects set revision = revision + 1, updated_by = auth.uid(), updated_at = now()
     where id = v_old.prospect_id;
   perform private.erp_sales_history('parent_activity', p_activity_id, 'link_topic',
-    jsonb_build_object('topic_id', v_old.topic_id, 'side', v_old.side),
+    jsonb_build_object('topic_id', v_old.topic_id, 'side', v_old.side, 'next_turn', v_old.next_turn),
     jsonb_build_object('prospect_id', v_old.prospect_id, 'topic_id', p_topic_id, 'side', v_side));
   return private.erp_parent_row(v_old.prospect_id);
 end $$;
@@ -498,6 +606,22 @@ begin
   return public.erp_sales_parent_detail(v_old.prospect_id);
 end $$;
 
+-- 역할 변경은 종료와 새 연결을 한 번에 저장한다. 어느 한쪽이 실패하면 둘 다 남지 않는다.
+create function public.erp_sales_parent_change_assignment(p_id uuid, p_new_id uuid, p_role text, p_on date) returns jsonb
+language plpgsql security definer set search_path='' as $$
+declare v_old private.erp_parent_assignments;
+begin
+  perform private.erp_sales_guard('write');
+  select * into v_old from private.erp_parent_assignments where id = p_id for update;
+  if not found then raise exception 'ERP_NOT_FOUND'; end if;
+  if p_new_id is null or p_role is not distinct from v_old.role then raise exception 'ERP_INVALID_INPUT'; end if;
+  if v_old.ends_on is not null and not exists(select 1 from private.erp_parent_assignments where id = p_new_id)
+  then raise exception 'ERP_PARENT_ASSIGNMENT_ENDED'; end if;
+  perform public.erp_sales_parent_end_assignment(p_id, p_on);
+  return public.erp_sales_parent_assign(p_new_id, v_old.prospect_id,
+    jsonb_build_object('agent_id', v_old.agent_id, 'role', p_role, 'starts_on', p_on, 'memo', v_old.memo));
+end $$;
+
 -- 영업자별 회사 묶음의 재료. 출처를 구분해 돌려주고 약정은 유무와 역할만 알린다. 금액은 약정 조회에서만 본다.
 create function public.erp_sales_parent_agents() returns jsonb
 language plpgsql stable security definer set search_path='' as $$
@@ -524,25 +648,17 @@ begin
         -- 상품 거래처의 담당은 모회사 영업이 아니다.
         where p.id is not null or c.document_company_id is not null
       ) l), '[]'::jsonb),
-    'agreements', coalesce((select jsonb_agg(distinct jsonb_build_object('prospect_id', t.prospect_id,
-        'agent_id', person->>'agent_id', 'status', t.status, 'roles', person->'roles'))
-      from (
-        select prospect_id, status, terms from private.erp_parent_active_agreements
-        union all
-        select prospect_id, status, terms from (
-          select distinct on (group_id) * from private.erp_parent_agreements order by group_id, version desc
-        ) latest where status = 'draft'
-      ) t cross join lateral jsonb_array_elements(t.terms->'participants') person), '[]'::jsonb));
+    'agreements', coalesce((select jsonb_agg(to_jsonb(x)) from private.erp_parent_agreement_people() x), '[]'::jsonb));
 end $$;
 
 revoke all on function public.erp_sales_parent_save_topic(uuid, integer, jsonb),
   public.erp_sales_parent_link_activity(uuid, integer, uuid, text, text),
   public.erp_sales_parent_assign(uuid, uuid, jsonb), public.erp_sales_parent_end_assignment(uuid, date),
-  public.erp_sales_parent_agents() from public, anon, authenticated;
+  public.erp_sales_parent_change_assignment(uuid, uuid, text, date), public.erp_sales_parent_agents() from public, anon, authenticated;
 grant execute on function public.erp_sales_parent_save_topic(uuid, integer, jsonb),
   public.erp_sales_parent_link_activity(uuid, integer, uuid, text, text),
   public.erp_sales_parent_assign(uuid, uuid, jsonb), public.erp_sales_parent_end_assignment(uuid, date),
-  public.erp_sales_parent_agents() to authenticated;
+  public.erp_sales_parent_change_assignment(uuid, uuid, text, date), public.erp_sales_parent_agents() to authenticated;
 
 notify pgrst, 'reload schema';
 
