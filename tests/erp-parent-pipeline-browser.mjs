@@ -61,8 +61,9 @@ try {
   await dialog.getByLabel('영업자 이름').fill('영업자 나');
   await dialog.getByLabel('전화').check();
   await dialog.getByLabel('한 줄 메모').fill('가상 전화 메모');
+  await dialog.getByLabel('다음 주').check();
+  await dialog.locator('details > summary').filter({ hasText:'고급 설정' }).click();
   await dialog.getByLabel('다음 행동').fill('안내 자료 발송');
-  await dialog.getByRole('button', { name:'1주 뒤' }).click();
   await page.screenshot({ path:path.join(shots, 'activity-form-1440.png') });
   await page.evaluate(() => { window.fixtureFailNext = true; });
   await dialog.getByRole('button', { name:'기록 저장' }).click();
@@ -91,7 +92,8 @@ try {
   assert.equal((await order())[0], 'F사');
 
   await page.getByRole('button', { name:'A사', exact:true }).click();
-  await dialog.getByRole('heading', { name:'활동 기록 1건' }).waitFor();
+  await dialog.locator('.ppl-event').getByText('가상 면담', { exact:true }).waitFor();
+  assert.equal(await dialog.locator('.ppl-event').count(), 1);
   await dialog.getByRole('button', { name:'닫기' }).click();
 
   for (const width of [390, 320]) {
@@ -108,6 +110,9 @@ try {
 
   await applyParentCrm(db);
   await db.raw(await readFile('supabase/migrations/20261222150038_erp_parent_materials.sql', 'utf8'));
+  await db.rpc('erp_sales_parent_save_materials', { p_id:ids[1], p_revision:0, p_draft:{},
+    p_document:{ id:randomUUID(), direction:'received', name:'B사 회신 자료', version:'v1',
+      date:today, url:null, notes:'가상 메모', draft:{} } });
   const mailed = randomUUID();
   await db.rpc('erp_sales_parent_save', { p_id:mailed, p_revision:0, p_data:{ name:'모의회사',
     info_source:'경남경총 회원사 명단', memo:'[1차 등기우편 발송 완료] [가상회사 통합 발송]' } });
@@ -118,19 +123,32 @@ try {
   await db.rpc('erp_sales_parent_save', { p_id:randomUUID(), p_revision:0, p_data:{ name:'제외회사 등재' } });
   await db.raw(`update private.erp_parent_prospects set owner='가상 담당자', counterpart='기존 창구' where name='A사';
     update private.erp_parent_prospects set document_company_id='beomhan' where name='제외회사 등재'`);
+  await page.setViewportSize({ width:1440, height:900 });
   await page.reload();
   const panel = page.locator('.ppl-panel');
-  await panel.getByText('문서 준비', { exact:true }).waitFor();
+  const tab = key => panel.locator(`.ppl-switch [data-tab="${key}"]`);
+  const more = panel.locator('.ppl-more');
+  const openMore = async () => {
+    if (!await more.evaluate(node => node.open)) await more.locator(':scope > summary').click();
+  };
+  const events = panel.locator('.ppl-timeline .ppl-event');
+  await tab('activity').waitFor();
+  assert.deepEqual(await panel.locator('.ppl-switch [data-tab]').allInnerTexts(), ['활동 이력','자료함','회사 정보','보상']);
+  assert.equal(await tab('activity').getAttribute('aria-pressed'), 'true');
+  assert.equal(await panel.locator('[data-stage]:visible').count(), 0);
+  assert.equal(await more.evaluate(node => node.open), false);
+  assert.equal(await panel.locator('.ppl-materials').isVisible(), false);
   assert.deepEqual(await page.locator('.ppl-groups b').allTextContents(), ['7','5','1','1','1','1']);
   assert.match(await page.locator('.ppl-head').innerText(), /전체 7곳 · 1차 등기 발송 1곳/);
   assert.equal(await page.locator('[data-group="done"]').count(), 0);
   assert.equal(await page.locator('.ppl-filters').isVisible(), false);
   assert.equal(await page.locator('input[name=search]').isVisible(), true);
   assert.equal((await rows.first().innerText()).match(/접촉 기록 없음/g)?.length, 1);
-  for (const width of [320,390,900,1440]) {
+  for (const width of [320,390,900,1200,1440]) {
     await page.setViewportSize({ width,height:900 });
     await noOverflow(width);
-    assert.ok(await panel.evaluate(n => n.scrollWidth <= n.clientWidth), 'panel fits ' + width);
+    if (width <= 390) assert.equal(await panel.isVisible(), false, 'mobile starts on list');
+    else assert.ok(await panel.evaluate(n => n.scrollWidth <= n.clientWidth), 'panel fits ' + width);
     await page.screenshot({ path:path.join(shots, `workspace-${width}.png`), fullPage:true });
   }
   assert.ok(await panel.evaluate(n => n.getBoundingClientRect().left >= document.querySelector('.ppl-table').getBoundingClientRect().right));
@@ -158,16 +176,34 @@ try {
   const changed = () => page.evaluate(() => window.TaejangParentPipeline.hasUnsavedChanges());
   const year = panel.locator('.ppl-materials input[name=year]');
   await page.locator(`[data-company="${ids[0]}"]`).click();
+  await panel.getByRole('heading', { name:'A사', exact:true }).waitFor();
+  await panel.getByRole('button', { name:'자료 준비', exact:true }).click();
+  await panel.getByText('문서 준비', { exact:true }).waitFor();
+  await panel.locator('.pmt-editor:focus').waitFor();
+  assert.equal(await tab('materials').getAttribute('aria-pressed'), 'true');
   await year.fill('2025');
   assert.equal(await changed(), true);
   await page.locator(`[data-company="${ids[1]}"]`).click();
+  await panel.getByRole('heading', { name:'B사', exact:true }).waitFor();
+  assert.equal(await tab('activity').getAttribute('aria-pressed'), 'true');
+  await tab('materials').click();
   assert.equal(await year.inputValue(), '');
+  const archive = panel.locator('.pmt-history');
+  await archive.getByText(/B사 회신 자료/).first().waitFor();
+  assert.ok(await archive.evaluate(node => node.open));
+  await panel.getByRole('button', { name:'자료 준비', exact:true }).click();
+  await panel.locator('.pmt-editor:focus').waitFor();
+  assert.equal(await archive.evaluate(node => node.open), false);
+  await tab('materials').click();
+  assert.ok(await archive.evaluate(node => node.open));
   assert.equal(await changed(), true);
   await search.fill('A사');
+  await panel.getByRole('heading', { name:'A사', exact:true }).waitFor();
+  await tab('materials').click();
   assert.equal(await year.inputValue(), '2025');
-  await panel.getByRole('button', { name:'활동', exact:true }).click();
+  await tab('activity').click();
   assert.equal(await changed(), true);
-  await panel.getByRole('button', { name:'자료', exact:true }).click();
+  await tab('materials').click();
   assert.equal(await year.inputValue(), '2025');
   page.once('dialog', d => d.accept());
   await panel.getByRole('button', { name:'임시 입력 폐기' }).click();
@@ -178,7 +214,7 @@ try {
   await page.locator('[data-group="active"]').click();
   await page.getByRole('button', { name:'E사', exact:true }).click();
   await panel.getByText('등재 대기', { exact:true }).waitFor();
-  await panel.getByRole('button', { name:'활동', exact:true }).click();
+  await tab('activity').click();
   await panel.getByRole('button', { name:'E사 월간 용역 서류에 등재' }).waitFor();
   await page.locator('input[name=search]').fill('제외회사');
   assert.deepEqual(await order(), []);
@@ -188,15 +224,38 @@ try {
   await page.locator('input[name=search]').fill('A사');
   assert.deepEqual(await order(), ['A사']);
   await panel.getByRole('heading', { name:'A사', exact:true }).waitFor();
-  await panel.getByRole('button', { name:'활동', exact:true }).click();
-  await panel.getByText('활동 이력 1건').waitFor();
-  await panel.locator('[data-stage=material]').click();
+  await tab('info').click();
+  assert.match(await panel.innerText(), /기존 창구/);
+  await tab('activity').click();
+  await events.getByText('가상 면담', { exact:true }).waitFor();
+  await panel.getByText('활동 이력 1건', { exact:true }).waitFor();
+  const countHelp = panel.getByRole('button', { name:'활동 건수와 접촉 횟수 차이' });
+  const explanation = panel.getByText(/접촉 횟수에서는 소개·보고·인계/);
+  assert.equal(await countHelp.getAttribute('aria-expanded'), 'false');
+  await countHelp.click();
+  await explanation.waitFor();
+  assert.equal(await countHelp.getAttribute('aria-expanded'), 'true');
+  await countHelp.click();
+  assert.equal(await explanation.isVisible(), false);
+  assert.equal(await events.count(), 1);
+  assert.match(await panel.locator('.ppl-todo').innerText(), /검토 자료 회신 확인/);
+  await openMore();
+  await more.getByRole('button', { name:'인계 기록' }).waitFor();
+  await more.getByRole('button', { name:'정보 수정' }).waitFor();
+  await more.locator('[data-stage=material]').click();
   assert.equal(await dialog.getByLabel('근거 메모').inputValue(), '보냄, 회신 대기');
   await dialog.getByRole('button', { name:'닫기' }).click();
   await panel.getByRole('button', { name:'A사 활동 기록' }).click();
   const memo = dialog.getByLabel('한 줄 메모');
   const person = dialog.getByLabel('영업자 이름');
-  assert.equal(await person.inputValue(), '');
+  const fast = dialog.locator('form.ppl-fast');
+  const advanced = fast.locator('details > summary').filter({ hasText:'고급 설정' });
+  await fast.waitFor();
+  assert.equal(await person.inputValue(), '가상 담당자');
+  assert.equal(await dialog.locator('[name=at]').isVisible(), false);
+  assert.equal(await fast.getByLabel('유지').isChecked(), true);
+  await advanced.click();
+  assert.equal(await dialog.locator('[name=at]').isVisible(), true);
   assert.equal(await dialog.locator('[name=channel]:checked').count(), 0);
   assert.equal(await dialog.locator('[name=company] option').count(), 7);
   assert.equal(await dialog.getByLabel('관련 단계').inputValue(), 'material');
@@ -209,14 +268,16 @@ try {
   await dialog.getByLabel('활동 유형').selectOption('contact');
   assert.equal(await dialog.getByLabel('상대 창구').inputValue(), '기존 창구');
   assert.equal(await dialog.locator('[name=next_action]').inputValue(), '검토 자료 회신 확인');
-  await dialog.getByRole('button', { name:'담당자 가상 담당자 선택' }).click();
-  assert.equal(await person.inputValue(), '가상 담당자');
   await dialog.getByLabel('전화').check();
   await memo.fill('A사 전용');
   await person.fill('가상 수행자');
   await dialog.getByLabel('관련 단계').selectOption('review');
   await dialog.getByLabel('상대 창구').fill('A 창구');
   await dialog.locator('[name=next_action]').fill('A사 다음 일정');
+  await advanced.click();
+  assert.equal(await dialog.locator('[name=next_action]').isVisible(), false);
+  await advanced.click();
+  assert.equal(await dialog.locator('[name=next_action]').inputValue(), 'A사 다음 일정');
   await dialog.locator('[name=company]').selectOption(ids[1]);
   await dialog.getByRole('button', { name:'마지막 영업자 영업자 가 선택' }).waitFor();
   assert.equal(await memo.inputValue(), '');
@@ -224,6 +285,8 @@ try {
   assert.equal(await dialog.getByLabel('관련 단계').inputValue(), '');
   assert.notEqual(await dialog.getByLabel('상대 창구').inputValue(), 'A 창구');
   assert.notEqual(await dialog.locator('[name=next_action]').inputValue(), 'A사 다음 일정');
+  await dialog.getByRole('button', { name:'마지막 영업자 영업자 가 선택' }).click();
+  assert.equal(await person.inputValue(), '영업자 가');
   await person.fill('B사 초안');
   await memo.fill('B사 작성 중');
   await dialog.getByLabel('전화').check();
@@ -241,12 +304,15 @@ try {
   assert.equal(await memo.inputValue(), 'A사 전용');
   page.once('dialog', d => d.accept());
   await dialog.getByRole('button', { name:'닫기' }).click();
-  await panel.getByText('활동 이력 2건').waitFor();
+  await events.nth(1).waitFor();
+  await panel.getByText('활동 이력 2건', { exact:true }).waitFor();
+  assert.equal(await events.count(), 2);
   const detailA = () => db.rpc('erp_sales_parent_detail', { p_id:ids[0] });
   // Hold the list request after a committed activity, including one failed reload.
   const addCompany = page.getByRole('button', { name:'회사 추가' });
   for (const status of ['등기 발송','배달','담당자 수신','회신']) {
-    await panel.getByRole('button', { name:'등기 상태 기록' }).click();
+    await openMore();
+    await more.getByRole('button', { name:'등기 상태 기록' }).click();
     await dialog.locator('select[name=postal]').selectOption(status);
     assert.equal(await person.inputValue(), '');
     await dialog.getByRole('button', { name:'담당자 가상 담당자 선택' }).click();
@@ -287,7 +353,8 @@ try {
       page.once('dialog', d => d.accept());
       await dialog.getByRole('button', { name:'닫기' }).click();
     }
-    await panel.locator('.ppl-postal').getByText(`[등기 상태 · ${status}] 가상 근거`).waitFor();
+    const postal = events.filter({ has:page.getByText('등기 · ' + status, { exact:true }) });
+    await postal.getByText('가상 근거', { exact:true }).waitFor();
     const { prospect, activities } = await detailA();
     assert.equal(activities.filter(a => a.note === `[등기 상태 · ${status}] 가상 근거`).length, 1);
     assert.equal(prospect.contact_count, status === '회신' ? 3 : 2);
@@ -295,7 +362,105 @@ try {
     assert.equal(prospect.next_action_on, today);
   }
   assert.equal((await detailA()).prospect.kind_counts.reply, 1);
+  const todo = panel.locator('.ppl-todo');
+  const before = await detailA();
+  const tomorrow = new Date(Date.parse(today) + 86400000).toISOString().slice(0,10);
+  await todo.getByRole('button', { name:'일정 변경' }).click();
+  await dialog.getByLabel('다음 행동').fill('재조회 확인용 일정');
+  await dialog.getByRole('button', { name:'내일', exact:true }).click();
+  await dialog.getByRole('button', { name:'일정 저장' }).click();
+  await todo.getByText(/재조회 확인용 일정/).waitFor();
+  assert.equal((await detailA()).prospect.next_action_on, tomorrow);
+  await todo.getByRole('button', { name:'완료', exact:true }).click();
+  await dialog.getByText(/재조회 확인용 일정/).waitFor();
+  assert.equal((await detailA()).prospect.next_action, '재조회 확인용 일정');
+  await dialog.getByRole('button', { name:'완료 처리' }).click();
+  await todo.getByRole('button', { name:'일정 등록' }).waitFor();
+  const after = await detailA();
+  assert.ok(!after.prospect.next_action && !after.prospect.next_action_on);
+  assert.deepEqual(after.activities, before.activities);
+  for (const key of ['contact_count','last_contact_at','stages','kind_counts','owner','counterpart','status']) {
+    assert.deepEqual(after.prospect[key], before.prospect[key], key + ' unchanged by schedule edit and completion');
+  }
+
+  for (const [method, channel, prefix] of [
+    ['카톡','other','[카톡] '], ['전화','phone',''], ['미팅','other','[미팅] '],
+    ['메일','mail',''], ['자료 전달','other','[자료 전달] '], ['기타','other','']
+  ]) {
+    await panel.getByRole('button', { name:'A사 활동 기록' }).click();
+    await fast.getByLabel(method, { exact:true }).check();
+    const note = method + ' 격리 입력';
+    await memo.fill(note);
+    assert.equal(await fast.locator('[name=next_action_on]').isVisible(), false);
+    if (method === '카톡') {
+      await fast.getByLabel('내일', { exact:true }).check();
+      assert.equal(await fast.locator('[name=next_action_on]').inputValue(), tomorrow);
+      await fast.getByLabel('기존 일정 유지', { exact:true }).check();
+      assert.equal(await fast.locator('[name=next_action_on]').inputValue(), '');
+      await fast.getByLabel('직접 선택', { exact:true }).check();
+      await fast.getByLabel('다음 날짜').fill(tomorrow);
+    }
+    await fast.getByRole('button', { name:'기록 저장' }).click();
+    await events.getByText(note, { exact:true }).waitFor();
+    const detail = await detailA();
+    const written = detail.activities.filter(a => a.note === prefix + note);
+    assert.equal(written.length, 1);
+    assert.equal(written[0].channel, channel);
+    assert.equal(written[0].salesperson, '가상 담당자');
+    if (method === '미팅') assert.equal(written[0].kind, 'meeting');
+    assert.equal(written[0].next_action_on, tomorrow, method + ' activity date');
+    assert.equal(detail.prospect.next_action_on, tomorrow, method + ' prospect date after completion');
+  }
+  const performer = panel.locator('.ppl-history-head select[name=performer]');
+  await performer.selectOption('가상 담당자');
+  assert.equal(await events.count(), 6);
+  await performer.selectOption('');
+  assert.equal(await events.count(), before.activities.length + 6);
+
+  // A new follow-up date must not inherit a customer's confirmation.
+  const lines = '현장 방문 준비\n담당자 동행 확인';
+  const confirmedAction = '[고객 약속 확정] ' + lines;
+  await todo.getByRole('button', { name:'일정 변경' }).click();
+  await dialog.getByLabel('일정 종류').selectOption('confirmed');
+  await dialog.getByLabel('다음 행동').fill(lines);
+  await dialog.getByLabel('다음 날짜').fill(today);
+  await dialog.getByRole('button', { name:'일정 저장' }).click();
+  await todo.getByText('고객 약속 확정', { exact:true }).waitFor();
+  assert.equal((await detailA()).prospect.next_action, confirmedAction);
+  await panel.getByRole('button', { name:'A사 활동 기록' }).click();
+  await fast.getByLabel('전화', { exact:true }).check();
+  await memo.fill('고객 약속 유지 확인');
+  assert.ok(await fast.getByLabel('기존 일정 유지', { exact:true }).isChecked());
+  for (const label of ['내일','다음 주','직접 선택']) {
+    assert.ok(await fast.getByLabel(label, { exact:true }).isDisabled(), label);
+  }
+  await fast.getByText(/확정된 약속.*일정 변경/).waitFor();
+  await advanced.click();
+  const locked = fast.getByLabel('다음 행동');
+  assert.equal(await locked.isEditable(), false);
+  assert.equal(await locked.inputValue(), confirmedAction);
+  await fast.getByRole('button', { name:'기록 저장' }).click();
+  await events.getByText('고객 약속 유지 확인', { exact:true }).waitFor();
+  const retained = await detailA();
+  for (const record of [retained.prospect, retained.activities.find(a => a.note === '고객 약속 유지 확인')]) {
+    assert.equal(record.next_action_on, today);
+    assert.equal(record.next_action, confirmedAction);
+  }
+  await todo.getByRole('button', { name:'일정 변경' }).click();
+  assert.equal(await dialog.getByLabel('다음 행동').inputValue(), lines);
+  assert.equal(await dialog.getByLabel('일정 종류').inputValue(), 'confirmed');
+  await dialog.getByRole('button', { name:'닫기' }).click();
   await page.locator('input[name=search]').fill('');
+  await page.setViewportSize({ width:320,height:510 });
+  const board = page.locator('.ppl-table');
+  const lastRow = rows.last();
+  await lastRow.scrollIntoViewIfNeeded();
+  const previousScroll = await board.evaluate(node => node.scrollTop);
+  assert.ok(previousScroll > 0, 'exercise a scrolled list');
+  await lastRow.click();
+  await panel.getByRole('button', { name:'목록으로' }).click();
+  assert.equal(await board.evaluate(node => node.scrollTop), previousScroll);
+  assert.ok(await lastRow.evaluate(node => node === document.activeElement));
   await page.setViewportSize({ width:320,height:844 });
   await page.getByRole('button', { name:'세부 필터' }).click();
   await page.locator('select[name=mailing]').selectOption('pending');
@@ -309,13 +474,19 @@ try {
   await page.getByRole('button', { name:'모의회사', exact:true }).click();
   await panel.getByRole('heading', { name:'모의회사', exact:true }).waitFor();
   assert.ok(await panel.evaluate(n => n === document.activeElement && n.getBoundingClientRect().top < innerHeight / 2));
+  assert.equal(await board.isVisible(), false);
+  assert.ok(await panel.evaluate(node => node.scrollWidth <= node.clientWidth));
+  assert.equal(await tab('activity').isVisible(), true);
   await page.screenshot({ path:path.join(shots,'selected-320.png') });
   await panel.getByRole('button', { name:'목록으로' }).click();
+  assert.equal(await panel.isVisible(), false);
+  assert.equal(await board.isVisible(), true);
   assert.ok(await rows.evaluate(n => n === document.activeElement));
   await rows.click();
-  await panel.getByRole('button', { name:'자료', exact:true }).click();
+  await tab('materials').click();
   await panel.getByRole('button', { name:'모의회사 활동 기록' }).click();
   assert.equal(await dialog.locator('[name=company]').inputValue(), mailed);
+  await advanced.click();
   await dialog.getByRole('button', { name:'어제 같은 시각' }).click();
   assert.equal((await dialog.locator('[name=at]').inputValue()).slice(0,10), new Date(Date.parse(today)-86400000).toISOString().slice(0,10));
   await person.fill('가상 수행자');
@@ -331,7 +502,8 @@ try {
   assert.equal(await memo.inputValue(), '저장 실패 시 유지');
   page.once('dialog', d => d.accept());
   await dialog.getByRole('button', { name:'닫기' }).click();
-  await panel.getByRole('button', { name:'상세 보기' }).click();
+  await openMore();
+  await more.getByRole('button', { name:'상세 보기' }).click();
   await dialog.getByText('통합 발송 완료 · 등기 수신·회신 미확인').waitFor();
   assert.match(await dialog.innerText(), /가상 발송 근거/);
   await dialog.getByRole('button', { name:'닫기' }).click();
@@ -386,15 +558,16 @@ for(const width of [1366,390,320]){
  await page.getByText('활동 기록',{exact:true}).first().click();
  await page.locator('[name=company]').selectOption(id);
  await checkWidth();
+ await dialog.getByLabel('전화', {exact:true}).check();
+ await dialog.locator('details > summary').filter({hasText:'고급 설정'}).click();
  await page.locator('[name=kind]').selectOption('report');
  assert.ok(await page.locator('[name=outcome]').isDisabled());
  await page.locator('[name=kind]').selectOption('contact');
  await page.locator('[name=outcome]').selectOption('meeting_received');
- await dialog.getByText('진행표 · 접촉·자료 확인, 협의 진행').waitFor();
+ await dialog.getByText('진행표 반영 · 자료 수령 후 미팅 약속 → 접촉·자료 확인, 협의 진행').waitFor();
  await checkWidth();
  await page.locator('[name=salesperson]').fill('Visitor');
  await page.locator('[name=note]').fill('Received, meeting scheduled');
- await page.locator('[name=channel][value=phone]').check({force:true});
  await page.getByText('기록 저장',{exact:true}).click();
  await page.locator('[name=outcome]').waitFor({state:'detached'});
  const row=page.locator('.ppl-who').filter({hasText:'Sample'+width}).locator('..');
@@ -405,8 +578,9 @@ for(const width of [1366,390,320]){
  assert.equal(detail.activities.length,1);
  assert.equal(detail.prospect.reward_candidate,'Advisor');
 
- await page.locator('.ppl-pane-tab').filter({hasText:'활동'}).click();
- await page.getByText('정보 수정',{exact:true}).first().click();
+ await row.click();
+ await page.locator('.ppl-switch [data-tab=info]').click();
+ await page.getByText('회사 정보 수정',{exact:true}).click();
  await checkWidth();
  await page.locator('[name=reward_candidate]').fill('Another');
  page.once('dialog',d=>d.dismiss());
@@ -421,8 +595,8 @@ for(const width of [1366,390,320]){
  assert.equal(edited.activities[0].salesperson,'Visitor');
  await page.reload();
  await row.click();
- await page.locator('.ppl-pane-tab').filter({hasText:'활동'}).click();
- await page.getByText('정보 수정',{exact:true}).first().click();
+ await page.locator('.ppl-more > summary').click();
+ await page.locator('.ppl-more').getByText('정보 수정',{exact:true}).click();
  assert.equal(await dialog.locator('[name=reward_candidate]').inputValue(),'Another');
  await dialog.locator('[name=owner]').fill('Discard');
  page.once('dialog',d=>d.accept());

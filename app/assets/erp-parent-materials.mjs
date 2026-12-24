@@ -231,7 +231,7 @@ export async function mountMaterials(container, company, context) {
     };
     draftForm.addEventListener('input', invalidate);
     draftForm.addEventListener('change', invalidate);
-    editor = el('fieldset', {}, el('legend', { text:'문서 준비' }),
+    editor = el('fieldset', { class:'pmt-editor', tabindex:'-1' }, el('legend', { text:'문서 준비' }),
       actions(hint, canWrite && discard),
       draftForm, review);
     if (!canWrite) {
@@ -254,7 +254,7 @@ export async function mountMaterials(container, company, context) {
     }
     const latest = documents.filter(item => item.direction === 'sent').sort((a,b) => b.date.localeCompare(a.date))[0];
     const archive = el('details', { class:'pmt-history' },
-      el('summary', { text:'자료 이력 열기 · ' + documents.length + '건' }));
+      el('summary', { text:(context.onReady ? '자료 이력 · ' : '자료 이력 열기 · ') + documents.length + '건' }));
     root.replaceChildren(el('small', { text:latest ? '최근 발송 · ' + [latest.date, latest.version, latest.name].filter(Boolean).join(' · ') : '최근 발송 없음' }),
       archive, editor, notice);
     if (conflict) {
@@ -275,6 +275,7 @@ export async function mountMaterials(container, company, context) {
       }));
       if (!rows.length) archive.append(el('small', { text:'등록된 자료가 없습니다.' }));
     }
+    context.onReady?.();
   }
 
   function metadata(title, initialVersion, readonly = true) {
