@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { companyGroup, sortItems, attention, activityDefaults, unconfirmedLabel, isComplete, supportsCrm, schedule, matchesCompany, totals, byPerformer } from '../app/assets/erp-parent-pipeline.mjs';
+import { companyGroup, sortItems, attention, activityDefaults, unconfirmedLabel, isComplete, supportsCrm, schedule, matchesCompany, totals, byPerformer, STAGES, stageValue, isFinished, uniquePeople, replyDay } from '../app/assets/erp-parent-pipeline.mjs';
 
 test('영업 그룹은 기존 모회사를 제외하고 등재 대기는 협의 진행에 남긴다', () => {
   const item = { status:'active', info_source:'경남경총 회원사', memo:'[1차 등기우편 발송 완료]' };
@@ -44,13 +44,19 @@ test('출처와 표식을 함께 확인하고 자료 단계와 회신 활동을 
   assert.equal(isComplete(post), false);
 });
 
-test('우편 후속을 벗어나도 자료 확인이나 회신 기록 전까지 미회신으로 검색된다', () => {
+test('직접 접촉했거나 구두 확정 이후로 진행한 회사는 미회신에서 빠진다', () => {
   const contacted = { ...post, name:'가상회사', contact_count:1 };
   assert.equal(companyGroup(contacted), 'active');
-  assert.ok(matchesCompany(contacted, today, { mailing:'pending', search:'가상' }));
-  assert.ok(!matchesCompany(contacted, today, { mailing:'pending', search:'다른' }));
-  assert.ok(!matchesCompany(contacted, today, { mailing:'pending', untouched:'none' }));
-  assert.ok(!matchesCompany({ ...contacted, kind_counts:{ reply:1 } }, today, { mailing:'pending' }));
+  const pending = (item, extra) => matchesCompany({ ...post, name:'가상회사', ...item }, today, { mailing:'pending', ...extra });
+  assert.ok(!pending({ contact_count:1 }));
+  assert.ok(!pending({ last_contact_at:'2026-12-20T00:00:00Z' }));
+  for (const key of ['verbal','contract','payment','register','inclusion']) {
+    assert.ok(!pending({ stages:{ ...post.stages, [key]:{ state:'progress' } } }), key);
+    assert.ok(pending({ stages:{ ...post.stages, [key]:{ state:'none' } } }), key + ' 되돌림');
+  }
+  assert.ok(pending({}, { search:'가상' }));
+  assert.ok(!pending({}, { search:'다른' }));
+  assert.ok(pending({}, { untouched:'none' }));
 });
 
 test('대량 발송 명단보다 기존 후속 회사를 먼저 표시하고 당일 일정은 유지한다', () => {
@@ -128,4 +134,42 @@ test('접촉·발송 기록이 있으면 확인 대기로 설명하되 단계를
   assert.equal(unconfirmedLabel({ kind_counts:{ report:1 } }, 'contact'), '미착수');
   assert.equal(isComplete(item), false);
   assert.deepEqual(item.stages, {});
+});
+
+test('표시 단계는 7칸이고 자료 근거만으로는 제안·협의를 진행까지만 표시한다', () => {
+  assert.deepEqual(STAGES.map(s => s.label), ['접촉','제안·협의','구두 확정','계약','출자금','주주명부','산입 시작']);
+  for (const state of ['progress','confirmed']) {
+    const item = { stages:{ material:{ state, on:'2026-12-01' } } };
+    assert.equal(stageValue(item, 'review').state, 'progress');
+    assert.equal(item.stages.review, undefined);
+  }
+  assert.equal(stageValue({ stages:{ material:{ state:'none' } } }, 'review').state, 'none');
+  const own = { state:'none', note:'되돌림' };
+  assert.equal(stageValue({ stages:{ review:own, material:{ state:'confirmed' } } }, 'review'), own);
+  assert.equal(companyGroup(post), 'mail', '파생된 진행은 우편 후속 분류를 바꾸지 않는다');
+});
+
+test('등재 뒤에도 산입 확인 전까지 목록과 일정에 남고 기존 모회사는 제외한다', () => {
+  const stages = Object.fromEntries(['contract','payment','register'].map(key => [key, { state:'confirmed' }]));
+  const done = { id:'x', status:'active', stage_model:7, stages, next_action:'공단 등록 확인', next_action_on:today };
+  const registered = { ...done, document_company_id:'parent-x' };
+  assert.equal(isComplete(registered), true);
+  assert.equal(isFinished(registered), false);
+  assert.equal(companyGroup(registered), 'active');
+  assert.equal(schedule(registered, today).due, 'today');
+  assert.deepEqual(attention({ ...registered, last_contact_at:'2026-12-21T00:00:00Z' }, today), []);
+  const counted = { ...registered, stages:{ ...stages, inclusion:{ state:'confirmed' } } };
+  assert.equal(companyGroup(counted), null);
+  assert.equal(schedule(counted, today), null);
+  assert.equal(companyGroup({ ...registered, document_company_id:'other' }), null);
+  assert.equal(companyGroup({ ...registered, status_note:'기존 모회사 · 제외' }), null);
+  assert.equal(companyGroup({ ...registered, stage_model:undefined }), null, '이전 서버에서는 종전처럼 제외한다');
+});
+
+test('묶음으로 적힌 상대는 표시에서 한 번만 세고 회신 확인일은 주말을 피한다', () => {
+  assert.deepEqual(uniquePeople(['가 부장','나 전무','나 전무 / 가 부장']), ['가 부장','나 전무']);
+  assert.deepEqual(uniquePeople(['김·박']), ['김·박']);
+  assert.equal(replyDay('2026-12-24'), '2026-12-28');
+  assert.equal(replyDay('2026-12-23'), '2026-12-28');
+  assert.equal(replyDay('2026-12-21'), '2026-12-24');
 });

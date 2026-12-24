@@ -144,6 +144,7 @@ try {
   assert.doesNotMatch(JSON.stringify(snapshots), /추천인|담당자|가상 출처|가상 근거|salespeople|counterpart/);
   console.log('ok - 과거 기록의 최신 일정 덮어쓰기 차단과 등록·수정 직후 같은 분 활동 반영');
   await checkResults(db);
+  await checkStageSteps(db);
 } finally {
   await db.close();
 }
@@ -188,4 +189,82 @@ async function checkResults(db) {
    assert.deepEqual(Object.fromEntries(Object.entries(a.stages).map(([k,v])=>[k,v.state])),expected);
  }
  console.log('PASS activity, retry, roles, permission, stages');
+}
+
+async function checkStageSteps(db) {
+  const today = new Date().toLocaleDateString('en-CA', { timeZone:'Asia/Seoul' });
+  const get = p_id => db.rpc('erp_sales_parent_detail', { p_id });
+  const setStage = async (p_id, p_stage, p_state, extra = {}, options) => db.rpc('erp_sales_parent_save_stage', { p_id,
+    p_revision:(await get(p_id)).prospect.revision, p_stage, p_state, p_on:today, p_note:'가상 근거', ...extra }, options);
+  const company = async name => { const p_id = randomUUID(); await db.rpc('erp_sales_parent_save', { p_id, p_revision:0, p_data:{ name } }); return p_id; };
+  const log = (p_prospect_id, outcome, minutesAgo = 0, extra = {}) => db.rpc('erp_sales_parent_record_activity', { p_id:randomUUID(), p_prospect_id,
+    p_data:{ kind:'contact', outcome, channel:'mail', salesperson:'영업자', counterpart:'상대', note:'가상 활동',
+      occurred_at:new Date(Date.now() - minutesAgo * 60000).toISOString(), ...extra } });
+
+  const kept = await company('보존 회사');
+  await setStage(kept, 'material', 'confirmed');
+  await setStage(kept, 'contract', 'progress');
+  const dump = () => db.query('select prospect_id,stage,state,stage_on,note,updated_by,updated_at from private.erp_parent_stages order by 1,2');
+  const events = () => db.query('select * from private.erp_parent_activities order by id');
+  const prospects = () => db.query('select * from private.erp_parent_prospects order by id');
+  const before = [await dump(), await events(), await prospects()];
+  await db.raw(readFileSync('supabase/migrations/20261224030000_erp_parent_stage_steps.sql', 'utf8'));
+  assert.deepEqual([await dump(), await events(), await prospects()], before);
+  const list = await db.rpc('erp_sales_parent_list');
+  assert.equal(list.stage_model, 7);
+  assert.equal(list.crm_version, 2);
+  assert.equal(list.activity_results, true);
+  assert.deepEqual((await get(kept)).prospect.stages.contract, { on:today, note:'가상 근거', step:'', state:'progress' });
+  console.log('ok - 마이그레이션 전후 회사·단계·활동 보존');
+
+  assert.equal((await db.query("select count(*)::int n from pg_proc where proname='erp_sales_parent_save_stage'"))[0].n, 1);
+  await setStage(kept, 'contract', 'progress', { p_step:'negotiating' });
+  const old = await setStage(kept, 'contract', 'progress', { p_note:'이전 화면에서 메모만 수정' });
+  assert.equal(old.stages.contract.step, 'negotiating', 'p_step 없는 호출은 세부 상태를 유지한다');
+  assert.equal((await setStage(kept, 'contract', 'confirmed')).stages.contract.step, '');
+  assert.equal((await setStage(kept, 'payment', 'confirmed', { p_step:'first' })).stages.payment.step, 'first');
+  assert.equal((await setStage(kept, 'inclusion', 'progress')).stages.inclusion.state, 'progress');
+  await assert.rejects(setStage(kept, 'inclusion', 'confirmed', { p_note:'' }), /EVIDENCE_REQUIRED/);
+  for (const [stage, state, p_step] of [['contract','confirmed','final'],['payment','progress','first'],['contract','progress','bad'],['verbal','progress','draft']]) {
+    await assert.rejects(setStage(kept, stage, state, { p_step }), /ERP_INVALID_INPUT/);
+  }
+  await assert.rejects(setStage(kept, 'contract', 'progress', {}, { actor:LEAD }), /ERP_FORBIDDEN/);
+  await assert.rejects(setStage(kept, 'contract', 'progress', {}, { actor:null, role:'anon' }), /permission denied/);
+  await assert.rejects(db.as(OPS, 'authenticated', "select private.erp_parent_is_contact('contact','')"), /permission denied/);
+  console.log('ok - 이전 화면의 단계 저장 호환, 세부 상태 검증과 권한');
+
+  const id = await company('계약 회사');
+  let row = await log(id, 'verbal_confirmed', 300);
+  assert.equal(row.stages.verbal.state, 'confirmed');
+  assert.equal(row.contact_count, 1);
+  row = await log(id, 'contract_draft', 200, { counterpart:'다른 창구' });
+  assert.deepEqual([row.stages.contract.state, row.stages.contract.step], ['progress','draft']);
+  assert.equal(row.contact_count, 1, '일방 발송은 접촉이 아니다');
+  assert.equal(row.counterpart, '상대');
+  row = await log(id, 'contract_final', 60);
+  assert.equal(row.stages.contract.step, 'final');
+  assert.equal(row.contact_count, 2);
+  row = await log(id, 'contract_negotiating', 120);
+  assert.equal(row.stages.contract.step, 'final', '지난 활동은 최신 세부 상태를 덮지 않는다');
+  row = await log(id, 'contract_negotiating', 0);
+  assert.equal(row.stages.contract.step, 'negotiating', '더 최근 활동은 반영한다');
+  await setStage(id, 'contract', 'progress', { p_step:'final' });
+  row = await log(id, 'contract_draft', 5);
+  assert.equal(row.stages.contract.step, 'final', '직접 저장한 뒤의 지난 활동도 덮지 않는다');
+  await setStage(id, 'contract', 'confirmed', { p_note:'가상 날인본' });
+  row = await log(id, 'contract_draft');
+  assert.deepEqual([row.stages.contract.state, row.stages.contract.note], ['confirmed','가상 날인본']);
+  const contacts = row.contact_count;
+  for (const [outcome, key] of [['payment_requested','payment'],['register_prep','register'],['inclusion_filed','inclusion']]) {
+    row = await log(id, outcome);
+    assert.equal(row.stages[key].state, 'progress', key + '은 활동만으로 확인되지 않는다');
+    assert.equal(row.contact_count, contacts, outcome);
+  }
+  row = await log(id, 'sent');
+  assert.equal(row.contact_count, contacts);
+  await assert.rejects(log(id, 'contract_signed'), /ERP_INVALID_INPUT/);
+  await assert.rejects(log(id, 'contract_draft', 0, { kind:'handoff' }), /ERP_INVALID_INPUT/);
+  await assert.rejects(log(id, 'contract_draft', 0, { kind:'report' }), /ERP_INVALID_INPUT/);
+  assert.equal((await log(id, '', 0, { stage:'inclusion' })).stages.inclusion.state, 'progress');
+  console.log('ok - 활동 결과별 단계·접촉 집계, 확인 단계와 최신 세부 상태 보호');
 }
