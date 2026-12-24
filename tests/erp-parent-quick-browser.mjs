@@ -140,7 +140,7 @@ try {
   // 다시 전화는 날짜를 골라야 저장된다. 그 안내와 날짜 버튼이 화면 안에 보인다.
   await press('다시 전화');
   await box.getByText('아직 저장 전입니다. 다시 전화할 날짜를 골라야 저장됩니다.').waitFor();
-  await inView(box.locator('.ppl-now-dates'));
+  await inView(box.locator('.ppl-now-dates'), 690);
   assert.equal((await detail(cold[2])).activities.length, 0);
   await page.screenshot({ path:path.join(shots, 'later.png') });
   await press('내일');
@@ -255,6 +255,10 @@ try {
     await page.screenshot({ path:path.join(shots, `two-list-${width}.png`) });
     await choose('전화사09');
     assert.deepEqual(await panel.locator('a.ppl-phone').evaluateAll(nodes => nodes.map(node => node.getAttribute('href'))), ['tel:01000001009','tel:05500002009']);
+    if (width === 390) {
+      const [one, two] = await panel.locator('a.ppl-phone').evaluateAll(nodes => nodes.map(node => { const r = node.getBoundingClientRect(); return [r.top, r.bottom]; }));
+      assert.ok(one[1] - one[0] >= 44 && two[1] - two[0] >= 44 && two[0] - one[1] >= 6, '두 번호를 손가락으로 구분해 누른다');
+    }
     await server.noOverflow(page, 'two numbers ' + width);
     await inView(box.getByRole('button', { name:'번호 오류' }), height);
     await page.screenshot({ path:path.join(shots, `two-${width}.png`) });

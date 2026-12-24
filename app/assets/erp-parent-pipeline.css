@@ -438,6 +438,8 @@ button.agt-row:hover{background:var(--ppl-soft);border-color:var(--ppl-line)}
 .ppl-reach-number .ppl-phone{min-width:0}
 .ppl-reach-number:has(.ppl-phones){flex-wrap:wrap}
 .ppl-phones{display:grid;justify-items:start;min-width:0}
+/* 손가락으로 누를 때 다른 번호로 걸리지 않게 떼어 놓는다. */
+@media(pointer:coarse),(max-width:600px){.ppl-phones{gap:6px}.ppl .ppl-phones .ppl-phone{line-height:44px}}
 .ppl .ppl-reach-number .ppl-log{flex:none;padding:4px 7px;white-space:nowrap}
 .ppl .ppl-phone{color:var(--ppl-selected);font-size:1.45rem;line-height:34px;font-weight:800;font-variant-numeric:tabular-nums;text-underline-offset:4px}
 .ppl-reach summary{display:flex;align-items:baseline;gap:8px;min-height:26px;cursor:pointer;list-style:none;font-size:.88rem}
@@ -477,7 +479,7 @@ button.agt-row:hover{background:var(--ppl-soft);border-color:var(--ppl-line)}
 .ppl-now-results{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
 .ppl .ppl-now-results .button,.ppl .ppl-now-methods .button{min-width:0;min-height:38px;padding:2px;font-size:.8rem;word-break:keep-all}
 .ppl .ppl-now-results .button[aria-expanded=true]{background:var(--ppl-soft);border-color:var(--ppl-line)}
-.ppl-now-dates{display:flex;flex-wrap:wrap;gap:4px}
+.ppl-now-dates{display:flex;flex-wrap:wrap;gap:4px;scroll-margin-bottom:12px}
 .ppl-now-dates .ppl-hint{flex:1 0 100%;color:var(--ppl-warn);font-weight:700}
 .ppl-now-dates input{flex:1 1 130px;width:auto;min-height:36px;font-size:.88rem}
 .ppl-now-row{display:flex;gap:6px}
