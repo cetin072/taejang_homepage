@@ -146,7 +146,7 @@ test('부담금은 상시 100명 미만이면 없고 고용 수준이 낮을수�
 });
 
 test('1호 한도를 넘는 첫 달에서 준비 기간을 거꾸로 세고 단계를 나눈다',async()=>{
-  const {secondSite,addMonths,demandAt}=await load();
+  const {secondSite,addMonths}=await load();
   assert.equal(addMonths('2027-03',-6),'2026-09');
   const rows=[{month:'2026-12',heads:22,companies:4},{month:'2027-09',heads:30,companies:7}];
   assert.deepEqual(secondSite(rows,{capacity:40,maxCompanies:9,today:'2026-12'}),{level:0,over:null,start:null,row:null});
@@ -155,9 +155,6 @@ test('1호 한도를 넘는 첫 달에서 준비 기간을 거꾸로 세고 단�
   assert.deepEqual([far.level,far.over,far.start],[1,'2027-09','2027-03']);
   assert.equal(secondSite(rows,{maxCompanies:6,today:'2027-04'}).level,2);
   assert.equal(secondSite(rows,{capacity:25,today:'2027-09'}).level,3);
-  const state={month:'2026-12',staff:{severe:20,mildM:2},common:{credit:0},holders:[person('개인',10000),parent('가',0,30,{cap:5})]};
-  const demand=demandAt(state,{total:10000,mode:'min',personMin:10});
-  assert.deepEqual([demand.required,demand.hires,demand.heads],[34,0,22]);
 });
 
 test('월 자료는 모회사 지분과 적용 인원으로 바꾸고 개인 지분은 합산한다',async()=>{
@@ -175,4 +172,19 @@ test('불러온 파일은 아는 항목만 숫자로 받고 잘못된 달은 버
   assert.deepEqual(doc.added,[{id:'x1',name:'가',parent:true,shares:10}]);
   assert.deepEqual(doc.changes,{'2027-01':{staff:{severe:21},holders:{x1:{need:null,cap:0}}}});
   assert.throws(()=>readDoc('{}'));
+});
+
+test('필요 인원만 바꾸면 지분·채용·계약 변경이 이어서 정해지고 여유 인원을 지킨다',async()=>{
+  const {propose,countedOf}=await load();
+  const state=(need,cap=null)=>({month:'2027-01',staff:{severe:20,mildM:2},common:{base:1000,rate:70,issued:10000,credit:0},
+    holders:[person('갑',3000,5),person('을',1000,1),parent('가',3000,8,{cap}),parent('나',3000,8),parent('후보',0,need)]});
+  const small=propose(state(2,6),{margin:2,total:100000});
+  assert.deepEqual([small.demand,small.hires,small.design,small.contracts.length],[18,0,39,1]);
+  assert.equal(small.plan.feasible,true);
+  const shares=small.plan.rows.map(r=>r.planned);
+  countedOf(39,shares,100000,small.plan.rows.map(r=>r.parent)).slice(2).forEach((n,i)=>assert.ok(n>=[8,8,2][i]));
+  assert.ok(Math.abs(shares[0]/shares[1]-3)<.001);
+  assert.equal(small.plan.transfer,0);
+  const large=propose(state(30),{margin:2,total:100000});
+  assert.ok(large.hires>0&&large.plan.feasible&&large.heads===22+large.hires);
 });

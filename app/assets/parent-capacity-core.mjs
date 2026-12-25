@@ -63,8 +63,8 @@ export function current(holders, credit, issued) {
   });
 }
 
-// total 주 안에서 개인 주주의 몫을 정한다. 지금 주식과 최소 % 중 큰 쪽을 지키고, 남는 주식은 인수자에게,
-// 모자라면 최소 %를 넘는 개인들이 그 초과분에 비례해 양도한다. 행 순서와 무관하다.
+// total 주 안에서 개인 주주의 몫을 정한다. 지금 주식과 최소 % 중 큰 쪽을 지키고, 남는 주식은 지금 비율대로
+// (taker를 정하면 그 사람에게), 모자라면 최소 %를 넘는 개인들이 그 초과분에 비례해 양도한다. 행 순서와 무관하다.
 function splitPersons(persons, available, total, taker) {
   const floor = persons.map(p => pctShares(total, p.min ?? 0));
   const shares = persons.map((p, i) => Math.max(p.shares, floor[i]));
@@ -72,8 +72,23 @@ function splitPersons(persons, available, total, taker) {
   const order = persons.map((p, i) => i).sort((a, b) =>
     persons[b].shares - persons[a].shares || String(persons[a].id ?? persons[a].name).localeCompare(String(persons[b].id ?? persons[b].name)));
   if (gap > 0 && persons.length) {
-    const chosen = persons.findIndex(p => p.id === taker);
-    shares[chosen >= 0 ? chosen : order[0]] += gap;
+    const chosen = persons.findIndex(p => p.id === taker), all = sum(persons.map(p => p.shares));
+    if (chosen >= 0 || !all) shares[chosen >= 0 ? chosen : order[0]] += gap;
+    else {
+      // 전체를 지금 비율로 나누되, 하한에 걸린 사람은 하한에 고정하고 나머지끼리 다시 나눈다.
+      const low = shares.slice(), fixed = new Set();
+      for (;;) {
+        const open = order.filter(i => !fixed.has(i)), weight = sum(open.map(i => persons[i].shares));
+        const pool = available - sum([...fixed].map(i => low[i]));
+        const next = new Map(open.map(i => [i, weight ? Math.floor(pool * persons[i].shares / weight) : 0]));
+        const under = open.filter(i => next.get(i) < low[i]);
+        if (under.length) { under.forEach(i => fixed.add(i)); continue; }
+        let rest = pool - sum([...next.values()]);
+        for (const i of open) { shares[i] = next.get(i) + (rest > 0 ? 1 : 0); rest--; }
+        for (const i of fixed) shares[i] = low[i];
+        break;
+      }
+    }
     gap = 0;
   } else if (gap < 0) {
     const room = shares.map((s, i) => s - floor[i]), all = sum(room), lack = -gap;
@@ -95,6 +110,7 @@ function splitPersons(persons, available, total, taker) {
  * holders: {id, name, parent, shares(현재), need(목표, null=미정·지분 유지), cap(계약 상한|null),
  *           limit(지분 상한 %|null), min(개인 최소 %), farmer}
  * mode 'keep': 기존 모회사는 지금 지분율을 지키고 모자라면 올린다. 'min': 목표에 꼭 필요한 만큼만.
+ * 증자할 때는 어느 모회사도 지금 가진 주식 수보다 줄지 않는다(지분율만 낮아진다).
  */
 export function allocate(holders, {credit, total, mode = 'keep', personMin = 10, taker, issued}) {
   const before = issuedOf(holders, issued);
@@ -104,7 +120,7 @@ export function allocate(holders, {credit, total, mode = 'keep', personMin = 10,
     if (has(h.cap) && has(h.need) && h.need > h.cap) capReasons.push(`${h.name}: 계약 상한 ${h.cap}명을 ${h.need}명 이상으로 올려야 합니다`);
     const need = h.need > 0 ? (credit > 0 ? ceilDiv(h.need * total, credit) : Infinity) : 0;
     const held = (mode === 'keep' || !has(h.need)) && before ? ceilDiv(h.shares * total, before) : 0;
-    const value = Math.max(need, held);
+    const value = Math.max(need, held, total > before ? h.shares : 0);
     if (has(h.limit) && value * 10000 > total * bp(h.limit)) shareReasons.push(`${h.name}: 지분 상한 ${h.limit}% 초과`);
     return value;
   });
@@ -253,21 +269,41 @@ export function levy({staff, employed, base, rate, minimumMonthly}) {
   return short * unit;
 }
 
-// ── 2호 시점 ────────────────────────────────────────────────
-// 그 달 목표를 채우려면 실제 몇 명이 필요한지. 모자라는 산정 인원은 중증 60시간 이상(1명=2명)으로 채운다고 본다.
-export function demandAt(state, options) {
-  const credit = creditAt(state), required = requiredCredit(state.holders, {...options, issued: state.common.issued});
-  const planned = Math.max(credit, required ?? credit, state.common.keepCredit || 0);
-  const hires = Math.ceil(Math.max(0, planned - credit) / (options.per || 2));
-  const heads = headsOf(state.staff) + Math.ceil(Math.max(0, credit - creditOf(state.staff)) / 2) + hires;
+// ── 한 달 계획 ──────────────────────────────────────────────
+/**
+ * 필요 인원만으로 지분·채용·배정 인원을 이어서 구한다.
+ * margin: 산정 인원이 이만큼 줄어도 목표가 유지되도록 지분에 두는 여유. per: 신규 1명이 올리는 산정 인원.
+ * 계약 상한은 계산을 막지 않고 바꿔야 할 계약(contracts)으로 알려 준다.
+ */
+export function propose(state, {mode = 'min', margin = 0, total, personMin = 10, per = 2}) {
+  const {holders, common, staff} = state;
+  const credit = creditAt(state), issued = issuedOf(holders, common.issued);
+  const free = holders.map(h => ({...h, cap: null}));
+  const options = {mode, personMin, issued, total: Math.max(total || 0, issued)};
+  const required = requiredCredit(free, options);
+  const design = Math.max(1, credit - margin, required ?? 0);
+  const target = Math.max(credit, design + margin);
+  const hires = Math.ceil((target - credit) / per);
+  const plan = allocate(free, {...options, credit: design});
+  const now = current(holders, credit, common.issued);
+  const parents = holders.filter(h => h.parent);
+  const ours = rows => sum(rows.filter(r => !r.parent).map(r => r.pct));
   return {
-    month: state.month, credit, required, hires, heads,
-    companies: state.holders.filter(h => h.parent && (h.need > 0 || h.shares > 0)).length,
+    perHire: per,
+    month: state.month, state, credit, issued, options, required, design, target, hires, plan, now,
+    demand: sum(parents.map(h => h.need || 0)),
+    nowMet: sum(now.filter(h => h.parent).map(h => Math.min(h.applied, h.need || 0))),
+    contracts: parents.filter(h => has(h.cap) && h.need > h.cap),
+    // 산정 인원을 직접 적은 달은 인원 구성과의 차이도 사람 수로 바꿔 더한다.
+    heads: headsOf(staff) + Math.ceil(Math.max(0, credit - creditOf(staff)) / 2) + hires,
+    companies: parents.filter(h => h.need > 0 || h.shares > 0).length,
+    ours: {now: ours(now), plan: ours(plan.rows)},
   };
 }
 
+// ── 2호 시점 ────────────────────────────────────────────────
 /**
- * 1호 한도를 넘는 첫 달과 착수 월. rows: demandAt 결과(월 순서).
+ * 1호 한도를 넘는 첫 달과 착수 월. rows: propose 결과(월 순서).
  * level 0 여유 / 1 주의 / 2 준비 착수 / 3 2호 필요(이번 달에 이미 넘음)
  */
 export function secondSite(rows, {capacity, maxCompanies, lead = 6, today, warn = 80}) {
