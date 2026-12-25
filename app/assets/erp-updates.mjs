@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261226-capacity-merge', date:'2026-12-26', title:'모회사 시뮬레이터를 주주·정원 계산에 통합', roles:['operations_manager'],
+    summary:'‘모회사 시뮬레이터’ 탭을 없애고 ‘주주·정원 계산’ 하나로 합쳤습니다. PDF 보고서를 여기서 저장합니다. 지금 지분과 바꿀 지분안을 나눠 보여 주고, 회사 지분 상한 20%가 기본으로 적용됩니다. PDF는 내부 검토용이므로 후보 회사에 보내지 마세요.',
+    menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류'
+  },
+  {
     key:'20261226-parent-capacity', date:'2026-12-26', title:'주주·정원 계산', roles:['operations_manager'],
     summary:'월간 용역 서류의 ‘주주·정원 계산’에서 달을 고르고 모회사·후보별 필요 인원만 정하면 지분 배분·채용·자본금·월 이익 추정과 2호점 출범 시점이 함께 계산됩니다. 사용법은 ‘설명서’ 탭에 있습니다. 바꾼 값은 사용하는 브라우저에만 저장되는 검토용이며, 계약·신고 전에는 확인이 필요합니다.',
     menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류'

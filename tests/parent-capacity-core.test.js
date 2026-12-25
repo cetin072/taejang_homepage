@@ -188,3 +188,51 @@ test('필요 인원만 바꾸면 지분·채용·계약 변경이 이어서 정�
   const large=propose(state(30),{margin:2,total:100000});
   assert.ok(large.hires>0&&large.plan.feasible&&large.heads===22+large.hires);
 });
+
+const holderOf=(id,shares,need,extra={})=>({id,name:id,parent:true,shares,need,cap:null,limit:null,...extra});
+const baseOf=holders=>({month:'2026-12',staff:{severe:20,severeShort:0,mildF:0,mildM:2,others:0},
+  common:{base:1295000,rate:70,issued:10000,credit:0},
+  holders:[{id:'p',name:'개인',parent:false,shares:10000-holders.reduce((a,h)=>a+h.shares,0),min:10},...holders]});
+
+test('지분 상한은 늘리는 지분만 막고, 상한 때문에 생기는 채용을 알려 준다',async()=>{
+  const {allocate,propose}=await load();
+  const state={month:'2027-01',staff:{severe:20,mildM:2},common:{base:1000,rate:70,issued:10000,credit:0},
+    holders:baseOf([holderOf('보유',3000,8),holderOf('후보',0,12)]).holders};
+  const free=allocate(state.holders,{credit:41,total:100000,mode:'keep',ceiling:20});
+  assert.equal(free.shareReasons.filter(r=>r.startsWith('보유')).length,0,'이미 30%인 곳은 유지할 수 있다');
+  assert.ok(free.shareReasons.some(r=>r.startsWith('후보')));
+  const plan=propose(state,{total:100000,ceiling:20});
+  assert.ok(plan.hires>0&&plan.byCeiling&&plan.plan.feasible);
+  assert.ok(plan.plan.rows.find(r=>r.id==='후보').pct<=20.001);
+  assert.equal(propose(state,{total:100000}).hires,0);
+});
+
+test('지금 지분으로 충분하면 안을 만들지 않고, 확정 뒤 늘리면 양도 없이 신주로 푼다',async()=>{
+  const {computePlan}=await import('../app/assets/parent-capacity.mjs');
+  const base=baseOf([holderOf('가',1900,7),holderOf('나',1700,6)]);
+  const quiet=computePlan(base,{added:[],changes:{},settings:{}},'2026-12','2026-12');
+  assert.deepEqual([quiet.main.changed,quiet.main.hires,quiet.total,quiet.main.ours.now],[false,0,10000,64]);
+  const grown={added:[holderOf('새',0,null)],changes:{'2027-01':{holders:{'새':{need:3}}}},settings:{}};
+  const first=computePlan(base,grown,'2027-01','2026-12').main;
+  assert.ok(first.changed&&first.plan.transfer===0&&first.plan.total===100000);
+  const applied=JSON.parse(JSON.stringify(grown));
+  applied.changes['2027-01'].common={issued:first.plan.total};
+  for(const r of first.plan.rows)applied.changes['2027-01'].holders[r.id]={...applied.changes['2027-01'].holders[r.id],shares:r.planned};
+  applied.changes['2027-02']={holders:{'새':{need:8}}};
+  const next=computePlan(base,applied,'2027-02','2026-12').main;
+  assert.ok(next.changed&&next.plan.feasible);
+  assert.equal(next.plan.transfer,0);
+  assert.ok(next.plan.total>first.plan.total);
+});
+
+test('근무시간 설정은 늘어난 직원에게만 적용하고, 안 되는 안은 지금 지분만큼만 매출로 본다',async()=>{
+  const {computePlan}=await import('../app/assets/parent-capacity.mjs');
+  const base=baseOf([holderOf('가',3000,8),holderOf('나',3000,8)]);
+  const at=(hours,changes={})=>computePlan(base,{added:[],changes,settings:{hours}},'2026-12','2026-12').selected;
+  assert.equal(at(8).pl.labor,at(3).pl.labor);
+  const more={'2026-12':{staff:{severe:21}}};
+  assert.ok(at(8,more).pl.labor>at(3,more).pl.labor);
+  const broken=computePlan({...base,holders:[...base.holders,holderOf('다',0,500)]},{added:[],changes:{},settings:{}},'2026-12','2026-12').selected;
+  assert.equal(broken.plan.feasible,false);
+  assert.equal(broken.pl.sales,broken.nowMet*Math.floor(1295000*.7));
+});
