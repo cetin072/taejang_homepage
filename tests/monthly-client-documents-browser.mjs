@@ -26,6 +26,15 @@ try {
  await page.goto('http://localhost/');
  const btn=name=>page.getByRole('button',{name,exact:true});
  const tab=name=>page.getByRole('navigation').getByRole('button',{name,exact:true});
+ const unconfirm=async (accept=true)=>{
+   const opened=page.waitForEvent('dialog');
+   const clicked=btn('확정 해제').click();
+   const confirmation=await opened;
+   const message=confirmation.message();
+   await (accept?confirmation.accept():confirmation.dismiss());
+   await clicked;
+   return message;
+ };
  await tab('공통 입력').waitFor();
  const simulationCalls=await page.evaluate(()=>calls.length);
  await tab('모회사 시뮬레이터').click();
@@ -150,12 +159,19 @@ try {
  assert.equal(await page.evaluate(()=>calls.length),simulationCalls);
  await tab('정기 용역').click();
  assert.equal(await btn('수행 내용 수정').isDisabled(),true);
+ const beforeCancel=await page.evaluate(()=>calls.length);
+ assert.match(await unconfirm(false),/2026년 10월.*발송 완료.*직인 PDF/s);
+ assert.equal(await page.evaluate(()=>calls.length),beforeCancel,'cancel needs no additional dispatch lookup and sends no unconfirm RPC');
+ assert.equal(await btn('수행 내용 수정').isDisabled(),true);
  await page.evaluate(()=>window.failUnlock=true);
- await btn('확정 해제').click();
+ await unconfirm();
  await page.getByText(/다른 곳에서 수정했습니다/).waitFor();
  assert.equal(await btn('수행 내용 수정').isDisabled(),true);
  await page.evaluate(()=>window.failUnlock=false);
- await btn('확정 해제').click();
+ await unconfirm();
+ assert.deepEqual(await page.evaluate(()=>calls.at(-1)),{
+   name:'monthly_client_documents_unconfirm',args:{p_year:2026,p_month:10,p_expected_revision:4}
+ });
  await btn('수행 내용 수정').click();
  await page.getByLabel('수행 장소').fill('취소한 장소');
  await btn('취소').click();
@@ -342,7 +358,7 @@ try {
    assert.match(await dialog.frameLocator('iframe').locator('.sheet').first().textContent(),new RegExp('2026년 10월 '+Number(date.slice(-2))+'일'));
    await btn('닫기').click();
  }
- await btn('확정 해제').click();
+ await unconfirm();
  await tab('공통 입력').click();
  await btn('수행 내용 수정').click();
  await dialog.getByLabel('수행 내용',{exact:true}).fill('농원 작업 구역 정돈');
@@ -481,7 +497,7 @@ try {
  const useNovember=btn('11월 발송 공문 기준 적용');
  await useNovember.waitFor();
  assert.equal(await useNovember.isDisabled(),true,'confirmed month cannot apply the template');
- await btn('확정 해제').click();
+ await unconfirm();
  await page.evaluate(async()=>{
    const key=year+'-'+String(month).padStart(2,'0');
    Object.assign(record.payload.common,{perfDates:['2026-10-14','2026-10-23'],place:'사용자 지정 작업장',
@@ -524,7 +540,7 @@ try {
  await btn('닫기').click();
  // Mixed activities must keep the date/site pairing from entry through printing.
  await page.goto('http://localhost/?v2=1');
- await btn('확정 해제').click();
+ await unconfirm();
  await btn('날짜별 활동 등록').click();
  await dialog.getByLabel('공문 시행일').fill('2026-10-12');
  await dialog.getByLabel('세부 내용 1').fill('보행로 정비');
@@ -887,6 +903,32 @@ try {
    if(n===2){await page.evaluate(()=>MonthlyClientDocuments.open());await openStages();}
  }
  console.log('MONTHLY_DISPATCH_THREE_ROUNDS_PASS width='+width);
+ }
+ if(width===1440){
+   await page.goto('http://localhost/?v2=1');
+   await tab('공통 입력').waitFor();
+   await page.evaluate(()=>{
+     const original=window.TaejangApp.rpc;
+     const priorBases={'2026-12':1300000,'2027-03':1350000,'2027-12':1370000};
+     window.TaejangApp.rpc=async (name,args)=>{
+       if(name==='monthly_client_documents_get_month'){
+         const base=priorBases[args.p_year+'-'+String(args.p_month).padStart(2,'0')];
+         if(base!==undefined){
+           const row=structuredClone(record);
+           Object.assign(row,{year:args.p_year,month:args.p_month,status:'draft'});
+           Object.assign(row.payload.common,{year:row.year,month:row.month,base});
+           return row;
+         }
+       }
+       return original(name,args);
+     };
+   });
+   for(const [month,base] of [['2027-02','1342000'],['2027-01','1342000'],['2027-04','1350000'],['2028-01','1370000'],['2028-03','1295000']]){
+     await page.evaluate(month=>MonthlyClientDocuments.open({month}),month);
+     await btn('계산 기준 수정').click();
+     assert.equal(await page.getByLabel('부담기초액(원)').inputValue(),base,month);
+     await btn('취소').click();
+   }
  }
  console.log('PERSONAL_MENU_MONTHLY_DOCUMENT_BROWSER_PASS width='+width);
  await page.close();

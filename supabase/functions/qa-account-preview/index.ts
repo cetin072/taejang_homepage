@@ -198,6 +198,7 @@ Deno.serve(async (req: Request) => {
 
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
   const publicKey = Deno.env.get('SUPABASE_ANON_KEY') || Deno.env.get('SUPABASE_PUBLISHABLE_KEY') || '';
+  // Account preview is available only in an isolated local Supabase stack.
   if (!environment || !serviceRoleKey || !publicKey) {
     return reply(403, { error: 'QA_STAGING_ONLY' }, origin);
   }
