@@ -35,7 +35,9 @@
 .ppl-error{color:#a12622;font-weight:700}
 .ppl-dialog{width:min(620px,calc(100vw - 20px));max-height:calc(100dvh - 24px);overflow:auto;border:1px solid var(--line,#d8e0ea);border-radius:14px;padding:16px;color:var(--ink,#192437);background:#fff}
 .ppl-dialog::backdrop{background:rgba(15,25,40,.5)}
-.ppl-dialog-head{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:8px}
+/* 긴 창을 내려도 닫기는 보이게 둔다. */
+.ppl-dialog-head{display:flex;justify-content:space-between;gap:12px;align-items:center;position:sticky;top:-16px;z-index:3;margin:-16px 0 8px;padding:16px 0 4px;background:#fff}
+.ppl-dialog.is-cover::backdrop{background:#0f1928}
 .ppl-dialog-head h3{margin:0;min-width:0;overflow-wrap:anywhere}
 .ppl-dialog-head .button{flex:none}
 .ppl-form{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0}
@@ -67,6 +69,7 @@
 @media (max-width:420px){
   .ppl-form{grid-template-columns:minmax(0,1fr)}
   .ppl-dialog{padding:12px}
+  .ppl-dialog-head{top:-12px;margin-top:-12px;padding-top:12px}
   .ppl-form-actions .button{width:100%}
 }
 
@@ -246,7 +249,7 @@
   .ppl-bar{gap:4px;font-size:.8rem}
   .ppl-shortcut{display:none}
   .ppl-head .ppl-actions{width:100%}
-  .ppl-head .ppl-actions .button{flex:1;white-space:nowrap}
+  .ppl-head .ppl-actions .button{flex:1 1 auto;white-space:nowrap}
   .ppl-panel-head{gap:5px}
   .ppl-panel-head .ppl-log{padding:4px 6px}
   /* 목록 안 스크롤을 없애고 페이지 전체가 움직인다. 7칸 대신 현재 단계 하나만 보여 준다. */
@@ -660,5 +663,5 @@ details.psc-reply p{margin:0 0 12px;padding:10px 12px;border-radius:10px;backgro
 }
 @media(forced-colors:active){.pld-mark{border-color:CanvasText}.pld-grade[aria-pressed=true]{outline:2px solid Highlight}}
 /* 좁은 화면과 손가락 조작은 44px 이상. 앞의 규칙을 덮도록 파일 끝에 둔다. */
-@media(pointer:coarse){.ppl .ppl-left .ppl-period,.ppl .ppl-panel .ppl-tools .button,.ppl .ppl-more summary,.ppl .ppl-todo summary,.ppl .ppl-menu summary,.ppl .ppl-cold-steps summary,.ppl .ppl-reach summary,.ppl .ppl-reach-number .ppl-log,.ppl .ppl-phone-form input,.ppl .ppl-more-fields summary{min-height:44px}.ppl .ppl-panel .ppl-count-help{width:44px;height:44px}}
-@container (max-width:699px){.ppl .ppl-left .ppl-period,.ppl .ppl-panel .ppl-tools .button,.ppl .ppl-more summary,.ppl .ppl-todo summary,.ppl .ppl-menu summary,.ppl .ppl-cold-steps summary,.ppl .ppl-reach summary,.ppl .ppl-reach-number .ppl-log,.ppl .ppl-phone-form input,.ppl .ppl-more-fields summary{min-height:44px}.ppl .ppl-panel .ppl-count-help{width:44px;height:44px}}
+@media(pointer:coarse){.ppl .button,.ppl .ppl-link,.ppl .ppl-recent .ppl-link,.ppl .ppl-pane-tab,.ppl .ppl-turns,.ppl .ppl-left .ppl-period,.ppl .ppl-panel .ppl-tools .button,.ppl summary,.ppl .ppl-more summary,.ppl .ppl-now>input,.ppl .ppl-now-results .button,.ppl .ppl-now-methods .button,.ppl .ppl-now-row .ppl-main,.ppl .ppl-reach-number .ppl-log,.ppl .ppl-phone-form input{min-height:44px}.ppl .ppl-panel .ppl-count-help{width:44px;height:44px}.ppl .ppl-history-head select{min-height:44px;height:auto}}
+@container (max-width:699px){.ppl .button,.ppl .ppl-link,.ppl .ppl-recent .ppl-link,.ppl .ppl-pane-tab,.ppl .ppl-turns,.ppl .ppl-left .ppl-period,.ppl .ppl-panel .ppl-tools .button,.ppl summary,.ppl .ppl-more summary,.ppl .ppl-now>input,.ppl .ppl-now-results .button,.ppl .ppl-now-methods .button,.ppl .ppl-now-row .ppl-main,.ppl .ppl-reach-number .ppl-log,.ppl .ppl-phone-form input{min-height:44px}.ppl .ppl-panel .ppl-count-help{width:44px;height:44px}.ppl .ppl-history-head select{min-height:44px;height:auto}}

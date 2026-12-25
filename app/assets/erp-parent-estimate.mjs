@@ -42,6 +42,10 @@ export function openEstimate(item, { el, field, input, select, openDialog, today
     ...lines.filter(Boolean).map(text => el('p', { text })));
 
   function render() {
+    if ([staff, employed, want, credit, capital].some(control => !control.validity.valid)) {
+      results.replaceChildren(el('p', { class:'ppl-error', role:'alert', text:'숫자는 0 이상의 정수로 적어 주세요.' }));
+      return;
+    }
     const values = { staff:count(staff), employed:count(employed), want:count(want), year:Number(year.value), credit:count(credit), capital:count(capital) };
     if (!(values.staff > 0) || values.employed === undefined) {
       results.replaceChildren(el('p', { class:'ppl-hint', text:'상시근로자와 현재 장애인 고용 인원을 적으면 바로 계산합니다. 없으면 0을 적으세요.' }));
@@ -52,13 +56,13 @@ export function openEstimate(item, { el, field, input, select, openDialog, today
       card('① 의무 고용', `${r.required}명`, `상시 ${values.staff}명 × ${r.rate}%`, `지금 부족 ${r.shortage}명`),
       card('② 부담금 절감', `월 ${won(r.saving)}`, `연 ${won(r.saving * 12)}`, `월 ${won(r.now)} → ${won(r.after)}`,
         values.staff < 100 && '상시 100명 미만은 부담금 납부 대상이 아닙니다.'),
-      card('③ 월 용역비', won(r.fee), `${r.people}명 × ${won(r.price)} · VAT 별도`, `절감 − 용역비 = 월 ${signed(r.net)}`),
-      card('④ 출자', r.pct === null ? '-' : `지분 ${r.pct}%`,
+      card('③ 월 용역비', won(r.fee), `${r.people}명 × ${won(r.price)} · VAT 별도`, `절감 − 용역비 = 월 ${signed(r.net)}`,
+        r.people > r.shortage && `부족 인원보다 많은 ${r.people - r.shortage}명은 부담금을 더 줄이지 않습니다.`),
+      card('④ 출자', r.pct !== null ? `지분 ${r.pct}%` : r.people === 0 ? '해당 없음' : '상담 후 안내',
         r.investment !== null ? `출자금 약 ${won(r.investment)} (증자 기준)`
-          : r.people === 0 ? '희망 인원이 없습니다.'
-            : values.credit === undefined || values.capital === undefined ? '조건은 상담 후 안내합니다.' : '참여 인원과 지분은 상담 후 정합니다.',
+          : r.people === 0 ? '희망 인원이 없습니다.' : '지분과 출자금은 협의해서 정합니다.',
         r.pct > 50 && '지분 50% 초과는 별도 검토가 필요합니다.')),
-    el('p', { class:'ppl-hint', text:`${values.year}년 기준 참고용 추정입니다. 실제 부담금은 월별 인원과 신고 결과에 따라 다르고, 지분·출자 조건은 검토 후 확정합니다.` }));
+    el('p', { class:'ppl-hint', text:`${values.year}년 민간 사업주 기준의 참고용 추정입니다. 중증장애인은 1명을 2명으로 셉니다(단시간 근로 제외). 실제 부담금은 월별 인원과 신고 결과에 따라 다르고, 지분·출자 조건은 검토 후 확정합니다.` }));
   }
 
   for (const control of [staff, employed, want, credit, capital, year]) {
@@ -73,7 +77,7 @@ export function openEstimate(item, { el, field, input, select, openDialog, today
       el('div', { class:'ppl-estimate-inputs' }, field('상시근로자', staff), field('현재 장애인 고용(산정)', employed),
         field('희망 인원', want), field('기준 연도', year)),
       results,
-      el('details', {}, el('summary', { text:'내부 가정 (④ 계산용)' }),
+      el('details', {}, el('summary', { text:'④ 지분·출자금 설정 (한 번만 입력)' }),
         el('div', { class:'ppl-estimate-inputs' }, field('태장 산정 인원', credit), field('지금 자본금(원)', capital)),
-        el('p', { class:'ppl-hint', text:'이 기기에만 저장합니다. 증자하면 기존 모회사 지분이 낮아지므로 확정 전에 정원 계산기로 확인하세요.' }))));
+        el('p', { class:'ppl-hint', text:'이 기기에 저장해 다음부터 자동으로 계산합니다. 확정 전에는 주주·정원 계산에서 확인하세요.' }))));
 }

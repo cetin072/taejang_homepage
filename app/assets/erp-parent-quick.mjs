@@ -73,9 +73,14 @@ export function callStatus(item, dateText, kstDay) {
 }
 
 // 회사 정보 전체를 열지 않고 번호 한 칸만 그 자리에서 저장한다.
-function phoneForm(item, { el, button, errorText, savePhone, reload }) {
-  const control = el('input', { name:'phone', type:'tel', maxlength:100, required:true, autocomplete:'off',
-    'aria-label':'대표 전화번호', placeholder:'전화번호', value:item.phone || '' });
+function phoneForm(item, { el, button, errorText, savePhone, reload, drafts }) {
+  const control = el('input', { name:'phone', type:'tel', maxlength:100, required:true, pattern:'.*\\S.*', autocomplete:'off',
+    'aria-label':'대표 전화번호', placeholder:'전화번호', value:drafts.get(item.id) ?? (item.phone || '') });
+  // 저장 전에 다시 그려져도 적던 번호는 남긴다.
+  control.addEventListener('input', () => {
+    if (control.value === (item.phone || '')) drafts.delete(item.id);
+    else drafts.set(item.id, control.value);
+  });
   const alert = el('p', { class:'ppl-error', role:'alert', hidden:true });
   const retry = button('새로 조회', reload, { class:'ppl-log', hidden:true });
   const save = el('button', { type:'submit', class:'button button-quiet ppl-log', text:item.phone ? '번호 고치기' : '번호 저장' });
@@ -111,7 +116,7 @@ export function contactLine(item, ui) {
       phones.length > 1 ? el('div', { class:'ppl-phones' }, ...phones) : phones[0],
       item.phone ? copy : canWrite && phoneForm(item, ui),
       button('스크립트 보기', script, { class:'ppl-log ppl-script-open' })),
-    el('details', {}, el('summary', {}, el('span', { text:who + ' · ' + sizeLabel(item) }), el('small', { text:'더보기' })),
+    el('details', {}, el('summary', {}, el('span', { text:who + ' · ' + sizeLabel(item) }), el('small', { text:'주소·번호' })),
       el('dl', { class:'ppl-facts' }, ...[['대표(명단)', person], ['주소', address], ['실무 담당', item.owner], ['소개자', item.referrer]]
         .filter(([, value]) => value).flatMap(([term, value]) => [el('dt', { text:term }), el('dd', { text:value })])),
       item.phone && canWrite && phoneForm(item, ui)));

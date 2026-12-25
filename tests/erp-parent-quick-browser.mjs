@@ -284,6 +284,32 @@ try {
   for (const key of ['name','status','memo','counterpart','next_action','next_action_on','info_source'])
     assert.deepEqual(after[key], before[key], '번호만 바꾼다: ' + key);
 
+  // 적던 번호는 다른 회사에 다녀와도 남고, 번호를 고쳐도 전화 흐름이 끊기지 않는다.
+  await page.setViewportSize({ width:1258, height:700 });
+  await page.goto(url);
+  await page.locator('[data-group=mail]').click();
+  await choose('전화사11');
+  const reach = () => panel.locator('.ppl-reach details > summary').click();
+  await reach();
+  await panel.getByLabel('대표 전화번호').fill('055-111-0000');
+  await choose('전화사12');
+  await choose('전화사11');
+  await reach();
+  assert.equal(await panel.getByLabel('대표 전화번호').inputValue(), '055-111-0000');
+  await press('부재중');
+  await box.getByText(/✓ 부재중 저장됨/).waitFor();
+  await memo.fill('새 번호 받음');
+  await reach();
+  await press('번호 고치기', panel);
+  await page.locator('.ppl-toast').filter({ hasText:'전화번호를 저장했습니다' }).waitFor();
+  assert.equal(await page.locator('[data-group=mail]').getAttribute('aria-pressed'), 'true');
+  const moved = await detail(cold[10]);
+  assert.equal(moved.prospect.phone, '055-111-0000');
+  assert.match(moved.activities[0].note, /새 번호 받음/, '적던 메모는 방금 기록에 붙는다');
+  await press('다음 회사 →');
+  await panel.getByRole('heading', { name:'전화사11', exact:true }).waitFor({ state:'detached' });
+  assert.match(await panel.locator('.ppl-panel-head h3').textContent(), /전화사/);
+
   // 1분 제안 계산: 세 칸을 적으면 네 가지가 나오고, 내부 가정은 접혀 있다.
   await page.goto(url);
   await press('1분 제안 계산', page);
@@ -292,6 +318,9 @@ try {
   await estimate.getByLabel('상시근로자').fill('300');
   await estimate.getByLabel('현재 장애인 고용(산정)').fill('2');
   await estimate.getByText('7명 × 939,400원 · VAT 별도').waitFor();
+  await estimate.getByLabel('희망 인원').fill('-1');
+  await estimate.getByRole('alert').waitFor();
+  await estimate.getByLabel('희망 인원').fill('');
   assert.equal(await estimate.getByLabel('태장 산정 인원').isVisible(), false);
   await estimate.locator('summary').click();
   await estimate.getByLabel('태장 산정 인원').fill('40');

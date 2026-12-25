@@ -145,7 +145,7 @@ const ERRORS = Object.freeze({
   ERP_PARENT_REGISTERED_LOCKED:'월간 용역 서류에 등재된 회사입니다. 완료 3단계와 연결 거래처는 되돌릴 수 없습니다.',
   ERP_PARENT_ALREADY_REGISTERED:'이미 다른 값으로 등재된 회사입니다. 창을 닫고 등재 내용을 확인해 주세요.',
   ERP_PARENT_NOT_COMPLETE:'진행 중인 회사의 계약·출자금·주주명부가 모두 확인돼야 등재할 수 있습니다.',
-  ERP_PARENT_PARTY_REQUIRED:'먼저 정보 수정에서 기존 거래처를 연결해 주세요.',
+  ERP_PARENT_PARTY_REQUIRED:'먼저 회사 정보의 ‘기본 정보 수정’에서 기존 거래처를 연결해 주세요.',
   ERP_PARENT_PARTY_LINKED:'이 거래처는 이미 다른 월간 용역 서류 회사에 연결돼 있습니다. 거래처 정보를 확인해 주세요.',
   ERP_PARENT_CLIENT_DUPLICATE:'같은 약칭이나 법인명이 이미 등재돼 있습니다.',
   ERP_PARENT_SEQUENCE_TAKEN:'이미 쓰는 문서 순번입니다. 다른 번호를 입력해 주세요.',
@@ -194,7 +194,7 @@ const leadOf = item => data.leads?.[item.id];
 let view = 'prospects', leadState = null;
 const groupLabel = key => key === 'mail' && quickOn() ? '전화 돌리기' : GROUPS[key];
 // held는 처리한 행이 사라지거나 순서가 튀지 않게 잡아 둔 목록 순서, stayed는 방금 저장하고 머무는 회사다.
-let quickDrafts, shown = [], held = null, stayed = null, moreOpen = null, quickBusy = false;
+let quickDrafts, phoneDrafts, shown = [], held = null, stayed = null, moreOpen = null, quickBusy = false;
 const stages = () => stageModel() ? STAGES : STAGES.filter(stage => stage.key !== 'inclusion');
 
 // 관심을 보이지 않은 전화는 접촉 단계만 바꾸므로 아직 협의 전으로 본다.
@@ -210,13 +210,13 @@ export function companyGroup(item) {
   if (item.document_company_id && !(item.stage_model && item.document_company_id === 'parent-' + item.id && !isFinished(item))) return null;
   if (item.status !== 'active') return 'paused';
   // 발굴 명단에서 등록한 회사도 첫 통화 전까지는 전화 목록에 둔다.
-  return (sentPost(item) || item.info_source === '발굴 명단') && isCold(item) ? 'mail' : 'active';
+  return (sentPost(item) || item.info_source?.includes('발굴 명단')) && isCold(item) ? 'mail' : 'active';
 }
 let materialDrafts;
 let scriptWindow = null;
 let root = null, data = null, filter = 'active', dialog = null, dirty = false, saving = false, outdated = false;
 
-export function hasUnsavedChanges() { return Boolean(root?.isConnected && (scriptWindow?.dirty() || materialDrafts.size || quickBusy || [...quickDrafts.values()].some(draft => draft.note.trim() || draft.edited) || (dialog?.isConnected && (dirty || saving)))); }
+export function hasUnsavedChanges() { return Boolean(root?.isConnected && (scriptWindow?.dirty() || materialDrafts.size || phoneDrafts?.size || quickBusy || [...quickDrafts.values()].some(draft => draft.note.trim() || draft.edited) || (dialog?.isConnected && (dirty || saving)))); }
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -250,6 +250,7 @@ export async function mountParentPipeline(container) {
   root = el('section', { class:'dashboard-section ppl', 'aria-label':'모회사 유치 현황' });
   const drafts = materialDrafts = new Map();
   const notes = quickDrafts = new Map();
+  const numbers = phoneDrafts = new Map();
   held = stayed = moreOpen = null;
   const mountedRoot = root;
   const observer = new MutationObserver(() => {
@@ -257,6 +258,7 @@ export async function mountParentPipeline(container) {
     observer.disconnect();
     drafts.clear();
     notes.clear();
+    numbers.clear();
   });
   observer.observe(container, { childList:true });
   criteria = {};
@@ -265,6 +267,10 @@ export async function mountParentPipeline(container) {
   panelTab = null;
   view = 'prospects'; leadState = { filter:emptyFilter(), changed:false };
   data = null; dialog = null; dirty = false; saving = false; outdated = false; filter = 'active';
+  // 관리 메뉴는 바깥을 누르거나 Esc로 닫는다.
+  const closeMenu = target => { const menu = root.querySelector('.ppl-menu[open]'); if (menu && !menu.contains(target)) menu.open = false; };
+  root.addEventListener('click', event => closeMenu(event.target));
+  root.addEventListener('keydown', event => { if (event.key === 'Escape') closeMenu(null); });
   container.replaceChildren(root);
   const id = new URLSearchParams(window.location.search).get('compensation');
   await refresh();
@@ -363,7 +369,8 @@ async function refresh() {
       data = { ...list, allItems:list.items, items:list.items.filter(item => companyGroup(item) !== null) };
       if (filter === 'done') filter = 'active';
       const selected = data.items.find(item => item.id === selectedId);
-      if (selected && filter !== 'all' && companyGroup(selected) !== filter) {
+      // 전화 돌리기와 전체에서는 저장 뒤에도 보던 목록에 머문다.
+      if (selected && !['all','mail'].includes(filter) && companyGroup(selected) !== filter) {
         filter = companyGroup(selected);
         criteria.due = '';
       }
@@ -489,6 +496,8 @@ async function showEstimate(item) {
     const { openEstimate } = await import('./erp-parent-estimate.mjs');
     if (target === root && target.isConnected && data && !dialog) {
       openEstimate(item, { el, field, input, select, openDialog, today:data.today });
+      // 상대에게 보여 주는 창이므로 뒤의 다른 회사 이름이 비치지 않게 한다.
+      dialog.classList.add('is-cover');
     }
   } catch { toast('제안 계산을 열지 못했습니다'); }
 }
@@ -661,8 +670,8 @@ function renderWorkspace(items, keep) {
           + (companyGroup(dropped) ? '저장 후 현재 목록 조건에서 빠졌습니다. ' : '유치가 끝나 목록에서 빠졌습니다. '),
           button('회사 열기', () => choose(dropped,true), { class:'ppl-log' })),
         list.length ? board : el('p', { class:'ppl-empty', text:'표시할 회사가 없습니다.' }),
-        !list.length && filter === 'mail' && Boolean(criteria.search?.trim()) && button('전체에서 찾기', () => { filter = 'all'; criteria.call = ''; renderResults(); }, { class:'ppl-log' }),
-        callList && el('p', { class:'ppl-hint', text:'통화가 되면 미회신에서는 빠지지만, 관심이 확인되기 전까지 전화 돌리기에 남습니다. 오늘 전화한 회사는 하루 동안 이 목록에 함께 보입니다.' }), summary),
+        !list.length && filter === 'mail' && ['search','grade','role','mailing','size','untouched','refresh'].some(key => criteria[key]?.trim()) && button('전체에서 찾기', () => { filter = 'all'; criteria.call = ''; renderResults(); }, { class:'ppl-log' }),
+        callList && el('p', { class:'ppl-hint', text:'통화가 돼도 관심이 확인되기 전까지 전화 돌리기에 남습니다. 오늘 전화한 회사는 하루 동안 이 목록에 함께 보입니다.' }), summary),
       (list.length > 0 || dropped) && panel));
   if (dropped) choose(dropped,false);
   else if (list.length) choose(list.find(i => i.id === selectedId) || list[0],false);
@@ -779,7 +788,7 @@ function quickBox(item) {
   if (!saved) draft.savedId = null;
   const cold = isCold(item);
   if (!saved && !draft.edited) draft.counterpart = item.counterpart;
-  return recordBox(item, draft, { cold, saved, next:saved && nextCompany(item, draft.cold) }, { el, button, today:data.today, shiftDate, errorText,
+  const box = recordBox(item, draft, { cold, saved, next:saved && nextCompany(item, draft.cold) }, { el, button, today:data.today, shiftDate, errorText,
     reload:() => void refresh(), again:() => { stayed = null; draft.savedId = null; repaint(item.id); }, go:next => { stayed = null; repaint(next.id); },
     save:(row, id, values) => quickRpc('erp_sales_parent_quick_record', { p_id:id, p_prospect_id:row.id, p_revision:currentRow(row).revision, p_data:values }, () => {
       quickDrafts.set(row.id, { note:'', counterpart:'', method:draft.method, savedId:id, cold, sent:values });
@@ -799,6 +808,9 @@ function quickBox(item) {
       repaint(row.id);
       toast('되돌렸습니다');
     }) });
+  const after = draft.passed && !saved && nextCompany(item, draft.cold);
+  if (after) box.append(button('다음 회사 →', () => { draft.passed = false; stayed = null; repaint(after.id); }, { class:'ppl-log' }));
+  return box;
 }
 const currentRow = item => data.allItems.find(row => row.id === item.id) || item;
 
@@ -941,7 +953,7 @@ async function showPanel(panel, selected, returnToList) {
     detailBox.scrollIntoView({ block:'start' });
   };
   const drawOverview = item => overview.replaceChildren(head(item),
-    contactLine(item, { el, button, sizeLabel, canWrite:data.can_write, errorText, savePhone:phone => savePhone(item, phone), reload:() => void refresh(), script:() => void showScript() }), situation(item, showHistory));
+    contactLine(item, { el, button, sizeLabel, canWrite:data.can_write, errorText, drafts:phoneDrafts, savePhone:phone => savePhone(item, phone), reload:() => void refresh(), script:() => void showScript() }), situation(item, showHistory));
   // 위쪽 화면은 목록의 회사 행으로 바로 그리고, 상세를 받은 뒤에도 입력 중인 칸은 다시 만들지 않는다.
   if (quick) {
     drawOverview(selected);
@@ -1868,11 +1880,22 @@ function openAgreementParty(id) {
 
 // 회사 정보 전체를 열지 않고 한 칸만 바꾼다. 서버는 기본 칸이 빠지면 지우므로 함께 보낸다.
 async function savePhone(item, phone) {
-  const { party_id, name, status, status_note, counterpart, next_action, next_action_on, memo, revision } = currentRow(item);
   const target = root;
+  const draft = quickDrafts.get(item.id);
+  // 번호를 바꾸면 방금 기록에 메모를 더할 수 없으므로, 이어 적던 메모를 먼저 붙인다.
+  const note = draft?.savedId ? draft.note.trim() : '';
+  if (note) {
+    if (draft.noteRequest?.key !== JSON.stringify(note)) draft.noteRequest = { key:JSON.stringify(note), id:crypto.randomUUID() };
+    mergeRow(await rpc('erp_sales_parent_quick_note', { p_id:draft.savedId, p_request:draft.noteRequest.id, p_note:note }));
+    draft.note = '';
+  }
+  const { party_id, name, status, status_note, counterpart, next_action, next_action_on, memo, revision } = currentRow(item);
   await rpc('erp_sales_parent_save', { p_id:item.id, p_revision:revision,
     p_data:{ party_id, name, status, status_note, counterpart, next_action, next_action_on, memo, phone } });
+  phoneDrafts.delete(item.id);
   if (target !== root || !target.isConnected) return;
+  // 되돌리기는 끝나지만 ‘다음 회사’는 남긴다.
+  if (draft?.savedId && stayed === item.id) draft.passed = true;
   await refresh();
   if (target === root && target.isConnected && data) toast('전화번호를 저장했습니다');
 }
@@ -1936,6 +1959,8 @@ function openCompany(item) {
         provider_end_on:values.provider_end_on || null, verified_on:values.verified_on || null
       } : values;
       await rpc('erp_sales_parent_save', { p_id:id, p_revision:item?.revision || 0, p_data:payload });
+      // 새로 넣은 회사를 바로 보여 준다. 고르던 회사의 그룹으로 되돌아가지 않는다.
+      if (!item) selectedId = id;
       if (target === root && values.status !== item?.status) {
         filter = values.status !== 'active' ? 'paused' : !crm() && item && isComplete(item) ? 'done' : 'active';
         criteria = {};
