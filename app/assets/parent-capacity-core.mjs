@@ -167,12 +167,14 @@ export function requiredCredit(holders, options, max = MAX_CREDIT) {
 export function minimumTotal(holders, options) {
   const before = issuedOf(holders, options.issued);
   if (!(before > 0)) return null;
-  for (let total = before, n = 0; total <= before * 100 && n < 5000; total += 100, n++) {
+  const top = before * 1000, fine = before + 500000;
+  const last = allocate(holders, {...options, total: top});
+  if (!last.feasible || last.transfer) return null;
+  for (let total = before; total < top; total += total < fine ? 100 : Math.ceil(total / 2000) * 100) {
     const plan = allocate(holders, {...options, total});
-    if (plan.capReasons.length) return null;
     if (plan.feasible && plan.transfer === 0) return total;
   }
-  return null;
+  return top;
 }
 
 // 산정 인원이 달라질 때 회사별 적용 인원: 지금 지분 그대로, 계획 지분 고정, 목표에 필요한 최소 지분.
@@ -206,7 +208,8 @@ export function monthRange(from, to) {
 
 // ── 월별 계획 ────────────────────────────────────────────────
 // base: 월 자료에서 온 시작 상태 {month, staff, common, holders}
-// doc:  사용자가 바꾼 것만 저장 {added: [holder], changes: {'2027-01': {staff, common, holders: {id: {항목: 값}}}}}
+// doc:  사용자가 바꾼 것만 저장 {added: [holder], changes: {'2027-01': {staff, common, holders: {id: {항목: 값}}, register}}}
+// register(지분 확정)는 그 달의 주주명부 전체와 채용 전제를 한 덩어리로 둔다: {issued, shares: {id: 주}, staff?, credit?, hires}
 // 어느 달의 상태 = base + 그 달까지의 변경을 순서대로 적용. 바꾼 달부터 다음 달들이 이어받는다.
 export const emptyDoc = () => ({added: [], changes: {}});
 
@@ -223,20 +226,36 @@ export function stateAt(base, doc, month) {
     Object.assign(state.staff, change.staff);
     Object.assign(state.common, change.common);
     for (const h of state.holders) Object.assign(h, change.holders?.[h.id]);
+    const register = change.register;
+    if (register) {
+      state.common.issued = register.issued;
+      for (const h of state.holders) if (h.id in register.shares) h.shares = register.shares[h.id];
+      // 확정할 때 전제한 채용 인원은 그보다 적게 잡히지 않는다.
+      for (const [k, v] of Object.entries(register.staff || {})) state.staff[k] = Math.max(state.staff[k] || 0, v);
+      if (register.credit && state.common.credit > 0) state.common.credit = Math.max(state.common.credit, register.credit);
+    }
   }
   state.holders = state.holders.filter(h => !h.gone);
   return state;
 }
 
 // 한 항목을 그 달부터 바꾼다. 바로 앞에서 이어받는 값과 같아지면 기록을 지운다.
-export function setValue(base, doc, month, {group, id, key, value}) {
+export function setValue(base, doc, month, {group, id, key, value, force = false}) {
   const without = JSON.parse(JSON.stringify(doc));
+  // 확정한 달에 직접 고친 값은 확정 기록보다 우선한다.
+  const register = without.changes[month]?.register;
+  if (register) {
+    if (group === 'holders' && key === 'shares') register.shares[id] = value;
+    else if (group === 'common' && key === 'issued' && value > 0) register.issued = value;
+    else if (group === 'common' && key === 'credit') delete register.credit;
+    else if (group === 'staff' && register.staff) delete register.staff[key];
+  }
   const change = without.changes[month];
   if (change) delete (group === 'holders' ? change.holders?.[id] : change[group])?.[key];
   const inherited = stateAt(base, without, month);
   const before = group === 'holders' ? inherited.holders.find(h => h.id === id)?.[key] : inherited[group][key];
   const next = without.changes[month] ??= {};
-  if (before !== value) {
+  if (before !== value || force) {
     const target = next[group] ??= {};
     (group === 'holders' ? (target[id] ??= {}) : target)[key] = value;
   }
@@ -251,7 +270,7 @@ export function setValue(base, doc, month, {group, id, key, value}) {
 export function changeCount(doc, month) {
   const change = doc.changes[month];
   if (!change) return 0;
-  return Object.keys(change.staff || {}).length + Object.keys(change.common || {}).length
+  return (change.register ? 1 : 0) + Object.keys(change.staff || {}).length + Object.keys(change.common || {}).length
     + sum(Object.values(change.holders || {}).map(v => Object.keys(v).length));
 }
 
@@ -290,7 +309,12 @@ export function propose(state, {mode = 'min', margin = 0, total, personMin = 10,
   const now = current(holders, credit, common.issued);
   const parents = holders.filter(h => h.parent);
   // 지금 지분으로 모두 인정되면(keepNow) 바꾸는 안을 만들지 않는다.
-  const met = now.every(h => !h.parent || h.counted >= (h.need || 0));
+  const spare = countedOf(Math.max(1, credit - margin), holders.map(h => h.shares), issued, holders.map(h => h.parent));
+  const people = holders.filter(h => !h.parent);
+  const met = now.every((h, i) => !h.parent || spare[i] >= (h.need || 0))
+    && holders.every(h => !h.parent || !has(h.limit) || h.shares * 10000 <= issued * bp(h.limit))
+    && people.every(h => h.shares * 10000 >= issued * bp(h.min ?? 0))
+    && sum(people.map(h => h.shares)) * 10000 >= issued * bp(personMin);
   let required = null, design = credit, target = credit, hires = 0, plan, byCeiling = false;
   if (keepNow && met) {
     plan = {feasible: true, reasons: [], shareReasons: [], capReasons: [], total: issued, issue: 0, transfer: 0,

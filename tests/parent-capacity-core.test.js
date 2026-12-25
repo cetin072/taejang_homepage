@@ -236,3 +236,52 @@ test('근무시간 설정은 늘어난 직원에게만 적용하고, 안 되는 
   assert.equal(broken.plan.feasible,false);
   assert.equal(broken.pl.sales,broken.nowMet*Math.floor(1295000*.7));
 });
+
+const confirm=(doc,month,view)=>{
+  const {plan,hires,perHire}=view;
+  const register={issued:plan.total,shares:Object.fromEntries(plan.rows.map(r=>[r.id,r.planned])),hires};
+  if(hires){const kind=perHire===2?'severe':'severeShort';register.staff={[kind]:view.state.staff[kind]+hires};}
+  doc.changes[month]={...doc.changes[month],register};
+};
+
+test('채용이 필요한 안을 확정하면 채용 인원까지 반영돼 새 안이 다시 생기지 않는다',async()=>{
+  const {computePlan,readDoc}=await import('../app/assets/parent-capacity.mjs');
+  const base=baseOf([holderOf('가',1500,5),holderOf('나',0,null)]);
+  const doc={added:[],changes:{'2027-01':{holders:{'나':{need:10}}}},settings:{}};
+  const first=computePlan(base,doc,'2027-01','2026-12').main;
+  assert.ok(first.hires>0&&first.plan.feasible);
+  confirm(doc,'2027-01',first);
+  const after=computePlan(base,readDoc(JSON.stringify(doc)),'2027-01','2026-12');
+  assert.deepEqual([after.main.changed,after.main.hires,after.main.nowMet,after.broken],[false,0,15,false]);
+  assert.ok(after.record.rows.find(r=>r.id==='나').shares===0,'보고서는 확정 전 명부와 비교한다');
+});
+
+test('확정 뒤 앞 달에 직접 고친 주식은 확정 기록에도 적용되고 명부 합계는 유지된다',async()=>{
+  const {computePlan}=await import('../app/assets/parent-capacity.mjs');
+  const {setValue,stateAt}=await load();
+  const base=baseOf([holderOf('가',1900,7),holderOf('나',1700,6),holderOf('다',0,null)]);
+  let doc={added:[],changes:{'2027-05':{holders:{'다':{need:5}}}},settings:{}};
+  confirm(doc,'2027-05',computePlan(base,doc,'2027-05','2026-12').main);
+  doc=setValue(base,doc,'2027-05',{group:'holders',id:'가',key:'shares',value:1});
+  assert.equal(stateAt(base,doc,'2027-05').holders.find(h=>h.id==='가').shares,1);
+  const state=stateAt(base,doc,'2027-06');
+  assert.equal(state.holders.find(h=>h.id==='가').shares,1);
+});
+
+test('퇴사 대비를 고르면 1명 줄어도 모자라지 않아야 지금 지분으로 충분하다고 본다',async()=>{
+  const {computePlan}=await import('../app/assets/parent-capacity.mjs');
+  const base=baseOf([holderOf('가',2000,8),holderOf('나',2000,8)]);
+  const at=margin=>computePlan(base,{added:[],changes:{},settings:{margin}},'2026-12','2026-12').main;
+  assert.equal(at(0).changed,false);
+  assert.equal(at(2).changed,true);
+});
+
+test('보고서는 회사가 많으면 쪽을 나누고 쪽 번호를 맞춘다',async()=>{
+  const {computePlan}=await import('../app/assets/parent-capacity.mjs');
+  const {reportHtml}=await import('../app/assets/parent-capacity-report.mjs');
+  const base=baseOf(Array.from({length:30},(_,i)=>holderOf('회사'+i,200,1)));
+  const html=reportHtml(computePlan(base,{added:[],changes:{},settings:{margin:0}},'2026-12','2026-12'));
+  const pages=[...html.matchAll(/<b>(\d+) \/ (\d+)<\/b>/g)].map(m=>[+m[1],+m[2]]);
+  assert.ok(pages.length>=4);
+  assert.deepEqual(pages,pages.map((_,i)=>[i+1,pages.length]));
+});
