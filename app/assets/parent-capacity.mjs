@@ -5,21 +5,26 @@ import {
   addMonths, monthRange, emptyDoc, stateAt, setValue, priceAt,
   dutyRate, minimumHourly, levy, propose, secondSite,
 } from './parent-capacity-core.mjs';
-import {cohort, operating, initialStaffGroups} from './monthly-client-simulator.mjs';
+import {cohort, operating, initialStaffGroups, obligation} from './parent-capacity-cost.mjs';
+import {showReport} from './parent-capacity-report.mjs';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num = n => Math.round(n).toLocaleString('ko-KR');
 const won = n => num(n) + '원';
 const man = n => {
-  const v = Math.round(n / 10000), big = Math.floor(v / 10000);
-  return big ? `${num(big)}억${v % 10000 ? ' ' + num(v % 10000) + '만' : ''}` : num(v) + '만';
+  const v = Math.round(Math.abs(n) / 10000), big = Math.floor(v / 10000);
+  return (n < 0 && v ? '−' : '') + (big ? `${num(big)}억${v % 10000 ? ' ' + num(v % 10000) + '만' : ''}` : num(v) + '만');
 };
 const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '±') + man(Math.abs(n));
 const pct = n => n.toFixed(2) + '%';
 const sum = xs => xs.reduce((a, b) => a + b, 0);
+const has = v => v !== null && v !== undefined && v !== '';
 const positive = v => Math.max(0, Number(v) || 0);
 const label = month => `${month.slice(2, 4)}년 ${Number(month.slice(5))}월`;
 const STORE = 'taejang.parent-capacity.v1';
+// 손가락이 미끄러져 생기는 값을 막는 입력 상한.
+const LIMITS = {need: 999, cap: 999, severe: 999, severeShort: 999, mildF: 999, mildM: 999, others: 9999, credit: 2000,
+  staffTotal: 999999, staffAdded: 999999, employed: 999999, shares: 1e9, issued: 1e9, limit: 100, min: 100, rate: 100};
 // 공개 고시·의결 값. 2027년 값은 최종 고시를 확인해야 한다.
 const LEVY_BASE = {2026: 1295000, 2027: 1342000};
 
@@ -32,7 +37,7 @@ const PATHS = {
   book: '<path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14"/>',
   gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', alert: '<path d="M12 4l9 16H3zM12 10v4M12 17v.5"/>',
-  up: '<path d="M12 19V5M6 11l6-6 6 6"/>', plus: '<path d="M12 5v14M5 12h14"/>', contract: '<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"/>',
+  up: '<path d="M12 19V5M6 11l6-6 6 6"/>', plus: '<path d="M12 5v14M5 12h14"/>', print: '<path d="M7 9V4h10v5M7 17H4v-7h16v7h-3M8 14h8v6H8z"/>', contract: '<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"/>',
 };
 const icon = name => `<svg class="pc-i" viewBox="0 0 24 24" aria-hidden="true">${PATHS[name]}</svg>`;
 const TABS = [['assign', '배정', 'people'], ['share', '지분', 'pie'], ['profit', '수익', 'coin'], ['second', '2호점', 'sprout'], ['guide', '설명서', 'book']];
@@ -62,7 +67,7 @@ export function fromMonthly(common, companies, project) {
 
 // 불러온 값은 아는 항목만 정해진 형식으로 받는다. 손으로 고친 파일이 계산을 흐트러뜨리지 않게 한다.
 const NUMERIC = ['severe', 'severeShort', 'mildF', 'mildM', 'others', 'credit', 'keepCredit', 'base', 'rate', 'issued',
-  'shares', 'need', 'cap', 'limit', 'min', 'staffTotal', 'employed'];
+  'shares', 'need', 'cap', 'limit', 'min', 'staffTotal', 'staffAdded', 'employed'];
 function clean(values) {
   return Object.fromEntries(Object.entries(values || {}).flatMap(([key, v]) => {
     if (key === 'name' || key === 'id') return [[key, String(v).slice(0, 40)]];
@@ -72,6 +77,25 @@ function clean(values) {
   }));
 }
 
+const whole = v => Math.max(0, Math.floor(Number(v) || 0));
+const numbers = object => Object.fromEntries(Object.entries(object || {}).map(([k, v]) => [k, whole(v)]));
+const cleanRegister = r => ({issued: whole(r.issued), shares: numbers(r.shares), hires: whole(r.hires),
+  ...(r.staff ? {staff: Object.fromEntries(Object.entries(numbers(r.staff)).filter(([k]) => ['severe', 'severeShort'].includes(k)))} : {}),
+  ...(r.credit ? {credit: whole(r.credit)} : {})});
+
+// 설정도 아는 항목과 형식만 받는다. 파일의 글자가 화면 코드에 섞이지 않게 한다.
+const SETTING_WORDS = {mode: ['min', 'keep'], capital: ['auto', 'min']};
+const SETTING_NUMBERS = ['margin', 'capital', 'ceiling', 'personMin', 'issuePrice', 'hours', 'days', 'hourly',
+  'running', 'newFixed', 'capacity', 'maxCompanies', 'lead', 'pace'];
+const cleanSettings = settings => Object.fromEntries(Object.entries(settings || {}).flatMap(([key, v]) => {
+  if (key === 'grant') return [[key, v === true]];
+  if (SETTING_WORDS[key]?.includes(v)) return [[key, v]];
+  if (!SETTING_NUMBERS.includes(key)) return [];
+  if (v === '') return [[key, '']];
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? [[key, n]] : [];
+}));
+
 export function readDoc(text) {
   const saved = JSON.parse(text);
   if (!saved || !Array.isArray(saved.added) || typeof saved.changes !== 'object' || !saved.changes) throw new Error('형식');
@@ -79,12 +103,13 @@ export function readDoc(text) {
     .map(([m, c]) => [m, Object.fromEntries([
       ...['staff', 'common'].filter(g => c?.[g]).map(g => [g, clean(c[g])]),
       ...(c?.holders ? [['holders', Object.fromEntries(Object.entries(c.holders).map(([id, v]) => [id, clean(v)]))]] : []),
+      ...(c?.register?.shares && c.register.issued > 0 ? [['register', cleanRegister(c.register)]] : []),
     ])]));
-  return {added: saved.added.map(clean), changes, settings: {...saved.settings}};
+  return {added: saved.added.map(clean), changes, settings: cleanSettings(saved.settings)};
 }
 
 const defaults = issued => ({
-  mode: 'min', margin: 2, capital: Math.max(100000000, issued * PAR), personMin: 10, issuePrice: PAR,
+  mode: 'min', margin: 2, capital: 'auto', ceiling: 20, personMin: 10, issuePrice: PAR,
   hours: 3, days: 5, hourly: '', running: '', newFixed: '', grant: true,
   capacity: '', maxCompanies: '', lead: 6, pace: 3,
 });
@@ -99,43 +124,64 @@ function monthState(base, doc, month) {
   return state;
 }
 
-function plOf(base, plan, s) {
+// 시작 자료에 있던 직원은 그 근무조건(하루 3시간·주 5일) 그대로 두고, 늘어난 사람만 설정한 시간으로 계산한다.
+function staffGroups(base, staff, heads, s, x) {
+  const [by, bm] = base.month.split('-').map(Number), first = base.staff;
+  const rows = initialStaffGroups({year: by, month: bm, severe: first.severe, mildM: first.mildM, mildF: first.mildF}).rows.map(r => [...r]);
+  const severe = Math.max(0, heads - staff.severeShort - staff.mildM - staff.mildF);
+  const added = [];
+  for (const [types, diff] of [[[0, 1], severe - first.severe], [[2], staff.mildM - first.mildM], [[3], staff.mildF - first.mildF]]) {
+    if (diff > 0) added.push([types[0], diff]);
+    let cut = -diff;
+    for (const row of [...rows].reverse()) {
+      if (cut > 0 && types.includes(row[0])) { const n = Math.min(cut, row[1]); row[1] -= n; cut -= n; }
+    }
+  }
+  const groups = [...rows.filter(r => r[1] > 0).map(([t, n]) => cohort(t, n, 5, 3, 0, x)),
+    ...added.map(([t, n]) => cohort(t, n, positive(s.days), positive(s.hours), 0, x))];
+  if (staff.severeShort) groups.push(cohort(0, staff.severeShort, 5, 2, 0, x));
+  return groups;
+}
+
+export function plOf(base, plan, s) {
   const {state, heads} = plan, {staff} = state, year = Number(state.month.slice(0, 4));
   const wage = positive(s.hourly) || minimumHourly(year) || minimumHourly(2027), early = year < 2027;
-  const x = {wage, pension: early ? 4.75 : 5, health: 3.595, care: early ? 13.14 : 13.9, employment: 1.15, accident: 1,
+  const x = {wage, pension: Math.min(6.5, 4.75 + (year - 2026) * .25), health: 3.595, care: early ? 13.14 : 13.9, employment: 1.15, accident: 1,
     welfare: 60000, material: 50000, reserve: 47500, rate0: 700000, rate1: 900000, rate2: 350000, rate3: 500000,
     baseFixed: positive(s.running), extraLabor: 0, others: staff.others, duty: dutyRate(state.month),
-    baseline: plan.demand * priceAt(state.common)};
-  const severe = Math.max(0, heads - staff.severeShort - staff.mildM - staff.mildF);
-  const [by, bm] = base.month.split('-').map(Number), first = base.staff;
-  const same = first.mildM === staff.mildM && first.mildF === staff.mildF && severe >= first.severe;
-  const rows = initialStaffGroups({year: by, month: bm, severe: same ? first.severe : severe, mildM: staff.mildM, mildF: staff.mildF}).rows;
-  if (same && severe > first.severe) rows.push([0, severe - first.severe]);
-  const groups = rows.filter(r => r[1] > 0).map(([type, n]) => cohort(type, n, positive(s.days), positive(s.hours), 0, x));
-  if (staff.severeShort) groups.push(cohort(0, staff.severeShort, 5, 2, 0, x));
-  const result = operating(x, groups), grant = s.grant ? result.budget.amount : 0;
+    baseline: plan.billable * priceAt(state.common)};
+  const result = operating(x, staffGroups(base, staff, heads, s, x)), grant = s.grant ? result.budget.amount : 0;
   const labor = result.cost - x.baseFixed;
   return {sales: x.baseline, labor, running: x.baseFixed, grant, profit: x.baseline + grant - result.cost,
+    wage, wageAssumed: !positive(s.hourly) && !minimumHourly(year),
     unit: cohort(0, 1, positive(s.days), positive(s.hours), 0, x).unit.cost};
 }
 
 export function computePlan(base, doc, month, today) {
   const issuedBase = issuedOf(base.holders, base.common.issued);
-  const s = {...defaults(issuedBase), ...doc.settings};
+  const s = {...defaults(), ...doc.settings};
   const per = positive(s.hours) * positive(s.days) * 365 >= 60 * 84 ? 2 : 1;
-  const options = {mode: s.mode, margin: Math.floor(positive(s.margin)), personMin: positive(s.personMin), per};
+  const auto = s.capital === 'auto';
+  const options = {mode: s.mode, margin: Math.floor(positive(s.margin)), personMin: positive(s.personMin), per,
+    ceiling: positive(s.ceiling)};
+  // 지금 지분으로 충분하면 새 안을 만들지 않는 경우: 자본금 '자동'이거나 그 달에 확정한 경우.
+  const confirmed = !!doc.changes[month]?.register;
   const wide = Math.max(100000, issuedBase);
-  const fixedTotal = s.capital === 'min' ? wide : Math.floor(positive(s.capital) / PAR);
-  const at = (state, over = {}) => propose(state, {...options, total: fixedTotal, ...over});
+  const at = (state, over = {}) => {
+    const total = auto || s.capital === 'min' ? Math.max(wide, issuedOf(state.holders, state.common.issued)) : Math.floor(positive(s.capital) / PAR);
+    const keepNow = auto || !!doc.changes[state.month]?.register;
+    const first = propose(state, {...options, keepNow, total, ...over});
+    // 자동·최소: 기존 주주의 주식을 옮기지 않고 신주 발행만으로 되는 발행 수를 찾는다.
+    const search = s.capital === 'min' ? !(first.plan.total === first.issued && !first.changed) : auto && first.plan.transfer > 0;
+    if (!search) return first;
+    const free = state.holders.map(h => ({...h, cap: null}));
+    const found = minimumTotal(free, {...first.options, mode: over.mode ?? s.mode, credit: first.design});
+    return found ? propose(state, {...options, keepNow, ...over, total: found}) : first;
+  };
 
   const state = monthState(base, doc, month);
-  let total = fixedTotal;
-  if (s.capital === 'min') {
-    const probe = at(state), free = state.holders.map(h => ({...h, cap: null}));
-    total = minimumTotal(free, {...probe.options, credit: probe.design}) ?? wide;
-  }
-  const main = at(state, {total});
-  const alternatives = ['min', 'keep'].map(mode => mode === s.mode ? {mode, plan: main} : {mode, plan: at(state, {mode, total})});
+  const main = at(state);
+  const alternatives = ['min', 'keep'].map(mode => mode === s.mode ? {mode, plan: main} : {mode, plan: at(state, {mode})});
 
   const lastChange = Object.keys(doc.changes).sort().pop() || base.month;
   const end = [addMonths(base.month, 12), lastChange, month].sort().pop();
@@ -145,6 +191,8 @@ export function computePlan(base, doc, month, today) {
     return {...plan, pl: plOf(base, plan, s)};
   });
   const selected = rows.find(r => r.month === month), first = rows.find(r => r.month === base.month);
+  // 같은 달에 아무것도 바꾸지 않았을 때(지금 지분·지금 인원).
+  const unchanged = plOf(base, {...main, heads: main.heads - main.hires, billable: main.nowMet}, s);
 
   // 2호점: 정해진 계획 뒤로 새 회사(1명)가 정한 간격마다 한 곳씩 들어온다고 가정해 이어 본다.
   const pace = Math.floor(positive(s.pace)), last = [lastChange, today].sort().pop();
@@ -159,14 +207,45 @@ export function computePlan(base, doc, month, today) {
   });
   const limits = {capacity: Math.floor(positive(s.capacity)), maxCompanies: Math.floor(positive(s.maxCompanies)), lead: Math.floor(positive(s.lead)), today};
   const second = {limits, rows: site, ...secondSite(site, limits), pace, last};
+  second.blocked = site.find(r => r.month >= today && r.plan && !r.plan.feasible)?.month ?? null;
   if (second.over) {
     second.begin = second.start < today ? today : second.start;
     second.assumed = second.over > last;
     second.open = [second.over, addMonths(second.begin, limits.lead)].sort().pop();
   }
-  return {base, doc, month, today, settings: s, state, main, total, alternatives, rows, selected, first, second,
-    kindOf: h => !h.parent ? 'ours' : base.holders.some(b => b.id === h.id && b.shares > 0) ? 'old' : 'new',
-    price: priceAt(state.common)};
+
+  // 확정한 달의 보고서는 확정하기 전 주주명부와 비교한다.
+  let record = null;
+  if (confirmed) {
+    const before = JSON.parse(JSON.stringify(doc));
+    delete before.changes[month].register;
+    const prior = propose(monthState(base, before, month), {...options, keepNow: true});
+    record = {rows: prior.now, issued: prior.issued, credit: prior.credit, met: prior.nowMet,
+      heads: prior.heads - prior.hires, pl: plOf(base, {...prior, heads: prior.heads - prior.hires, billable: prior.nowMet}, s)};
+  }
+
+  const price = priceAt(state.common);
+  const result = {base, doc, month, today, settings: s, state, main, total: main.plan.total, alternatives, rows, selected, first, unchanged, second,
+    confirmed, record, kindOf: h => !h.parent ? 'ours' : base.holders.some(b => b.id === h.id && b.shares > 0) ? 'old' : 'new', price};
+  result.broken = sum(state.holders.map(h => h.shares)) !== main.issued;
+  result.warnings = warnings(result);
+  return result;
+}
+
+// 화면 위 알림과 PDF의 ‘확인할 것’이 같은 목록을 쓴다.
+function warnings(vm) {
+  const {main} = vm, out = [], add = (tone, icon, text) => out.push({tone, icon, text});
+  const ceiling = positive(vm.settings.ceiling), names = rows => rows.map(r => r.name).join(' · ');
+  if (main.plan.shareReasons.length) add('bad', 'alert', main.plan.shareReasons.join(' · '));
+  else if (main.hires) add('todo', 'people', `${main.byCeiling ? `지분 상한 ${ceiling}% · ` : ''}중증 ${main.hires}명 채용 필요 (산정 ${main.credit}→${main.credit + main.hires * main.perHire}명)`);
+  if (vm.broken) add('bad', 'alert', `주주 합계 ${num(sum(vm.state.holders.map(h => h.shares)))}주 ≠ 발행 ${num(main.issued)}주`);
+  const over = main.now.filter(r => r.parent && has(r.limit ?? (ceiling || null)) && r.pct > (r.limit ?? ceiling) + 1e-9);
+  if (over.length) add('bad', 'alert', `${names(over)} 지분 상한 초과 보유`);
+  for (const r of main.now) if (r.parent && r.shares * 2 > main.issued) add('bad', 'alert', `${r.name} 지분 50% 초과`);
+  for (const r of main.plan.rows) if (r.parent && r.planned * 2 > main.plan.total) add('bad', 'alert', `${r.name} 계획 지분 50% 초과`);
+  const above = main.plan.feasible ? main.plan.rows.filter(r => r.parent && r.pct > main.ours.plan) : [];
+  if (above.length) add('todo', 'alert', `${above[0].name}${above.length > 1 ? ` 외 ${above.length - 1}곳` : ''} 지분이 우리보다 많아짐`);
+  return out;
 }
 
 // ── 그림 ───────────────────────────────────────────────────
@@ -194,10 +273,11 @@ function kpis(vm) {
   const {selected: r, first, second} = vm, base = first && first.month !== r.month ? first : null;
   const move = (value, unit) => base ? `<em>${label(base.month)}보다 ${unit(value)}</em>` : '<em>&nbsp;</em>';
   const people2 = n => (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n) + '명';
-  const siteText = second.over ? label(second.open) : second.limits.capacity || second.limits.maxCompanies ? '여유' : '한도 입력';
+  const known = second.limits.capacity || second.limits.maxCompanies;
+  const siteText = second.over ? label(second.open) : !known ? '한도 입력' : second.blocked ? '판단 불가' : '여유';
   return [['assign', 'people', '배정 인원', r.demand + '명', move(r.demand - (base?.demand ?? 0), people2)],
-    ['share', 'pie', '우리 지분', r.ours.plan.toFixed(1) + '%', `<em>지금 ${r.ours.now.toFixed(1)}%</em>`],
-    ['profit', 'coin', '월 매출', man(r.pl.sales) + '원', move(r.pl.sales - (base?.pl.sales ?? 0), signed)],
+    ['share', 'pie', '우리 지분', r.ours.now.toFixed(1) + '%', r.changed && r.plan.feasible ? `<em class="pc-to">→ 지분안 ${r.ours.plan.toFixed(1)}%</em>` : '<em>&nbsp;</em>'],
+    ['profit', 'coin', '월 매출', man(r.pl.sales) + '원', r.nowMet < r.billable ? `<em class="pc-to">지금 지분 ${man(r.nowMet * vm.price)}</em>` : move(r.pl.sales - (base?.pl.sales ?? 0), signed)],
     ['profit', 'up', '월 이익 추정', man(r.pl.profit) + '원', positive(vm.settings.running) ? move(r.pl.profit - (base?.pl.profit ?? 0), signed) : '<em>운영비 빼기 전</em>'],
     ['second', 'sprout', '2호점 출범', siteText, second.over ? `<em>${second.assumed ? `${second.pace}개월마다 1곳 가정` : second.start <= vm.today ? '지금 준비 시작' : label(second.start) + ' 준비'}</em>` : '<em>&nbsp;</em>'],
   ].map(([tab, i, name, value, note]) => `<button type="button" class="pc-kpi" data-tab="${tab}">${icon(i)}<small>${name}</small><strong>${value}</strong>${note}</button>`).join('');
@@ -206,8 +286,11 @@ function kpis(vm) {
 function companyCard(vm, h) {
   const row = vm.main.plan.rows.find(r => r.id === h.id), now = vm.main.now.find(r => r.id === h.id), kind = vm.kindOf(h);
   const need = h.need, contract = vm.main.contracts.some(c => c.id === h.id);
+  const {main} = vm, margin = Math.floor(positive(vm.settings.margin)), moved = main.plan.feasible && row.delta !== 0 && row.pct.toFixed(2) !== now.pct.toFixed(2);
+  const spare = countedOf(Math.max(0, main.credit - margin), main.now.map(x => x.shares), main.issued, main.now.map(x => x.parent))[main.now.indexOf(now)];
   const chips = [];
-  if (need > 0) chips.push(now.counted >= need ? chip('good', 'check', '지금 지분으로 충분') : chip('todo', 'pie', '지분 필요'));
+  if (need > 0) chips.push(now.counted < need ? chip('todo', 'pie', '지분 필요')
+    : spare < need ? chip('todo', 'alert', `${margin / 2 || 1}명 퇴사 시 부족`) : chip('good', 'check', '지금 지분으로 충분'));
   if (contract) chips.push(chip('todo', 'contract', `계약 ${h.cap}→${need}명`));
   return `<article class="pc-co pc-co-${kind}${need > 0 ? '' : ' pc-idle'}">
     <header><i class="pc-badge pc-k-${kind}">${icon('building')}</i><b>${esc(h.name)}</b>
@@ -216,43 +299,39 @@ function companyCard(vm, h) {
       <label><input type="number" min="0" step="1" inputmode="numeric" data-g="holders" data-id="${esc(h.id)}" data-k="need" value="${need ?? ''}" placeholder="0" aria-label="${esc(h.name)} 필요 인원"><span>명</span></label>
       <button type="button" data-bump="1" data-id="${esc(h.id)}" aria-label="${esc(h.name)} 1명 늘리기">＋</button></div>
     ${people(need || 0)}
-    <p class="pc-co-share"><span>지분</span><s>${pct(now.pct)}</s><b>${vm.main.plan.feasible ? pct(row.pct) : '–'}</b></p>
+    <p class="pc-co-share"><span>지분</span><b>${pct(now.pct)}</b>${moved ? `<em>→ ${pct(row.pct)}</em>` : ''}</p>
     <p class="pc-co-share"><span>월 매출</span><b>${man((need || 0) * vm.price)}원</b></p>
     <div class="pc-chips">${chips.join('')}</div></article>`;
 }
 
 function banner(vm) {
-  const {main} = vm, out = [];
-  if (main.plan.shareReasons.length) out.push(chip('bad', 'alert', esc(main.plan.shareReasons.join(' · '))));
-  else if (main.hires) out.push(chip('todo', 'people', `중증 ${main.hires}명 채용 필요 (산정 ${main.credit}→${main.credit + main.hires * main.perHire}명)`));
-  for (const r of main.now) if (r.parent && r.shares * 2 > main.issued) out.push(chip('bad', 'alert', `${esc(r.name)} 지분 50% 초과`));
-  for (const r of main.plan.rows) if (r.parent && r.planned * 2 > main.plan.total) out.push(chip('bad', 'alert', `${esc(r.name)} 계획 지분 50% 초과`));
-  const above = main.plan.feasible ? main.plan.rows.filter(r => r.parent && r.pct > main.ours.plan) : [];
-  if (above.length) out.push(chip('bad', 'alert', `${esc(above[0].name)}${above.length > 1 ? ` 외 ${above.length - 1}곳` : ''} 지분이 우리보다 많아짐`));
-  const farmers = main.plan.rows.filter(r => r.farmer);
-  if (farmers.length && sum(farmers.map(r => r.planned)) * 10 < main.plan.total) out.push(chip('bad', 'alert', '농업인 지분 10% 미만'));
-  const held = sum(vm.state.holders.map(h => h.shares));
-  if (held !== main.issued) out.push(chip('bad', 'alert', `주주 합계 ${num(held)}주 ≠ 발행 ${num(main.issued)}주`));
+  const out = vm.warnings.map(w => chip(w.tone, w.icon, esc(w.text)));
+  const old = Object.keys(vm.doc.changes).filter(m => m < vm.base.month);
+  if (old.length) out.push(`${chip('bad', 'alert', `${old.map(label).join(' · ')}에 바꾼 값이 새 월 자료보다 먼저 적용 중`)}<button type="button" data-act="clear-old">지난 달 변경 지우기</button>`);
   return out.length ? `<div class="pc-chips pc-banner">${out.join('')}</div>` : '';
 }
 
+// 고른 달보다 뒤에 처음 값이 생기는 후보는 그 달까지 감춘다.
+const later = (vm, h) => vm.kindOf(h) === 'new' && !h.need && !h.shares
+  && Object.entries(vm.doc.changes).some(([m, c]) => m > vm.month && c.holders?.[h.id]?.need);
+
 function assignPanel(vm) {
-  const list = kind => vm.state.holders.filter(h => vm.kindOf(h) === kind);
-  const rows = vm.main.plan.feasible ? vm.main.plan.rows : vm.main.now;
-  const pending = vm.main.plan.feasible && vm.main.nowMet < vm.main.demand;
+  const {main} = vm;
+  const list = kind => vm.state.holders.filter(h => vm.kindOf(h) === kind && !later(vm, h));
+  const pending = main.plan.feasible && main.changed;
   return `<div class="pc-two"><div>
       <h4>${icon('building')}기존 모회사</h4><div class="pc-cards">${list('old').map(h => companyCard(vm, h)).join('')}</div>
       <h4>${icon('plus')}후보 회사</h4><div class="pc-cards">${list('new').map(h => companyCard(vm, h)).join('')}
         <button type="button" class="pc-new" data-open="add">${icon('plus')}<b>후보 추가</b></button></div></div>
-    <aside class="mcd-panel">${donut(vm, rows)}${legend(vm, rows)}
-      <p class="pc-heads"><span>근로자 <b>${vm.main.heads}명</b></span><span>산정 <b>${vm.main.credit + vm.main.hires * vm.main.perHire}명</b></span></p>
-      ${pending ? `<p class="pc-now-only">지금 지분으로는 <b>${vm.main.nowMet}명</b> / ${vm.main.demand}명</p>${meter(vm.main.nowMet, vm.main.demand, 'pc-k-old')}
-      <button type="button" class="pc-main" data-tab="share">지분안 보기</button>` : vm.main.plan.feasible ? chip('good', 'check', '이 달 지분 준비 완료') : ''}</aside></div>`;
+    <aside class="mcd-panel">${donut(vm, main.now)}${legend(vm, main.now)}
+      <p class="pc-heads"><span>근로자 <b>${main.heads}명</b></span><span>산정 <b>${main.credit + main.hires * main.perHire}명</b></span></p>
+      ${main.nowMet < main.demand ? `<p class="pc-now-only">지금 지분으로는 <b>${main.nowMet}명</b> / ${main.demand}명</p>${meter(main.nowMet, main.demand, 'pc-k-old')}` : pending || !main.met ? '' : chip('good', 'check', '지금 지분으로 충분')}
+      ${pending ? `<button type="button" class="pc-main" data-tab="share">지분안 보기 · 우리 ${main.ours.plan.toFixed(1)}%</button>` : ''}</aside></div>`;
 }
 
 function sharePanel(vm) {
   const {main, settings: s} = vm, plan = main.plan;
-  const option = (key, value, name) => `<button type="button" data-set="${key}" data-value="${value}" aria-pressed="${String(s[key]) === String(value)}">${name}</button>`;
+  const option = (key, value, name) => `<button type="button" data-set="${key}" data-value="${esc(value)}" aria-pressed="${String(s[key]) === String(value)}">${esc(name)}</button>`;
   const cards = vm.alternatives.map(({mode, plan: p}) => {
     const cut = p.plan.rows.filter((r, i) => vm.kindOf(r) === 'old' && r.pct < p.now[i].pct - .005).length;
     return `<button type="button" class="pc-option" data-set="mode" data-value="${mode}" aria-pressed="${s.mode === mode}">
@@ -260,22 +339,27 @@ function sharePanel(vm) {
       <span class="pc-chips">${cut ? chip('todo', 'contract', `기존 ${cut}곳 지분율 감소 · 협의`) : chip('good', 'check', '기존사 지분율 유지')}${p.hires ? chip('todo', 'people', `채용 ${p.hires}명`) : ''}</span>`
       : chip('bad', 'alert', '불가')}</button>`;
   }).join('');
-  const custom = ![100000000, 'min'].map(String).includes(String(s.capital));
-  const changed = plan.rows.some(r => r.delta !== 0);
+  const custom = !['auto', 'min', '100000000'].includes(String(s.capital));
+  const changed = main.changed, price = positive(s.issuePrice) || PAR, ceiling = positive(s.ceiling);
   return `<div class="pc-options">${cards}</div>
     <div class="pc-choices"><span>퇴사 대비</span><div class="pc-seg">${option('margin', 0, '없음')}${option('margin', 2, '1명')}${option('margin', 4, '2명')}</div>
-      <span>자본금</span><div class="pc-seg">${option('capital', 'min', '최소')}${option('capital', 100000000, '1억')}${custom ? option('capital', s.capital, man(s.capital)) : ''}<button type="button" data-open="settings">직접</button></div>
+      <span>지분 상한</span><div class="pc-seg">${option('ceiling', 20, '20%')}${ceiling && ceiling !== 20 ? option('ceiling', ceiling, ceiling + '%') : ''}${option('ceiling', 0, '없음')}</div>
+      <span>자본금</span><div class="pc-seg">${option('capital', 'auto', '자동')}${option('capital', 'min', '최소')}${option('capital', 100000000, '1억')}${custom ? option('capital', s.capital, man(s.capital)) : ''}<button type="button" data-open="settings">직접</button></div>
       <button type="button" data-open="credits">${icon('people')}인원별 비교</button></div>
-    ${!plan.feasible ? '' : `<section class="mcd-panel"><div class="pc-scroll"><table><thead><tr><th>주주</th><th>지금</th><th class="pc-wide">변경</th><th>필요</th><th>추가 주식</th><th>납입액</th></tr></thead><tbody>${plan.rows.map((r, i) => {
+    ${!plan.feasible ? '' : `<section class="mcd-panel"><div class="pc-scroll pc-stakes"><table><thead><tr><th>주주</th><th>지금</th><th class="pc-wide">변경</th><th>필요</th><th>주식 증감</th><th>납입액</th></tr></thead><tbody>${plan.rows.map((r, i) => {
+      if (later(vm, r)) return '';
       const kind = vm.kindOf(r), now = main.now[i].pct, max = Math.max(...plan.rows.map(x => x.pct), ...main.now.map(x => x.pct));
-      return `<tr><th><button type="button" class="pc-name" data-open="company" data-id="${esc(r.id)}"><i class="pc-k-${kind}"></i>${esc(r.name)}</button></th><td>${pct(now)}</td>
+      return `<tr><th><button type="button" class="pc-name" data-open="company" data-id="${esc(r.id)}"><i class="pc-k-${kind}"></i>${esc(r.name)}</button></th><td data-label="지금">${pct(now)}</td>
         <td class="pc-wide"><div><div class="pc-bar2" title="지금 ${pct(now)} → ${pct(r.pct)}"><i class="pc-k-${kind}" style="width:${r.pct * 100 / max}%"></i><u style="left:${now * 100 / max}%"></u></div><b>${pct(r.pct)}</b></div></td>
-        <td>${r.parent ? (r.need || 0) + '명' : '–'}</td><td>${r.delta < 0 ? `<b class="pc-bad-t">양도 ${num(-r.delta)}</b>` : r.delta ? '+' + num(r.delta) : '–'}</td>
-        <td>${r.delta > 0 ? (plan.transfer ? '협의' : won(r.delta * positive(s.issuePrice))) : '–'}</td></tr>`;
+        <td data-label="필요">${r.parent ? (r.need || 0) + '명' : '–'}</td><td data-label="주식">${r.delta < 0 ? `<b class="pc-bad-t">양도 ${num(-r.delta)}</b>` : r.delta ? '+' + num(r.delta) : '–'}</td>
+        <td data-label="납입">${r.delta > 0 ? won(r.delta * price) : '–'}</td></tr>`;
     }).join('')}</tbody></table></div>
-    <div class="pc-foot"><span>자본금 <b>${man(main.issued * PAR)} → ${man(plan.total * PAR)}원</b></span><span>회사 유입 <b>${man(plan.issue * positive(s.issuePrice))}원</b></span>
+    <div class="pc-foot"><span>자본금 <b>${man(main.issued * PAR)} → ${man(plan.total * PAR)}원</b></span><span>회사 유입 <b>${man(plan.issue * price)}원</b></span>
       ${plan.transfer ? chip('todo', 'contract', `기존 주주 양도 ${num(plan.transfer)}주 동의 필요`) : ''}
-      ${changed ? `<button type="button" class="pc-main" data-act="apply">${label(vm.month)}부터 확정</button>` : chip('good', 'check', '확정된 지분입니다')}</div></section>`}
+      ${vm.confirmed ? chip('good', 'check', `${label(vm.month)} 확정됨`) : changed ? '' : chip('good', 'check', '바꿀 지분이 없습니다')}
+      <span class="pc-actions"><button type="button" data-act="report"${vm.broken ? ' disabled' : ''}>${icon('print')}PDF</button>
+      ${vm.confirmed ? '<button type="button" data-act="unapply">확정 취소</button>' : ''}
+      ${changed ? `<button type="button" class="pc-main" data-act="apply">${label(vm.month)}부터 확정${main.hires ? ` (중증 ${main.hires}명 채용 포함)` : ''}</button>` : ''}</span></div></section>`}
     <p><button type="button" data-act="add-person">${icon('plus')}개인 주주</button></p>`;
 }
 
@@ -285,7 +369,9 @@ function profitPanel(vm) {
   const max = Math.max(1, ...lines.map(l => Math.abs(l[1])));
   const top = Math.max(1, ...vm.rows.map(x => x.pl.sales));
   const parents = vm.state.holders.filter(h => h.parent && h.need > 0).sort((a, b) => b.need - a.need), most = Math.max(1, ...parents.map(h => h.need));
-  return `<div class="pc-two pc-even"><section class="mcd-panel"><h4>${icon('coin')}${label(vm.month)} 손익</h4>
+  return `<div class="pc-choices">${pl.wageAssumed ? chip('todo', 'alert', `시급 ${num(minimumHourly(2027))}원(2027년 값)으로 추정`) : ''}
+      <span class="pc-actions"><button type="button" data-act="report"${r.plan.feasible && !vm.broken ? '' : ' disabled'}>${icon('print')}PDF</button></span></div>
+    <div class="pc-two pc-even"><section class="mcd-panel"><h4>${icon('coin')}${label(vm.month)} 손익</h4>
       <div class="pc-lines">${lines.map(([name, v, before, cls]) => `<div><span>${name}</span><div class="pc-meter"><i class="${cls}" style="width:${Math.abs(v) * 100 / max}%"></i></div>
         <b>${v < 0 ? '−' : ''}${man(Math.abs(v))}</b><em>${name === '운영비' && !positive(s.running) ? '<button type="button" class="pc-link" data-open="settings">입력</button>' : before === undefined || first.month === r.month ? '' : signed(v - before)}</em></div>`).join('')}</div>
       <p class="pc-total"><span>월 이익 추정</span><strong class="${pl.profit < 0 ? 'pc-bad-t' : ''}">${pl.profit < 0 ? '−' : ''}${man(Math.abs(pl.profit))}원</strong></p>
@@ -304,6 +390,7 @@ function secondPanel(vm) {
   const known = limits.capacity || limits.maxCompanies;
   const breach = x.row && [limits.maxCompanies && x.row.companies > limits.maxCompanies ? `${x.row.companies}번째 회사` : '', limits.capacity && x.row.heads > limits.capacity ? `근로자 ${x.row.heads}명` : ''].filter(Boolean).join(' · ');
   const line = !known ? `<p class="pc-empty">${icon('sprout')}1호점 한도를 넣으면 시점이 나옵니다</p>`
+    : !x.over && x.blocked ? `<p class="pc-empty">${icon('alert')}${label(x.blocked)}부터 지분 조건이 맞지 않아 판단할 수 없음</p>`
     : !x.over ? `<p class="pc-empty">${icon('check')}${x.pace ? '3년 안에는 1호점으로 충분' : '정한 계획은 1호점으로 충분'}</p>`
     : `<ol class="pc-road"><li class="pc-on">${icon('contract')}<small>준비 시작</small><b>${x.start <= vm.today ? '지금' : label(x.begin)}</b></li>
         <li>${icon('alert')}<small>1호점 초과</small><b>${label(x.over)}</b><em>${breach}</em></li>
@@ -330,7 +417,7 @@ function guidePanel(today) {
   return step(1, '달을 고릅니다', '바꾼 값은 고른 달부터 이어집니다. 점이 있는 달은 값을 바꾼 달입니다.', `<div class="pc-months">${monthsHtml(vm)}</div>`)
     + step(2, '회사별 필요 인원만 정합니다', '＋ −를 누르면 지분·채용·매출이 함께 바뀝니다. 새 회사는 ‘후보 추가’로 넣습니다. 계약 상한 같은 세부값은 오른쪽 위 단추로 엽니다.', `<div class="pc-cards">${companyCard(vm, old)}${companyCard(vm, fresh)}</div>`)
     + step(3, '위 숫자를 봅니다', '누르면 해당 탭으로 갑니다.', `<div class="pc-kpis">${kpis(vm)}</div>`)
-    + step(4, '지분안을 고르고 확정합니다', '‘우리 지분 지키기’는 각 회사에 필요한 만큼만 나눕니다. ‘기존사 지분 유지’는 기존 지분율을 지키고 우리 몫에서 나눕니다. 확정하면 그 달부터 새 지분으로 계산합니다.', `<div class="pc-options">${sharePanel(vm).split('<div class="pc-choices">')[0].replace('<div class="pc-options">', '').replace(/<\/div>\s*$/, '')}</div>`)
+    + step(4, '지분안을 고르고 확정합니다', '자본금 ‘자동’은 지금 지분으로 충분하면 그대로 두고, 아니면 1억 원(이미 더 크면 그 금액)까지 신주를 발행하며 주식 양도가 필요하면 발행 수를 늘립니다. ‘퇴사 대비’를 고르면 그만큼 줄어도 모자라지 않아야 충분으로 봅니다. 지분 상한(기본 20%)은 새로 늘리는 지분에만 적용합니다. ‘우리 지분 지키기’는 각 회사에 필요한 만큼만 나눕니다. ‘기존사 지분 유지’는 기존 지분율을 지키고 우리 몫에서 나눕니다. 확정하면 그 달부터 새 지분과 함께 적힌 채용 인원까지 반영해 계산합니다. ‘확정 취소’로 되돌립니다. 앞 달을 다시 확정하거나 주식을 고치면 뒤 달의 확정은 지워집니다.', `<div class="pc-options">${sharePanel(vm).split('<div class="pc-choices">')[0].replace('<div class="pc-options">', '').replace(/<\/div>\s*$/, '')}</div>`)
     + step(5, '2호점 시점을 봅니다', '1호점 한도를 넘는 달에서 준비 기간을 거꾸로 셉니다. 새 회사가 들어오는 간격은 가정이라 바꿔 볼 수 있습니다.', secondPanel(vm).split('<div class="pc-choices">')[0] + '</section>')
     + `<section class="mcd-panel pc-notes"><h4>${icon('alert')}계약 전 확인</h4><ul>
       <li>인정 인원 = 산정 인원 × 지분율(소수점 버림). 중증 월 60시간 이상은 2명, 경증 남성 2명은 1명으로 셉니다. 끝수와 지배사업주(50% 초과) 처리는 공단에 확인하세요.</li>
@@ -338,6 +425,7 @@ function guidePanel(today) {
       <li>증자대금은 매출이 아닙니다. 회사 자본으로 들어옵니다.</li>
       <li>이익은 추정입니다. 인건비는 모두 주 15시간·최저시급으로 보며, 비장애 직원 급여와 임차료는 ‘기본값’의 월 운영비에 넣어야 빠집니다. 법인세는 넣지 않았습니다.</li>
       <li>장려금은 확정된 수입이 아닙니다. 2027년 부담기초액 1,342,000원은 최종 고시를 확인하세요.</li>
+      <li>PDF는 내부 검토용입니다. 우리 이익과 다른 회사 지분이 들어 있으니 후보 회사에 그대로 보내지 마세요.</li>
       <li>값은 이 브라우저에만 저장됩니다. 다른 PC로는 ‘기본값’에서 파일로 옮기세요.</li></ul></section>`;
 }
 
@@ -347,6 +435,7 @@ const monthsHtml = vm => vm.rows.map(r => `<button type="button" data-month="${r
 export function mountCapacity(root, base, options = {}) {
   const storage = options.storage === undefined ? globalThis.localStorage : options.storage;
   const key = options.key || STORE;
+  const allowed = options.allowed || (() => true);
   const today = options.today || new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Seoul'}).format(new Date()).slice(0, 7);
   const preset = () => ({...emptyDoc(), ...JSON.parse(JSON.stringify(base.preset || {})), settings: {...base.preset?.settings}});
   let doc = preset(), month = options.month || base.month, tab = 'assign', vm, dialogView = null, notice = '';
@@ -366,6 +455,15 @@ export function mountCapacity(root, base, options = {}) {
   const $ = q => view.querySelector(q), dialog = $('.pc-dialog');
   const save = () => { try { storage?.setItem(key, JSON.stringify(doc)); notice = ''; } catch { notice = '이 브라우저에 저장하지 못했습니다'; } };
   const update = change => { doc = {...setValue(base, doc, month, change), settings: doc.settings}; };
+  // 뒤 달의 확정은 옛 주주명부로 만든 것이라, 앞 달 명부가 바뀌면 지운다.
+  function dropLater() {
+    const after = Object.keys(doc.changes).filter(m => m > month && doc.changes[m].register);
+    for (const m of after) {
+      delete doc.changes[m].register;
+      if (!Object.keys(doc.changes[m]).length) delete doc.changes[m];
+    }
+    return after.length ? `${after.map(label).join(' · ')} 확정이 지워졌습니다. 다시 확정하세요` : '';
+  }
 
   const input = (group, name, title, value, attrs = 'type="number" min="0" step="1"', id = '') =>
     `<label class="mcd-field"><span>${title}</span><input data-g="${group}" data-k="${name}"${id ? ` data-id="${esc(id)}"` : ''} value="${esc(value ?? '')}" ${attrs}></label>`;
@@ -385,7 +483,7 @@ export function mountCapacity(root, base, options = {}) {
         <div class="pc-form">${input('holders', 'name', '이름', h.name, 'type="text" maxlength="40"', id)}${input('holders', 'shares', '보유 주식', h.shares, n, id)}
         ${h.parent ? input('holders', 'cap', '계약 상한 (명)', h.cap, n + ' placeholder="없음"', id) + input('holders', 'limit', '지분 상한 (%)', h.limit, p + ' placeholder="없음"', id)
           : input('holders', 'min', '최소 지분 (%)', h.min, p, id) + `<label class="pc-toggle"><input type="checkbox" data-g="holders" data-k="farmer" data-id="${esc(id)}"${h.farmer ? ' checked' : ''}>농업인</label>`}</div>
-        ${h.parent ? `<h4>${icon('people')}필요 인원 찾기</h4><div class="pc-form">${input('holders', 'staffTotal', '상시근로자 (명)', h.staffTotal, n, id)}${input('holders', 'employed', '지금 장애인 고용 (산정)', h.employed, n, id)}</div><div class="pc-suggest"></div>` : ''}
+        ${h.parent ? `<h4>${icon('people')}필요 인원 찾기</h4><div class="pc-form">${input('holders', 'staffTotal', '상시근로자 (명)', h.staffTotal, n, id)}${input('holders', 'staffAdded', '추가 상시인원 (태장 합산)', h.staffAdded, n, id)}${input('holders', 'employed', '지금 장애인 고용 (산정)', h.employed, n, id)}</div><div class="pc-suggest"></div>` : ''}
         <details><summary>삭제</summary><p>${label(month)}부터 뺍니다.${h.shares ? ` ${num(h.shares)}주를 넘겨받을 주주 <select class="pc-heir">${vm.state.holders.filter(o => o.id !== id).map(o => `<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('')}</select>` : ''}
           <button type="button" data-act="remove" data-id="${esc(id)}">삭제 확인</button></p></details>`);
     },
@@ -395,9 +493,9 @@ export function mountCapacity(root, base, options = {}) {
         ${input('staff', 'mildF', '경증 여성', staff.mildF)}${input('staff', 'mildM', '경증 남성', staff.mildM)}${input('staff', 'others', '비장애 상시근로자', staff.others)}
         ${input('common', 'credit', '산정 인원 직접 입력', common.credit || '', n + ' placeholder="자동"')}${input('common', 'base', '부담기초액 (원)', common.base)}${input('common', 'rate', '연동률 (%)', common.rate, p)}
         ${input('common', 'issued', '총 발행주식', common.issued || '', n + ' placeholder="주주 합계"')}</div><div class="pc-cert"></div>
-        <h4>모든 달 공통</h4><div class="pc-form">${input('settings', 'capital', '계획 자본금 (원)', s.capital === 'min' ? '' : s.capital, 'type="number" min="0" step="1000" placeholder="최소"')}${input('settings', 'issuePrice', '신주 1주 가격 (원)', s.issuePrice)}
+        <h4>모든 달 공통</h4><div class="pc-form">${input('settings', 'capital', '계획 자본금 (원)', ['auto', 'min'].includes(s.capital) ? '' : s.capital, 'type="number" min="0" step="1000" placeholder="자동"')}${input('settings', 'ceiling', '회사 지분 상한 (%, 0=없음)', s.ceiling, p)}${input('settings', 'issuePrice', '신주 1주 가격 (원)', s.issuePrice)}
         ${input('settings', 'personMin', '우리 지분 최소 (%)', s.personMin, p)}${input('settings', 'running', '월 운영비 (원)', s.running, n + ' placeholder="비장애 급여·임차료 등"')}
-        ${input('settings', 'hours', '하루 근무시간', s.hours, 'type="number" min="1" max="8" step="0.5"')}${input('settings', 'days', '주 근무일', s.days, 'type="number" min="1" max="6" step="1"')}
+        ${input('settings', 'hours', '신규 직원 하루 시간', s.hours, 'type="number" min="1" max="8" step="0.5"')}${input('settings', 'days', '신규 직원 주 근무일', s.days, 'type="number" min="1" max="6" step="1"')}
         ${input('settings', 'hourly', '시급 (원)', s.hourly, n + ' placeholder="그 해 최저시급"')}</div>
         <div class="pc-choices"><button type="button" data-act="clear">이 달 변경 지우기</button><button type="button" data-act="export">파일로 내보내기</button>
         <label class="pc-file">파일 불러오기<input type="file" accept="application/json,.json"></label><button type="button" data-act="reset">처음 상태로</button></div>`);
@@ -419,11 +517,13 @@ export function mountCapacity(root, base, options = {}) {
   function live() {
     const suggest = $('.pc-suggest'), cert = $('.pc-cert');
     if (suggest) {
-      const h = vm.state.holders.find(x => x.id === dialogView.id), rate = dutyRate(month), duty = Math.floor(positive(h.staffTotal) * rate / 100 + 1e-9), lack = Math.max(0, duty - positive(h.employed));
-      const common = {staff: h.staffTotal, base: vm.state.common.base, rate, minimumMonthly: (minimumHourly(Number(month.slice(0, 4))) ?? minimumHourly(2027)) * 209};
-      const saving = levy({...common, employed: positive(h.employed)}) - levy({...common, employed: positive(h.employed) + (h.need || 0)}), fee = (h.need || 0) * vm.price;
-      suggest.innerHTML = !h.staffTotal ? '' : `<div class="pc-facts"><div><small>의무 ${rate}%</small><b>${duty}명</b></div><div><small>모자란 인원</small><b>${lack}명</b></div>
-        <div><small>부담금 절감 − 용역비</small><b>${signed(saving - fee)}원/월</b></div></div>${lack !== (h.need || 0) ? `<button type="button" class="pc-main" data-act="use-need" data-id="${esc(h.id)}" data-value="${lack}">필요 인원 ${lack}명으로 적용</button>` : ''}`;
+      const h = vm.state.holders.find(x => x.id === dialogView.id), rate = dutyRate(month);
+      const staff = Math.floor(positive(h.staffTotal)), added = Math.floor(positive(h.staffAdded)), employed = positive(h.employed);
+      const {after, need: lack} = obligation(staff, added, employed, rate), total = staff + added;
+      const common = {staff: total, base: vm.state.common.base, rate, minimumMonthly: (minimumHourly(Number(month.slice(0, 4))) ?? minimumHourly(2027)) * 209};
+      const saving = levy({...common, employed}) - levy({...common, employed: employed + (h.need || 0)}), fee = (h.need || 0) * vm.price;
+      suggest.innerHTML = !staff ? '' : `<div class="pc-facts"><div><small>의무 ${rate}%</small><b>${after}명</b></div><div><small>모자란 인원</small><b>${lack}명</b></div>
+        <div><small>부담금 절감 − 용역비</small><b>${signed(saving - fee)}원/월</b></div></div>${total < 50 ? chip('todo', 'alert', '50인 미만 · 의무 없음') : lack !== (h.need || 0) ? `<button type="button" class="pc-main" data-act="use-need" data-id="${esc(h.id)}" data-value="${lack}">필요 인원 ${lack}명으로 적용</button>` : ''}`;
     }
     if (cert) {
       const {staff} = vm.state, c = certification(staff);
@@ -444,7 +544,7 @@ export function mountCapacity(root, base, options = {}) {
       button.setAttribute('aria-selected', String(on)); button.tabIndex = on ? 0 : -1;
     }
     $('.pc-panel').setAttribute('aria-labelledby', 'pc-tab-' + tab);
-    $('.pc-alert').innerHTML = tab === 'guide' ? '' : banner(vm) + (notice ? chip('bad', 'alert', notice) : '');
+    $('.pc-alert').innerHTML = (tab === 'guide' ? '' : banner(vm)) + (notice ? chip('bad', 'alert', esc(notice)) : '');
     $('.pc-panel').innerHTML = {assign: assignPanel, share: sharePanel, profit: profitPanel, second: secondPanel, guide: () => guidePanel(today)}[tab](vm);
     if (active) {
       const {g, k, id} = active.dataset;
@@ -470,27 +570,58 @@ export function mountCapacity(root, base, options = {}) {
     const {g: group, k: name, id} = event.target.dataset;
     if (!group) return;
     const raw = event.target.type === 'checkbox' ? event.target.checked : event.target.value.trim();
-    if (group === 'settings') doc.settings = {...doc.settings, [name]: name === 'capital' && raw === '' ? 'min' : raw};
+    let dropped = '';
+    if (group === 'settings') doc.settings = {...doc.settings, [name]: name === 'capital' && raw === '' ? 'auto' : raw};
     else {
       let value = raw;
       if (name !== 'name' && name !== 'farmer') {
         value = raw === '' ? (['cap', 'limit', 'need'].includes(name) ? null : 0)
           : ['rate', 'limit', 'min'].includes(name) ? positive(raw) : Math.floor(positive(raw));
+        if (value !== null) value = Math.min(value, LIMITS[name] ?? value);
       }
-      update({group, id, key: name, value});
+      if (name === 'shares' || name === 'issued') dropped = dropLater();
+      if (name === 'issued' && value > 0 && value < sum(vm.state.holders.map(h => h.shares))) return;
+      const holder = group === 'holders' && vm.state.holders.find(h => h.id === id);
+      // 나중에 넣은 개인 주주의 주식은 합산 행(없으면 가장 많이 가진 개인)에서 나눠 온다.
+      const pool = name === 'shares' && holder && !holder.parent && doc.added.some(h => h.id === id)
+        && vm.state.holders.filter(h => !h.parent && h.id !== id && !doc.added.some(x => x.id === h.id)).sort((x, y) => y.shares - x.shares)[0];
+      if (pool) {
+        value = Math.min(value, holder.shares + pool.shares);
+        update({group, id: pool.id, key: 'shares', value: pool.shares - (value - holder.shares)});
+      }
+      if (raw !== '' && typeof value === 'number' && Number(raw) !== value) event.target.value = value;
+      update({group, id, key: name, value, force: name === 'base' && value > 0});
     }
-    save(); render();
+    save(); if (dropped) notice = dropped; render();
   });
   view.addEventListener('submit', event => {
     event.preventDefault();
     const data = new FormData(event.target), name = String(data.get('name')).trim(), id = 'x' + (doc.added.length + 1) + '-' + Date.now().toString(36);
     if (!name) return;
+    if (vm.state.holders.some(h => h.name === name)) {
+      const field = event.target.elements.name;
+      field.setCustomValidity('같은 이름이 이미 있습니다');
+      field.reportValidity();
+      field.addEventListener('input', () => field.setCustomValidity(''), {once: true});
+      return;
+    }
     doc.added.push({id, name, parent: true, shares: 0, need: null, cap: null, limit: null});
-    update({group: 'holders', id, key: 'need', value: Math.max(1, Math.floor(positive(data.get('need'))))});
+    update({group: 'holders', id, key: 'need', value: Math.min(LIMITS.need, Math.max(1, Math.floor(positive(data.get('need')))))});
     save(); dialog.close(); tab = 'assign'; render();
   });
   dialog.addEventListener('close', () => { dialogView = null; dialog.replaceChildren(); });
   view.addEventListener('change', event => {
+    const {g, k} = event.target.dataset;
+    if (g === 'common' && k === 'issued') {
+      const held = sum(vm.state.holders.map(h => h.shares)), value = Number(event.target.value);
+      if (value > 0 && value < held) {
+        event.target.setCustomValidity(`주주 합계 ${num(held)}주 이상이어야 합니다`);
+        event.target.reportValidity();
+        event.target.setCustomValidity('');
+        event.target.value = vm.state.common.issued || '';
+      }
+      return;
+    }
     if (event.target.type !== 'file' || !event.target.files[0]) return;
     event.target.files[0].text().then(text => { doc = readDoc(text); save(); dialog.close(); render(); })
       .catch(() => { notice = '불러올 수 없는 파일입니다'; dialog.close(); render(); });
@@ -502,42 +633,68 @@ export function mountCapacity(root, base, options = {}) {
     render(); $('#pc-tab-' + tab).focus();
   });
   view.addEventListener('click', event => {
-    if (event.target === dialog) return dialog.close();
+    if (event.target === dialog) {
+      // 팝업 안쪽 여백은 닫지 않고 바깥만 닫는다.
+      const box = dialog.getBoundingClientRect(), {clientX: x, clientY: y} = event;
+      if (x < box.left || x > box.right || y < box.top || y > box.bottom) dialog.close();
+      return;
+    }
     const target = event.target.closest('button');
     if (!target || target.closest('form')) return;
     const {tab: chosen, month: at, open: name, id, bump, set, value, act} = target.dataset;
     if (name) return open(name, id);
     if (act === 'close') return dialog.close();
-    if (chosen) tab = chosen;
-    else if (at) month = at;
+    if (act === 'report') {
+      if (allowed() && vm.main.plan.feasible && !vm.broken) showReport(view, vm, allowed);
+      return;
+    }
+    if (chosen) { tab = chosen; notice = ''; }
+    else if (at) { month = at; notice = ''; }
     else if (bump) {
       const h = vm.state.holders.find(x => x.id === id);
       update({group: 'holders', id, key: 'need', value: Math.max(0, (h.need || 0) + Number(bump))});
       save();
     } else if (set) {
-      doc.settings = {...doc.settings, [set]: set === 'mode' || value === 'min' ? value : Number(value)};
+      doc.settings = {...doc.settings, [set]: set === 'mode' || value === 'min' || value === 'auto' ? value : Number(value)};
       save();
     } else if (act === 'apply') {
-      const {plan} = vm.main;
+      const {plan, hires, perHire, credit} = vm.main;
       if (!plan.feasible) return;
-      for (const row of plan.rows) update({group: 'holders', id: row.id, key: 'shares', value: row.planned});
-      update({group: 'common', key: 'issued', value: plan.total});
+      const after = Object.keys(doc.changes).filter(m => m > month && doc.changes[m].register);
+      if (after.length && !window.confirm(`${after.map(label).join(' · ')}에 확정한 지분은 지워집니다. 계속할까요?`)) return;
+      const dropped = dropLater();
+      const register = {issued: plan.total, shares: Object.fromEntries(plan.rows.map(r => [r.id, r.planned])), hires};
+      if (hires) {
+        const kind = perHire === 2 ? 'severe' : 'severeShort';
+        register.staff = {[kind]: vm.state.staff[kind] + hires};
+        if (vm.state.common.credit > 0) register.credit = credit + hires * perHire;
+      }
+      doc.changes[month] = {...doc.changes[month], register};
+      save(); if (dropped) notice = dropped;
+    } else if (act === 'unapply') {
+      delete doc.changes[month]?.register;
+      if (doc.changes[month] && !Object.keys(doc.changes[month]).length) delete doc.changes[month];
       save();
     } else if (act === 'use-need') {
       update({group: 'holders', id, key: 'need', value: Number(value)});
       save();
     } else if (act === 'add-person') {
       const person = 'p' + (doc.added.length + 1) + '-' + Date.now().toString(36);
-      doc.added.push({id: person, name: '개인 주주', parent: false, shares: 0, min: 0, farmer: false});
+      doc.added.push({id: person, name: `개인 주주 ${doc.added.filter(h => h.parent === false).length + 1}`, parent: false, shares: 0, min: 0, farmer: false});
       save(); render(); return open('company', person);
     } else if (act === 'remove') {
       const leaving = vm.state.holders.find(h => h.id === id), heir = vm.state.holders.find(h => h.id === $('.pc-heir')?.value);
       if (leaving.shares && !heir) return;
+      const dropped = leaving.shares ? dropLater() : '';
       if (leaving.shares) update({group: 'holders', id: heir.id, key: 'shares', value: heir.shares + leaving.shares});
       update({group: 'holders', id, key: 'shares', value: 0});
       update({group: 'holders', id, key: 'gone', value: true});
-      save(); dialog.close();
+      save(); if (dropped) notice = dropped; dialog.close();
     } else if (act === 'clear') { delete doc.changes[month]; save(); dialog.close(); }
+    else if (act === 'clear-old') {
+      for (const m of Object.keys(doc.changes)) if (m < base.month) delete doc.changes[m];
+      save();
+    }
     else if (act === 'reset') {
       if (!window.confirm('저장한 변경을 모두 지우고 처음 상태로 돌아갈까요?')) return;
       doc = preset();
