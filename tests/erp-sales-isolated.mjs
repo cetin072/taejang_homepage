@@ -391,24 +391,80 @@ try {
  const documentMonth=(month,confirmed)=>db.raw(`insert into public.monthly_client_document_sets(year,month,status,payload,calculation_snapshot,created_by,updated_by,confirmed_by,confirmed_at)
   values(2098,${month},'${confirmed?'confirmed':'draft'}','${payload}',${confirmed?`'${JSON.stringify(rows)}'`:'null'},'${OPS}','${OPS}',${confirmed?`'${OPS}',now()`:'null,null'});`);
  const billArgs=(month,preview)=>({p_year:2098,p_month:month,p_expected_revision:1,p_preview:preview});
- const bill=(month,preview=false,actor=OPS)=>db.rpc('erp_sales_bill_document_month',billArgs(month,preview),{actor});
+ const preview=month=>db.rpc('erp_sales_bill_document_month',billArgs(month,true));
+ const candidates=rows=>rows.filter(r=>r.status==='ready').map(r=>r.candidate);
+ const bill=(month,expected,actor=OPS)=>db.rpc('erp_sales_bill_document_month',{
+  ...billArgs(month,false),p_expected_candidates:expected
+ },{actor});
  const statuses=result=>Object.fromEntries(result.map(r=>[r.company_id,r.status]));
- documentMonth(3,true);documentMonth(4,false);documentMonth(5,true);documentMonth(6,true);
+ documentMonth(2,true);documentMonth(3,true);documentMonth(4,false);documentMonth(5,true);documentMonth(6,true);
  const count=()=>db.raw("select count(*) from public.erp_sales_transactions where sales_month between '2098-01-01' and '2098-12-01';");
- check(JSON.stringify(statuses(bill(3,true)))===JSON.stringify({beomhan:'ready',samhyeon:'no_party'})&&count()==='0',
+ const serviceContract=(party,title)=>save('contract',{title,party_id:party.id,item_id:service.id,starts_on:'2098-01-01',
+  ends_on:'2098-12-31',monthly_supply:100000,monthly_tax:10000,tax_class:'taxable',billing_basis:'Synthetic monthly',status:'active'});
+ const partyFor=(name,business,company)=>save('party',{name,kind:'company',business_number:business,
+  relationships:['customer'],document_company_id:company});
+ const originalContract=serviceContract(customer,'Synthetic existing documented service');
+ const oldPreview=preview(3);
+ check(JSON.stringify(statuses(oldPreview))===JSON.stringify({beomhan:'ready',samhyeon:'no_party'})&&count()==='0',
   'preview creates nothing and disabled companies are excluded');
- reject(()=>bill(3,false,WORKER),/ERP_FORBIDDEN/);
- reject(()=>bill(4),/MONTH_NOT_CONFIRMED/);
- reject(()=>db.rpc('erp_sales_bill_document_month',{...billArgs(3,false),p_expected_revision:2}),/REVISION_CONFLICT/);
- check(statuses(bill(3)).beomhan==='created','confirmed month is billed');
- check(db.raw("select status||':'||total_amount||':'||sales_date from public.erp_sales_transactions where sales_month='2098-03-01';")==='confirmed:5982900:2098-03-31',
-  'confirmed document amounts become a confirmed month-end service sale');
- check(statuses(bill(3)).beomhan==='exists'&&count()==='1','billing the same month twice keeps one sale');
- bill(5);
- check(db.raw("select count(*) from public.erp_sales_contracts where title='월간 용역 서류 연동 2098';")==='1','one linked contract per company per year');
+ check(oldPreview[0].party_name===customer.name&&oldPreview[0].business_number===customer.business_number
+  &&oldPreview[0].contract_title===originalContract.title&&oldPreview[0].supply===5439000
+  &&oldPreview[0].vat===543900&&oldPreview[0].total===5982900,'preview identifies the actual customer, contract and exact amount breakdown');
+ reject(()=>bill(3,candidates(oldPreview),WORKER),/ERP_FORBIDDEN/);
+ reject(()=>bill(4,[]),/MONTH_NOT_CONFIRMED/);
+ reject(()=>db.rpc('erp_sales_bill_document_month',{...billArgs(3,false),p_expected_revision:2,p_expected_candidates:[]}),/REVISION_CONFLICT/);
+ reject(()=>db.rpc('erp_sales_bill_document_month',billArgs(3,false)),/ERP_BILL_PREVIEW_CHANGED/);
+ const otherCustomer=partyFor('Synthetic Company B','3333333333','samhyeon');
+ assign(otherCustomer,agentA,'management','2098-01-01');
+ check(statuses(preview(3)).samhyeon==='no_contract','billing requires an existing covering contract and does not make one');
+ serviceContract(otherCustomer,'Synthetic Company B existing service');
+ reject(()=>bill(3,candidates(oldPreview)),/ERP_BILL_PREVIEW_CHANGED/);
+ check(count()==='0','a newly eligible company invalidates the whole earlier preview without creating any sales');
+ const reviewed=candidates(preview(3));
+ check(JSON.stringify(statuses(bill(3,reviewed)))===JSON.stringify({beomhan:'created',samhyeon:'created'}),
+  'approval creates only the reviewed companies for a confirmed month');
+ const documentSale=db.rpc('erp_sales_get_contract_month',{p_contract_id:originalContract.id,p_month:'2098-03-01'});
+ check(documentSale.status==='confirmed'&&documentSale.sales_date==='2098-03-31'
+  &&documentSale.supply_amount===5439000&&documentSale.tax_amount===543900&&documentSale.total_amount===5982900,
+  'confirmed document amounts become a confirmed month-end sale on the actual contract');
+ check(db.rpc('erp_sales_get_receipts',{p_sale_id:documentSale.id}).balance===5982900,
+  'the generated sale appears in the existing receipt ledger');
+ reject(()=>bill(3,reviewed),/ERP_BILL_PREVIEW_CHANGED/);
+ check(statuses(bill(3,candidates(preview(3)))).beomhan==='exists'&&count()==='2',
+  'retry and fresh checks keep exactly one sale per reviewed company');
+ bill(2,candidates(preview(2)));
+ check(db.rpc('erp_sales_get_contract_month',{p_contract_id:originalContract.id,p_month:'2098-02-01'}).status==='confirmed'
+  &&db.raw("select count(*) from public.erp_sales_contracts where starts_on between '2098-01-01' and '2098-12-31';")==='2',
+  'billing February after March reuses the same registered contract without adding contracts');
+ const ordinaryDraft=db.rpc('erp_sales_generate_month',{p_contract_id:originalContract.id,p_month:'2098-05-01'});
+ check(ordinaryDraft.total_amount===110000&&statuses(preview(5)).beomhan==='mismatch',
+  'ordinary sales keep their existing contract terms and conflicting document amounts are flagged');
  db.raw("update public.monthly_client_document_sets set calculation_snapshot=jsonb_set(calculation_snapshot,'{0,totalAmount}','1') where year=2098 and month=3;");
- check(statuses(bill(3)).beomhan==='mismatch','a changed document amount is reported, never rebilled');
- save('contract',{title:'Synthetic manual contract',party_id:customer.id,item_id:service.id,starts_on:'2098-06-01',ends_on:'2098-06-30',monthly_supply:1,monthly_tax:0,tax_class:'taxable',billing_basis:'manual',status:'active'});
- check(statuses(bill(6)).beomhan==='manual_contract','a separate contract for the month is never double billed');
+ check(statuses(preview(3)).beomhan==='mismatch','a changed document amount is reported, never rebilled');
+ const juneCandidates=candidates(preview(6));
+ serviceContract(customer,'Synthetic second covering contract');
+ reject(()=>bill(6,juneCandidates),/ERP_BILL_PREVIEW_CHANGED/);
+ check(statuses(preview(6)).beomhan==='ambiguous_contract','two covering contracts require review before billing');
+ const secondContract=db.raw(`select id from public.erp_sales_contracts where party_id='${otherCustomer.id}';`);
+ db.raw(`update public.erp_sales_contracts set ends_on='2098-06-17',revision=revision+1 where id='${secondContract}';`);
+ const partial=preview(6);
+ check(partial.find(r=>r.status==='ready')?.sales_date==='2098-06-17','preview supports a contract ending during the month');
+ bill(6,candidates(partial));
+ const partialSale=db.rpc('erp_sales_get_contract_month',{p_contract_id:secondContract,p_month:'2098-06-01'});
+ check(partialSale.sales_date==='2098-06-17'&&partialSale.agent_id===agentA.id,
+  'partial-month billing uses the contract end date and that date’s manager like ordinary monthly generation');
+ db.raw("update public.erp_sales_parties set document_company_id=null where document_company_id='beomhan';");
+ const relinked=partyFor('Synthetic Replacement Customer','4444444444','beomhan');
+ serviceContract(relinked,'Synthetic replacement covering contract');
+ check(statuses(preview(3)).beomhan==='link_changed','changing a document company link cannot create a second charge');
+
+ const deadline=(month,actor=OPS)=>db.rpc('erp_sales_invoice_deadline',{p_month:month},{actor});
+ check(deadline('2027-09-01')==='2027-10-12','deadline skips the Sunday and approved Hangul Day substitute holiday');
+ check(deadline('2027-06-01')==='2027-07-12','deadline skips the Saturday and Sunday');
+ check(deadline('2027-12-01')==='2028-01-10','deadline moves to the correct next year');
+ db.raw("insert into public.payroll_holidays(holiday_date,holiday_name,source_kind) values('2027-10-12','Synthetic internal day','manual_override');");
+ check(deadline('2027-09-01')==='2027-10-12','internal overrides do not move the legal deadline');
+ reject(()=>deadline('2027-09-01',WORKER),/ERP_FORBIDDEN/);
+ reject(()=>deadline('2027-09-02'),/ERP_INVALID_MONTH/);
  console.log(`ERP isolated PostgreSQL17: ${passed} assertions PASS`);
 }finally{db.stop();}

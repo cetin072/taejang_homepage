@@ -5,8 +5,8 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
 export const erpUpdates = Object.freeze([
   {
     key:'20261226-monthly-billing', date:'2026-12-26', title:'월간 서류 확정액으로 청구 만들기', roles:['operations_manager'],
-    summary:'확정한 월의 ‘회사별 발송·청구’에서 ‘이번 달 청구 만들기’를 누르면, 서류 금액 그대로 거래처별 용역 매출이 확정 등록됩니다. 누르기 전에 금액을 확인하는 창이 뜨고, 이미 등록된 거래처는 다시 만들지 않습니다. 발행 기한(다음 달 10일)도 함께 표시됩니다.',
-    menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류', action:'처음 한 번은 거래처를 사업자번호와 함께 등록하고 서류의 회사와 연결해 주세요. 확정 등록한 매출은 수정할 수 없으니 금액을 확인한 뒤 누르세요.'
+    summary:'확정한 월의 ‘회사별 발송·수금 현황’에서 ‘이번 달 청구 만들기’를 누르면, 확인 창에 표시된 거래처·용역 계약·금액으로 매출이 확정 등록됩니다. 이미 등록한 매출은 다시 만들지 않습니다. 4차에서 공휴일을 반영한 세금계산서 발급 기한도 확인할 수 있습니다.',
+    menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류', action:'해당 회사의 4차에서 사업자번호가 있는 거래처를 연결하고 유효한 용역 계약을 등록하세요. 확정 전에 거래처와 금액을 검토하세요. 세금계산서는 홈택스에서 직접 발급하고 4차에서 발급일을 기록하세요.'
   },
   {
     key:'20261226-2027-rollover-p0', date:'2026-12-26', title:'2027년 부담기초액 자동 반영과 확정 해제 확인', roles:['operations_manager'],

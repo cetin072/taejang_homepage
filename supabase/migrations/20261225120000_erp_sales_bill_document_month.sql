@@ -1,87 +1,197 @@
--- 확정한 월간 용역 서류의 금액으로 회사별 용역 매출을 만들고 확정한다.
--- 금액은 서버의 확정 계산값만 사용한다. 기존 저장·확정 함수를 그대로 거치고,
--- 연동 품목과 연동 계약(첫 청구 월~연말)은 없을 때만 만든다. 시작일을 앞당기면 모회사 신규 판정이 틀어진다. 확정 매출은 고칠 수 없으므로 p_preview 로 먼저 확인한다.
+-- Bill the confirmed document amounts against an existing customer and service agreement.
 begin;
 
-create function public.erp_sales_bill_document_month(p_year integer,p_month integer,p_expected_revision integer,p_preview boolean default true)
+create function public.erp_sales_bill_document_month(
+  p_year integer, p_month integer, p_expected_revision integer,
+  p_preview boolean default true, p_expected_candidates jsonb default null
+)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare
   doc public.monthly_client_document_sets%rowtype;
-  v_start date; v_end date;
-  v_item uuid; v_contract uuid; v_party public.erp_sales_parties;
-  v_calc jsonb; v_sale jsonb; v_existing public.erp_sales_transactions;
-  v_rows jsonb := '[]'::jsonb; v_status text; v_total numeric;
+  v_month date;
+  v_month_end date;
+  v_preview boolean := coalesce(p_preview, true);
+  v_company_id text;
+  v_request_key uuid;
+  v_agent_id uuid;
+  v_sale_date date;
+  v_party public.erp_sales_parties%rowtype;
+  v_existing public.erp_sales_transactions%rowtype;
+  v_contract record;
+  v_calc jsonb;
+  v_sale jsonb;
+  v_row jsonb;
+  v_candidate jsonb;
+  v_rows jsonb := '[]'::jsonb;
+  v_candidates jsonb := '[]'::jsonb;
+  v_result jsonb := '[]'::jsonb;
+  v_status text;
 begin
   perform private.erp_sales_guard('read');
-  if not coalesce(p_preview,true) then
+  if not v_preview then
     perform private.erp_sales_guard('write');
     perform private.erp_sales_guard('confirm');
+    if jsonb_typeof(p_expected_candidates) is distinct from 'array' then
+      raise exception using errcode='55000',message='ERP_BILL_PREVIEW_CHANGED';
+    end if;
   end if;
-  if not public.private_actor_can('monthly_client_documents.manage') then raise exception using errcode='42501',message='FORBIDDEN'; end if;
-  select * into doc from public.monthly_client_document_sets where year=p_year and month=p_month for share;
-  if not found or doc.status<>'confirmed' then raise exception using errcode='55000',message='MONTH_NOT_CONFIRMED'; end if;
-  if doc.revision is distinct from p_expected_revision then raise exception using errcode='40001',message='REVISION_CONFLICT'; end if;
-  v_start := make_date(p_year,p_month,1);
-  v_end := (v_start + interval '1 month' - interval '1 day')::date;
-  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('erp-bill-documents:'||v_start,0));
-  select id into v_item from public.erp_sales_items where organization_key='taejang' and code='LINKED-SERVICE';
+  if public.private_actor_can('monthly_client_documents.manage') is not true then
+    raise exception using errcode='42501',message='FORBIDDEN';
+  end if;
+  select * into doc from public.monthly_client_document_sets
+  where year=p_year and month=p_month for share;
+  if not found or doc.status<>'confirmed' then
+    raise exception using errcode='55000',message='MONTH_NOT_CONFIRMED';
+  end if;
+  if doc.revision is distinct from p_expected_revision then
+    raise exception using errcode='40001',message='REVISION_CONFLICT';
+  end if;
+  v_month := make_date(p_year,p_month,1);
+  v_month_end := (v_month + interval '1 month' - interval '1 day')::date;
+
+  if not v_preview then
+    -- The ordinary month generator locks the contract before the period.
+    perform c.id
+    from public.erp_sales_contracts c
+      join public.erp_sales_parties p on p.id=c.party_id
+      join public.erp_sales_items i on i.id=c.item_id
+    where c.organization_key='taejang' and p.organization_key='taejang' and i.organization_key='taejang'
+      and c.status='active' and c.tax_class='taxable' and c.starts_on<=v_month_end and c.ends_on>=v_month
+      and p.active and 'customer'=any(p.relationships) and i.active and i.kind='service'
+      and exists(select 1 from jsonb_array_elements(doc.payload->'companies') company
+                 where company->>'id'=p.document_company_id and company->>'enabled'='true')
+    order by c.id for share of c,p,i;
+    perform private.erp_sales_lock_period(v_month);
+  end if;
+  if private.erp_sales_month_is_closed(v_month) then
+    raise exception using errcode='55000',message='ERP_PERIOD_CLOSED';
+  end if;
 
   for v_calc in
     select c from jsonb_array_elements(doc.calculation_snapshot) c
     where exists(select 1 from jsonb_array_elements(doc.payload->'companies') p
                  where p->>'id'=c->>'companyId' and p->>'enabled'='true')
+    order by c->>'companyId'
   loop
-    v_total := (v_calc->>'totalAmount')::numeric;
-    v_party := null; v_existing := null; v_contract := null;
+    v_company_id := v_calc->>'companyId';
+    -- A document/company charge keeps its identity when the ERP customer link changes.
+    v_request_key := md5('erp-document-billing:'||doc.id||':'||v_company_id)::uuid;
+    v_row := jsonb_build_object('company_id',v_company_id,'supply',(v_calc->>'supplyAmount')::numeric,
+      'vat',(v_calc->>'vatAmount')::numeric,'total',(v_calc->>'totalAmount')::numeric);
     select * into v_party from public.erp_sales_parties
-      where organization_key='taejang' and document_company_id=v_calc->>'companyId'
-        and active and 'customer'=any(relationships);
-    if v_party.id is not null then
-      select * into v_existing from public.erp_sales_transactions
-        where organization_key='taejang' and kind='service' and party_id=v_party.id and sales_month=v_start
-        order by (status='confirmed') desc limit 1;
-    end if;
+    where organization_key='taejang' and document_company_id=v_company_id
+      and active and 'customer'=any(relationships);
+    select * into v_existing from public.erp_sales_transactions
+    where organization_key='taejang' and request_key=v_request_key;
 
-    if v_total=0 then v_status := 'zero';
-    elsif v_party.id is null then v_status := 'no_party';
-    elsif v_existing.id is not null then
-      v_status := case when v_existing.total_amount<>v_total then 'mismatch'
-                       when v_existing.status<>'confirmed' then 'draft' else 'exists' end;
-    elsif exists(select 1 from public.erp_sales_contracts where party_id=v_party.id and status='active'
-                   and starts_on<=v_end and ends_on>=v_start and item_id is distinct from v_item) then
-      v_status := 'manual_contract';
-    elsif coalesce(p_preview,true) then v_status := 'ready';
+    if (v_row->>'total')::numeric=0 then
+      v_status := 'zero';
+    elsif v_existing.id is not null and v_existing.party_id is distinct from v_party.id then
+      v_status := 'link_changed';
+    elsif v_party.id is null then
+      v_status := 'no_party';
+    elsif (select count(*) from public.erp_sales_transactions s
+           where s.organization_key='taejang' and s.kind='service'
+             and s.party_id=v_party.id and s.sales_month=v_month)>1 then
+      v_status := 'ambiguous_sale';
     else
-      if v_item is null then
-        insert into public.erp_sales_items(code,name,kind,unit,tax_class,created_by,updated_by)
-          values('LINKED-SERVICE','장애인 연계고용 도급 용역','service','명','taxable',auth.uid(),auth.uid())
-          returning id into v_item;
+      if v_existing.id is null then
+        select * into v_existing from public.erp_sales_transactions
+        where organization_key='taejang' and kind='service' and party_id=v_party.id and sales_month=v_month;
       end if;
-      select id into v_contract from public.erp_sales_contracts
-        where party_id=v_party.id and item_id=v_item and status='active' and starts_on<=v_start and ends_on>=v_end
-        order by starts_on desc limit 1;
-      if v_contract is null then
-        insert into public.erp_sales_contracts(party_id,item_id,title,starts_on,ends_on,monthly_supply,monthly_tax,tax_class,billing_basis,status,memo,created_by,updated_by)
-          values(v_party.id,v_item,'월간 용역 서류 연동 '||p_year,v_start,make_date(p_year,12,31),
-            (v_calc->>'supplyAmount')::numeric,(v_calc->>'vatAmount')::numeric,'taxable','확정 월간 용역 서류의 인원 × 단가','active',
-            '금액은 월마다 서류에서 가져옵니다. 월 매출은 월간 용역 서류 화면의 청구 만들기를 사용하세요.',auth.uid(),auth.uid())
-          returning id into v_contract;
+      if v_existing.id is not null then
+        v_status := case
+          when (v_existing.supply_amount,v_existing.tax_amount,v_existing.total_amount) is distinct from
+               ((v_row->>'supply')::numeric,(v_row->>'vat')::numeric,(v_row->>'total')::numeric) then 'mismatch'
+          when v_existing.status='draft' then 'draft'
+          else 'exists' end;
+      else
+        select c.id,c.title,c.revision,c.starts_on,c.ends_on,c.item_id,i.revision as item_revision,count(*) over() as eligible
+          into v_contract
+        from public.erp_sales_contracts c join public.erp_sales_items i on i.id=c.item_id
+        where c.organization_key='taejang' and c.party_id=v_party.id and c.status='active'
+          and c.tax_class='taxable' and c.starts_on<=v_month_end and c.ends_on>=v_month
+          and i.organization_key='taejang' and i.active and i.kind='service'
+        order by c.id limit 1;
+        if not found then
+          v_status := 'no_contract';
+        elsif v_contract.eligible>1 then
+          v_status := 'ambiguous_contract';
+        else
+          v_status := 'ready';
+          v_sale_date := least(v_month_end,v_contract.ends_on);
+          select a.agent_id into v_agent_id from public.erp_sales_assignments a
+          where a.party_id=v_party.id and a.relationship='management' and a.starts_on<=v_sale_date
+            and (a.ends_on is null or a.ends_on>v_sale_date)
+          order by a.starts_on desc limit 1;
+          v_candidate := jsonb_build_object('company_id',v_company_id,'party_id',v_party.id,
+            'party_revision',v_party.revision,'contract_id',v_contract.id,'contract_revision',v_contract.revision,
+            'item_id',v_contract.item_id,'item_revision',v_contract.item_revision,
+            'agent_id',v_agent_id,'order_date',greatest(v_month,v_contract.starts_on),'sales_date',v_sale_date,
+            'quantity',(v_calc->>'appliedHeadcount')::numeric,'unit_price',(v_calc->>'unitPrice')::numeric,
+            'supply',v_row->'supply','vat',v_row->'vat','total',v_row->'total');
+          v_candidates := v_candidates || jsonb_build_array(v_candidate);
+          v_row := v_row || jsonb_build_object('candidate',v_candidate,'sales_date',v_sale_date,'party_name',v_party.name,
+            'business_number',v_party.business_number,'contract_title',v_contract.title);
+        end if;
       end if;
-      v_sale := public.erp_sales_save(jsonb_build_object('kind','service','party_id',v_party.id,'contract_id',v_contract,
-        'sales_month',v_start,'order_date',v_start,'sales_date',v_end,
-        'commission',jsonb_build_object('kind','none','value',0,'settlement_rule','after_full_payment'),
-        'lines',jsonb_build_array(jsonb_build_object('item_id',v_item,'quantity',(v_calc->>'appliedHeadcount')::numeric,
-          'unit_price',(v_calc->>'unitPrice')::numeric,'tax_class','taxable','tax_amount',(v_calc->>'vatAmount')::numeric))));
-      if (v_sale->>'total_amount')::numeric<>v_total then raise exception 'ERP_BILL_AMOUNT_MISMATCH'; end if;
-      perform public.erp_sales_confirm((v_sale->>'id')::uuid,(v_sale->>'revision')::integer);
-      v_status := 'created';
     end if;
-    v_rows := v_rows || jsonb_build_array(jsonb_build_object('company_id',v_calc->>'companyId','status',v_status,'total',v_total));
+    v_rows := v_rows || jsonb_build_array(v_row || jsonb_build_object('status',v_status));
   end loop;
-  return v_rows;
+
+  if v_preview then return v_rows; end if;
+  if p_expected_candidates is distinct from v_candidates then
+    raise exception using errcode='55000',message='ERP_BILL_PREVIEW_CHANGED';
+  end if;
+
+  for v_row in select value from jsonb_array_elements(v_rows) loop
+    if v_row->>'status'='ready' then
+      v_candidate := v_row->'candidate';
+      v_request_key := md5('erp-document-billing:'||doc.id||':'||(v_candidate->>'company_id'))::uuid;
+      v_sale := public.erp_sales_save(jsonb_build_object('request_key',v_request_key,
+        'kind','service','party_id',v_candidate->'party_id','contract_id',v_candidate->'contract_id',
+        'sales_month',v_month,'agent_id',v_candidate->'agent_id',
+        'order_date',v_candidate->'order_date','sales_date',v_candidate->'sales_date',
+        'commission',jsonb_build_object('kind','none','value',0,'settlement_rule','after_full_payment'),
+        'lines',jsonb_build_array(jsonb_build_object('item_id',v_candidate->'item_id',
+          'quantity',v_candidate->'quantity','unit_price',v_candidate->'unit_price',
+          'tax_class','taxable','tax_amount',v_candidate->'vat'))));
+      if (v_sale->'supply_amount',v_sale->'tax_amount',v_sale->'total_amount') is distinct from
+         (v_candidate->'supply',v_candidate->'vat',v_candidate->'total') then
+        raise exception 'ERP_BILL_AMOUNT_MISMATCH';
+      end if;
+      perform public.erp_sales_confirm((v_sale->>'id')::uuid,(v_sale->>'revision')::integer);
+      v_row := jsonb_set(v_row-'candidate','{status}','"created"');
+    end if;
+    v_result := v_result || jsonb_build_array(v_row);
+  end loop;
+  return v_result;
 end $$;
 
-revoke all on function public.erp_sales_bill_document_month(integer,integer,integer,boolean) from public,anon,authenticated;
-grant execute on function public.erp_sales_bill_document_month(integer,integer,integer,boolean) to authenticated;
+-- Monthly aggregate invoices are due the next business day if the 10th is a holiday.
+create function public.erp_sales_invoice_deadline(p_month date)
+returns date language plpgsql stable security definer set search_path='' as $$
+declare v_deadline date;
+begin
+  perform private.erp_sales_guard('read');
+  if public.private_actor_can('monthly_client_documents.manage') is not true then
+    raise exception using errcode='42501',message='FORBIDDEN';
+  end if;
+  if p_month is null or not isfinite(p_month) or extract(day from p_month)<>1 then
+    raise exception using errcode='22023',message='ERP_INVALID_MONTH';
+  end if;
+  v_deadline := (p_month + interval '1 month')::date+9;
+  while extract(isodow from v_deadline) in (6,7) or exists(
+    select 1 from public.payroll_holidays h where h.holiday_date=v_deadline and h.source_kind='approved_calendar'
+  ) loop
+    v_deadline := v_deadline+1;
+  end loop;
+  return v_deadline;
+end $$;
+
+revoke all on function public.erp_sales_bill_document_month(integer,integer,integer,boolean,jsonb),
+  public.erp_sales_invoice_deadline(date) from public,anon,authenticated;
+grant execute on function public.erp_sales_bill_document_month(integer,integer,integer,boolean,jsonb),
+  public.erp_sales_invoice_deadline(date) to authenticated;
 
 commit;
