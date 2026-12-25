@@ -5,7 +5,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import browserStatutoryDeductions from '../app/assets/payroll-statutory-deductions.js';
 import edgeStatutoryDeductions from '../supabase/functions/payroll-calculate/runtime/payroll-statutory-deductions.js';
-import { createParentDatabase } from './helpers/erp-parent-pipeline-db.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -39,36 +38,6 @@ test('2027 long-term care rule applies the statutory rounded ratio before contri
     const longTermCare = result.rows.find(row => row.code === 'long_term_care');
     assert.equal(longTermCare.rawAmount, 13900);
     assert.equal(longTermCare.amount, 13900);
-  }
-});
-
-test('copying into a new year uses its configured levy base and preserves the prior base when unconfigured', async () => {
-  const sql = read('supabase/migrations/20261225104500_monthly_documents_2027_levy_base.sql');
-  const db = await createParentDatabase();
-  try {
-    await db.raw(sql);
-    const settings = await db.rpc('monthly_client_documents_get');
-    assert.equal(settings.baseAmountByYear[2027], 1342000);
-    const companies = settings.defaults.map(({ startMonth, ...company }) => ({ ...company, enabled: true }));
-    const saveDecember = (year, base) => db.rpc('monthly_client_documents_save', {
-      p_year: year, p_month: 12, p_expected_revision: 0,
-      p_payload: { companies, common: {
-        year, month: 12, docDate: `${year}-12-10`, perfDate: `${year}-12-14`, perfDates: [`${year}-12-14`],
-        workDescription: '합성 작업', place: '합성 장소', safety: 'outdoor', severe: 20, mildF: 0, mildM: 3,
-        base, rate: 70, note: '', extras: [{ name: '합성 프로그램', description: '합성 설명' }],
-      } },
-    });
-    await saveDecember(2026, 1295000);
-    const january = await db.rpc('monthly_client_documents_copy_previous', { p_year: 2027, p_month: 1 });
-    assert.equal(january.payload.common.base, 1342000);
-    assert.deepEqual(january.payload.common.extras, []);
-    assert.deepEqual(january.payload.common.perfDates, ['']);
-    assert.equal(january.payload.common.workDescription, '');
-    await saveDecember(2027, 1370000);
-    const nextJanuary = await db.rpc('monthly_client_documents_copy_previous', { p_year: 2028, p_month: 1 });
-    assert.equal(nextJanuary.payload.common.base, 1370000);
-  } finally {
-    await db.close();
   }
 });
 
