@@ -24,6 +24,11 @@ export const erpUpdates = Object.freeze([
     menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류'
   },
   {
+    key:'20261225-parent-simplify', date:'2026-12-25', title:'모회사 유치 현황 화면 단순화와 1분 제안 계산', roles:['operations_manager'],
+    summary:'전화 돌리기에서 검색해도 통화 목록이 유지되고, 번호는 회사 화면에서 바로 적습니다. 발굴 명단에서 등록한 회사는 전화 돌리기에 나옵니다. 영업자 현황과 볼 사람 지정은 ‘관리’, 보상 약정은 회사 화면의 ‘더보기’로 옮겼습니다. ‘1분 제안 계산’에서 의무 인원, 부담금 절감, 월 용역비, 출자금을 바로 볼 수 있습니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'
+  },
+  {
     key:'20261225-payroll-insurance', date:'2026-12-25', title:'2027년 급여 보험료 기준', roles:['operations_manager'],
     summary:'2027년 1월분부터 장기요양보험료는 건강보험료의 13.90%로 계산합니다. 국민연금 기준소득월액 상·하한은 6월분까지 적용됩니다. 7월분부터 새 기준을 반영하기 전까지 국민연금 공제가 필요한 직원은 ‘공제 확인’으로 표시됩니다.',
     menu:'payroll.manage', menuLabel:'급여 관리', action:'7월 급여 계산 전에 국민연금 새 기준이 반영됐는지 확인하세요. 건강보험료 상·하한은 최신 공단 고지와 대조하세요.'

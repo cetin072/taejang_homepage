@@ -114,14 +114,28 @@ try {
   await press(page, '가상 태양정공 산업 후보로 등록');
   await dialog.getByText('이름이 비슷한 후보가 있습니다').waitFor();
   await page.screenshot({ path:path.join(shots, '02-similar.png') });
+  // 번호 저장이 실패해도 연결은 남고, 적은 번호는 후보의 번호 칸에 남는다.
+  await dialog.getByLabel('대표 전화번호 (선택)').fill('055-777-6666');
+  await page.evaluate(() => { const rpc = TaejangApp.rpc; window.TaejangApp.rpc = (name, params) => { if (name.endsWith('_parent_save')) { TaejangApp.rpc = rpc; return Promise.reject(new Error('끊김')); } return rpc(name, params); }; });
   await dialog.getByRole('button', { name:'가상 태양정공 후보에 연결' }).click();
-  await page.getByText('가상 태양정공 후보에 연결했습니다').waitFor();
+  await page.getByText('가상 태양정공 후보에 연결했습니다 · 번호 055-777-6666는 저장하지 않았으니').waitFor();
+  await page.locator('.ppl-toast').getByRole('button', { name:'후보 보기' }).click();
+  const kept = page.locator('.ppl-panel .ppl-phone-form input');
+  await kept.waitFor({ state:'attached' });
+  assert.equal(await kept.inputValue(), '055-777-6666');
+  await kept.evaluate(input => { input.value = ''; input.dispatchEvent(new Event('input')); });
+  await page.locator('[data-view=leads]').click();
+  await page.getByRole('button', { name:'가상 바다중공업 후보로 등록' }).waitFor();
   await press(page, '가상 바다중공업 후보로 등록');
   await page.evaluate(() => { const rpc = TaejangApp.rpc; window.TaejangApp.rpc = (name, params) => { if (name.endsWith('_register')) { TaejangApp.rpc = rpc; return Promise.reject(new Error('끊김')); } return rpc(name, params); }; });
   await press(dialog, '후보로 등록');
   await dialog.getByText('저장하지 못했습니다.').waitFor();
+  // 등록하면서 번호를 함께 적는다. 등록과 번호 저장이 한 번에 끝난다.
+  await dialog.getByLabel('대표 전화번호 (선택)').fill('051-000-7777');
   await press(dialog, '후보로 등록');
-  await page.getByText('가상 바다중공업 · 협의 진행에 등록했습니다').waitFor();
+  await page.getByText('가상 바다중공업 · 전화 돌리기에 등록했습니다', { exact:false }).waitFor();
+  const added = (await db.rpc('erp_sales_parent_list')).items.find(item => item.name === '가상 바다중공업');
+  assert.deepEqual([added.phone, added.info_source, added.memo], ['051-000-7777','발굴 명단','주소: 가상로 1']);
 
   // 고용 충족과 제외, 되돌리기.
   await press(page, '가상 영도물류 고용 충족');
@@ -150,6 +164,8 @@ try {
   await page.locator('[data-place=linked]').click();
   await press(page, '가상 바다중공업 후보 보기');
   await page.locator('.ppl-panel h3').filter({ hasText:'가상 바다중공업' }).waitFor();
+  assert.equal(await page.locator('[data-group=mail]').getAttribute('aria-pressed'), 'true', '발굴에서 등록한 회사는 전화 돌리기에 있다');
+  await page.locator('[data-group=all]').click();
   assert.equal(await page.locator('[data-company]').filter({ hasText:'가상 바다중공업' }).locator('.pld-mark').innerText(), '1순위 · 3억원');
   assert.equal(await page.locator('[data-company]').filter({ hasText:'가상 채운회사' }).locator('.pld-mark').innerText(), '고용 충족');
   await page.screenshot({ path:path.join(shots, '04-prospects.png') });

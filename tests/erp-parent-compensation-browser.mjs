@@ -71,11 +71,12 @@ async function run(width, height) {
     await page.goto(crm);
     await press(page.locator('[data-company="' + company.id + '"] .ppl-pick'));
     const workspace = page.locator('.ppl-panel');
-    const compensation = workspace.locator('.ppl-switch [data-tab=compensation]');
+    // 보상은 탭이 아니라 더보기에 있다.
+    const compensation = button('영업자·보상 약정',workspace);
     await press(workspace.locator('.ppl-everything > summary'));
-    await compensation.waitFor();
-    assert.equal(await compensation.innerText(),'보상');
-    assert.equal(await button('영업자·보상 약정',workspace).count(),0);
+    await workspace.locator('.ppl-more > summary').waitFor();
+    assert.equal(await workspace.locator('.ppl-switch [data-tab=compensation]').count(),0);
+    assert.equal(await compensation.isVisible(),false);
     await shot('company');
     await press(workspace.locator('.ppl-more > summary'));
     await press(button('단계별 근거',workspace));
@@ -84,7 +85,6 @@ async function run(width, height) {
     await shot('company-detail');
     await press(button('닫기',dialog));
     await press(compensation);
-    await press(button('영업자·보상 약정',workspace));
     const panel = dialog.locator('.pcomp');
     const example = panel.locator('details.pcomp-example');
     await button('새 약정 초안').waitFor();
@@ -257,6 +257,7 @@ async function run(width, height) {
     const party = await db.rpc('erp_sales_save_master',{ p_kind:'party',
       p_data:{name:'가상 한빛산업',kind:'company',business_number:'9000000099',relationships:['customer']} });
     await page.goto(crm);
+    await press(page.locator('.ppl-menu > summary'));
     await press(button('영업자 현황'));
     await press(button('약정 찾기',dialog));
     await panel.getByRole('searchbox').fill(legacy.name);

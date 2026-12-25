@@ -283,13 +283,34 @@ export function mountLeads(container, state, ui) {
     if (!body.isConnected) return;
     const id = crypto.randomUUID();
     const failure = alertLine();
-    const go = link => send(body, failure, () => rpc('erp_sales_parent_lead_register', { p_id:lead.id, p_prospect_id:id, p_link:link, p_new:similar.length > 0 }),
-      row => toast(link ? `${row.name} 후보에 연결했습니다` : `${row.name} · 협의 진행에 등록했습니다`, button('후보 보기', () => openCompany(row.id), { kind:'ppl-link' })));
+    const phone = ui.quick && input({ name:'phone', type:'tel', maxlength:100, autocomplete:'off', placeholder:'알고 있으면 적어 주세요' });
+    if (phone) phone.addEventListener('input', () => hold(true, false));
+    const list = ui.quick ? '전화 돌리기' : '우편 후속';
+    // 등록이 먼저다. 번호 저장이 실패해도 등록은 남기고 적은 번호를 알려 준다.
+    const register = async link => {
+      const row = await rpc('erp_sales_parent_lead_register', { p_id:lead.id, p_prospect_id:id, p_link:link, p_new:similar.length > 0 });
+      const number = phone ? phone.value.trim() : '';
+      if (!number || row.phone) return { row, lost:number && number !== row.phone ? number : '' };
+      const { party_id, name, status, status_note, counterpart, next_action, next_action_on, memo, revision } = row;
+      try {
+        await rpc('erp_sales_parent_save', { p_id:row.id, p_revision:revision,
+          p_data:{ party_id, name, status, status_note, counterpart, next_action, next_action_on, memo, phone:number } });
+        return { row, lost:'' };
+      } catch { return { row, lost:number }; }
+    };
+    const go = link => send(body, failure, () => register(link), ({ row, lost }) => {
+      // 저장하지 못한 번호는 후보의 번호 칸에 남겨 둔다.
+      if (lost) ui.keepPhone(row.id, lost);
+      toast((link ? `${row.name} 후보에 연결했습니다` : `${row.name} · ${list}에 등록했습니다`) + (lost ? ` · 번호 ${lost}는 저장하지 않았으니 후보에서 확인해 주세요` : ''),
+        button('후보 보기', () => openCompany(row.id), { kind:'ppl-link' }));
+    });
     body.replaceChildren(facts(lead),
       similar.length ? el('section', { class:'pld-similar' }, el('h4', { text:'이름이 비슷한 후보가 있습니다' }),
         el('ul', { class:'ppl-list' }, ...similar.map(item => el('li', {}, el('span', { text:[item.name, STATUS[item.status], item.employee_count != null && people(item.employee_count)].filter(Boolean).join(' · ') }),
           button('이 후보에 연결', () => void go(item.id), { class:'ppl-log', 'aria-label':item.name + ' 후보에 연결' }))))) : '',
-      el('p', { class:'ppl-hint', text:'등록하면 후보 관리의 협의 진행에 보입니다. 지금 고용 현황은 전화로 확인해 주세요.' + (similar.length ? ' 이름이 같은 후보가 있으면 새 후보 이름 뒤에 지역을 붙입니다.' : '') }), failure,
+      phone ? el('div', { class:'ppl-form' }, field('대표 전화번호 (선택)', phone, true),
+        el('a', { class:'ppl-link is-wide', href:phoneSearch(lead), target:'_blank', rel:'noopener noreferrer', text:'번호 찾기 (새 창)' })) : '',
+      el('p', { class:'ppl-hint', text:`등록하면 후보 관리의 ${list}에 보입니다. 지금 고용 현황은 전화로 확인해 주세요.` + (similar.length ? ' 이름이 같은 후보가 있으면 새 후보 이름 뒤에 지역을 붙입니다.' : '') }), failure,
       el('div', { class:'ppl-form-actions' }, button(similar.length ? '다른 회사로 새로 등록' : '후보로 등록', () => void go(null), { kind:'button' })));
     body.querySelector('.ppl-form-actions .button').focus();
   }
