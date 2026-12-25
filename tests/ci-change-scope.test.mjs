@@ -202,7 +202,7 @@ test('CRM tests and dependencies select their actual consumers in both direction
     'tests/erp-parent-pipeline-isolated.mjs', 'tests/helpers/erp-parent-browser-server.mjs',
     'tests/erp-parent-register-isolated.mjs', 'tests/erp-parent-register-browser.mjs',
     'app/assets/erp-parent-topics.mjs', 'app/assets/erp-parent-agents.mjs', 'app/assets/erp-parent-quick.mjs',
-    'app/assets/erp-parent-leads.mjs', 'tests/erp-parent-leads-isolated.mjs', 'tests/erp-parent-leads-browser.mjs',
+    'app/assets/erp-parent-leads.mjs', 'app/assets/erp-parent-leads-xlsx.mjs', 'tests/erp-parent-leads-isolated.mjs', 'tests/erp-parent-leads-browser.mjs',
     'app/assets/erp-parent-script.mjs', 'tests/erp-parent-script-isolated.mjs', 'tests/erp-parent-script-browser.mjs',
     'app/assets/erp-parent-access.mjs', 'tests/erp-parent-access-isolated.mjs', 'tests/erp-parent-access-browser.mjs',
     'tests/erp-parent-topics-isolated.mjs', 'tests/erp-parent-topics-browser.mjs',
