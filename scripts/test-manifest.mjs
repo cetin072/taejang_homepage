@@ -102,7 +102,8 @@ export const testGroups = Object.freeze({
     'tests/support-radar-review.test.js',
     'tests/support-radar-sources.test.js',
     'tests/support-radar-kpi.test.js',
-    'tests/support-radar-lint-fix.test.js'
+    'tests/support-radar-lint-fix.test.js',
+    'tests/erp-2027-rollover-p0.test.mjs'
   ]),
   publicHomepage: Object.freeze([
     'tests/search-settings.test.mjs',

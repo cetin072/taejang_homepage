@@ -201,6 +201,9 @@ Deno.serve(async (req: Request) => {
   if (!environment || !serviceRoleKey || !publicKey) {
     return reply(403, { error: 'QA_STAGING_ONLY' }, origin);
   }
+  if (Deno.env.get('QA_ACCOUNT_PREVIEW_ENABLED') !== 'true') {
+    return reply(403, { error: 'QA_PREVIEW_DISABLED' }, origin);
+  }
 
   const token = bearerToken(req);
   if (!token) return reply(401, { error: 'UNAUTHENTICATED' }, origin);
