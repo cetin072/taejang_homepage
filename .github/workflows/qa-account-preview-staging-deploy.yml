@@ -42,7 +42,9 @@ jobs:
           version: 2.109.1
 
       - name: Start isolated local Supabase
-        run: supabase start
+        run: |
+          echo 'QA_ACCOUNT_PREVIEW_ENABLED=true' > supabase/functions/.env
+          supabase start
 
       - name: Reapply migrations from a clean database
         run: supabase db reset

@@ -145,7 +145,10 @@ jobs:
 
       - name: Start isolated local Supabase
         if: steps.scope.outputs.db == 'true'
-        run: supabase start
+        run: |
+          # QA account preview is fail-closed; enable it only for this disposable local stack.
+          echo 'QA_ACCOUNT_PREVIEW_ENABLED=true' > supabase/functions/.env
+          supabase start
 
       - name: Test candidate personal menu authority in isolated PostgreSQL
         if: steps.scope.outputs.run_full == 'true'
