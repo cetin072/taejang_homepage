@@ -707,6 +707,10 @@ try {
      if(name==='erp_sales_tracking')return {sale:{invoice_on:'2026-10-15'}};
      if(name==='erp_sales_get_receipts')return {received:5000,balance:20000,entries:[]};
      if(name==='monthly_dispatch_status')return {receipts,parts};
+     if(name==='erp_sales_bill_document_month'){
+       (window.billCalls||=[]).push(args.p_preview);
+       return [{company_id:'beomhan',status:args.p_preview?'ready':'created',total:25000}];
+     }
      if(name==='monthly_client_documents_pdf_seal')return {webp:canvas.toDataURL('image/webp').split(',')[1]};
      if(name==='monthly_dispatch_complete'){
        if(args.p_step!==receipts.length+1 || args.p_company!=='beomhan')throw Error('wrong dispatch');
@@ -749,6 +753,11 @@ try {
    assert.match(await bill(4).innerText(),/2026.10.15/);
    assert.match(await bill(5).innerText(),/20,000원/);
    assert.match(await page.locator('[data-billing="samhyeon-4"]').textContent(),/거래처 연결/);
+   page.once('dialog',dialog=>{assert.match(dialog.message(),/25,000원/);dialog.accept();});
+   await page.locator('[data-bill-month]').click();
+   await page.getByText(/25,000원 · 등록함/).waitFor();
+   assert.deepEqual(await page.evaluate(()=>window.billCalls),[true,false]);
+   await openStages();
    for(const step of [4,5]){
      await bill(step).click();
      assert.deepEqual(await page.evaluate(()=>window.billingSelection),{companyId:'beomhan',month:'2026-10',step});

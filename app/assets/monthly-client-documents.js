@@ -560,6 +560,36 @@
       !app.getAccessContext?.()?.role_simulation?.active && window.TaejangMenuAuthority?.allowed('erp_sales.manage',true)!==false;
   }
   // Use explicit links only. Missing sales and failed queries are not unpaid invoices.
+  // 세금계산서 발급 기한은 다음 달 10일, 주말이면 다음 평일이다.
+  // shortcut: 공휴일은 보지 않아 법정 기한보다 이르게 보일 수 있다. 10일이 공휴일인 달이 문제 되면 휴일표를 쓴다.
+  function invoiceDeadline(month){
+    const [year,number]=month.split('-').map(Number),day=new Date(Date.UTC(year,number,10));
+    while(day.getUTCDay()%6===0)day.setUTCDate(day.getUTCDate()+1);
+    return (day.getUTCMonth()+1)+'/'+day.getUTCDate()+'까지 발행';
+  }
+  async function billMonth(){
+    if(busy)return;
+    let message='',isError=false;
+    try{
+      assertActiveMonth();busy=true;
+      const args={p_year:state.common.year,p_month:state.common.month,p_expected_revision:revision};
+      const names=id=>state.companies.find(c=>c.id===id)?.name||id;
+      const labels={exists:'이미 등록됨',created:'등록함',no_party:'거래처 등록 필요(4차 칸에서 등록)',zero:'청구 인원 없음',
+        draft:'매출 초안 있음 · 4차에서 확정',mismatch:'기존 매출과 금액이 다름 · 매출에서 확인',manual_contract:'기존 계약 있음 · 계약에서 월 매출 생성'};
+      const lines=rows=>rows.map(r=>names(r.company_id)+' '+Number(r.total).toLocaleString('ko-KR')+'원'+(labels[r.status]?' · '+labels[r.status]:'')).join('\n');
+      const preview=await rpc('erp_sales_bill_document_month',{...args,p_preview:true});
+      const ready=preview.filter(r=>r.status==='ready');
+      if(!ready.length)message='새로 만들 청구가 없습니다.\n'+lines(preview);
+      else{
+        const total=ready.reduce((sum,r)=>sum+Number(r.total),0).toLocaleString('ko-KR');
+        if(!window.confirm(lines(preview)+'\n\n'+ready.length+'곳 합계 '+total+'원(부가세 포함)을 확정 매출로 등록합니다.\n확정 매출은 고칠 수 없고 정정만 할 수 있습니다. 등록할까요?'))return;
+        message=lines(await rpc('erp_sales_bill_document_month',{...args,p_preview:false}));
+      }
+    }catch(error){message='청구 만들기 실패: '+friendlyError(error);isError=true;}
+    finally{busy=false;}
+    render();report(message,isError);
+    if(statusNode)statusNode.style.whiteSpace='pre-line';
+  }
   async function settlementStatus(month,targets,valid){
     const [masters,sales]=await Promise.all([rpc('erp_sales_bootstrap'),rpc('erp_sales_service_month',{p_month:month+'-01'})]);
     if(!valid())return;
@@ -580,7 +610,7 @@
     if(!valid())return;
     await Promise.all(linked.map(async({sale,display})=>{
       const info=tracking?.[sale];
-      const bill=info?.invoice_on?.replaceAll('-','.') || (info?.not_applicable?'해당 없음':tracking?'발행일 입력':'발행 기록 조회 실패');
+      const bill=info?.invoice_on?.replaceAll('-','.') || (info?.not_applicable?'해당 없음':tracking?invoiceDeadline(month):'발행 기록 조회 실패');
       const receipt=await rpc('erp_sales_get_receipts',{p_sale_id:sale}).catch(()=>null);
       if(!valid())return;
       const paid=Number(receipt?.net_received??receipt?.received??0),balance=receipt?.balance;
@@ -600,7 +630,13 @@
     const month=activeMonthKey,version=revision,owner=authoritySequence;
     const valid=()=>board.isConnected && month===activeMonthKey && revision===version && owner===authoritySequence && currentCapability();
     const financial=canViewSales();
-    board.append(el('h3',financial?'회사별 발송·수금 현황':'회사별 발송 현황'),note,grid);
+    board.append(el('h3',financial?'회사별 발송·수금 현황':'회사별 발송 현황'),note);
+    if(financial&&locked){
+      const create=button('이번 달 청구 만들기',billMonth);
+      create.dataset.billMonth=month;
+      board.append(create);
+    }
+    board.append(grid);
     note.setAttribute('role','status');
     function draw(rows,parts=[]){
       const targets=[];

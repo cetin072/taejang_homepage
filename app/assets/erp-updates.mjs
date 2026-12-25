@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261226-monthly-billing', date:'2026-12-26', title:'월간 서류 확정액으로 청구 만들기', roles:['operations_manager'],
+    summary:'확정한 월의 ‘회사별 발송·청구’에서 ‘이번 달 청구 만들기’를 누르면, 서류 금액 그대로 거래처별 용역 매출이 확정 등록됩니다. 누르기 전에 금액을 확인하는 창이 뜨고, 이미 등록된 거래처는 다시 만들지 않습니다. 발행 기한(다음 달 10일)도 함께 표시됩니다.',
+    menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류', action:'처음 한 번은 거래처를 사업자번호와 함께 등록하고 서류의 회사와 연결해 주세요. 확정 등록한 매출은 수정할 수 없으니 금액을 확인한 뒤 누르세요.'
+  },
+  {
     key:'20261226-2027-rollover-p0', date:'2026-12-26', title:'2027년 부담기초액 자동 반영과 확정 해제 확인', roles:['operations_manager'],
     summary:'2027년 1월 이후 새 월 서류를 열면 2027년 부담기초액(1,342,000원)이 자동으로 적용됩니다. 이미 발송 완료 기록이 있는 월에서 ‘확정 해제’를 누르면 발송 기록과 직인 PDF 열람이 분리된다는 확인 창이 먼저 뜹니다.',
     menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류', action:'1월 서류 작성 전에 계약 기준 단가와 2027년 공휴일·최저임금 반영 내역을 확인해 주세요.'

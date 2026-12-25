@@ -383,5 +383,32 @@ try {
  save('contract',{...contract,status:'ended'},contract);
  check(contractMonth('2099-01-01').id===monthly.id&&contractMonth('2099-01-01').status==='confirmed',
   'ended contracts retain read access to their existing confirmed monthly sales');
+ // 확정한 월간 서류 → 용역 매출
+ const snapshot=(companyId,headcount)=>({companyId,appliedHeadcount:headcount,unitPrice:906500,supplyAmount:906500*headcount,
+  vatAmount:90650*headcount,totalAmount:997150*headcount});
+ const rows=[snapshot('beomhan',6),snapshot('samhyeon',7),snapshot('cheongwoo-bj',5)];
+ const payload=JSON.stringify({companies:rows.map(r=>({id:r.companyId,enabled:r.companyId!=='cheongwoo-bj'}))});
+ const documentMonth=(month,confirmed)=>db.raw(`insert into public.monthly_client_document_sets(year,month,status,payload,calculation_snapshot,created_by,updated_by,confirmed_by,confirmed_at)
+  values(2098,${month},'${confirmed?'confirmed':'draft'}','${payload}',${confirmed?`'${JSON.stringify(rows)}'`:'null'},'${OPS}','${OPS}',${confirmed?`'${OPS}',now()`:'null,null'});`);
+ const billArgs=(month,preview)=>({p_year:2098,p_month:month,p_expected_revision:1,p_preview:preview});
+ const bill=(month,preview=false,actor=OPS)=>db.rpc('erp_sales_bill_document_month',billArgs(month,preview),{actor});
+ const statuses=result=>Object.fromEntries(result.map(r=>[r.company_id,r.status]));
+ documentMonth(3,true);documentMonth(4,false);documentMonth(5,true);documentMonth(6,true);
+ const count=()=>db.raw("select count(*) from public.erp_sales_transactions where sales_month between '2098-01-01' and '2098-12-01';");
+ check(JSON.stringify(statuses(bill(3,true)))===JSON.stringify({beomhan:'ready',samhyeon:'no_party'})&&count()==='0',
+  'preview creates nothing and disabled companies are excluded');
+ reject(()=>bill(3,false,WORKER),/ERP_FORBIDDEN/);
+ reject(()=>bill(4),/MONTH_NOT_CONFIRMED/);
+ reject(()=>db.rpc('erp_sales_bill_document_month',{...billArgs(3,false),p_expected_revision:2}),/REVISION_CONFLICT/);
+ check(statuses(bill(3)).beomhan==='created','confirmed month is billed');
+ check(db.raw("select status||':'||total_amount||':'||sales_date from public.erp_sales_transactions where sales_month='2098-03-01';")==='confirmed:5982900:2098-03-31',
+  'confirmed document amounts become a confirmed month-end service sale');
+ check(statuses(bill(3)).beomhan==='exists'&&count()==='1','billing the same month twice keeps one sale');
+ bill(5);
+ check(db.raw("select count(*) from public.erp_sales_contracts where title='월간 용역 서류 연동 2098';")==='1','one linked contract per company per year');
+ db.raw("update public.monthly_client_document_sets set calculation_snapshot=jsonb_set(calculation_snapshot,'{0,totalAmount}','1') where year=2098 and month=3;");
+ check(statuses(bill(3)).beomhan==='mismatch','a changed document amount is reported, never rebilled');
+ save('contract',{title:'Synthetic manual contract',party_id:customer.id,item_id:service.id,starts_on:'2098-06-01',ends_on:'2098-06-30',monthly_supply:1,monthly_tax:0,tax_class:'taxable',billing_basis:'manual',status:'active'});
+ check(statuses(bill(6)).beomhan==='manual_contract','a separate contract for the month is never double billed');
  console.log(`ERP isolated PostgreSQL17: ${passed} assertions PASS`);
 }finally{db.stop();}
