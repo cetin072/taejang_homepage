@@ -142,8 +142,8 @@ try {
   assert.equal('startMonth' in stored[4], false);
   await btn('확정').click();
   await page.getByText('월을 확정했습니다.').waitFor();
-  await page.getByText('계약 확인').first().waitFor();
-  assert.equal(await page.locator('.mcd-dispatch-row', { hasText:'B사' }).getByText('계약 확인').count(), 2, 'billing steps follow the linked party');
+  await page.getByText('매출 미등록').first().waitFor();
+  assert.equal(await page.locator('.mcd-dispatch-row', { hasText:'B사' }).getByText('매출 미등록').count(), 2, 'billing steps follow the linked party');
 
   page.on('dialog', d => d.accept());
   const all = await saveFile(() => btn('선택 회사 서류 모음').click(), 'five-companies.docx');
