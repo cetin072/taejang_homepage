@@ -11,7 +11,7 @@ const capabilityAccess = fs.readFileSync(path.join(root, 'app', 'assets', 'capab
 const edge = fs.readFileSync(path.join(root, 'supabase', 'functions', 'qa-account-preview', 'index.ts'), 'utf8');
 const supabaseConfig = fs.readFileSync(path.join(root, 'supabase', 'config.toml'), 'utf8');
 const appSource = fs.readFileSync(path.join(root, 'app', 'assets', 'app.js'), 'utf8');
-const stagingDeploy = fs.readFileSync(path.join(root, '.github', 'workflows', 'qa-account-preview-staging-deploy.yml'), 'utf8');
+const localVerification = fs.readFileSync(path.join(root, '.github', 'workflows', 'qa-account-preview-staging-deploy.yml'), 'utf8');
 
 test('employee screen experience unifies real accounts and role presets behind one launcher', () => {
   assert.match(roleUi, /직원 화면 체험/);
@@ -147,7 +147,7 @@ test('actual account list is cached briefly so switching among personas stays us
   assert.match(roleUi, /if \(!currentSimulation\.active\) preloadQaAccounts\(\)/);
 });
 
-test('QA edge function is hard-locked to staging and requires the integrated top-authority account', () => {
+test('QA edge function is limited to local Supabase and requires the integrated top-authority account', () => {
   assert.match(edge, /qaEnvironment/);
   assert.match(edge, /QA_STAGING_ONLY/);
   assert.match(edge, /function isTopAuthority/);
@@ -208,7 +208,7 @@ test('QA preview does not silently activate an unconfirmed login account', () =>
   assert.match(edge, /email_not_confirmed/);
 });
 
-test('QA preview disables gateway JWT verification only because it performs explicit Auth verification inside the staging-only function', () => {
+test('QA preview performs explicit Auth verification inside the local-only function', () => {
   assert.match(supabaseConfig, /\[functions\.qa-account-preview\][\s\S]*verify_jwt\s*=\s*false/);
   assert.match(edge, /admin\.auth\.getUser\(token\)/);
   assert.match(edge, /STAGING_ONLY/);
@@ -216,11 +216,10 @@ test('QA preview disables gateway JWT verification only because it performs expl
   assert.match(edge, /super_admin/);
 });
 
-test('QA function deployment is branch-locked to the fixed staging project after local Auth and RLS verification', () => {
-  assert.match(stagingDeploy, /github\.head_ref == 'codex\/issue-167-support-radar-phase1-mvp'/);
-  assert.match(stagingDeploy, /STAGING_PROJECT_REF: jgsxpdflgkqroecfjzxq/);
-  assert.match(stagingDeploy, /node tests\/qa-account-preview-integration\.mjs/);
-  assert.match(stagingDeploy, /functions deploy qa-account-preview/);
-  assert.match(stagingDeploy, /--no-verify-jwt/);
-  assert.doesNotMatch(stagingDeploy, /db push|migration up|seed|taejang-homepage\.netlify\.app/);
+test('QA preview workflow only enables and verifies preview in local Supabase', () => {
+  assert.match(localVerification, /QA_ACCOUNT_PREVIEW_ENABLED=true/);
+  assert.match(localVerification, /supabase start/);
+  assert.match(localVerification, /supabase db reset/);
+  assert.match(localVerification, /node tests\/qa-account-preview-integration\.mjs/);
+  assert.doesNotMatch(localVerification, /SUPABASE_ACCESS_TOKEN|project-ref|functions deploy|db push|migration up/);
 });
