@@ -5,7 +5,7 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
 export const erpUpdates = Object.freeze([
   {
     key:'20261226-parent-capacity', date:'2026-12-26', title:'주주·정원 계산', roles:['operations_manager'],
-    summary:'월간 용역 서류의 ‘주주·정원 계산’에서 지금 지분으로 인정되는 인원, 모회사를 더 받을 때의 지분·자본금·채용 인원, 태장 2호 준비 시점을 계산할 수 있습니다. 입력값은 저장되지 않는 검토용입니다.',
+    summary:'월간 용역 서류의 ‘주주·정원 계산’에서 달을 골라 인원·목표·지분을 바꾸면 그 달부터 적용해 지분안·자본금·월 용역비와 태장 2호 준비 시점을 다시 계산합니다. 바꾼 값은 사용하는 브라우저에만 저장되는 검토용이며, 계약·신고 전에는 확인이 필요합니다.',
     menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류'
   },
   {

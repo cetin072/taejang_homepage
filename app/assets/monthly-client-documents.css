@@ -382,8 +382,20 @@
 .parent-cap table{width:100%;border-collapse:collapse;font-size:14px;white-space:nowrap}
 .parent-cap th,.parent-cap td{padding:8px 6px;border-bottom:1px solid var(--line,#d8dfdb);text-align:right}
 .parent-cap th:first-child{text-align:left}
-.parent-cap .pc-input input{width:96px;padding:8px;font:inherit;font-size:16px;text-align:right;border:1px solid var(--line,#d8dfdb);border-radius:8px}
+.parent-cap .pc-levy-input input,.parent-cap .pc-input input{width:96px;padding:8px;font:inherit;font-size:16px;text-align:right;border:1px solid var(--line,#d8dfdb);border-radius:8px}
 .parent-cap .pc-input input[type="text"]{width:150px;text-align:left}
-.parent-cap .pc-input input[type="month"]{width:150px}
 .parent-cap .pc-good{color:var(--green,#1f6b4a);font-weight:600}
 .parent-cap .pc-bad{color:#b3261e;font-weight:600}
+
+.parent-cap .pc-month{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.parent-cap .pc-month input{padding:8px;font:inherit;font-size:16px;border:1px solid var(--line,#d8dfdb);border-radius:8px}
+.parent-cap .pc-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.parent-cap button,.parent-cap .pc-file{padding:8px 12px;border:1px solid var(--green,#1f6b4a);border-radius:8px;background:#fff;color:var(--green,#1f6b4a);font:inherit;cursor:pointer}
+.parent-cap button:disabled{opacity:.45;cursor:default}
+.parent-cap button[aria-current="true"]{background:var(--green,#1f6b4a);color:#fff}
+.parent-cap .pc-file input{position:absolute;width:1px;height:1px;opacity:0}
+.parent-cap .pc-file:focus-within{outline:2px solid var(--green,#1f6b4a)}
+.parent-cap input.pc-changed{background:#fff6d6;border-color:#b98900}
+.parent-cap thead th:first-child,.parent-cap tbody th{position:sticky;left:0;z-index:1;background:#fff}
+.parent-cap .pc-input tbody th input[type="text"]{width:130px}
+.parent-cap .pc-input input[type="checkbox"]{width:auto}

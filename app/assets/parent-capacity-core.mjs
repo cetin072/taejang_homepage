@@ -1,118 +1,168 @@
-// 주주 지분·산입 인원·자본금 계산. 화면과 무관한 순수 계산만 둔다.
-// 산입 인원 = 태장 산정 인원 × 지분율, 소수점 버림(장애인고용촉진 및 직업재활법 제22조 제5항).
-// 한 곳이 50%를 넘으면 나머지 모회사 몫을 뺀 인원이 그 지배사업주 몫이다(같은 항 단서).
+// 주주 지분·산입 인원·자본금·월별 계획 계산. 화면과 무관한 순수 계산만 둔다.
+// 산입 인원 = 태장 산정 인원 × 지분율, 소수점 버림(장애인고용촉진 및 직업재활법 제22조).
+// 한 곳이 50%를 넘으면 나머지 모회사 몫을 뺀 인원이 그 지배사업주 몫이다(같은 조 단서).
+// 지분 비교는 반올림 오차가 없도록 모두 정수 곱셈으로 한다. 지분 %는 0.01% 단위다.
 
 export const PAR = 1000;
-const ceilDiv = (a, b) => Math.ceil(a / b);
-const pctShares = (total, pct) => ceilDiv(total * Math.round(pct * 100), 10000);
+const MAX_CREDIT = 2000;
 const sum = xs => xs.reduce((a, b) => a + b, 0);
+const ceilDiv = (a, b) => Math.ceil(a / b);
+const bp = pct => Math.round(pct * 100);
+const pctShares = (total, pct) => ceilDiv(total * bp(pct), 10000);
+const has = v => v !== null && v !== undefined;
+const appliedOf = (h, counted) => has(h.cap) ? Math.min(counted, h.cap) : counted;
 
-export function creditOf({severe = 0, severeShort = 0, mildF = 0, mildM = 0}) {
-  return severe * 2 + severeShort + mildF + Math.floor(mildM / 2);
+export function creditOf({severe = 0, severeShort = 0, mildF = 0, mildM = 0}, round = Math.floor) {
+  return severe * 2 + severeShort + mildF + round(mildM / 2);
 }
 
-// 인증 유지 기준. 2배 산정 없이 실제 머릿수로 보므로 통과하면 안전한 쪽이다(상시 100명 미만 기준).
-export function certification({severe = 0, severeShort = 0, mildF = 0, mildM = 0, others = 0}) {
-  const heavy = severe + severeShort, disabled = heavy + mildF + mildM, staff = disabled + others;
+export const headsOf = ({severe = 0, severeShort = 0, mildF = 0, mildM = 0}) => severe + severeShort + mildF + mildM;
+
+// 인증 유지 기준. 2배 산정 없이 실제 머릿수로 보므로 통과하면 안전한 쪽이다.
+export function certification(staffCounts) {
+  const {severe = 0, severeShort = 0, others = 0} = staffCounts;
+  const heavy = severe + severeShort, disabled = headsOf(staffCounts), staff = disabled + others;
+  const heavyNeed = staff < 100 ? Math.floor(staff * 15 / 100)
+    : staff < 300 ? Math.floor(staff / 10) + 5 : Math.floor(staff * 5 / 100) + 20;
   return {
-    staff, disabled, heavy,
+    staff, disabled, heavy, heavyNeed,
     enough: disabled >= 10,
     ratio: staff > 0 && disabled * 100 >= staff * 30,
-    heavyRatio: staff >= 100 ? null : heavy >= Math.floor(staff * 0.15),
+    heavyRatio: heavy >= heavyNeed,
   };
 }
 
 export function countedOf(credit, shares, total, parentFlags) {
-  const counted = shares.map((s, i) => parentFlags[i] ? Math.floor(credit * s / total) : 0);
+  const counted = shares.map((s, i) => parentFlags[i] && total > 0 ? Math.floor(credit * s / total) : 0);
   const dominant = shares.findIndex((s, i) => parentFlags[i] && s * 2 > total);
-  if (dominant >= 0) counted[dominant] = credit - sum(counted.filter((_, i) => i !== dominant));
+  if (dominant >= 0) counted[dominant] = Math.max(0, credit - sum(counted.filter((_, i) => i !== dominant)));
   return counted;
 }
 
-// 지금 주주명부로 인정되는 인원과, 1명이 늘거나 줄기 시작하는 산정 인원.
-export function current(holders, credit) {
-  const total = sum(holders.map(h => h.shares));
-  const flags = holders.map(h => h.parent);
-  const counted = countedOf(credit, holders.map(h => h.shares), total, flags);
+export const issuedOf = (holders, issued) => issued > 0 ? issued : sum(holders.map(h => h.shares));
+
+// 지금 주주명부로 인정되는 인원과, 유지되는 최저 산정 인원·1명 늘어나는 산정 인원(모두 계약 상한 적용 기준).
+export function current(holders, credit, issued) {
+  const total = issuedOf(holders, issued);
+  const flags = holders.map(h => h.parent), shares = holders.map(h => h.shares);
+  const counted = countedOf(credit, shares, total, flags);
+  const first = (i, want) => {
+    for (let c = 1; c <= MAX_CREDIT; c++) {
+      if (appliedOf(holders[i], countedOf(c, shares, total, flags)[i]) >= want) return c;
+    }
+    return null;
+  };
   return holders.map((h, i) => {
-    const simple = h.parent && h.shares > 0 && h.shares * 2 <= total;
+    const applied = appliedOf(h, counted[i]);
+    const live = h.parent && h.shares > 0;
     return {
-      ...h, pct: total ? h.shares * 100 / total : 0, counted: counted[i],
-      applied: h.cap === null || h.cap === undefined ? counted[i] : Math.min(counted[i], h.cap),
-      keepAt: simple && counted[i] > 0 ? ceilDiv(counted[i] * total, h.shares) : null,
-      nextAt: simple ? ceilDiv((counted[i] + 1) * total, h.shares) : null,
+      ...h, pct: total ? h.shares * 100 / total : 0, counted: counted[i], applied,
+      keepAt: live && applied > 0 ? first(i, applied) : null,
+      nextAt: live && !(has(h.cap) && applied >= h.cap) ? first(i, applied + 1) : null,
     };
   });
 }
 
+// total 주 안에서 개인 주주의 몫을 정한다. 지금 주식과 최소 % 중 큰 쪽을 지키고, 남는 주식은 인수자에게,
+// 모자라면 최소 %를 넘는 개인들이 그 초과분에 비례해 양도한다. 행 순서와 무관하다.
+function splitPersons(persons, available, total, taker) {
+  const floor = persons.map(p => pctShares(total, p.min ?? 0));
+  const shares = persons.map((p, i) => Math.max(p.shares, floor[i]));
+  let gap = available - sum(shares);
+  const order = persons.map((p, i) => i).sort((a, b) =>
+    persons[b].shares - persons[a].shares || String(persons[a].id ?? persons[a].name).localeCompare(String(persons[b].id ?? persons[b].name)));
+  if (gap > 0 && persons.length) {
+    const chosen = persons.findIndex(p => p.id === taker);
+    shares[chosen >= 0 ? chosen : order[0]] += gap;
+    gap = 0;
+  } else if (gap < 0) {
+    const room = shares.map((s, i) => s - floor[i]), all = sum(room), lack = -gap;
+    if (all > 0) {
+      const cut = room.map(r => Math.floor(r * Math.min(lack, all) / all));
+      let rest = Math.min(lack, all) - sum(cut);
+      for (const i of order) {
+        if (rest > 0 && cut[i] < room[i]) { cut[i]++; rest--; }
+      }
+      cut.forEach((c, i) => { shares[i] -= c; });
+      gap = -(lack - Math.min(lack, all));
+    }
+  }
+  return {shares, left: gap};
+}
+
 /**
  * 목표 인원을 채우는 주식 배분.
- * holders: {name, parent, shares(현재), need(목표), cap(계약 상한|null), limit(지분 상한 %|null), keep(개인 최소 %)}
- * mode 'keep': 기존 모회사는 현재 지분율을 지키고 모자라면 올린다. 'min': 목표에 꼭 필요한 만큼만.
- * 남는 주식은 첫 번째 개인 주주에게 둔다.
+ * holders: {id, name, parent, shares(현재), need(목표, null=미정·지분 유지), cap(계약 상한|null),
+ *           limit(지분 상한 %|null), min(개인 최소 %), farmer}
+ * mode 'keep': 기존 모회사는 지금 지분율을 지키고 모자라면 올린다. 'min': 목표에 꼭 필요한 만큼만.
  */
-export function allocate(holders, {credit, total, mode = 'keep', personMin = 10}) {
-  const before = sum(holders.map(h => h.shares));
-  const reasons = [];
-  const rest = holders.findIndex(h => !h.parent);
-  const shares = holders.map((h, i) => {
-    if (!h.parent) return i === rest ? 0 : pctShares(total, h.keep ?? 0);
+export function allocate(holders, {credit, total, mode = 'keep', personMin = 10, taker, issued}) {
+  const before = issuedOf(holders, issued);
+  const shareReasons = [], capReasons = [];
+  const planned = holders.map(h => {
+    if (!h.parent) return 0;
+    if (has(h.cap) && has(h.need) && h.need > h.cap) capReasons.push(`${h.name}: 계약 상한 ${h.cap}명을 ${h.need}명 이상으로 올려야 합니다`);
     const need = h.need > 0 ? (credit > 0 ? ceilDiv(h.need * total, credit) : Infinity) : 0;
-    const held = mode === 'keep' && before ? ceilDiv(h.shares * total, before) : 0;
+    const held = (mode === 'keep' || !has(h.need)) && before ? ceilDiv(h.shares * total, before) : 0;
     const value = Math.max(need, held);
-    if (h.limit !== null && h.limit !== undefined && value * 100 > total * h.limit) {
-      reasons.push(`${h.name}: 지분 상한 ${h.limit}% 초과`);
-    }
+    if (has(h.limit) && value * 10000 > total * bp(h.limit)) shareReasons.push(`${h.name}: 지분 상한 ${h.limit}% 초과`);
     return value;
   });
-  const left = total - sum(shares);
-  const minRest = rest >= 0 ? pctShares(total, holders[rest].keep ?? 0) : 0;
-  if (rest >= 0) shares[rest] = Math.max(0, left);
-  if (left < minRest) reasons.push('지분이 100%를 넘습니다');
-  const persons = sum(shares.filter((_, i) => !holders[i].parent));
-  if (persons * 100 < total * personMin) reasons.push(`개인 지분 합계가 ${personMin}% 미만입니다`);
+  const personIndex = holders.map((h, i) => i).filter(i => !holders[i].parent);
+  const split = splitPersons(personIndex.map(i => holders[i]), total - sum(planned), total, taker);
+  personIndex.forEach((i, k) => { planned[i] = split.shares[k]; });
+  if (split.left < 0) shareReasons.push('지분이 100%를 넘습니다');
+  else if (split.left > 0) shareReasons.push('남는 주식을 인수할 개인 주주가 없습니다');
+  const persons = sum(personIndex.map(i => planned[i]));
+  if (persons * 10000 < total * bp(personMin)) shareReasons.push(`개인 지분 합계가 ${personMin}% 미만입니다`);
   const flags = holders.map(h => h.parent);
-  const counted = countedOf(credit, shares.map(s => Math.min(s, total)), total, flags);
+  const counted = countedOf(credit, planned.map(s => Math.min(s, total)), total, flags);
   const rows = holders.map((h, i) => ({
-    ...h, planned: shares[i], pct: shares[i] * 100 / total, delta: shares[i] - h.shares,
-    counted: counted[i],
-    applied: h.cap === null || h.cap === undefined ? counted[i] : Math.min(counted[i], h.cap),
+    ...h, planned: planned[i], pct: total ? planned[i] * 100 / total : 0, delta: planned[i] - h.shares,
+    counted: counted[i], applied: appliedOf(h, counted[i]),
   }));
+  for (const r of rows) {
+    if (r.parent && r.need > 0 && r.counted < r.need && !shareReasons.length) shareReasons.push(`${r.name}: ${r.need}명에 못 미칩니다`);
+  }
   return {
-    feasible: reasons.length === 0, reasons, rows, total,
+    feasible: !shareReasons.length && !capReasons.length, reasons: [...shareReasons, ...capReasons],
+    shareReasons, capReasons, rows, total,
     issue: total - before,
     transfer: sum(rows.map(r => Math.max(0, -r.delta))),
   };
 }
 
-// 목표를 모두 채울 수 있는 가장 적은 산정 인원.
-export function requiredCredit(holders, options, max = 2000) {
+// 지분 조건을 모두 만족하는 가장 적은 산정 인원(계약 상한은 협의 사항이라 따로 본다).
+export function requiredCredit(holders, options, max = MAX_CREDIT) {
   for (let credit = 1; credit <= max; credit++) {
-    if (allocate(holders, {...options, credit}).feasible) return credit;
+    if (!allocate(holders, {...options, credit}).shareReasons.length) return credit;
   }
   return null;
 }
 
 // 구주 양도 없이 신주 발행만으로 배분이 되는 가장 작은 발행 주식 수(100주 단위).
 export function minimumTotal(holders, options) {
-  const before = sum(holders.map(h => h.shares));
-  for (let total = before; total <= before * 100; total += 100) {
+  const before = issuedOf(holders, options.issued);
+  if (!(before > 0)) return null;
+  for (let total = before, n = 0; total <= before * 100 && n < 5000; total += 100, n++) {
     const plan = allocate(holders, {...options, total});
+    if (plan.capReasons.length) return null;
     if (plan.feasible && plan.transfer === 0) return total;
   }
   return null;
 }
 
-// 산정 인원이 달라질 때 회사별 산입: 지금 지분 그대로, 계획 지분 고정, 목표에 필요한 최소 지분.
-export function scenarios(holders, plan, credits) {
+// 산정 인원이 달라질 때 회사별 적용 인원: 지금 지분 그대로, 계획 지분 고정, 목표에 필요한 최소 지분.
+export function scenarios(holders, plan, credits, issued) {
+  const total = issuedOf(holders, issued), flags = holders.map(h => h.parent);
   return credits.map(credit => {
-    const now = current(holders, credit);
-    const planned = countedOf(credit, plan.rows.map(r => r.planned), plan.total, plan.rows.map(r => r.parent));
+    const now = countedOf(credit, holders.map(h => h.shares), total, flags);
+    const planned = countedOf(credit, plan.rows.map(r => r.planned), plan.total, flags);
     return {
       credit,
       rows: holders.map((h, i) => ({
-        now: now[i].applied,
-        planned: h.cap === null || h.cap === undefined ? planned[i] : Math.min(planned[i], h.cap),
+        now: appliedOf(h, now[i]),
+        planned: appliedOf(h, planned[i]),
         needPct: h.parent && h.need > 0 ? ceilDiv(h.need * plan.total, credit) * 100 / plan.total : 0,
       })),
     };
@@ -125,23 +175,109 @@ export function addMonths(month, n) {
   return `${Math.floor(index / 12)}-${String(index % 12 + 1).padStart(2, '0')}`;
 }
 
-/**
- * 적용월 순서로 목표를 쌓아 1호가 감당하지 못하는 첫 달을 찾는다.
- * holders[].from 이 없으면 지금부터, 있으면 그 달부터 목표(need)가 생기고 그 전에는 before(기본 0)를 쓴다.
- */
-export function secondSite(holders, options, {capacity, lead = 6, month}) {
-  const months = [...new Set([month, ...holders.map(h => h.from).filter(m => m && m > month)])].sort();
-  const steps = months.map(at => {
-    const active = holders.map(h => h.parent && h.from && h.from > at ? {...h, need: h.before ?? 0} : h);
-    const required = requiredCredit(active, options);
-    const demand = sum(active.filter(h => h.parent).map(h => h.need || 0));
-    return {month: at, demand, required, over: required === null || required > capacity};
-  });
-  const first = steps.find(s => s.over);
-  return {
-    steps,
-    over: first?.month ?? null,
-    start: first ? addMonths(first.month, -lead) : null,
-    shortfall: first && first.required !== null ? first.required - capacity : null,
+export function monthRange(from, to) {
+  const list = [];
+  for (let m = from; m <= to && list.length < 120; m = addMonths(m, 1)) list.push(m);
+  return list;
+}
+
+// ── 월별 계획 ────────────────────────────────────────────────
+// base: 월 자료에서 온 시작 상태 {month, staff, common, holders}
+// doc:  사용자가 바꾼 것만 저장 {added: [holder], changes: {'2027-01': {staff, common, holders: {id: {항목: 값}}}}}
+// 어느 달의 상태 = base + 그 달까지의 변경을 순서대로 적용. 바꾼 달부터 다음 달들이 이어받는다.
+export const emptyDoc = () => ({added: [], changes: {}});
+
+export function stateAt(base, doc, month) {
+  const state = {
+    month,
+    staff: {...base.staff},
+    common: {...base.common},
+    holders: [...base.holders, ...doc.added].map(h => ({...h})),
   };
+  for (const key of Object.keys(doc.changes).sort()) {
+    if (key > month) break;
+    const change = doc.changes[key];
+    Object.assign(state.staff, change.staff);
+    Object.assign(state.common, change.common);
+    for (const h of state.holders) Object.assign(h, change.holders?.[h.id]);
+  }
+  state.holders = state.holders.filter(h => !h.gone);
+  return state;
+}
+
+// 한 항목을 그 달부터 바꾼다. 바로 앞에서 이어받는 값과 같아지면 기록을 지운다.
+export function setValue(base, doc, month, {group, id, key, value}) {
+  const without = JSON.parse(JSON.stringify(doc));
+  const change = without.changes[month];
+  if (change) delete (group === 'holders' ? change.holders?.[id] : change[group])?.[key];
+  const inherited = stateAt(base, without, month);
+  const before = group === 'holders' ? inherited.holders.find(h => h.id === id)?.[key] : inherited[group][key];
+  const next = without.changes[month] ??= {};
+  if (before !== value) {
+    const target = next[group] ??= {};
+    (group === 'holders' ? (target[id] ??= {}) : target)[key] = value;
+  }
+  for (const [name, part] of Object.entries(next)) {
+    if (name === 'holders') for (const [k, v] of Object.entries(part)) { if (!Object.keys(v).length) delete part[k]; }
+    if (!Object.keys(part).length) delete next[name];
+  }
+  if (!Object.keys(next).length) delete without.changes[month];
+  return without;
+}
+
+export function changeCount(doc, month) {
+  const change = doc.changes[month];
+  if (!change) return 0;
+  return Object.keys(change.staff || {}).length + Object.keys(change.common || {}).length
+    + sum(Object.values(change.holders || {}).map(v => Object.keys(v).length));
+}
+
+// 산정 인원을 직접 적었으면 그 값을, 아니면 인원 구성에서 계산한다.
+export const creditAt = state => state.common.credit > 0 ? state.common.credit : creditOf(state.staff);
+export const priceAt = common => Math.floor(common.base * common.rate / 100 + 1e-9);
+
+// ── 모회사 부담금(참고용) ────────────────────────────────────
+export const dutyRate = month => month < '2027' ? 3.1 : month < '2029' ? 3.3 : 3.5;
+export const minimumHourly = year => ({2026: 10320, 2027: 10700})[year] ?? null;
+
+// 상시 100명 미만은 납부 대상이 아니다. 고용 수준이 낮을수록 1명당 부담금이 가산된다.
+export function levy({staff, employed, base, rate, minimumMonthly}) {
+  if (!(staff >= 100)) return 0;
+  const duty = Math.floor(staff * rate / 100 + 1e-9);
+  const short = Math.max(0, duty - employed);
+  if (!short) return 0;
+  const unit = employed <= 0 ? minimumMonthly
+    : employed >= Math.floor(duty * 3 / 4) ? base
+    : employed >= Math.floor(duty / 2) ? Math.round(base * 1.06)
+    : employed >= Math.floor(duty / 4) ? Math.round(base * 1.2) : Math.round(base * 1.4);
+  return short * unit;
+}
+
+// ── 2호 시점 ────────────────────────────────────────────────
+// 그 달 목표를 채우려면 실제 몇 명이 필요한지. 모자라는 산정 인원은 중증 60시간 이상(1명=2명)으로 채운다고 본다.
+export function demandAt(state, options) {
+  const credit = creditAt(state), required = requiredCredit(state.holders, {...options, issued: state.common.issued});
+  const planned = Math.max(credit, required ?? credit, state.common.keepCredit || 0);
+  const hires = Math.ceil(Math.max(0, planned - credit) / (options.per || 2));
+  const heads = headsOf(state.staff) + Math.ceil(Math.max(0, credit - creditOf(state.staff)) / 2) + hires;
+  return {
+    month: state.month, credit, required, hires, heads,
+    companies: state.holders.filter(h => h.parent && (h.need > 0 || h.shares > 0)).length,
+  };
+}
+
+/**
+ * 1호 한도를 넘는 첫 달과 착수 월. rows: demandAt 결과(월 순서).
+ * level 0 여유 / 1 주의 / 2 준비 착수 / 3 2호 필요(이번 달에 이미 넘음)
+ */
+export function secondSite(rows, {capacity, maxCompanies, lead = 6, today, warn = 80}) {
+  const over = r => (capacity > 0 && r.heads > capacity) || (maxCompanies > 0 && r.companies > maxCompanies);
+  const first = rows.find(r => r.month >= today && over(r));
+  if (first) {
+    const start = addMonths(first.month, -lead);
+    return {level: first.month <= today ? 3 : start <= today ? 2 : 1, over: first.month, start, row: first};
+  }
+  const near = rows.some(r => r.month >= today && (
+    (capacity > 0 && r.heads * 100 >= capacity * warn) || (maxCompanies > 0 && r.companies >= maxCompanies)));
+  return {level: near ? 1 : 0, over: null, start: null, row: null};
 }
