@@ -4,12 +4,14 @@ import { readFileSync } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
 export const OPS='10000000-0000-4000-8000-000000000001';
 export const WORKER='10000000-0000-4000-8000-000000000002';
+let created=0;
 export function docker(args, options={}) {
  const wsl=process.env.ERP_DOCKER_WSL==='1';
  return execFileSync(wsl?'wsl.exe':'docker',wsl?['-e','docker','-H','unix:///var/run/erp-v1-docker.sock',...args]:args,{encoding:'utf8',stdio:['pipe','pipe','pipe'],...options}).trim();
 }
 export async function createERPDatabase({amountAdjustments=true,productAutomation=process.env.ERP_TEST_PRODUCT_AUTOMATION==='1'}={}) {
- const name=`taejang-erp-sales-test-${process.pid}`;
+ // 한 프로세스가 두 번 만들 때 --rm 컨테이너 삭제가 끝나기 전에 같은 이름을 다시 쓰지 않는다.
+ const name=`taejang-erp-sales-test-${process.pid}-${++created}`;
  docker(['run','--detach','--rm','--network','none','--name',name,'-e','POSTGRES_HOST_AUTH_METHOD=trust','postgres:17-alpine']);
  const raw=statement=>docker(['exec','-i',name,'psql','-XqAt','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1'],{input:statement});
  try {
