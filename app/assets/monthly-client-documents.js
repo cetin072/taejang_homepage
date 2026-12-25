@@ -1528,11 +1528,16 @@
     let singleLoading=false;
     const simulation=el('div',undefined,'monthly-client-documents parent-sim');
     let simulationKey='', loadingSimulation=false;
-    function showSingle(enabled, planning=false){
+    const capacity=el('div',undefined,'monthly-client-documents parent-capacity');
+    capacity.hidden=true;
+    let capacityKey='', loadingCapacity=false;
+    function showSingle(enabled, planning=false, sizing=false){
+      capacity.hidden=!sizing;
+      capacityTab.setAttribute('aria-pressed',String(sizing));
       simulation.hidden=!planning;
-      regular.hidden=enabled||planning;
+      regular.hidden=enabled||planning||sizing;
       single.hidden=!enabled;
-      regularTab.setAttribute('aria-pressed',String(!enabled&&!planning));
+      regularTab.setAttribute('aria-pressed',String(!enabled&&!planning&&!sizing));
       simulationTab.setAttribute('aria-pressed',String(planning));
       singleTab.setAttribute('aria-pressed',String(enabled));
     }
@@ -1572,13 +1577,35 @@
         simulation.replaceChildren(el('p','계산 화면을 열지 못했습니다. 정기 용역 입력값을 확인한 뒤 다시 눌러 주세요.','message error'));
       }finally{loadingSimulation=false;}
     });
+    const capacityTab=button('주주·정원 계산',async()=>{
+      showSingle(false,false,true);
+      if(loadingCapacity||!currentCapability())return;
+      if(!state?.common||busy){
+        capacity.replaceChildren(el('p','월 자료를 불러온 뒤 다시 눌러 주세요.'));
+        capacityKey='';
+        return;
+      }
+      const key=fingerprint();
+      if(key===capacityKey)return;
+      loadingCapacity=true;
+      capacityKey='';
+      try{
+        const {mountCapacity,fromMonthly}=await import('./parent-capacity.mjs');
+        if(request!==authoritySequence||!workspace.isConnected||!currentCapability())return;
+        mountCapacity(capacity,fromMonthly(state.common,state.companies,window.MonthlyClientDocumentCore.projectCompany));
+        capacityKey=key;
+      }catch{
+        capacity.replaceChildren(el('p','계산 화면을 열지 못했습니다. 정기 용역 입력값을 확인한 뒤 다시 눌러 주세요.','message error'));
+      }finally{loadingCapacity=false;}
+    });
     simulationTab.disabled=true;
-    navigation.append(regularTab,singleTab,simulationTab);
+    capacityTab.disabled=true;
+    navigation.append(regularTab,singleTab,simulationTab,capacityTab);
     showSingle(false);
-    workspace.append(navigation,regular,single,simulation);
+    workspace.append(navigation,regular,single,simulation,capacity);
     main.replaceChildren(workspace);
     statusNode=el('p','정보를 불러오는 중입니다.','mcd-inline-status'); root.append(statusNode);
-    try { await loadData(selection); if (request === authoritySequence) { render(); simulationTab.disabled=!state?.common; } }
+    try { await loadData(selection); if (request === authoritySequence) { render(); simulationTab.disabled=capacityTab.disabled=!state?.common; } }
     catch(error){ if (request === authoritySequence) report(`화면을 불러오지 못했습니다. ${friendlyError(error)}`,true); }
   }
   document.addEventListener('taejang-menu-authority-changed', () => {

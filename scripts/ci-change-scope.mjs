@@ -86,6 +86,7 @@ register('parent_crm', `
 register('monthly', `
   app/assets/monthly-client-documents.js app/assets/monthly-client-documents.css
   app/assets/erp-single-service-documents.mjs
+  app/assets/parent-capacity.mjs app/assets/parent-capacity-core.mjs tests/parent-capacity-core.test.js
   app/assets/monthly-client-document-core.js app/assets/monthly-client-document-docx.js
   app/assets/monthly-client-document-email.js app/assets/monthly-client-document-preview.mjs
   app/assets/monthly-client-document-template.json app/assets/monthly-client-document-template-v1.json
