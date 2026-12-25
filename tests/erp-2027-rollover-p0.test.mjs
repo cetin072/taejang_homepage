@@ -18,11 +18,14 @@ test('2027 rollover migration syncs both holiday tables, rolls active minimum wa
 });
 
 test('2027 levy base migration and UI wire base_amount_by_year and guard unconfirm with dispatch receipts', () => {
-  const sql = read('supabase/migrations/20261225104500_monthly_documents_2027_levy_and_unconfirm_guard.sql');
+  const sql = read('supabase/migrations/20261225104500_monthly_documents_2027_levy_base.sql');
   const ui = read('app/assets/monthly-client-documents.js');
   assert.match(sql, /"2027":\s*1342000/);
   assert.match(sql, /'baseAmountByYear'/);
   assert.match(sql, /if prior_year <> p_year then[\s\S]*base_amount_by_year/);
+  assert.match(sql, /jsonb_set\(next_payload,'\{common,extras\}','\[\]'::jsonb,true\)/);
+  assert.match(sql, /jsonb_set\(next_payload,'\{common,perfDates\}','\[""\]'::jsonb,true\)/);
+  assert.match(sql, /jsonb_set\(next_payload,'\{common,workDescription\}','""'::jsonb,true\)/);
   assert.match(ui, /defaultBaseForYear/);
   assert.match(ui, /baseAmountByYear/);
   assert.match(ui, /if\(year !== prevYear\)\{[\s\S]*prior\.base = defaultBaseForYear\(year\)/);
