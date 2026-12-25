@@ -103,6 +103,22 @@ export function minimumTotal(holders, options) {
   return null;
 }
 
+// 산정 인원이 달라질 때 회사별 산입: 지금 지분 그대로, 계획 지분 고정, 목표에 필요한 최소 지분.
+export function scenarios(holders, plan, credits) {
+  return credits.map(credit => {
+    const now = current(holders, credit);
+    const planned = countedOf(credit, plan.rows.map(r => r.planned), plan.total, plan.rows.map(r => r.parent));
+    return {
+      credit,
+      rows: holders.map((h, i) => ({
+        now: now[i].applied,
+        planned: h.cap === null || h.cap === undefined ? planned[i] : Math.min(planned[i], h.cap),
+        needPct: h.parent && h.need > 0 ? ceilDiv(h.need * plan.total, credit) * 100 / plan.total : 0,
+      })),
+    };
+  });
+}
+
 export function addMonths(month, n) {
   const [y, m] = month.split('-').map(Number);
   const index = y * 12 + (m - 1) + n;

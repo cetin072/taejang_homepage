@@ -1,5 +1,5 @@
 // 주주·정원 계산 화면. 값은 화면을 열 때 받은 월 자료에서 시작하며 저장하지 않는다.
-import {PAR, creditOf, certification, current, allocate, requiredCredit, minimumTotal, secondSite} from './parent-capacity-core.mjs';
+import {PAR, creditOf, certification, current, allocate, requiredCredit, minimumTotal, secondSite, scenarios} from './parent-capacity-core.mjs';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num = n => Math.round(n).toLocaleString('ko-KR');
@@ -39,7 +39,7 @@ export function mountCapacity(root, initial) {
         ${field('mildF', '경증 여성', staff.mildF)}
         ${field('mildM', '경증 남성', staff.mildM)}
         ${field('others', '비장애 상시근로자', staff.others)}
-        ${field('design', '지분 설계 기준 산정 인원', '', 'type="number" min="1" step="1" placeholder="현재 산정 인원"')}
+        ${field('design', '최소 유지할 산정 인원 (지분 설계 기준)', initial.design ?? '', 'type="number" min="1" step="1" placeholder="현재 산정 인원"')}
       </div>
       <p class="pc-staff"></p>
     </section>
@@ -65,7 +65,12 @@ export function mountCapacity(root, initial) {
       <div class="pc-plan" aria-live="polite"></div>
     </section>
     <section class="mcd-panel">
-      <h3>4. 태장 2호 시점</h3>
+      <h3>4. 산정 인원별 비교</h3>
+      <div class="pc-grid">${field('compare', '비교할 산정 인원 (쉼표로 구분)', '', 'type="text" inputmode="numeric" maxlength="60" placeholder="기준, +2, +4, +6"')}</div>
+      <div class="pc-compare" aria-live="polite"></div>
+    </section>
+    <section class="mcd-panel">
+      <h3>5. 태장 2호 시점</h3>
       <div class="pc-grid">
         ${field('capacity', '1호가 운영할 수 있는 최대 산정 인원', '', 'type="number" min="1" step="1" placeholder="직접 입력"')}
         ${field('lead', '2호 준비 기간 (개월)', 6)}
@@ -111,7 +116,7 @@ export function mountCapacity(root, initial) {
     const parents = holders.filter(h => h.parent);
     if (!before || !parents.length) {
       $('.pc-now').innerHTML = '<p class="pc-bad">주주의 보유 주식을 입력하세요.</p>';
-      $('.pc-plan').replaceChildren(); $('.pc-second').replaceChildren(); return;
+      $('.pc-plan').replaceChildren(); $('.pc-compare').replaceChildren(); $('.pc-second').replaceChildren(); return;
     }
     const price = number('price');
     const now = current(holders, credit);
@@ -126,7 +131,7 @@ export function mountCapacity(root, initial) {
     const plan = allocate(holders, {...options, credit: design});
     const required = requiredCredit(holders, options);
     const smallest = minimumTotal(holders, {...options, credit: design});
-    const gap = required === null ? null : Math.max(0, required - credit);
+    const gap = required === null ? null : Math.max(0, Math.max(required, design) - credit);
     const applied = plan.rows.reduce((a, r) => a + r.applied, 0);
     const demand = parents.reduce((a, h) => a + (h.need || 0), 0);
     const short = plan.rows.filter(r => r.parent && r.applied < (r.need || 0));
@@ -146,6 +151,23 @@ export function mountCapacity(root, initial) {
           r.delta > 0 ? won(r.delta * PAR) : '–', r.delta < 0 ? num(-r.delta) + '주' : '–']))
       + `<p>신주 발행 ${num(Math.max(0, plan.issue))}주 (${won(Math.max(0, plan.issue) * PAR)}) · 구주 양도 ${num(plan.transfer)}주
         · 계획 월 용역비 ${won(applied * price)} (VAT 별도) · 액면 ${won(PAR)} 발행 가정</p>`;
+
+    const typed = value('compare').split(/[^0-9]+/).map(Number).filter(n => n > 0 && n <= 2000);
+    const credits = [...new Set(typed.length ? typed : [design, design + 2, design + 4, design + 6])].slice(0, 8);
+    const cases = scenarios(holders, plan, credits);
+    const index = holders.map((h, i) => i).filter(i => holders[i].parent);
+    const compare = (title, key, unit, money) => `<h4>${title}</h4>` + table(['모회사', ...credits.map(n => `산정 ${n}명`)], [
+      ...index.map(i => [esc(holders[i].name), ...cases.map(c => key === 'needPct'
+        ? (c.rows[i].needPct ? pct(c.rows[i].needPct) : '–') : c.rows[i][key] + unit)]),
+      ['합계', ...cases.map(c => {
+        const total = index.reduce((a, i) => a + c.rows[i][key], 0);
+        return key === 'needPct' ? pct(total) : total + unit;
+      })],
+      ...(money ? [['월 용역비', ...cases.map(c => won(index.reduce((a, i) => a + c.rows[i][key], 0) * price))]] : []),
+    ]);
+    $('.pc-compare').innerHTML = compare('지금 지분을 그대로 두면', 'now', '명', true)
+      + compare('3번 계획 지분이면', 'planned', '명', true)
+      + compare('목표를 채우는 데 필요한 최소 지분', 'needPct', '', false);
 
     const capacity = number('capacity');
     if (!capacity) {

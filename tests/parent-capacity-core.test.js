@@ -57,6 +57,17 @@ test('양수도 없는 최소 자본금은 기존 주식을 줄이지 않는다'
   assert.ok(allocate(holders,{...options,total:11400}).transfer>0);
 });
 
+test('산정 인원별로 지금 지분·계획 지분의 산입과 필요한 최소 지분을 비교한다',async()=>{
+  const {allocate,scenarios}=await load();
+  const holders=[...register(),parent('신규',0,2)];
+  const plan=allocate(holders,{credit:43,total:100000,mode:'keep'});
+  const [a,b]=scenarios(holders,plan,[43,50]);
+  assert.deepEqual(a.rows.map(r=>r.now),[0,8,8,8,0]);
+  assert.deepEqual(b.rows.map(r=>r.now),[0,10,10,10,0]);
+  assert.deepEqual([a.rows[4].planned,b.rows[4].planned],[2,2]);
+  assert.deepEqual([a.rows[4].needPct,b.rows[4].needPct],[4.652,4]);
+});
+
 test('1호 한도를 넘는 첫 적용월에서 준비 기간을 역산한다',async()=>{
   const {secondSite,addMonths}=await load();
   assert.equal(addMonths('2027-03',-6),'2026-09');

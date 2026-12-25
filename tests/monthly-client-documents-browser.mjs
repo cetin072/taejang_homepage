@@ -121,6 +121,7 @@ try {
  await cap.getByRole('button',{name:'＋ 신규 모회사'}).click();
  await cap.locator('[name=capacity]').fill('41');
  assert.match(await cap.locator('.pc-second').innerText(),/2호|1호/);
+ assert.match(await cap.locator('.pc-compare').innerText(),/산정 43명[\s\S]*산정 45명[\s\S]*산정 47명/);
  assert.doesNotMatch(await cap.innerText(),/NaN|undefined|Infinity/);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'capacity viewport overflow');
  assert.equal(await page.evaluate(()=>calls.length),simulationCalls);
