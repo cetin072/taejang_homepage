@@ -114,8 +114,18 @@ try {
   await press(page, '가상 태양정공 산업 후보로 등록');
   await dialog.getByText('이름이 비슷한 후보가 있습니다').waitFor();
   await page.screenshot({ path:path.join(shots, '02-similar.png') });
+  // 번호 저장이 실패해도 연결은 남고, 적은 번호는 후보의 번호 칸에 남는다.
+  await dialog.getByLabel('대표 전화번호 (선택)').fill('055-777-6666');
+  await page.evaluate(() => { const rpc = TaejangApp.rpc; window.TaejangApp.rpc = (name, params) => { if (name.endsWith('_parent_save')) { TaejangApp.rpc = rpc; return Promise.reject(new Error('끊김')); } return rpc(name, params); }; });
   await dialog.getByRole('button', { name:'가상 태양정공 후보에 연결' }).click();
-  await page.getByText('가상 태양정공 후보에 연결했습니다').waitFor();
+  await page.getByText('가상 태양정공 후보에 연결했습니다 · 번호 055-777-6666는 저장하지 않았으니').waitFor();
+  await page.locator('.ppl-toast').getByRole('button', { name:'후보 보기' }).click();
+  const kept = page.locator('.ppl-panel .ppl-phone-form input');
+  await kept.waitFor({ state:'attached' });
+  assert.equal(await kept.inputValue(), '055-777-6666');
+  await kept.evaluate(input => { input.value = ''; input.dispatchEvent(new Event('input')); });
+  await page.locator('[data-view=leads]').click();
+  await page.getByRole('button', { name:'가상 바다중공업 후보로 등록' }).waitFor();
   await press(page, '가상 바다중공업 후보로 등록');
   await page.evaluate(() => { const rpc = TaejangApp.rpc; window.TaejangApp.rpc = (name, params) => { if (name.endsWith('_register')) { TaejangApp.rpc = rpc; return Promise.reject(new Error('끊김')); } return rpc(name, params); }; });
   await press(dialog, '후보로 등록');

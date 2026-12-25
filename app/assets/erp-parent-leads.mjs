@@ -298,9 +298,12 @@ export function mountLeads(container, state, ui) {
         return { row, lost:'' };
       } catch { return { row, lost:number }; }
     };
-    const go = link => send(body, failure, () => register(link), ({ row, lost }) =>
+    const go = link => send(body, failure, () => register(link), ({ row, lost }) => {
+      // 저장하지 못한 번호는 후보의 번호 칸에 남겨 둔다.
+      if (lost) ui.keepPhone(row.id, lost);
       toast((link ? `${row.name} 후보에 연결했습니다` : `${row.name} · ${list}에 등록했습니다`) + (lost ? ` · 번호 ${lost}는 저장하지 않았으니 후보에서 확인해 주세요` : ''),
-        button('후보 보기', () => openCompany(row.id), { kind:'ppl-link' })));
+        button('후보 보기', () => openCompany(row.id), { kind:'ppl-link' }));
+    });
     body.replaceChildren(facts(lead),
       similar.length ? el('section', { class:'pld-similar' }, el('h4', { text:'이름이 비슷한 후보가 있습니다' }),
         el('ul', { class:'ppl-list' }, ...similar.map(item => el('li', {}, el('span', { text:[item.name, STATUS[item.status], item.employee_count != null && people(item.employee_count)].filter(Boolean).join(' · ') }),

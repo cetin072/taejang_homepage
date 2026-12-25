@@ -78,7 +78,7 @@ function phoneForm(item, { el, button, errorText, savePhone, reload, drafts }) {
     'aria-label':'대표 전화번호', placeholder:'전화번호', value:drafts.get(item.id) ?? (item.phone || '') });
   // 저장 전에 다시 그려져도 적던 번호는 남긴다.
   control.addEventListener('input', () => {
-    if (control.value === (item.phone || '')) drafts.delete(item.id);
+    if (!control.value.trim() || control.value === (item.phone || '')) drafts.delete(item.id);
     else drafts.set(item.id, control.value);
   });
   const alert = el('p', { class:'ppl-error', role:'alert', hidden:true });

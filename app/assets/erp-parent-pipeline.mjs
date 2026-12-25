@@ -452,7 +452,7 @@ function renderLeads() {
   const body = el('div', { class:'pld' });
   root.style.minHeight = '';
   root.replaceChildren(body);
-  mountLeads(body, leadState, { ...formUi(), quick:quickOn(), tabs:viewTabs(), closeDialog, hold:(changed, busy) => { dirty = changed; saving = busy; }, errorText, toast, openCompany:async id => {
+  mountLeads(body, leadState, { ...formUi(), quick:quickOn(), tabs:viewTabs(), closeDialog, hold:(changed, busy) => { dirty = changed; saving = busy; }, errorText, toast, keepPhone:(id, phone) => phoneDrafts.set(id, phone), openCompany:async id => {
     view = 'prospects';
     leadState.changed = false;
     await refresh();
@@ -1045,6 +1045,8 @@ async function showPanel(panel, selected, returnToList) {
         'aria-label':item.name + (quick ? ' 지난·다른 사람 활동 기록' : ' 활동 기록') }),
       button('자료 준비', () => switchTab('materials','editor'), { class:'ppl-log' }),
       crm() && button('제안 계산', () => void showEstimate(item), { class:'ppl-log' }), more),
+    // 유치가 끝난 직후에도 약정은 여기서 연다.
+    !open && mayOpenAgreements() && button('영업자·보상 약정', () => openAgreements(item), { class:'ppl-log' }),
     // 좁은 목록에는 7칸이 없다. 위에 단계 줄이 없는 화면은 여기에서 바꾼다. 첫 화면의 기록 칸은 밀지 않는다.
     (!quick || isCold(item)) && open && coldSteps(item),
     tabs, ...Object.values(panes));
@@ -1883,21 +1885,36 @@ async function savePhone(item, phone) {
   const target = root;
   const draft = quickDrafts.get(item.id);
   // 번호를 바꾸면 방금 기록에 메모를 더할 수 없으므로, 이어 적던 메모를 먼저 붙인다.
-  const note = draft?.savedId ? draft.note.trim() : '';
-  if (note) {
-    if (draft.noteRequest?.key !== JSON.stringify(note)) draft.noteRequest = { key:JSON.stringify(note), id:crypto.randomUUID() };
-    mergeRow(await rpc('erp_sales_parent_quick_note', { p_id:draft.savedId, p_request:draft.noteRequest.id, p_note:note }));
-    draft.note = '';
-  }
-  const { party_id, name, status, status_note, counterpart, next_action, next_action_on, memo, revision } = currentRow(item);
-  await rpc('erp_sales_parent_save', { p_id:item.id, p_revision:revision,
-    p_data:{ party_id, name, status, status_note, counterpart, next_action, next_action_on, memo, phone } });
+  const saved = Boolean(draft?.savedId);
+  const note = saved ? draft.note.trim() : '';
+  let locked = false;
+  // 바로 기록처럼 저장하는 동안 화면을 잠근다.
+  quickBusy = target.inert = true;
+  try {
+    if (note) {
+      if (draft.noteRequest?.key !== JSON.stringify(note)) draft.noteRequest = { key:JSON.stringify(note), id:crypto.randomUUID() };
+      try {
+        mergeRow(await rpc('erp_sales_parent_quick_note', { p_id:draft.savedId, p_request:draft.noteRequest.id, p_note:note }));
+        Object.assign(draft, { note:'', noteRequest:null, added:true });
+        const written = target.querySelector('.ppl-now textarea');
+        if (written) written.value = '';
+      } catch (error) {
+        // 잠긴 기록에는 더 못 붙인다. 메모는 칸에 남기고 번호는 저장한다.
+        if (!/ERP_PARENT_QUICK_LOCKED/.test(error?.message)) throw error;
+        locked = true;
+      }
+    }
+    const { party_id, name, status, status_note, counterpart, next_action, next_action_on, memo, revision } = currentRow(item);
+    await rpc('erp_sales_parent_save', { p_id:item.id, p_revision:revision,
+      p_data:{ party_id, name, status, status_note, counterpart, next_action, next_action_on, memo, phone } });
+  } finally { quickBusy = target.inert = false; }
   phoneDrafts.delete(item.id);
+  if (locked) draft.savedId = null;
   if (target !== root || !target.isConnected) return;
   // 되돌리기는 끝나지만 ‘다음 회사’는 남긴다.
-  if (draft?.savedId && stayed === item.id) draft.passed = true;
+  if (saved && stayed === item.id) draft.passed = true;
   await refresh();
-  if (target === root && target.isConnected && data) toast('전화번호를 저장했습니다');
+  if (target === root && target.isConnected && data) toast('전화번호를 저장했습니다' + (locked ? ' · 메모는 칸에 남겨 두었습니다' : ''));
 }
 
 // 전화해 보니 이미 고용을 채운 곳. 보류로 옮기고 재확인일에 다시 알린다.
@@ -1959,6 +1976,8 @@ function openCompany(item) {
         provider_end_on:values.provider_end_on || null, verified_on:values.verified_on || null
       } : values;
       await rpc('erp_sales_parent_save', { p_id:id, p_revision:item?.revision || 0, p_data:payload });
+      // 이 창에서 번호를 고쳤으면 첫 화면에 적던 번호는 버린다.
+      if ('phone' in values && values.phone !== (item?.phone || '')) phoneDrafts.delete(id);
       // 새로 넣은 회사를 바로 보여 준다. 고르던 회사의 그룹으로 되돌아가지 않는다.
       if (!item) selectedId = id;
       if (target === root && values.status !== item?.status) {

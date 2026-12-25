@@ -16,7 +16,9 @@ export function estimate({ staff, employed, want, year, credit = 0, capital = 0 
   // 산입 인원 = 태장 산정 인원 × 지분율(끝수 버림). 필요한 인원이 나오는 최소 지분을 0.01% 단위로 올린다.
   const pct = people > 0 && people <= credit ? Math.ceil(people * 10000 / credit) / 100 : null;
   // 신주 발행(증자) 기준: 새 출자금 ÷ (지금 자본금 + 새 출자금) = 지분율.
-  const investment = pct !== null && pct < 100 && capital > 0 ? Math.ceil(capital * pct / (100 - pct) / PAR) * PAR : null;
+  // 0.01% 단위 정수로 나눠 끝수 오차로 1,000원이 더 붙지 않게 한다.
+  const points = Math.round(pct * 100);
+  const investment = pct !== null && pct < 100 && capital > 0 ? Math.ceil(capital * points / (10000 - points) / PAR) * PAR : null;
   return { rate, required, shortage, people, price, now, after, saving:now - after, fee, net:now - after - fee, pct, investment };
 }
 
@@ -42,7 +44,7 @@ export function openEstimate(item, { el, field, input, select, openDialog, today
     ...lines.filter(Boolean).map(text => el('p', { text })));
 
   function render() {
-    if ([staff, employed, want, credit, capital].some(control => !control.validity.valid)) {
+    if ([staff, employed, want].some(control => !control.validity.valid)) {
       results.replaceChildren(el('p', { class:'ppl-error', role:'alert', text:'숫자는 0 이상의 정수로 적어 주세요.' }));
       return;
     }
@@ -59,7 +61,8 @@ export function openEstimate(item, { el, field, input, select, openDialog, today
       card('③ 월 용역비', won(r.fee), `${r.people}명 × ${won(r.price)} · VAT 별도`, `절감 − 용역비 = 월 ${signed(r.net)}`,
         r.people > r.shortage && `부족 인원보다 많은 ${r.people - r.shortage}명은 부담금을 더 줄이지 않습니다.`),
       card('④ 출자', r.pct !== null ? `지분 ${r.pct}%` : r.people === 0 ? '해당 없음' : '상담 후 안내',
-        r.investment !== null ? `출자금 약 ${won(r.investment)} (증자 기준)`
+        !(credit.validity.valid && capital.validity.valid) ? '아래 설정 칸의 숫자를 확인해 주세요.'
+          : r.investment !== null ? `출자금 약 ${won(r.investment)} (증자 기준)`
           : r.people === 0 ? '희망 인원이 없습니다.' : '지분과 출자금은 협의해서 정합니다.',
         r.pct > 50 && '지분 50% 초과는 별도 검토가 필요합니다.')),
     el('p', { class:'ppl-hint', text:`${values.year}년 민간 사업주 기준의 참고용 추정입니다. 중증장애인은 1명을 2명으로 셉니다(단시간 근로 제외). 실제 부담금은 월별 인원과 신고 결과에 따라 다르고, 지분·출자 조건은 검토 후 확정합니다.` }));
@@ -67,7 +70,8 @@ export function openEstimate(item, { el, field, input, select, openDialog, today
 
   for (const control of [staff, employed, want, credit, capital, year]) {
     control.addEventListener('input', () => {
-      try { localStorage.setItem(STORE, JSON.stringify({ credit:credit.value, capital:capital.value })); } catch { /* 저장하지 못해도 계산은 한다. */ }
+      // 잘못 적은 설정은 저장하지 않아 다음에 열 때 막히지 않는다.
+      try { if (credit.validity.valid && capital.validity.valid) localStorage.setItem(STORE, JSON.stringify({ credit:credit.value, capital:capital.value })); } catch { /* 저장하지 못해도 계산은 한다. */ }
       render();
     });
   }

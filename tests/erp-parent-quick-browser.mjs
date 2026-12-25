@@ -310,6 +310,24 @@ try {
   await panel.getByRole('heading', { name:'전화사11', exact:true }).waitFor({ state:'detached' });
   assert.match(await panel.locator('.ppl-panel-head h3').textContent(), /전화사/);
 
+  // 잠긴 기록: 메모는 칸에 남기고 번호는 저장한다. 저장 중에는 화면이 잠긴다.
+  await page.goto(url);
+  await page.locator('[data-group=mail]').click();
+  await choose('전화사10');
+  await press('부재중');
+  await box.getByText(/✓ 부재중 저장됨/).waitFor();
+  await memo.fill('잠긴 뒤 메모');
+  const changed = (await detail(cold[9])).prospect;
+  // 자정이 지난 것처럼 만들어 기록을 잠근다.
+  await db.raw(`update private.erp_parent_quick_records set recorded_at=recorded_at - interval '1 day' where prospect_id='${cold[9]}'`);
+  await reach();
+  await panel.getByLabel('대표 전화번호').fill('055-222-0000');
+  await press('번호 고치기', panel);
+  await page.locator('.ppl-toast').filter({ hasText:'메모는 칸에 남겨 두었습니다' }).waitFor();
+  assert.equal((await detail(cold[9])).prospect.phone, '055-222-0000');
+  assert.equal((await detail(cold[9])).prospect.memo, changed.memo);
+  assert.equal(await memo.inputValue(), '잠긴 뒤 메모');
+
   // 1분 제안 계산: 세 칸을 적으면 네 가지가 나오고, 내부 가정은 접혀 있다.
   await page.goto(url);
   await press('1분 제안 계산', page);

@@ -323,6 +323,7 @@ test('1분 제안 계산은 의무·부담금·용역비·출자를 같은 식�
   assert.equal(r.pct, 17.5);
   assert.equal(r.investment, 21213000);
   assert.equal(Math.floor(40 * r.pct / 100), 7, '올린 지분율로 필요한 인원이 나온다');
+  assert.equal(estimate({ staff:300, employed:0, year:2027, want:8, credit:91, capital:57000000 }).investment, 5500000, '끝수 오차가 없다');
   // 100명 미만은 부담금이 없고, 산정 인원보다 많이 원하면 지분을 내지 않는다.
   const small = estimate({ staff:80, employed:0, year:2026, want:5, credit:4 });
   assert.deepEqual([small.required, small.now, small.pct, small.investment], [2, 0, null, null]);
