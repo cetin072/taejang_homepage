@@ -1,6 +1,6 @@
 // 발굴 명단 화면을 실제 Chromium과 격리 PGlite로 검사한다. 합성 자료만 쓴다.
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID as uuid } from 'node:crypto';
 import { chromium } from 'playwright';
@@ -80,6 +80,28 @@ try {
   await press(page, '세부 필터');
   await page.locator('select[name=job]').selectOption('zero');
   await page.getByText('새로 볼 곳 · 1곳').waitFor();
+  // 엑셀 받기: 지금 조건과 전체(여러 쪽)를 실제 파일로 받는다.
+  const excel = async (label) => {
+    await press(page, '엑셀 받기');
+    const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name:label }).click()]);
+    const zip = await page.evaluate(async bytes => {
+      const file = await window.JSZip.loadAsync(Uint8Array.from(bytes));
+      const sheet = new DOMParser().parseFromString(await file.file('xl/worksheets/sheet1.xml').async('string'), 'application/xml');
+      return { broken:Boolean(sheet.querySelector('parsererror')), rows:[...sheet.getElementsByTagName('row')].map(row =>
+        Object.fromEntries([...row.getElementsByTagName('c')].map(c => [c.getAttribute('r').replace(/[0-9]/g, ''), c.textContent]))) };
+    }, [...await readFile(await download.path())]);
+    assert.equal(zip.broken, false);
+    await download.saveAs(path.join(shots, download.suggestedFilename()));
+    return { name:download.suggestedFilename(), rows:zip.rows };
+  };
+  const shown = await excel(/지금 조건 1곳/);
+  assert.match(shown.name, /^태장_발굴명단_\d{8}_1곳\.xlsx$/);
+  assert.deepEqual([shown.rows.length, shown.rows[1].B, shown.rows[1].K], [2, '가상 영도물류', '0'], '장애인 0명은 빈칸이 아니다');
+  const all = await excel(/전체 126곳/);
+  assert.equal(all.rows.length, 127);
+  assert.equal(new Set(all.rows.slice(1).map(row => row.B)).size, 126);
+  assert.equal(all.rows.find(row => row.B === '가상 모름공업').K, undefined, '모르는 값은 빈칸');
+
   // 후보 관리에 다녀와도 조건이 남는다.
   await page.locator('[data-view=prospects]').click();
   await page.locator('.ppl-table').waitFor();
@@ -170,7 +192,7 @@ try {
   assert.deepEqual(await viewer.locator('.pld-line strong').allTextContents(), ['가상 바다중공업']);
   const text = await viewer.locator('.pld').innerText();
   assert.doesNotMatch(text, /납부|상시근로자\)|\(국민연금\)/);
-  assert.equal(await viewer.getByRole('button', { name:/후보로 등록|명단 올리기|연결 해제/ }).count(), 0);
+  assert.equal(await viewer.getByRole('button', { name:/후보로 등록|명단 올리기|연결 해제|엑셀 받기/ }).count(), 0);
   assert.deepEqual(errors, []);
   console.log('ok - 발굴 명단 올리기·중요도·필터·등록·고용 충족·제외·휴대폰 화면');
 } finally { await browser.close(); server.close(); await db.close(); }

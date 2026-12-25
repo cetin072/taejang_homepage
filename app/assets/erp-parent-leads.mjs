@@ -199,6 +199,7 @@ export function mountLeads(container, state, ui) {
     const count = extra.filter(applied).length;
     more.textContent = count ? `세부 필터 · ${count}개 적용` : '세부 필터';
     loadButton.hidden = !data.can_import;
+    saveButton.hidden = !data.can_write || !data.stored;
     summary.replaceChildren(...(data.stored ? [el('details', {}, el('summary', { text:`명단 ${data.stored.toLocaleString('ko-KR')}곳${data.levy_hidden ? '' : ' · 납부 기록은 상대에게 말하지 마세요'}` }),
       el('p', { text:'지난 기준일 자료라 지금은 고용을 채운 곳이 있을 수 있습니다. ' + (data.levy_hidden
         ? '보기 권한에서는 공개된 고용 현황만으로 순위를 매깁니다. 직원 수는 상시근로자와 국민연금 가입자 기준이 섞여 있습니다. ' : '납부 기록은 언제 낸 것인지 확인되지 않은 내부 참고 자료입니다. ') + '추정은 부족 인원 × 월 1,295,000원 × 12개월로 셈한 최소액입니다.' }))] : []));
@@ -374,9 +375,49 @@ export function mountLeads(container, state, ui) {
     openDialog('명단 올리기', body);
   }
 
+  // 화면은 50곳씩 받으므로 끝 쪽까지 이어 받아 한 파일로 만든다.
+  function openSave() {
+    const failure = alertLine();
+    const progress = el('p', { role:'status' });
+    const body = el('div', { class:'pld-load' });
+    async function run(query) {
+      if (body.inert) return;
+      body.inert = true; failure.hidden = true;
+      try {
+        const found = new Map();
+        for (let page = 1, pages = 1; page <= pages; page++) {
+          progress.textContent = '명단을 모으는 중…';
+          const next = await rpc('erp_sales_parent_leads', { p_filter:{ ...query, page:String(page) } });
+          if (!body.isConnected) return;
+          pages = Math.ceil(next.total / next.page_size);
+          for (const lead of next.items) found.set(lead.id, lead);
+        }
+        const [{ leadsXlsx }] = await Promise.all([import('./erp-parent-leads-xlsx.mjs'), window.JSZip || import('./vendor/jszip-3.10.1.min.js')]);
+        const bytes = await leadsXlsx([...found.values()], window.JSZip);
+        // 만드는 동안 창을 닫았거나 다른 화면으로 갔으면 내려받지 않는다.
+        if (!body.isConnected) return;
+        const url = URL.createObjectURL(new Blob([bytes], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+        el('a', { href:url, download:`태장_발굴명단_${data.today.replaceAll('-', '')}_${found.size}곳.xlsx` }).click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        closeDialog(true);
+        toast(`${found.size.toLocaleString('ko-KR')}곳을 엑셀로 받았습니다`);
+      } catch (error) {
+        failure.textContent = '엑셀 파일을 만들지 못했습니다. 다시 시도해 주세요.';
+        failure.hidden = false; progress.textContent = '';
+      } finally { body.inert = false; }
+    }
+    const { page, ...shown } = filter;
+    body.append(el('p', { class:'ppl-hint', text:'부담금 납부 기록이 함께 들어갑니다. 내부에서만 보고 밖으로 보내지 마세요.' }), progress, failure,
+      el('div', { class:'ppl-form-actions' },
+        button(`지금 조건 ${data.total.toLocaleString('ko-KR')}곳`, () => void run(shown), { kind:'button', disabled:!data.total }),
+        button(`전체 ${data.stored.toLocaleString('ko-KR')}곳`, () => void run({ place:'all', region:'', kind:'' }), { kind:'button' })));
+    openDialog('엑셀 받기', body);
+  }
+
+  const saveButton = button('엑셀 받기', openSave, { hidden:true });
   const loadButton = button('명단 올리기', openLoad, { hidden:true });
   results.append(el('p', { role:'status', text:'발굴 명단을 불러오는 중…' }));
-  container.replaceChildren(el('div', { class:'ppl-head has-views' }, ui.tabs, summary, el('div', { class:'ppl-actions' }, loadButton)),
+  container.replaceChildren(el('div', { class:'ppl-head has-views' }, ui.tabs, summary, el('div', { class:'ppl-actions' }, saveButton, loadButton)),
     el('div', { class:'ppl-search pld-search' }, query, region, more, button('초기화', reset), advanced), results);
   void load();
 }

@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261225-parent-leads-excel', date:'2026-12-25', title:'발굴 명단 엑셀 받기', roles:['operations_manager'],
+    summary:'모회사 유치 현황의 ‘발굴 명단’에서 ‘엑셀 받기’를 누르면 지금 조건에 맞는 곳이나 전체 명단을 엑셀 파일로 받을 수 있습니다. 부담금 납부 기록이 함께 들어가므로 내부에서만 보세요.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'
+  },
+  {
     key:'20261225-parent-leads', date:'2026-12-25', title:'모회사 발굴 명단과 중요도', roles:['operations_manager'],
     summary:'모회사 유치 현황 위쪽의 ‘발굴 명단’에서 아직 접촉하지 않은 기업을 중요도 순으로 볼 수 있습니다. 부담금 근거가 있는 곳, 지역, 부담금 규모 순입니다. 영업할 곳은 ‘후보로 등록’을 누르면 협의 진행으로 넘어갑니다. 이미 의무 고용을 채운 곳은 ‘고용 충족’을 눌러 재확인일까지 빼 두고, 맞지 않는 곳은 ‘제외’하세요. 기존 후보에도 1~3순위가 표시되고 세부 필터에서 중요도로 거를 수 있습니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'처음 한 번은 발굴 명단의 ‘명단 올리기’에서 CSV 파일을 올려 주세요.'
