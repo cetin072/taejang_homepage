@@ -83,6 +83,19 @@ const cleanRegister = r => ({issued: whole(r.issued), shares: numbers(r.shares),
   ...(r.staff ? {staff: Object.fromEntries(Object.entries(numbers(r.staff)).filter(([k]) => ['severe', 'severeShort'].includes(k)))} : {}),
   ...(r.credit ? {credit: whole(r.credit)} : {})});
 
+// 설정도 아는 항목과 형식만 받는다. 파일의 글자가 화면 코드에 섞이지 않게 한다.
+const SETTING_WORDS = {mode: ['min', 'keep'], capital: ['auto', 'min']};
+const SETTING_NUMBERS = ['margin', 'capital', 'ceiling', 'personMin', 'issuePrice', 'hours', 'days', 'hourly',
+  'running', 'newFixed', 'capacity', 'maxCompanies', 'lead', 'pace'];
+const cleanSettings = settings => Object.fromEntries(Object.entries(settings || {}).flatMap(([key, v]) => {
+  if (key === 'grant') return [[key, v === true]];
+  if (SETTING_WORDS[key]?.includes(v)) return [[key, v]];
+  if (!SETTING_NUMBERS.includes(key)) return [];
+  if (v === '') return [[key, '']];
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? [[key, n]] : [];
+}));
+
 export function readDoc(text) {
   const saved = JSON.parse(text);
   if (!saved || !Array.isArray(saved.added) || typeof saved.changes !== 'object' || !saved.changes) throw new Error('형식');
@@ -92,7 +105,7 @@ export function readDoc(text) {
       ...(c?.holders ? [['holders', Object.fromEntries(Object.entries(c.holders).map(([id, v]) => [id, clean(v)]))]] : []),
       ...(c?.register?.shares && c.register.issued > 0 ? [['register', cleanRegister(c.register)]] : []),
     ])]));
-  return {added: saved.added.map(clean), changes, settings: {...saved.settings}};
+  return {added: saved.added.map(clean), changes, settings: cleanSettings(saved.settings)};
 }
 
 const defaults = issued => ({
@@ -156,7 +169,7 @@ export function computePlan(base, doc, month, today) {
   const wide = Math.max(100000, issuedBase);
   const at = (state, over = {}) => {
     const total = auto || s.capital === 'min' ? Math.max(wide, issuedOf(state.holders, state.common.issued)) : Math.floor(positive(s.capital) / PAR);
-    const keepNow = auto || (confirmed && state.month === month);
+    const keepNow = auto || !!doc.changes[state.month]?.register;
     const first = propose(state, {...options, keepNow, total, ...over});
     // 자동·최소: 기존 주주의 주식을 옮기지 않고 신주 발행만으로 되는 발행 수를 찾는다.
     const search = s.capital === 'min' ? !(first.plan.total === first.issued && !first.changed) : auto && first.plan.transfer > 0;
@@ -318,7 +331,7 @@ function assignPanel(vm) {
 
 function sharePanel(vm) {
   const {main, settings: s} = vm, plan = main.plan;
-  const option = (key, value, name) => `<button type="button" data-set="${key}" data-value="${value}" aria-pressed="${String(s[key]) === String(value)}">${name}</button>`;
+  const option = (key, value, name) => `<button type="button" data-set="${key}" data-value="${esc(value)}" aria-pressed="${String(s[key]) === String(value)}">${esc(name)}</button>`;
   const cards = vm.alternatives.map(({mode, plan: p}) => {
     const cut = p.plan.rows.filter((r, i) => vm.kindOf(r) === 'old' && r.pct < p.now[i].pct - .005).length;
     return `<button type="button" class="pc-option" data-set="mode" data-value="${mode}" aria-pressed="${s.mode === mode}">

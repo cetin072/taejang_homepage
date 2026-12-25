@@ -285,3 +285,33 @@ test('보고서는 회사가 많으면 쪽을 나누고 쪽 번호를 맞춘다'
   assert.ok(pages.length>=4);
   assert.deepEqual(pages,pages.map((_,i)=>[i+1,pages.length]));
 });
+
+test('불러온 파일의 설정은 아는 항목과 숫자만 남긴다',async()=>{
+  const {readDoc}=await import('../app/assets/parent-capacity.mjs');
+  const doc=readDoc(JSON.stringify({added:[],changes:{},settings:{capital:'"><img src=x onerror=alert(1)>',mode:'<b>',margin:'2',hourly:'',grant:'yes',extra:1,ceiling:-3}}));
+  assert.deepEqual(doc.settings,{margin:2,hourly:'',grant:false});
+  assert.equal(readDoc(JSON.stringify({added:[],changes:{},settings:{capital:'min'}})).settings.capital,'min');
+});
+
+test('인증 중증 인원은 끝수를 올리고, 부담금 구간 인원은 끝수를 버린다',async()=>{
+  const {certification,levy}=await load();
+  assert.equal(certification({severe:4,others:26}).heavyNeed,5);
+  assert.equal(certification({severe:4,others:26}).heavyRatio,false);
+  assert.equal(certification({severe:16,others:89}).heavyNeed,16);
+  // 의무 11명의 1/2은 5.5명이 아니라 5명이다.
+  assert.equal(levy({staff:334,employed:5,base:1000,rate:3.3,minimumMonthly:2000}),6*1060);
+});
+
+test('필요 산정 인원은 차례로 찾은 값과 같다',async()=>{
+  const {requiredCredit,allocate}=await load();
+  let seed=11;
+  const random=n=>(seed=(seed*48271)%2147483647)%n;
+  for(let round=0;round<300;round++){
+    const holders=[person('p',1+random(5000),random(15))];
+    for(let i=0;i<1+random(5);i++)holders.push(parent('c'+i,random(2500),random(5)?random(12):null,{limit:random(3)?null:5+random(60)}));
+    const options={total:100000,mode:random(2)?'keep':'min',personMin:random(20),ceiling:random(2)*20};
+    let linear=null;
+    for(let credit=1;credit<=2000&&linear===null;credit++)if(!allocate(holders,{...options,credit}).shareReasons.length)linear=credit;
+    assert.equal(requiredCredit(holders,options),linear,'round '+round);
+  }
+});

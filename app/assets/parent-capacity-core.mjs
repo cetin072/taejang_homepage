@@ -22,8 +22,9 @@ export const headsOf = ({severe = 0, severeShort = 0, mildF = 0, mildM = 0}) => 
 export function certification(staffCounts) {
   const {severe = 0, severeShort = 0, others = 0} = staffCounts;
   const heavy = severe + severeShort, disabled = headsOf(staffCounts), staff = disabled + others;
-  const heavyNeed = staff < 100 ? Math.floor(staff * 15 / 100)
-    : staff < 300 ? Math.floor(staff / 10) + 5 : Math.floor(staff * 5 / 100) + 20;
+  // '몇 % 이상' 기준이라 끝수는 올린다. 끝수 처리를 원문으로 확인하지 못해 모자람을 놓치지 않는 쪽을 쓴다.
+  const heavyNeed = staff < 100 ? Math.ceil(staff * 15 / 100)
+    : staff < 300 ? Math.ceil(staff / 10) + 5 : Math.ceil(staff * 5 / 100) + 20;
   return {
     staff, disabled, heavy, heavyNeed,
     enough: disabled >= 10,
@@ -156,11 +157,19 @@ export function allocate(holders, {credit, total, mode = 'keep', personMin = 10,
 // 지분 조건을 모두 만족하는 가장 적은 산정 인원(계약 상한은 협의 사항이라 따로 본다).
 export function requiredCredit(holders, options, max = MAX_CREDIT) {
   // 산정 인원이 가장 커도 안 되면 어떤 인원으로도 안 된다.
-  if (allocate(holders, {...options, credit: max}).shareReasons.length) return null;
-  for (let credit = 1; credit <= max; credit++) {
-    if (!allocate(holders, {...options, credit}).shareReasons.length) return credit;
+  const ok = credit => !allocate(holders, {...options, credit}).shareReasons.length;
+  // 개인 주주가 있으면 산정 인원이 늘수록 조건이 쉬워져 반씩 좁혀 찾는다. 없으면 차례로 본다.
+  if (holders.every(h => h.parent)) {
+    for (let credit = 1; credit <= max; credit++) if (ok(credit)) return credit;
+    return null;
   }
-  return null;
+  if (!ok(max)) return null;
+  let low = 1, high = max;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (ok(mid)) high = mid; else low = mid + 1;
+  }
+  return low;
 }
 
 // 구주 양도 없이 신주 발행만으로 배분이 되는 가장 작은 발행 주식 수(100주 단위).
@@ -288,6 +297,7 @@ export function levy({staff, employed, base, rate, minimumMonthly}) {
   const duty = Math.floor(staff * rate / 100 + 1e-9);
   const short = Math.max(0, duty - employed);
   if (!short) return 0;
+  // 구간 인원(3/4·1/2·1/4)의 끝수는 버린다(공단 안내: 11명의 1/2은 5명).
   const unit = employed <= 0 ? minimumMonthly
     : employed >= Math.floor(duty * 3 / 4) ? base
     : employed >= Math.floor(duty / 2) ? Math.round(base * 1.06)
