@@ -1632,19 +1632,15 @@
     root=regular;regular.classList.add('mcd-regular');
     expandedCompanies.clear();
     let singleLoading=false;
-    const simulation=el('div',undefined,'monthly-client-documents parent-sim');
-    let simulationKey='', loadingSimulation=false;
     const capacity=el('div',undefined,'monthly-client-documents parent-capacity');
     capacity.hidden=true;
     let capacityKey='', loadingCapacity=false;
-    function showSingle(enabled, planning=false, sizing=false){
+    function showSingle(enabled, sizing=false){
       capacity.hidden=!sizing;
       capacityTab.setAttribute('aria-pressed',String(sizing));
-      simulation.hidden=!planning;
-      regular.hidden=enabled||planning||sizing;
+      regular.hidden=enabled||sizing;
       single.hidden=!enabled;
-      regularTab.setAttribute('aria-pressed',String(!enabled&&!planning&&!sizing));
-      simulationTab.setAttribute('aria-pressed',String(planning));
+      regularTab.setAttribute('aria-pressed',String(!enabled&&!sizing));
       singleTab.setAttribute('aria-pressed',String(enabled));
     }
     const regularTab=button('정기 용역',()=>showSingle(false));
@@ -1661,30 +1657,8 @@
         single.replaceChildren(el('p','단건 의뢰를 열지 못했습니다. 다시 눌러 주세요.','message error'));
       }finally{singleLoading=false;}
     });
-    const simulationTab=button('모회사 시뮬레이터',async()=>{
-      showSingle(false,true);
-      if(loadingSimulation||!currentCapability())return;
-      if(!state?.common||busy){
-        simulation.replaceChildren(el('p','월 자료를 불러온 뒤 다시 눌러 주세요.'));
-        simulationKey='';
-        return;
-      }
-      const key=fingerprint();
-      if(key===simulationKey)return;
-      loadingSimulation=true;
-      simulationKey='';
-      simulation.replaceChildren(el('p','계산 화면을 준비하고 있습니다.'));
-      try{
-        const {mountSimulator}=await import('./monthly-client-simulator.mjs');
-        if(request!==authoritySequence||!workspace.isConnected||!currentCapability())return;
-        mountSimulator(simulation,state.common,state.companies,()=>request===authoritySequence&&currentCapability());
-        simulationKey=key;
-      }catch{
-        simulation.replaceChildren(el('p','계산 화면을 열지 못했습니다. 정기 용역 입력값을 확인한 뒤 다시 눌러 주세요.','message error'));
-      }finally{loadingSimulation=false;}
-    });
     const capacityTab=button('주주·정원 계산',async()=>{
-      showSingle(false,false,true);
+      showSingle(false,true);
       if(loadingCapacity||!currentCapability())return;
       if(!state?.common||busy){
         capacity.replaceChildren(el('p','월 자료를 불러온 뒤 다시 눌러 주세요.'));
@@ -1698,20 +1672,20 @@
       try{
         const {mountCapacity,fromMonthly}=await import('./parent-capacity.mjs');
         if(request!==authoritySequence||!workspace.isConnected||!currentCapability())return;
-        mountCapacity(capacity,fromMonthly(state.common,state.companies,window.MonthlyClientDocumentCore.projectCompany));
+        mountCapacity(capacity,fromMonthly(state.common,state.companies,window.MonthlyClientDocumentCore.projectCompany),
+          {allowed:()=>request===authoritySequence&&currentCapability()});
         capacityKey=key;
       }catch{
         capacity.replaceChildren(el('p','계산 화면을 열지 못했습니다. 정기 용역 입력값을 확인한 뒤 다시 눌러 주세요.','message error'));
       }finally{loadingCapacity=false;}
     });
-    simulationTab.disabled=true;
     capacityTab.disabled=true;
-    navigation.append(regularTab,singleTab,simulationTab,capacityTab);
+    navigation.append(regularTab,singleTab,capacityTab);
     showSingle(false);
-    workspace.append(navigation,regular,single,simulation,capacity);
+    workspace.append(navigation,regular,single,capacity);
     main.replaceChildren(workspace);
     statusNode=el('p','정보를 불러오는 중입니다.','mcd-inline-status'); root.append(statusNode);
-    try { await loadData(selection); if (request === authoritySequence) { render(); simulationTab.disabled=capacityTab.disabled=!state?.common; } }
+    try { await loadData(selection); if (request === authoritySequence) { render(); capacityTab.disabled=!state?.common; } }
     catch(error){ if (request === authoritySequence) report(`화면을 불러오지 못했습니다. ${friendlyError(error)}`,true); }
   }
   document.addEventListener('taejang-menu-authority-changed', () => {

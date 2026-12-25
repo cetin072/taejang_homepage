@@ -9,6 +9,11 @@ export const erpUpdates = Object.freeze([
     menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류', action:'해당 회사의 4차에서 사업자번호가 있는 거래처를 연결하고 유효한 용역 계약을 등록하세요. 확정 전에 거래처와 금액을 검토하세요. 세금계산서는 홈택스에서 직접 발급하고 4차에서 발급일을 기록하세요.'
   },
   {
+    key:'20261226-capacity-merge', date:'2026-12-26', title:'모회사 시뮬레이터를 주주·정원 계산에 통합', roles:['operations_manager'],
+    summary:'‘모회사 시뮬레이터’ 탭을 없애고 ‘주주·정원 계산’ 하나로 합쳤습니다. PDF 보고서를 여기서 저장합니다. 지금 지분과 바꿀 지분안을 나눠 보여 주고, 회사 지분 상한 20%가 기본으로 적용됩니다. PDF는 내부 검토용이므로 후보 회사에 보내지 마세요.',
+    menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류'
+  },
+  {
     key:'20261226-2027-rollover-p0', date:'2026-12-26', title:'2027년 부담기초액 자동 반영과 확정 해제 확인', roles:['operations_manager'],
     summary:'2027년 새 월 서류에 2027년 부담기초액(1,342,000원)이 자동으로 적용됩니다. ‘확정 해제’를 누르면 기존 발송 기록과 직인 PDF 열람에 미치는 영향을 안내하는 확인 창이 먼저 뜹니다.',
     menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류', action:'1월 서류 작성 전에 계약 기준 단가와 2027년 공휴일·최저임금 반영 내역을 확인해 주세요.'

@@ -171,25 +171,18 @@ try {
   await output.getByRole('button', { name:'닫기' }).click();
 
   // Five existing companies in the planner: 6+7+5+7+4 people at the monthly unit price.
-  await btn('모회사 시뮬레이터').click();
-  const sim = page.locator('.parent-sim');
-  await sim.getByText('기존 5개사 현황').waitFor();
-  assert.doesNotMatch(await sim.innerText(), /기존 4개사|NaN|undefined/);
-  assert.match(await sim.locator('#targetBadge').innerText(), /29명 → 29명/);
-  assert.match(await sim.locator('#now').innerText(), /26,288,500원/);
-  await sim.locator('.ps-add').click();
-  await sim.locator('[name=staff0]').fill('330');
-  for (const index of [0, 1, 2]) {
-    const plan = sim.locator('.ps-options button').nth(index);
-    if (await plan.isEnabled()) await plan.click();
-    assert.doesNotMatch(await sim.innerText(), /NaN|undefined/);
-  }
-  assert.equal(await sim.locator('#distribution tbody tr').count(), 6);
+  await btn('주주·정원 계산').click();
+  const cap = page.locator('.parent-capacity');
+  await cap.locator('.pc-co').first().waitFor();
+  assert.equal(await cap.locator('.pc-co').count(), 5);
+  assert.doesNotMatch(await cap.innerText(), /NaN|undefined/);
+  assert.match(await cap.locator('.pc-kpi').nth(0).innerText(), /29명/);
+  assert.match(await cap.locator('.pc-kpi').nth(2).innerText(), /2,629만원/);
   for (const width of [390, 320, 1440]) {
     await page.setViewportSize({ width, height:900 });
-    await server.noOverflow(page, 'simulator ' + width);
+    await server.noOverflow(page, 'capacity ' + width);
   }
-  await shot('simulator-five-1440', { fullPage:true });
+  await shot('capacity-five-1440', { fullPage:true });
 
   // The confirmed earlier month never shows the new client, even when its tab was selected.
   await btn('정기 용역').click();
