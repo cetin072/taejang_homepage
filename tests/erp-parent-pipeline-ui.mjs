@@ -4,6 +4,7 @@ import { companyGroup, sortItems, attention, activityDefaults, unconfirmedLabel,
 import { allAgreed, changeText, recordType, sortTopics, waitingText } from '../app/assets/erp-parent-topics.mjs';
 import { agentCompanies, agentCounts, linkedAgents } from '../app/assets/erp-parent-agents.mjs';
 import { callRank, callTally, needsCall, phoneParts, rosterFacts, telNumber } from '../app/assets/erp-parent-quick.mjs';
+import { estimate } from '../app/assets/erp-parent-estimate.mjs';
 
 test('전화만 해 본 회사는 관심이나 다른 실제 접촉이 있을 때만 협의 진행으로 간다', () => {
   const confirmed = { state:'confirmed' };
@@ -309,4 +310,20 @@ test('안건 변경 줄은 상태·차례·이름·문구 변경을 구분한다
   assert.equal(changeText(event({ from_status:'agreed', turn:'ours' })), '다시 협의 · 우리 차례로 변경');
   assert.equal(changeText(event({ status:'hold' })), '보류');
   assert.equal(changeText(event({ conclusion_changed:true, title:'새 이름' })), '안건 이름 변경 · 새 이름 · 결론 수정');
+});
+
+test('1분 제안 계산은 의무·부담금·용역비·출자를 같은 식으로 낸다', () => {
+  const r = estimate({ staff:300, employed:2, year:2027, credit:40, capital:100000000 });
+  assert.deepEqual([r.rate, r.required, r.shortage, r.people], [3.3, 9, 7, 7]);
+  assert.equal(r.price, 939400);
+  assert.equal(r.fee, 7 * 939400);
+  assert.equal(r.after, 0);
+  assert.equal(r.saving, r.now);
+  assert.ok(r.now > 0);
+  assert.equal(r.pct, 17.5);
+  assert.equal(r.investment, 21213000);
+  assert.equal(Math.floor(40 * r.pct / 100), 7, '올린 지분율로 필요한 인원이 나온다');
+  // 100명 미만은 부담금이 없고, 산정 인원보다 많이 원하면 지분을 내지 않는다.
+  const small = estimate({ staff:80, employed:0, year:2026, want:5, credit:4 });
+  assert.deepEqual([small.required, small.now, small.pct, small.investment], [2, 0, null, null]);
 });

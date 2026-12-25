@@ -72,7 +72,30 @@ export function callStatus(item, dateText, kstDay) {
     detail:today ? `오늘 ${today}회` + (count > today ? ` · 모두 ${count}회` : '') : `${dateText(kstDay(last.at))} · ${count}회` };
 }
 
-export function contactLine(item, { el, button, sizeLabel, canWrite, edit, script }) {
+// 회사 정보 전체를 열지 않고 번호 한 칸만 그 자리에서 저장한다.
+function phoneForm(item, { el, button, errorText, savePhone, reload }) {
+  const control = el('input', { name:'phone', type:'tel', maxlength:100, required:true, autocomplete:'off',
+    'aria-label':'대표 전화번호', placeholder:'전화번호', value:item.phone || '' });
+  const alert = el('p', { class:'ppl-error', role:'alert', hidden:true });
+  const retry = button('새로 조회', reload, { class:'ppl-log', hidden:true });
+  const save = el('button', { type:'submit', class:'button button-quiet ppl-log', text:item.phone ? '번호 고치기' : '번호 저장' });
+  return el('form', { class:'ppl-phone-form', onsubmit:async event => {
+    event.preventDefault();
+    if (save.disabled || !control.value.trim()) return;
+    save.disabled = true;
+    alert.hidden = retry.hidden = true;
+    try { await savePhone(control.value.trim()); }
+    catch (error) {
+      alert.textContent = errorText(error);
+      alert.hidden = false;
+      retry.hidden = !/ERP_REVISION_CONFLICT/.test(error?.message);
+      save.disabled = false;
+    }
+  } }, control, save, alert, retry);
+}
+
+export function contactLine(item, ui) {
+  const { el, button, sizeLabel, canWrite, script } = ui;
   const { person, address } = rosterFacts(item.memo);
   const phones = phoneParts(item.phone).map(({ text, tel }) => tel
     ? el('a', { class:'ppl-phone', href:'tel:' + tel, text, 'aria-label':'전화 걸기 ' + text })
@@ -86,12 +109,12 @@ export function contactLine(item, { el, button, sizeLabel, canWrite, edit, scrip
   return el('section', { class:'ppl-reach', 'aria-label':'연락처' },
     el('div', { class:'ppl-reach-number' },
       phones.length > 1 ? el('div', { class:'ppl-phones' }, ...phones) : phones[0],
-      item.phone ? copy : canWrite && button('번호 넣기', edit, { class:'ppl-log' }),
+      item.phone ? copy : canWrite && phoneForm(item, ui),
       button('스크립트 보기', script, { class:'ppl-log ppl-script-open' })),
     el('details', {}, el('summary', {}, el('span', { text:who + ' · ' + sizeLabel(item) }), el('small', { text:'더보기' })),
       el('dl', { class:'ppl-facts' }, ...[['대표(명단)', person], ['주소', address], ['실무 담당', item.owner], ['소개자', item.referrer]]
         .filter(([, value]) => value).flatMap(([term, value]) => [el('dt', { text:term }), el('dd', { text:value })])),
-      item.phone && canWrite && button('회사 정보 수정', edit, { kind:'ppl-link' })));
+      item.phone && canWrite && phoneForm(item, ui)));
 }
 
 // 저장 전에는 결과·방법 버튼을, 저장 뒤에는 다음 회사와 메모 더하기를 보여 준다.

@@ -78,9 +78,11 @@ try {
   assert.match(await print.locator('body').innerText(), /A 회사 귀중.*1.25%.*188\.02만원/s);
   assert.equal(await print.locator('button').count(), 0);
   await print.close();
-  for (let i = 0; i < 4; i++) await checks.nth(i).check();
+  // 수신자·버전·수치·첨부는 글로 보여 주고 확인은 한 번만 받는다.
+  assert.equal(await checks.count(), 1);
+  assert.equal(await page.locator('.pmt-checks li').count(), 4);
   assert(await sent.isDisabled());
-  await checks.last().check();
+  await checks.check();
   assert(await sent.isEnabled());
   await input('version').fill('v4');
   assert(await sent.isDisabled());
@@ -94,7 +96,7 @@ try {
   assert.equal(await page.evaluate(() => calls.at(-1).p_document.direction), 'prepared');
   await click('문서 미리보기');
   assert.equal(await input('version').inputValue(), 'v5');
-  for (let i = 0; i < 5; i++) await checks.nth(i).check();
+  await checks.check();
   await sent.click();
   assert.equal(await page.evaluate(() => calls.at(-1).p_document.direction), 'sent');
   await page.getByText('받은 자료 등록').click();
@@ -181,7 +183,7 @@ try {
   await click('문서 미리보기');
   assert(await page.locator('.pmt-sheet h3').evaluate(h => h === document.activeElement && h.getBoundingClientRect().top < innerHeight));
   await input('notes').fill('미등록 메모');
-  for (let i = 0; i < 5; i++) await checks.nth(i).check();
+  await checks.check();
   await page.evaluate(() => mount('D'));
   assert.equal(await input('people').inputValue(), '');
   await page.getByText('받은 자료 등록').click();

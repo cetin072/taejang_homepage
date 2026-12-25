@@ -42,7 +42,7 @@ try {
   await page.goto(url);
   await page.locator('.ppl-table').waitFor();
 
-  await page.locator('[data-group=pending]').click();
+  await page.locator('[data-group=mail]').click();
   const order = await names();
   await choose('전화사02');
   assert.equal(await panel.locator('a.ppl-phone').getAttribute('href'), 'tel:0550001002');
@@ -61,17 +61,17 @@ try {
   await panel.locator('.ppl-everything > summary').click();
   await panel.locator('.ppl-more > summary').click();
   await panel.locator('[data-tab=info]').click();
-  for (const name of ['회사 정보 수정','정보 수정','기본 정보 수정'])
-    assert.equal(await panel.getByRole('button', { name, exact:true }).count(), 1, name);
-  await press('회사 정보 수정', panel.locator('.ppl-reach'));
+  for (const [name, count] of [['번호 고치기',1],['정보 수정',0],['기본 정보 수정',1]])
+    assert.equal(await panel.getByRole('button', { name, exact:true }).count(), count, name);
+  await press('기본 정보 수정', panel);
   const companyDialog = page.locator('dialog.ppl-dialog');
   await companyDialog.getByRole('heading', { name:'전화사02 정보 수정' }).waitFor();
-  assert.deepEqual(await companyDialog.locator('[name=status] option').allTextContents(), ['진행','보류','종료']);
+  assert.deepEqual(await companyDialog.locator('[name=status] option').allTextContents(), ['협의 중','보류','종료']);
   await companyDialog.getByRole('button', { name:'닫기', exact:true }).click();
   await companyDialog.waitFor({ state:'detached' });
   // 원래 접힌 첫 화면에서 이후 전화 흐름을 검사한다.
   await page.goto(url);
-  await page.locator('[data-group=pending]').click();
+  await page.locator('[data-group=mail]').click();
   await choose('전화사02');
   await line('전화사02').locator('.ppl-pick').click();
   console.log('ok - 접촉 전 회사의 첫 화면과 수정 링크 구분');
@@ -177,9 +177,12 @@ try {
   assert.equal(await page.locator('[data-group=mail] b').textContent(), '11', '전화만 한 회사는 협의 진행으로 넘어가지 않는다');
   await page.getByRole('searchbox', { name:'검색어' }).fill('0550001001');
   assert.deepEqual(await names(), ['전화사01'], '번호로 찾는다');
+  assert.equal(await page.locator('[data-group=mail]').getAttribute('aria-pressed'), 'true', '검색해도 전화 돌리기에 머문다');
+  assert.equal(await page.locator('.ppl-item.ppl-callrow').count(), 1);
   await page.getByRole('button', { name:'초기화' }).click();
   console.log('ok - 되돌리기, 다시 전화, 관심 있음, 다섯 곳 연속 처리와 목록 순서');
 
+  await page.locator('[data-group=active]').click();
   await choose('협의사');
   await inView(box.getByRole('button', { name:'저장', exact:true }));
   assert.equal(await panel.locator('.button:not(.button-quiet):visible').count(), 1);
@@ -200,7 +203,7 @@ try {
   assert.deepEqual([state.prospect.contact_count, state.prospect.next_action, state.activities[0].outcome], [1, '견적 회신 확인', 'notice']);
   await panel.getByRole('button', { name:'이력 자세히 보기' }).click();
   await panel.locator('.ppl-event').getByText('견적 다시 보냄').waitFor();
-  assert.equal(await panel.locator('.ppl-pane-tab').count(), 5, '기존 기능은 자세히 보기에 남는다');
+  assert.equal(await panel.locator('.ppl-pane-tab').count(), 4, '기존 기능은 자세히 보기에 남는다');
   await panel.locator('.ppl-people').waitFor();
   await panel.locator('[data-tab=topics]').click();
   await panel.locator('.ntg-card').waitFor();
@@ -232,8 +235,11 @@ try {
     await panel.locator('.ppl-reach details > summary').click();
     await server.noOverflow(page, 'contact detail ' + width);
     await page.screenshot({ path:path.join(shots, `contact-edit-${width}.png`) });
-    await press('회사 정보 수정', panel.locator('.ppl-reach'));
-    await page.locator('dialog [name=status]').waitFor();
+    assert.ok(await panel.locator('.ppl-reach .ppl-phone-form').isVisible());
+    await panel.locator('.ppl-everything > summary').click();
+    await panel.locator('[data-tab=info]').click();
+    await press('기본 정보 수정', panel);
+    await page.locator('dialog [name=status]').waitFor({ state:'attached' });
     await server.noOverflow(page, 'edit company ' + width);
     await page.screenshot({ path:path.join(shots, `contact-edit-dialog-${width}.png`) });
     await page.locator('dialog').getByRole('button', { name:'닫기', exact:true }).click();
@@ -268,11 +274,33 @@ try {
   await panel.locator('.ppl-return').click();
   await choose('전화사12');
   await panel.getByText('전화번호 없음').waitFor();
-  await press('번호 넣기', panel);
-  await page.locator('dialog').getByLabel('대표 전화번호').fill('055-000-1012');
-  await page.locator('dialog').getByRole('button', { name:'저장', exact:true }).click();
-  await page.locator('dialog').waitFor({ state:'detached' });
-  assert.equal((await detail(cold[11])).prospect.phone, '055-000-1012');
+  const before = (await detail(cold[11])).prospect;
+  await panel.getByLabel('대표 전화번호').fill('055-000-1012');
+  await press('번호 저장', panel);
+  await panel.locator('a.ppl-phone').waitFor();
+  assert.equal(await page.locator('dialog').count(), 0, '창을 열지 않고 저장한다');
+  const after = (await detail(cold[11])).prospect;
+  assert.equal(after.phone, '055-000-1012');
+  for (const key of ['name','status','memo','counterpart','next_action','next_action_on','info_source'])
+    assert.deepEqual(after[key], before[key], '번호만 바꾼다: ' + key);
+
+  // 1분 제안 계산: 세 칸을 적으면 네 가지가 나오고, 내부 가정은 접혀 있다.
+  await page.goto(url);
+  await press('1분 제안 계산', page);
+  const estimate = page.locator('dialog.ppl-dialog');
+  await estimate.getByLabel('기준 연도').selectOption('2027');
+  await estimate.getByLabel('상시근로자').fill('300');
+  await estimate.getByLabel('현재 장애인 고용(산정)').fill('2');
+  await estimate.getByText('7명 × 939,400원 · VAT 별도').waitFor();
+  assert.equal(await estimate.getByLabel('태장 산정 인원').isVisible(), false);
+  await estimate.locator('summary').click();
+  await estimate.getByLabel('태장 산정 인원').fill('40');
+  await estimate.getByLabel('지금 자본금(원)').fill('100000000');
+  await estimate.getByText('지분 17.5%').waitFor();
+  await estimate.getByText('출자금 약 21,213,000원 (증자 기준)').waitFor();
+  await server.noOverflow(page, 'estimate 390');
+  await page.screenshot({ path:path.join(shots, 'estimate-390.png'), fullPage:true });
+  await press('닫기', estimate);
 
   const reader = await context.newPage();
   await reader.route('**/fixture-rpc', async route => {
@@ -285,6 +313,7 @@ try {
   await reader.locator('[data-group=mail]').click();
   await reader.locator('.ppl-reach').waitFor();
   assert.equal(await reader.locator('.ppl-now').count(), 0);
+  assert.equal(await reader.locator('.ppl-phone-form').count(), 0);
   console.log('ok - 충돌 안내, 좁은 화면, 번호 넣기, 조회 전용');
   assert.deepEqual(errors, []);
   console.log('parent quick browser checks passed; screenshots in ' + shots);

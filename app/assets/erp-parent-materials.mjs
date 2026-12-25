@@ -342,15 +342,15 @@ export async function mountMaterials(container, company, context) {
     const sent = button('실제 발송 확인 · 보낸 자료 저장', () => {
       if (form.reportValidity() && checked()) meta.submit('sent', draft);
     }, { kind:'button', disabled:true });
-    const checked = () => checklist.querySelectorAll('input:checked').length === 5;
+    const checked = () => Boolean(checklist.querySelector('input:checked'));
     function reset() {
       const version = meta.version.value.trim();
       heading.textContent = draft.template + ' ' + version;
       filename = [company.name, draft.template, version].join('_').replace(/[\\/:*?"<>|]/g, '-') + '.pdf';
       sent.disabled = true;
-      checklist.replaceChildren(...[`수신자 · ${company.name} 담당자`, '버전 · ' + heading.textContent, '수치 · ' + figures(draft),
-        '첨부 · ' + filename, '보낸메일함에서 실제 발송을 확인했습니다.'].map(text =>
-        el('label', {}, el('input', { type:'checkbox', onchange:() => { sent.disabled = !checked(); } }), text)));
+      checklist.replaceChildren(el('ul', {}, ...[`수신자 · ${company.name} 담당자`, '버전 · ' + heading.textContent, '수치 · ' + figures(draft),
+        '첨부 · ' + filename].map(text => el('li', { text }))),
+        el('label', {}, el('input', { type:'checkbox', onchange:() => { sent.disabled = !checked(); } }), '위 내용대로 보낸 것을 보낸메일함에서 확인했습니다.'));
     }
     reset();
     meta.fields.addEventListener('input', reset);

@@ -56,11 +56,12 @@ try {
 
   const ops = await open('ops');
   await ops.locator('.ppl-table').waitFor();
-  await ops.locator('[data-group=pending]').click();
+  await ops.locator('[data-group=mail]').click();
   await ops.locator('.ppl-pick').filter({ hasText:'가상 미회신사 1' }).click();
   await ops.locator('.ppl-now').getByRole('button', { name:'전화 완료', exact:true }).waitFor();
   await ops.locator('.ppl-everything .ppl-pane-tab').first().waitFor({ state:'attached' });
   await ops.screenshot({ path:path.join(shots, '01-owner-call.png') });
+  await ops.locator('.ppl-menu > summary').click();
   await press(ops, '볼 사람 지정');
   const dialog = ops.locator('dialog.ppl-dialog');
   await dialog.getByText('아직 지정한 사람이 없습니다.').waitFor();
@@ -88,14 +89,14 @@ try {
   const everything = panel.locator('.ppl-everything');
   const expand = async () => { if (await everything.getAttribute('open') === null) await everything.locator('> summary').click(); };
   // 보기만은 번호와 최근 기록만 보이고 바로 기록 칸이 없다.
-  await viewer.locator('[data-group=pending]').click();
+  await viewer.locator('[data-group=mail]').click();
   await viewer.locator('.ppl-pick').filter({ hasText:'가상 미회신사 1' }).click();
   await panel.getByRole('link', { name:'전화 걸기 (055) 000-1001' }).waitFor();
   await panel.getByText('아직 접촉 안 함').waitFor();
   await panel.locator('.ppl-everything .ppl-pane-tab').first().waitFor({ state:'attached' });
   assert.equal(await panel.locator('.ppl-now').count(), 0);
   await panel.locator('.ppl-reach details > summary').click();
-  for (const name of ['회사 정보 수정','정보 수정','기본 정보 수정','번호 넣기','전화 완료','메모 추가','되돌리기','저장']) assert.equal(await panel.getByRole('button', { name, exact:true }).count(), 0, name);
+  for (const name of ['회사 정보 수정','정보 수정','기본 정보 수정','번호 저장','번호 고치기','전화 완료','메모 추가','되돌리기','저장']) assert.equal(await panel.getByRole('button', { name, exact:true }).count(), 0, name);
   await viewer.screenshot({ path:path.join(shots, '03-viewer.png') });
   await viewer.locator('[data-group=active]').click();
   await viewer.locator('.ppl-pick').filter({ hasText:'가상 협의사' }).click();
@@ -103,13 +104,15 @@ try {
   assert.equal(await panel.locator('.ppl-now').count(), 0);
   await expand();
   await panel.locator('.ppl-people summary').first().click();
-  const none = ['볼 사람 지정','활동 기록','+ 활동 기록','회사 추가','영업자 연결','변경','완료','+ 새 안건','상대 의견','우리 답변','보상','정보 수정','월간 용역 서류에 등재'];
+  const none = ['볼 사람 지정','활동 기록','+ 활동 기록','회사 추가','영업자 연결','변경','일정 지우기','영업자·보상 약정','+ 새 안건','상대 의견','우리 답변','보상','정보 수정','월간 용역 서류에 등재'];
   for (const name of none) assert.equal(await viewer.getByRole('button', { name, exact:true }).count(), 0, name);
+  assert.equal(await panel.getByRole('button', { name:/활동 기록/ }).count(), 0);
   await press(panel, '회사 정보');
   assert.equal(await panel.getByRole('button', { name:'기본 정보 수정', exact:true }).count(), 0);
   assert.doesNotMatch(await viewer.locator('.ppl').innerText(), /비공개 대상자|영업비 대상/);
   await panel.locator('[data-tab=materials]').click();
   await panel.locator('.pmt-history').waitFor();
+  await viewer.locator('.ppl-menu > summary').click();
   await press(viewer, '영업자 현황');
   await viewer.locator('.agt-row').first().click();
   await viewer.locator('.agt-company').first().waitFor();
@@ -123,11 +126,11 @@ try {
   await viewer.locator('.ppl-table').waitFor();
   await viewer.locator('.ppl-pick').filter({ hasText:'가상 협의사' }).click();
   await expand();
-  await panel.getByRole('button', { name:'가상 협의사 활동 기록' }).waitFor();
+  await panel.getByRole('button', { name:'가상 협의사 지난·다른 사람 활동 기록' }).waitFor();
   await panel.locator('.ppl-now').getByRole('button', { name:'저장', exact:true }).waitFor();
   for (const name of ['볼 사람 지정','영업자 연결','보상']) assert.equal(await viewer.getByRole('button', { name, exact:true }).count(), 0, name);
   // 전화 완료 → 저장 → 메모 추가 → 다음 회사. 기록자는 로그인한 본인이다.
-  await viewer.locator('[data-group=pending]').click();
+  await viewer.locator('[data-group=mail]').click();
   await viewer.locator('.ppl-pick').filter({ hasText:'가상 미회신사 1' }).click();
   await panel.getByRole('heading', { name:'가상 미회신사 1' }).waitFor();
   const box = panel.locator('.ppl-now');
@@ -158,6 +161,7 @@ try {
   await form.locator('[name=name]').fill('가상 추가사');
   await press(form, '저장');
   await viewer.locator('.ppl-pick').filter({ hasText:'가상 추가사' }).waitFor();
+  await viewer.locator('.ppl-menu > summary').click();
   await press(viewer, '영업자 현황');
   await form.locator('.agt-row').first().waitFor();
   assert.equal(await form.getByRole('button', { name:'영업자 등록' }).count(), 0);

@@ -112,7 +112,7 @@
 .ppl-results{--rule:1px solid var(--line,#dfe6ec)}
 .ppl-groups,.ppl-desk,.ppl-stages,.ppl-line{display:grid;gap:10px}
 .ppl-groups,.ppl-stages{grid-template-columns:repeat(4,minmax(0,1fr));margin:10px 0}
-.ppl-groups{grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.ppl-groups{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .ppl-excluded{font-size:.8rem;margin:6px 0;color:#475569}
 .ppl-groups .ppl-group{padding:8px;gap:4px;font-size:.86rem}
 .ppl-groups .ppl-group b{font-size:1.1rem}
@@ -204,6 +204,18 @@
 .ppl-event details[open]{background:#f6f8fb;padding:6px 10px;border-radius:6px}
 .ppl-event summary{padding:4px 0;width:fit-content}
 .ppl-desk :focus-visible,.ppl-group:focus-visible{outline:2px solid var(--ppl-line);outline-offset:-2px}
+.ppl-stage-now{display:none}
+.ppl-menu{position:relative}
+.ppl-menu summary{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:4px;min-height:36px;padding:4px 10px;border:1px solid var(--line,#d8e0ea);border-radius:8px;background:white;cursor:pointer;font-size:.85rem;font-weight:700;list-style:none}
+.ppl-menu summary::-webkit-details-marker{display:none}
+.ppl-menu summary::after{content:"▾"}
+.ppl-menu>div{position:absolute;right:0;top:calc(100% + 4px);z-index:20;display:grid;gap:4px;min-width:max-content;padding:6px;background:white;border:1px solid var(--line,#d8e0ea);border-radius:10px;box-shadow:0 8px 24px rgb(0 0 0/.16)}
+.ppl-phone-form{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+.ppl .ppl-phone-form input{box-sizing:border-box;width:11em;max-width:100%;min-height:34px;margin:0;padding:4px 8px;font:inherit;font-size:16px;border:1px solid var(--authoring-stroke,#bac8d9);border-radius:8px;background:white}
+.ppl-phone-form .ppl-error{flex:1 0 100%;margin:0}
+.ppl-reach-number:has(.ppl-phone-form){flex-wrap:wrap}
+.ppl-reach details .ppl-phone-form{margin:4px 0}
+.ppl-cold-steps summary,.ppl-more-fields summary{display:list-item;min-height:32px;line-height:32px;cursor:pointer;font-size:.85rem;font-weight:700;color:var(--ppl-selected)}
 @container (max-width:960px){
   .ppl-desk{grid-template-columns:minmax(0,1fr) 39%;gap:8px}
   .ppl-group{padding:8px;font-size:.84rem}
@@ -215,8 +227,8 @@
 }
 @container (max-width:699px){
   .ppl-desk{grid-template-columns:minmax(0,1fr)}
-  .ppl-groups{grid-template-columns:repeat(3,minmax(0,1fr));margin:8px 0;gap:4px}
-  .ppl-groups .ppl-group{font-size:.77rem;padding:6px 4px;min-height:40px;justify-content:center}
+  .ppl-groups{grid-template-columns:repeat(2,minmax(0,1fr));margin:8px 0;gap:4px}
+  .ppl-groups .ppl-group{font-size:.82rem;padding:6px 4px;min-height:44px;justify-content:center}
   .ppl-groups .ppl-group b{font-size:.9rem}
   .ppl-panel{--ppl-mobile:1}
   .ppl-panel:not(.is-detail),.ppl-desk:has(.ppl-panel.is-detail)>.ppl-left,
@@ -225,10 +237,10 @@
   .ppl .ppl-panel .ppl-return{display:inline-flex;align-items:center;justify-content:center}
   .ppl-panel-head h3{flex:1 1 38%}
   .ppl-head,.ppl-head .ppl-actions{gap:4px}
-  .ppl-head .ppl-actions .button,.ppl-search .button{font-size:.75rem;min-height:38px;padding:4px 6px}
+  .ppl-head .ppl-actions .button,.ppl-search .button{font-size:.75rem;min-height:44px;padding:4px 6px}
   .ppl-head .ppl-summary{font-size:.75rem;margin:0}
   .ppl-search{margin-top:6px;gap:4px;grid-template-columns:minmax(0,1fr) auto auto}
-  .ppl-search>input{grid-column:auto;padding:5px;font-size:.85rem;min-height:38px}
+  .ppl-search>input{grid-column:auto;padding:5px;font-size:.85rem;min-height:44px}
   .ppl-left .ppl-due{grid-template-columns:1.35fr repeat(3,1fr);gap:3px;margin:5px 0}
   .ppl-left .ppl-period{font-size:.76rem;padding:4px 1px}
   .ppl-bar{gap:4px;font-size:.8rem}
@@ -237,18 +249,16 @@
   .ppl-head .ppl-actions .button{flex:1;white-space:nowrap}
   .ppl-panel-head{gap:5px}
   .ppl-panel-head .ppl-log{padding:4px 6px}
-  .ppl-table{max-height:48dvh}
-  .ppl-line{grid-template-columns:repeat(var(--ppl-stages,7),minmax(0,1fr));row-gap:4px;padding:9px 3px;font-size:.85rem}
-  .ppl-who{grid-column:span 4}
-  .ppl-when{grid-column:5/-1;grid-row:1}
-  .ppl-labels{display:none}
-  .ppl .ppl-phase{grid-template-rows:22px auto;align-content:center;padding:0}
-  .ppl-line .ppl-phase small{white-space:normal;overflow:visible;margin:0;line-height:1.2;font-size:.68rem;word-break:keep-all}
-  .ppl-phase small{display:block}
+  /* 목록 안 스크롤을 없애고 페이지 전체가 움직인다. 7칸 대신 현재 단계 하나만 보여 준다. */
+  .ppl-table{max-height:none}
+  .ppl-line{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);row-gap:4px;padding:9px 3px;font-size:.85rem}
+  .ppl-who{grid-column:1}
+  .ppl-when{grid-column:2;grid-row:1}
+  .ppl-labels,.ppl .ppl-phase,.ppl-key{display:none}
+  .ppl-line>.ppl-stage-now{display:block;grid-column:1/-1;text-align:left;padding:0 8px}
   .ppl-panel{position:static;max-height:none;overflow:visible;scroll-margin-top:70px}
   .ppl-panel:focus:has(>p[role=status]){min-height:calc(100dvh - 90px)}
   .ppl-form:has(.ppl-shortcut) :is(input,select){scroll-margin-bottom:72px}
-  .ppl-key{margin-left:auto}
 }
 
 .ppl-segments{grid-template-columns:repeat(var(--ppl-options),minmax(0,1fr))}
@@ -504,7 +514,7 @@ button.agt-row:hover{background:var(--ppl-soft);border-color:var(--ppl-line)}
 }
 @container (max-width:699px){
   .ppl-tally{margin-left:0;width:100%}
-  .ppl .ppl-call-filter .ppl-period{min-height:38px}
+  .ppl .ppl-call-filter .ppl-period{min-height:44px}
   .ppl-reach-number{flex-wrap:wrap}
   .ppl-line.ppl-callrow{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);row-gap:2px}
   .ppl-callrow .ppl-who{grid-column:1}
@@ -513,6 +523,16 @@ button.agt-row:hover{background:var(--ppl-soft);border-color:var(--ppl-line)}
   .ppl-callrow .ppl-when{grid-column:2;grid-row:2;padding:0 6px}
   .ppl .ppl-now-results .button,.ppl .ppl-now-methods .button,.ppl .ppl-now-row .ppl-main{min-height:44px}
 }
+.ppl-estimate,.ppl-estimate-result{display:grid;gap:10px;min-width:0}
+.ppl-estimate-inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;align-items:end}
+.ppl-estimate-inputs :is(input,select){box-sizing:border-box;width:100%;min-height:44px;font-size:16px}
+.ppl-estimate-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ppl-estimate-cards section{border:1px solid var(--line,#d8e0ea);border-radius:10px;padding:10px;min-width:0;overflow-wrap:anywhere}
+.ppl-estimate-cards h4{margin:0 0 4px;font-size:.8rem;color:#42526a}
+.ppl-estimate-cards b{display:block;font-size:1.35rem;color:#234f81;font-variant-numeric:tabular-nums}
+.ppl-estimate-cards p{margin:3px 0 0;font-size:.82rem;line-height:1.4}
+.ppl-estimate summary{min-height:44px;line-height:44px;cursor:pointer;font-weight:700}
+@media(max-width:480px){.ppl-estimate-cards{grid-template-columns:minmax(0,1fr)}}
 /* 통화 스크립트: .ppl 바깥에 떠서 목록 위에만 겹친다. */
 .psc{position:fixed;z-index:30;top:12px;bottom:12px;left:12px;width:min(560px,calc(100vw - 24px));box-sizing:border-box;display:flex;flex-direction:column;border:1px solid #9fb4d0;border-radius:14px;background:#fff;color:#182e4b;box-shadow:0 10px 32px rgba(15,25,40,.28);overflow:hidden;word-break:keep-all;overflow-wrap:anywhere}
 .psc.is-sheet{top:auto;left:0;right:0;bottom:0;width:auto;height:48dvh;border-radius:14px 14px 0 0;z-index:60}
@@ -639,3 +659,6 @@ details.psc-reply p{margin:0 0 12px;padding:10px 12px;border-radius:10px;backgro
   .pld-act .button{min-height:44px;flex:1 1 auto}
 }
 @media(forced-colors:active){.pld-mark{border-color:CanvasText}.pld-grade[aria-pressed=true]{outline:2px solid Highlight}}
+/* 좁은 화면과 손가락 조작은 44px 이상. 앞의 규칙을 덮도록 파일 끝에 둔다. */
+@media(pointer:coarse){.ppl .ppl-left .ppl-period,.ppl .ppl-panel .ppl-tools .button,.ppl .ppl-more summary,.ppl .ppl-todo summary,.ppl .ppl-menu summary,.ppl .ppl-cold-steps summary,.ppl .ppl-reach summary,.ppl .ppl-reach-number .ppl-log,.ppl .ppl-phone-form input,.ppl .ppl-more-fields summary{min-height:44px}.ppl .ppl-panel .ppl-count-help{width:44px;height:44px}}
+@container (max-width:699px){.ppl .ppl-left .ppl-period,.ppl .ppl-panel .ppl-tools .button,.ppl .ppl-more summary,.ppl .ppl-todo summary,.ppl .ppl-menu summary,.ppl .ppl-cold-steps summary,.ppl .ppl-reach summary,.ppl .ppl-reach-number .ppl-log,.ppl .ppl-phone-form input,.ppl .ppl-more-fields summary{min-height:44px}.ppl .ppl-panel .ppl-count-help{width:44px;height:44px}}

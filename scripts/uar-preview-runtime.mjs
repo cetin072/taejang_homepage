@@ -49,7 +49,7 @@ if (groups.includes('parent_crm')) assets.push(
   'app/assets/erp-parent-pipeline.mjs', 'app/assets/erp-parent-pipeline.css', 'app/assets/erp-parent-topics.mjs',
   'app/assets/erp-parent-agents.mjs', 'app/assets/erp-parent-quick.mjs', 'app/assets/erp-parent-access.mjs',
   'app/assets/erp-parent-script.mjs', 'app/assets/erp-parent-leads.mjs',
-  'app/assets/erp-parent-leads-xlsx.mjs'
+  'app/assets/erp-parent-leads-xlsx.mjs', 'app/assets/erp-parent-estimate.mjs'
 );
 if (groups.includes('updates')) assets.push('app/assets/erp-updates.mjs', 'app/assets/erp-update-center.mjs');
 if (!assets.length || groups.some(group => !['parent_crm', 'updates'].includes(group))) assets.push(
