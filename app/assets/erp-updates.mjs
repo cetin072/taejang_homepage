@@ -5,8 +5,8 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
 export const erpUpdates = Object.freeze([
   {
     key:'20261226-monthly-billing', date:'2026-12-26', title:'월간 서류 확정액으로 청구 만들기', roles:['operations_manager'],
-    summary:'확정한 월의 ‘회사별 발송·수금 현황’에서 ‘이번 달 청구 만들기’를 누르면, 확인 창에 표시된 거래처·용역 계약·금액으로 매출이 확정 등록됩니다. 이미 등록한 매출은 다시 만들지 않습니다. 4차에서 공휴일을 반영한 세금계산서 발급 기한도 확인할 수 있습니다.',
-    menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류', action:'해당 회사의 4차에서 사업자번호가 있는 거래처를 연결하고 유효한 용역 계약을 등록하세요. 확정 전에 거래처와 금액을 검토하세요. 세금계산서는 홈택스에서 직접 발급하고 4차에서 발급일을 기록하세요.'
+    summary:'확정한 월의 ‘회사별 발송·수금 현황’에서 ‘이번 달 청구 만들기’를 누르면, 확인 창에 표시된 거래처·금액으로 용역 매출이 확정 등록됩니다. 활성 용역 계약이 있으면 계약에 연결되고, 없어도 거래처 연결만으로 청구·입금 추적을 할 수 있습니다. 이미 등록한 매출은 다시 만들지 않습니다.',
+    menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류', action:'해당 회사의 4차에서 사업자번호가 있는 거래처를 연결하면 바로 청구할 수 있습니다. 확정 전에 거래처와 금액을 검토하세요. 세금계산서는 홈택스에서 직접 발급하고 4차에서 발급일을 기록하세요.'
   },
   {
     key:'20261226-capacity-merge', date:'2026-12-26', title:'모회사 시뮬레이터를 주주·정원 계산에 통합', roles:['operations_manager'],

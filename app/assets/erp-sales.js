@@ -494,8 +494,10 @@
   void rpc('erp_sales_service_month',{p_month:selectedMonth+'-01'}).then(monthly=>{
    if(company&&progress.isConnected){
     const items=contracts.flatMap(c=>monthly?.[c.id]?.id?[{...monthly[c.id],party_name:party.name,contract_id:c.id}]:[]);
+    const direct=party&&monthly?.['party:'+party.id]?.id?{...monthly['party:'+party.id],party_name:party.name,contract_id:null}:null;
+    if(direct)items.push(direct);
     if(items.length)salesProgress(items,progress,billing);
-    else progress.append(el('p','해당 월 매출이 없습니다. 계약 기간과 금액을 확인하고 월 매출을 생성하세요.','help'));
+    else progress.append(el('p','해당 월 매출이 없습니다. 월간 서류에서 청구를 만들거나 계약을 확인하세요.','help'));
    }
    for(const [id,cell] of monthlyCells)cell.textContent=kinds[monthly?.[id]?.status]||'미생성';
   }).catch(()=>{
@@ -626,7 +628,7 @@
    if(!locked&&supplierOptions.length===1)grid.append(el('p','공급처가 아직 등록되지 않았습니다. 거래처·영업자에서 위탁 본사를 ‘공급처’로 등록하세요.','erp-field-notice'));
    field(grid,'order_channel','주문 경로','select',data.order_channel||'phone',[['mall','쇼핑몰'],['phone','전화'],['kakao','카카오톡'],['purchase_order','기업 발주서'],['other','기타']],true);
    field(grid,'shipping_status','등록 시 배송 상태','select',data.shipping_status||'preparing',[['preparing','배송 준비'],['shipped','발송'],['delivered','배송 완료']],true);
-  }else f.append(el('p','연결 계약: '+(data.contract_snapshot?.title||labelFor('contracts',data.contract_id))+' / 매출 월: '+data.sales_month?.slice(0,7),'help'));
+  }else f.append(el('p','연결 계약: '+(data.contract_snapshot?.title||(data.contract_id?labelFor('contracts',data.contract_id):'없음 (직접 청구)'))+' / 매출 월: '+data.sales_month?.slice(0,7),'help'));
   const lineArea=el('section','','app-form-section');lineArea.append(el('h4','거래 품목·실제 금액'));const lineRows=el('div','','erp-line-rows');lineArea.append(lineRows);let seq=0;
   const addLine=(line={})=>{const box=el('fieldset','','erp-line erp-fields');box.disabled=locked||!state.canWrite;box.append(el('legend','품목 '+(++seq)));const add=(n,l,t,v,c=[],r=true)=>field(box,n+'_'+seq,l,t,v,c,r);
    const item=add('item_id','판매 품목','select',line.item_id||'',locked?[[line.item_id,line.item_snapshot.name]]:options('items',i=>i.active&&i.kind===kind));
@@ -1121,12 +1123,12 @@
 
     const sale=await rpc('erp_sales_get',{p_id:item.id});
     if(!current())return;
-    const contract=state.contracts?.find(c=>c.id===sale.contract_id);
-    const party=contract&&state.parties.find(p=>p.id===contract.party_id);
+    const contract=sale.contract_id?state.contracts?.find(c=>c.id===sale.contract_id):null;
+    const party=contract?state.parties.find(p=>p.id===contract.party_id):state.parties.find(p=>p.id===sale.party_id);
     const company=party?.document_company_id&&state.documentCompanies?.find(c=>c.id===party.document_company_id);
     const period=transactionMonth(sale.sales_month)||month;
     if(focus){
-     if(company?.id!==focus.companyId||sale.contract_id!==item.contract_id||sale.party_id!==party?.id||
+     if(company?.id!==focus.companyId||(sale.contract_id||null)!==(item.contract_id||null)||sale.party_id!==party?.id||
         transactionMonth(sale.sales_month)!==contractMonth||sale.kind!=='service')throw Error('ERP_LINK_MISMATCH');
      item={...item,...sale};
     }

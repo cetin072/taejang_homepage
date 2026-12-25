@@ -416,7 +416,11 @@ try {
  reject(()=>db.rpc('erp_sales_bill_document_month',billArgs(3,false)),/ERP_BILL_PREVIEW_CHANGED/);
  const otherCustomer=partyFor('Synthetic Company B','3333333333','samhyeon');
  assign(otherCustomer,agentA,'management','2098-01-01');
- check(statuses(preview(3)).samhyeon==='no_contract','billing requires an existing covering contract and does not make one');
+ const noContractPreview=preview(3);
+ check(noContractPreview.find(r=>r.company_id==='samhyeon')?.status==='ready'
+  &&noContractPreview.find(r=>r.company_id==='samhyeon')?.contract_title===null
+  &&noContractPreview.find(r=>r.company_id==='samhyeon')?.candidate?.contract_id===null,
+  'customer without a contract is directly billable with contract_id=null');
  serviceContract(otherCustomer,'Synthetic Company B existing service');
  reject(()=>bill(3,candidates(oldPreview)),/ERP_BILL_PREVIEW_CHANGED/);
  check(count()==='0','a newly eligible company invalidates the whole earlier preview without creating any sales');
@@ -457,6 +461,31 @@ try {
  const relinked=partyFor('Synthetic Replacement Customer','4444444444','beomhan');
  serviceContract(relinked,'Synthetic replacement covering contract');
  check(statuses(preview(3)).beomhan==='link_changed','changing a document company link cannot create a second charge');
+
+ // Contractless service billing end-to-end (no contract required)
+ const directCustomer=partyFor('Synthetic Direct Service Co','5555555555','hyundai-bng');
+ const directRows=[snapshot('hyundai-bng',7)];
+ const directPayload=JSON.stringify({companies:[{id:'hyundai-bng',enabled:true}]});
+ db.raw(`insert into public.monthly_client_document_sets(year,month,status,payload,calculation_snapshot,created_by,updated_by,confirmed_by,confirmed_at)
+  values(2098,7,'confirmed','${directPayload}','${JSON.stringify(directRows)}','${OPS}','${OPS}','${OPS}',now());`);
+ const directPreview=preview(7);
+ check(directPreview.length===1&&directPreview[0].status==='ready'&&directPreview[0].contract_title===null
+  &&directPreview[0].candidate.contract_id===null,'preview marks a contractless customer ready for direct billing');
+ const directResult=bill(7,candidates(directPreview));
+ check(directResult.length===1&&directResult[0].status==='created','billing creates a confirmed service sale without a contract');
+ const serviceMonth=db.rpc('erp_sales_service_month',{p_month:'2098-07-01'});
+ const directEntry=serviceMonth['party:'+directCustomer.id];
+ check(directEntry&&directEntry.status==='confirmed','erp_sales_service_month exposes contractless sales under party:<id>');
+ const directSale=db.rpc('erp_sales_get',{p_id:directEntry.id});
+ check(directSale.contract_id===null&&directSale.total_amount===6980050&&directSale.status==='confirmed',
+  'contractless service sale persists exact amounts with contract_id=null');
+ check(db.rpc('erp_sales_get_receipts',{p_sale_id:directSale.id}).balance===6980050,
+  'contractless service sale enters the existing receipt ledger');
+ check(statuses(bill(7,candidates(preview(7))))['hyundai-bng']==='exists',
+  're-billing a contractless month stays idempotent');
+ reject(()=>db.raw(`insert into public.erp_sales_transactions(kind,party_id,sales_month,order_date,sales_date,party_snapshot,commission,created_by,updated_by)
+  values('service','${directCustomer.id}','2098-07-01','2098-07-01','2098-07-31','{}'::jsonb,'{"kind":"none","value":0,"settlement_rule":"after_full_payment"}'::jsonb,'${OPS}','${OPS}');`),
+  /duplicate key|erp_sales_service_party_month_no_contract/);
 
  const deadline=(month,actor=OPS)=>db.rpc('erp_sales_invoice_deadline',{p_month:month},{actor});
  check(deadline('2027-09-01')==='2027-10-12','deadline skips the Sunday and approved Hangul Day substitute holiday');
