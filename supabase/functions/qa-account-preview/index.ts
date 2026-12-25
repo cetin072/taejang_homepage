@@ -198,8 +198,12 @@ Deno.serve(async (req: Request) => {
 
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
   const publicKey = Deno.env.get('SUPABASE_ANON_KEY') || Deno.env.get('SUPABASE_PUBLISHABLE_KEY') || '';
+  // Account preview is available only in an isolated local Supabase stack.
   if (!environment || !serviceRoleKey || !publicKey) {
     return reply(403, { error: 'QA_STAGING_ONLY' }, origin);
+  }
+  if (Deno.env.get('QA_ACCOUNT_PREVIEW_ENABLED') !== 'true') {
+    return reply(403, { error: 'QA_PREVIEW_DISABLED' }, origin);
   }
 
   const token = bearerToken(req);

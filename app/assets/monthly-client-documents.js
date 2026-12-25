@@ -42,17 +42,25 @@
   let outputSelection = new Set();
   const emailDrafts = new Map();
   let authoritySequence = 0, singleDocuments = null;
+  const DEFAULT_BASE_BY_YEAR = Object.freeze({ 2026: 1295000, 2027: 1342000 });
+  let baseAmountByYear = { ...DEFAULT_BASE_BY_YEAR };
+
+  function configuredBaseForYear(year) {
+    const configured = Number(baseAmountByYear[year]);
+    if (Number.isFinite(configured) && configured > 0) return configured;
+    return DEFAULT_BASE_BY_YEAR[year];
+  }
 
   function commonFromDefaults(year, month) {
     return { year, month, docDate: '', perfDate: '', place: '', safety: 'outdoor', severe: 20, mildF: 0, mildM: 3,
-      base: 1295000, rate: 70, note: '', extras: [] };
+      base: configuredBaseForYear(year) ?? DEFAULT_BASE_BY_YEAR[2026], rate: 70, note: '', extras: [] };
   }
   function novemberForm(year, month) {
     const key=monthKey(year,month);
     return {docDate:key+'-19',perfDate:key+'-20',place:'창원 팔용어울림운동장 일원',
       safety:'indoor',educationMode:'indoor_hq',noticeTextRevision:1,noticeActivity:'지역사회 환경정비',
       workDescription:'지역사회 환경정비 — 팔용어울림운동장 및 주변 보행로 일원 폐기물 수거 및 환경 정비',
-      severe:20,mildF:0,mildM:2,base:1295000,rate:70,note:''};
+      severe:20,mildF:0,mildM:2,rate:70,note:''};
   }
   function restoreDecemberNotice(common) {
     if(common.activities || common.noticeTextRevision===1)return;
@@ -1393,6 +1401,7 @@
     if (!currentCapability()) throw new Error('FORBIDDEN');
     const data = await rpc('monthly_client_documents_get');
     performanceReady = data.performanceVersion === 2;
+    baseAmountByYear = { ...DEFAULT_BASE_BY_YEAR, ...(data?.baseAmountByYear && typeof data.baseAmountByYear === 'object' ? data.baseAmountByYear : {}) };
     state = { defaults: data.defaults || [], defaultsDraft: (data.defaults || []).map(item => ({ ...item })), history: data.months || [], common: null, companies: null };
     if (!state.defaults.length) throw new Error('회사 기본값을 불러오지 못했습니다.');
     const today = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Seoul',year:'numeric',month:'2-digit'}).format(new Date());
@@ -1450,9 +1459,11 @@
             const baseline=novemberForm(year,month);
             Object.assign(prior,baseline,{perfDates:[baseline.perfDate]});
           }
+          const yearBase = year === prevYear ? undefined : configuredBaseForYear(year);
+          if(yearBase !== undefined)prior.base = yearBase;
           values.common=prior;
           for(const company of values.companies)company.note=prior.activities?'':previous.payload.companies?.find(c=>c.id===company.id)?.note || '';
-          monthSource='새 월 · 전월 공통 기록과 회사별 기본값 적용';
+          monthSource=yearBase!==undefined?'새 월 · 전월 공통 기록과 새 연도 부담기초액 적용':'새 월 · 전월 공통 기록과 회사별 기본값 적용';
         }
       }
       record = result || null; revision = Number(record?.revision || 0);
@@ -1501,10 +1512,24 @@
   async function unconfirmMonth() {
     if (busy) return;
     let message = '', isError = false;
-    try { assertActiveMonth(); busy=true; drawSummary(); const response=await rpc('monthly_client_documents_unconfirm',{p_year:state.common.year,p_month:state.common.month,p_expected_revision:revision});
+    try {
+      assertActiveMonth();
+      const args = dispatchArgs();
+      const confirmed = window.confirm(
+        `${args.p_year}년 ${args.p_month}월 서류의 확정을 해제할까요?\n` +
+        '이미 발송했다면 현재 버전의 1·2·3차 발송 완료 표시와 직인 PDF 열람이 해제한 서류에서 분리됩니다.'
+      );
+      if (!confirmed) return;
+      busy=true; drawSummary();
+      const response=await rpc('monthly_client_documents_unconfirm',args);
       if (!response || response.status !== 'draft' || !Number.isInteger(Number(response.revision))) throw new Error('확정 해제 응답을 확인하지 못했습니다. 새로 불러와 상태를 확인하세요.');
-      record=response; revision=Number(response.revision); if (performanceReady) enablePerformanceInputs(); state.history=state.history.map(item => monthKey(item.year,item.month) === activeMonthKey ? {...item,status:record.status,revision} : item); savedFingerprint=fingerprint(); message='확정을 해제했습니다.'; }
-    catch(error){message=`확정 해제 실패: ${friendlyError(error)}`;isError=true;} finally{busy=false;render();report(message,isError);}
+      record=response; revision=Number(response.revision);
+      if (performanceReady) enablePerformanceInputs();
+      state.history=state.history.map(item => item.year === args.p_year && item.month === args.p_month ? {...item,status:record.status,revision} : item);
+      savedFingerprint=fingerprint(); message='확정을 해제했습니다.';
+    }
+    catch(error){message=`확정 해제 실패: ${friendlyError(error)}`;isError=true;} finally{busy=false;}
+    render();report(message,isError);
   }
   async function saveDefaults() {
     let message='',isError=false;
