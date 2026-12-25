@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261226-parent-capacity', date:'2026-12-26', title:'주주·정원 계산', roles:['operations_manager'],
+    summary:'월간 용역 서류의 ‘주주·정원 계산’에서 지금 지분으로 인정되는 인원, 모회사를 더 받을 때의 지분·자본금·채용 인원, 태장 2호 준비 시점을 계산할 수 있습니다. 입력값은 저장되지 않는 검토용입니다.',
+    menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류'
+  },
+  {
     key:'20261225-parent-leads-excel', date:'2026-12-25', title:'발굴 명단 엑셀 받기', roles:['operations_manager'],
     summary:'모회사 유치 현황의 ‘발굴 명단’에서 ‘엑셀 받기’를 누르면 지금 조건에 맞는 곳이나 전체 명단을 엑셀 파일로 받을 수 있습니다. 부담금 납부 기록이 함께 들어가므로 내부에서만 보세요.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'

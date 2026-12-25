@@ -114,6 +114,16 @@ try {
  await tab('정기 용역').click();
  await tab('모회사 시뮬레이터').click();
  assert.equal(await sim.locator('[name=share4]').inputValue(),'19');
+ await tab('주주·정원 계산').click();
+ const cap=page.locator('.parent-capacity');
+ await cap.locator('.pc-plan .pc-tiles').waitFor();
+ assert.match(await cap.locator('.pc-staff').innerText(),/산정 인원 41명/);
+ await cap.getByRole('button',{name:'＋ 신규 모회사'}).click();
+ await cap.locator('[name=capacity]').fill('41');
+ assert.match(await cap.locator('.pc-second').innerText(),/2호|1호/);
+ assert.doesNotMatch(await cap.innerText(),/NaN|undefined|Infinity/);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'capacity viewport overflow');
+ assert.equal(await page.evaluate(()=>calls.length),simulationCalls);
  await tab('정기 용역').click();
  assert.equal(await btn('수행 내용 수정').isDisabled(),true);
  await page.evaluate(()=>window.failUnlock=true);
