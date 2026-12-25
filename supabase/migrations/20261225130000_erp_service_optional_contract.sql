@@ -22,7 +22,7 @@ alter table public.erp_sales_transactions
      and supplier_id is null and shipping_method is null)
     or
     (kind = 'product' and contract_id is null and sales_month is null and supplier_id is not null
-     and order_channel is not null and shipping_method = 'supplier_direct' and shipping_status is not null)
+     and order_channel is not null and shipping_method in ('supplier_direct','taejang_stock') and shipping_status is not null)
   );
 
 create unique index if not exists erp_sales_service_party_month_no_contract
@@ -63,6 +63,11 @@ begin
    if not found or v_date not between v_contract.starts_on and v_contract.ends_on or date_trunc('month',v_date)::date is distinct from (p_data->>'sales_month')::date then raise exception 'ERP_INVALID_CONTRACT_MONTH'; end if;
   elsif nullif(p_data->>'sales_month','') is null or date_trunc('month',v_date)::date is distinct from (p_data->>'sales_month')::date then
    raise exception 'ERP_INVALID_CONTRACT_MONTH';
+  end if;
+  -- A direct sale and a contract sale must not both charge one customer for the same month.
+  if p_id is null and exists(select 1 from public.erp_sales_transactions t where t.organization_key='taejang' and t.kind='service'
+     and t.party_id=v_party.id and t.sales_month=(p_data->>'sales_month')::date and (t.contract_id is null or v_contract.id is null)) then
+   raise exception 'ERP_MONTH_ALREADY_BILLED';
   end if;
  else raise exception 'ERP_INVALID_KIND'; end if;
  if nullif(p_data->>'agent_id','') is not null then
@@ -123,7 +128,6 @@ declare
   v_contract_id uuid;
   v_contract_revision integer;
   v_contract_title text;
-  v_default_item record;
   v_party public.erp_sales_parties%rowtype;
   v_existing public.erp_sales_transactions%rowtype;
   v_contract record;
@@ -245,18 +249,10 @@ begin
             v_contract_title := null;
             v_order_date := v_month;
             v_sale_date := v_month_end;
-            select i.id,i.revision into v_default_item
+            -- Never borrow an unrelated service item's name; a missing row yields null and is created on billing.
+            select i.id,i.revision into v_item_id,v_item_revision
             from public.erp_sales_items i
-            where i.organization_key='taejang' and i.active and i.kind='service'
-            order by (i.code='DOC-SERVICE') desc, i.created_at, i.id
-            limit 1;
-            if found then
-              v_item_id := v_default_item.id;
-              v_item_revision := v_default_item.revision;
-            else
-              v_item_id := null;
-              v_item_revision := null;
-            end if;
+            where i.organization_key='taejang' and i.code='DOC-SERVICE' and i.active and i.kind='service';
           end if;
           select a.agent_id into v_agent_id from public.erp_sales_assignments a
           where a.party_id=v_party.id and a.relationship='management' and a.starts_on<=v_sale_date
@@ -292,9 +288,7 @@ begin
         on conflict (organization_key,code) do nothing;
         select i.id into strict v_item_id
         from public.erp_sales_items i
-        where i.organization_key='taejang' and i.active and i.kind='service'
-        order by (i.code='DOC-SERVICE') desc, i.created_at, i.id
-        limit 1;
+        where i.organization_key='taejang' and i.code='DOC-SERVICE' and i.active and i.kind='service';
       end if;
       v_request_key := md5('erp-document-billing:'||doc.id||':'||(v_candidate->>'company_id'))::uuid;
       v_sale := public.erp_sales_save(jsonb_build_object('request_key',v_request_key,

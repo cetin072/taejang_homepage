@@ -571,7 +571,7 @@
       const names=new Map(state.companies.map(company=>[company.id,company.name]));
       const won=amount=>Number(amount).toLocaleString('ko-KR')+'원';
       const labels={exists:'이미 등록됨',created:'등록함',no_party:'해당 회사 4차에서 거래처 등록·연결',
-        no_contract:'해당 회사 4차에서 용역 계약 등록',ambiguous_contract:'해당 회사 4차에서 겹치는 계약 확인',
+        ambiguous_contract:'해당 회사 4차에서 겹치는 계약 확인',
         zero:'청구 금액 없음',draft:'매출 초안 있음 · 4차에서 확인',mismatch:'기존 매출과 금액이 다름 · 4차에서 확인',
         link_changed:'이미 등록된 매출의 거래처 연결이 바뀜 · 4차에서 확인',ambiguous_sale:'기존 매출이 여러 건 있음 · 4차에서 확인'};
       const lines=rows=>rows.map(row=>(row.party_name || names.get(row.company_id) || row.company_id)+' '+won(row.total)+' · '+(labels[row.status] || '상태 확인 필요')).join('\n');

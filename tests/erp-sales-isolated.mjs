@@ -479,6 +479,9 @@ try {
  const directSale=db.rpc('erp_sales_get',{p_id:directEntry.id});
  check(directSale.contract_id===null&&directSale.total_amount===6980050&&directSale.status==='confirmed',
   'contractless service sale persists exact amounts with contract_id=null');
+ check(directSale.lines[0].item_snapshot.code==='DOC-SERVICE','direct billing uses its own item, not an unrelated service');
+ const lateContract=serviceContract(directCustomer,'Synthetic contract registered after direct billing');
+ reject(()=>db.rpc('erp_sales_generate_month',{p_contract_id:lateContract.id,p_month:'2098-07-01'}),/ERP_MONTH_ALREADY_BILLED/);
  check(db.rpc('erp_sales_get_receipts',{p_sale_id:directSale.id}).balance===6980050,
   'contractless service sale enters the existing receipt ledger');
  check(statuses(bill(7,candidates(preview(7))))['hyundai-bng-steel']==='exists',
