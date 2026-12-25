@@ -1,6 +1,6 @@
 -- 확정한 월간 용역 서류의 금액으로 회사별 용역 매출을 만들고 확정한다.
 -- 금액은 서버의 확정 계산값만 사용한다. 기존 저장·확정 함수를 그대로 거치고,
--- 연동 품목과 연간 계약은 없을 때만 만든다. 확정 매출은 고칠 수 없으므로 p_preview 로 먼저 확인한다.
+-- 연동 품목과 연동 계약(첫 청구 월~연말)은 없을 때만 만든다. 시작일을 앞당기면 모회사 신규 판정이 틀어진다. 확정 매출은 고칠 수 없으므로 p_preview 로 먼저 확인한다.
 begin;
 
 create function public.erp_sales_bill_document_month(p_year integer,p_month integer,p_expected_revision integer,p_preview boolean default true)
@@ -62,7 +62,7 @@ begin
         order by starts_on desc limit 1;
       if v_contract is null then
         insert into public.erp_sales_contracts(party_id,item_id,title,starts_on,ends_on,monthly_supply,monthly_tax,tax_class,billing_basis,status,memo,created_by,updated_by)
-          values(v_party.id,v_item,'월간 용역 서류 연동 '||p_year,make_date(p_year,1,1),make_date(p_year,12,31),
+          values(v_party.id,v_item,'월간 용역 서류 연동 '||p_year,v_start,make_date(p_year,12,31),
             (v_calc->>'supplyAmount')::numeric,(v_calc->>'vatAmount')::numeric,'taxable','확정 월간 용역 서류의 인원 × 단가','active',
             '금액은 월마다 서류에서 가져옵니다. 월 매출은 월간 용역 서류 화면의 청구 만들기를 사용하세요.',auth.uid(),auth.uid())
           returning id into v_contract;
