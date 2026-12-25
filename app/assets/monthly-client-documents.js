@@ -559,6 +559,62 @@
       app.getActualRoles?.().includes('operations_manager') && app.getEffectiveRoles?.().includes('operations_manager') &&
       !app.getAccessContext?.()?.role_simulation?.active && window.TaejangMenuAuthority?.allowed('erp_sales.manage',true)!==false;
   }
+  function canBillSales(){
+    return canViewSales() && window.TaejangApp.can('erp_sales.write') && window.TaejangApp.can('erp_sales.confirm');
+  }
+  async function billMonth(create,valid){
+    if(busy || !valid())return;
+    let message='',isError=false;
+    try{
+      assertActiveMonth();
+      const args=dispatchArgs();
+      const names=new Map(state.companies.map(company=>[company.id,company.name]));
+      const won=amount=>Number(amount).toLocaleString('ko-KR')+'원';
+      const labels={exists:'이미 등록됨',created:'등록함',no_party:'해당 회사 4차에서 거래처 등록·연결',
+        no_contract:'해당 회사 4차에서 용역 계약 등록',ambiguous_contract:'해당 회사 4차에서 겹치는 계약 확인',
+        zero:'청구 금액 없음',draft:'매출 초안 있음 · 4차에서 확인',mismatch:'기존 매출과 금액이 다름 · 4차에서 확인',
+        link_changed:'이미 등록된 매출의 거래처 연결이 바뀜 · 4차에서 확인',ambiguous_sale:'기존 매출이 여러 건 있음 · 4차에서 확인'};
+      const lines=rows=>rows.map(row=>(row.party_name || names.get(row.company_id) || row.company_id)+' '+won(row.total)+' · '+(labels[row.status] || '상태 확인 필요')).join('\n');
+      busy=true;
+      create.disabled=true;
+      drawSummary();
+      const preview=await rpc('erp_sales_bill_document_month',{...args,p_preview:true});
+      if(!valid())return;
+      const ready=preview.filter(row=>row.status==='ready');
+      if(!ready.length){
+        message='새로 만들 청구가 없습니다.\n'+lines(preview);
+        return;
+      }
+      const candidates=ready.map(row=>row.candidate);
+      if(ready.some(row=>!row.party_name || !row.contract_title || !row.candidate))throw new Error('청구 대상 정보를 불러오지 못했습니다.');
+      const details=ready.map(row=>{
+        const name=row.party_name+(row.business_number?' ('+row.business_number+')':'');
+        return name+' · '+row.contract_title+' · 합계 '+won(row.total)+' (공급가액 '+won(row.supply)+', 부가세 '+won(row.vat)+')';
+      }).join('\n');
+      const skipped=lines(preview.filter(row=>row.status!=='ready'));
+      const total=won(ready.reduce((sum,row)=>sum+Number(row.total),0));
+      if(!window.confirm(`${create.dataset.billMonth} 용역 매출\n${details}\n\n`+
+        `${ready.length}곳 합계 ${total}(부가세 포함)을 확정 등록합니다.\n확정 후에는 정정만 할 수 있습니다.`+
+        (skipped?'\n\n이번 등록 제외\n'+skipped:'')+'\n\n등록할까요?') || !valid())return;
+      const saved=await rpc('erp_sales_bill_document_month',{...args,p_preview:false,p_expected_candidates:candidates});
+      if(valid())message=lines(saved);
+    }catch(error){
+      message=String(error?.message || error).includes('ERP_BILL_PREVIEW_CHANGED')
+        ? '청구 대상이 바뀌었습니다. ‘이번 달 청구 만들기’를 다시 눌러 등록할 내용을 확인하세요.'
+        : '청구 만들기 실패: '+friendlyError(error);
+      isError=true;
+    }finally{
+      const current=valid();
+      busy=false;
+      if(root?.querySelector('[data-mcd-summary]'))render();
+      const status=current && root?.querySelector('[data-mcd-billing-status]');
+      if(status && message){
+        status.textContent=message;
+        status.classList.toggle('error',isError);
+        status.hidden=false;
+      }
+    }
+  }
   // Use explicit links only. Missing sales and failed queries are not unpaid invoices.
   async function settlementStatus(month,targets,valid){
     const [masters,sales]=await Promise.all([rpc('erp_sales_bootstrap'),rpc('erp_sales_service_month',{p_month:month+'-01'})]);
@@ -570,7 +626,7 @@
       const contracts=masters.contracts.filter(c=>c.party_id===party.id);
       const monthly=contracts.map(c=>sales[c.id]).filter(Boolean);
       if(!monthly.length){
-        display(contracts.some(c=>c.status==='active'&&c.starts_on.slice(0,7)<=month&&c.ends_on.slice(0,7)>=month)?'월 매출 생성':'계약 확인');
+        display(contracts.some(c=>c.status==='active'&&c.starts_on.slice(0,7)<=month&&c.ends_on.slice(0,7)>=month)?'매출 미등록':'계약 확인');
       }else if(monthly.length>1)display('매출 '+monthly.length+'건 확인');
       else if(monthly[0].status!=='confirmed')display('매출 확정 대기');
       else linked.push({sale:monthly[0].id,display});
@@ -578,11 +634,16 @@
     if(!linked.length)return;
     const tracking=await rpc('erp_sales_tracking',{p_ids:linked.map(x=>x.sale)}).catch(()=>null);
     if(!valid())return;
+    const deadline=tracking && linked.some(({sale})=>!tracking[sale]?.invoice_on && !tracking[sale]?.not_applicable)
+      ? rpc('erp_sales_invoice_deadline',{p_month:month+'-01'}).catch(()=>null) : null;
     await Promise.all(linked.map(async({sale,display})=>{
       const info=tracking?.[sale];
-      const bill=info?.invoice_on?.replaceAll('-','.') || (info?.not_applicable?'해당 없음':tracking?'발행일 입력':'발행 기록 조회 실패');
-      const receipt=await rpc('erp_sales_get_receipts',{p_sale_id:sale}).catch(()=>null);
+      const [receipt,due]=await Promise.all([
+        rpc('erp_sales_get_receipts',{p_sale_id:sale}).catch(()=>null),info?.invoice_on || info?.not_applicable ? null : deadline,
+      ]);
       if(!valid())return;
+      const bill=info?.invoice_on?.replaceAll('-','.') || (info?.not_applicable?'해당 없음':
+        !tracking?'발행 기록 조회 실패':typeof due==='string'?due.replaceAll('-','.')+'까지 발급':'발급 기한 조회 실패');
       const paid=Number(receipt?.net_received??receipt?.received??0),balance=receipt?.balance;
       const reversed=new Set(receipt?.entries?.map(e=>e.reverses_id).filter(Boolean));
       const last=receipt?.entries?.filter(e=>!e.reverses_id&&!reversed.has(e.id)).map(e=>e.recorded_on).sort().at(-1);
@@ -600,7 +661,28 @@
     const month=activeMonthKey,version=revision,owner=authoritySequence;
     const valid=()=>board.isConnected && month===activeMonthKey && revision===version && owner===authoritySequence && currentCapability();
     const financial=canViewSales();
-    board.append(el('h3',financial?'회사별 발송·수금 현황':'회사별 발송 현황'),note,grid);
+    board.append(el('h3',financial?'회사별 발송·수금 현황':'회사별 발송 현황'),note);
+    if(locked && canBillSales()){
+      const create=button('이번 달 청구 만들기',()=>billMonth(create,()=>valid()&&canBillSales()));
+      create.dataset.billMonth=month;
+      create.disabled=busy;
+      const status=el('p',undefined,'mcd-inline-status');
+      status.dataset.mcdBillingStatus='1';
+      status.setAttribute('role','status');
+      status.style.whiteSpace='pre-line';
+      status.hidden=true;
+      board.append(create,status);
+    }
+    if(financial && locked){
+      const hometax=el('a','홈택스');
+      hometax.href='https://www.hometax.go.kr/';
+      hometax.target='_blank';
+      hometax.rel='noopener noreferrer';
+      const guidance=el('p','세금계산서는 ','help');
+      guidance.append(hometax,'에서 무료로 직접 발급하고 4차에 발급일을 기록하세요.');
+      board.append(guidance);
+    }
+    board.append(grid);
     note.setAttribute('role','status');
     function draw(rows,parts=[]){
       const targets=[];
@@ -712,7 +794,6 @@
         grid.append(row);
       }
       if(locked&&targets.length){
-        note.textContent+=' 4·5차는 연결된 계약의 월 매출을 기준으로 합니다. 세금계산서는 외부에서 발행한 날짜만 기록합니다.';
         settlementStatus(month,targets,()=>valid()&&canViewSales()).catch(()=>{
           for(const target of targets)target.display('조회 실패 · 매출 확인');
         });

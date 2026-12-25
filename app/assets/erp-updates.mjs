@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261226-monthly-billing', date:'2026-12-26', title:'월간 서류 확정액으로 청구 만들기', roles:['operations_manager'],
+    summary:'확정한 월의 ‘회사별 발송·수금 현황’에서 ‘이번 달 청구 만들기’를 누르면, 확인 창에 표시된 거래처·용역 계약·금액으로 매출이 확정 등록됩니다. 이미 등록한 매출은 다시 만들지 않습니다. 4차에서 공휴일을 반영한 세금계산서 발급 기한도 확인할 수 있습니다.',
+    menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류', action:'해당 회사의 4차에서 사업자번호가 있는 거래처를 연결하고 유효한 용역 계약을 등록하세요. 확정 전에 거래처와 금액을 검토하세요. 세금계산서는 홈택스에서 직접 발급하고 4차에서 발급일을 기록하세요.'
+  },
+  {
     key:'20261226-capacity-merge', date:'2026-12-26', title:'모회사 시뮬레이터를 주주·정원 계산에 통합', roles:['operations_manager'],
     summary:'‘모회사 시뮬레이터’ 탭을 없애고 ‘주주·정원 계산’ 하나로 합쳤습니다. PDF 보고서를 여기서 저장합니다. 지금 지분과 바꿀 지분안을 나눠 보여 주고, 회사 지분 상한 20%가 기본으로 적용됩니다. PDF는 내부 검토용이므로 후보 회사에 보내지 마세요.',
     menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류'

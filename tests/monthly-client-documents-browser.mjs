@@ -643,9 +643,19 @@ try {
    }
    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.copied=value;}}});
    if(split){
-     TaejangApp.getActualRoles=TaejangApp.getEffectiveRoles=()=>['operations_manager'];
+     TaejangApp.getActualRoles=()=>['operations_manager'];
+     TaejangApp.getEffectiveRoles=()=>window.billRoleRevoked?[]:['operations_manager'];
      document.addEventListener('taejang-open-service-sales',event=>window.billingSelection=event.detail);
    }
+   window.billCalls=[];
+   window.deadlineCalls=[];
+   const ready=[
+     {company_id:'hyundai-bng-steel',status:'ready',party_name:'합성 동부 법인',business_number:'1234567890',contract_title:'합성 동부 용역 계약',
+       supply:30000,vat:3000,total:33000,candidate:{party:'east',contract:'east-service',revision:4}},
+     {company_id:'cheongwoo-bj',status:'ready',party_name:'합성 서부 법인',contract_title:'합성 서부 용역 계약',
+       supply:25000,vat:2500,total:27500,candidate:{party:'west',contract:'west-service',revision:7}},
+   ];
+   window.expectedCandidates=ready.map(row=>row.candidate);
    const prior=TaejangApp.rpc, files=new Map(), receipts=[];
    const canvas=document.createElement('canvas');
    canvas.width=canvas.height=32;
@@ -653,11 +663,44 @@ try {
    TaejangApp.getConfig=()=>({url:location.origin,publishableKey:'fixture'});
    TaejangApp.getSession=()=>({access_token:'fixture'});
    TaejangApp.rpc=async(name,args)=>{
-     if(name==='erp_sales_bootstrap')return {parties:[{id:'p',document_company_id:'beomhan'}],contracts:[{id:'c',party_id:'p'}]};
-     if(name==='erp_sales_service_month')return {c:{id:'sale',status:'confirmed'}};
-     if(name==='erp_sales_tracking')return {sale:{invoice_on:'2026-10-15'}};
+     if(name==='erp_sales_bootstrap'){
+       const parties=[{id:'p',document_company_id:'beomhan'},...ready.map(row=>({id:row.candidate.party,document_company_id:row.company_id}))];
+       return {parties,contracts:parties.map(p=>({id:p.id+'-contract',party_id:p.id,status:'active',starts_on:'2026-01-01',ends_on:'2027-12-31'}))};
+     }
+     if(name==='erp_sales_service_month'){
+       if(args.p_month==='2027-09-01')return {'p-contract':{id:'september-sale',status:'confirmed'}};
+       return {'p-contract':{id:'sale',status:'confirmed'},...window.billedSales};
+     }
+     if(name==='erp_sales_tracking'){
+       if(window.failTracking)throw Error('fixture tracking unavailable');
+       return {sale:{invoice_on:'2026-10-15'}};
+     }
+     if(name==='erp_sales_invoice_deadline'){
+       window.deadlineCalls.push(args);
+       return args.p_month==='2027-09-01'?'2027-10-12':'2026-11-10';
+     }
      if(name==='erp_sales_get_receipts')return {received:5000,balance:20000,entries:[]};
+     if(name==='monthly_client_documents_get_month' && args.p_year===2027 && args.p_month===9){
+       const september=structuredClone(record);
+       Object.assign(september,{year:2027,month:9});
+       Object.assign(september.payload.common,{year:2027,month:9});
+       return september;
+     }
      if(name==='monthly_dispatch_status')return {receipts,parts};
+     if(name==='erp_sales_bill_document_month'){
+       window.billCalls.push(structuredClone(args));
+       if(args.p_preview && window.holdBillPreview)await new Promise(resolve=>window.releaseBillPreview=resolve);
+       if(!args.p_preview){
+         if(window.rejectBillApply)throw Error('ERP_BILL_PREVIEW_CHANGED');
+         window.billedSales=Object.fromEntries(ready.map(row=>[row.candidate.party+'-contract',{id:row.company_id,status:'confirmed'}]));
+       }
+       return [
+         args.p_preview?ready[0]:{...ready[0],status:'created'},
+         {company_id:'samhyeon',status:'no_party',total:22000},
+         args.p_preview?ready[1]:{...ready[1],status:'created'},
+         {company_id:'beomhan',status:'exists',total:25000},
+       ];
+     }
      if(name==='monthly_client_documents_pdf_seal')return {webp:canvas.toDataURL('image/webp').split(',')[1]};
      if(name==='monthly_dispatch_complete'){
        if(args.p_step!==receipts.length+1 || args.p_company!=='beomhan')throw Error('wrong dispatch');
@@ -700,6 +743,79 @@ try {
    assert.match(await bill(4).innerText(),/2026.10.15/);
    assert.match(await bill(5).innerText(),/20,000원/);
    assert.match(await page.locator('[data-billing="samhyeon-4"]').textContent(),/거래처 연결/);
+   assert.equal(await page.getByRole('link',{name:'홈택스'}).getAttribute('href'),'https://www.hometax.go.kr/');
+   await page.evaluate(()=>MonthlyClientDocuments.open({month:'2027-09'}));
+   await openStages();
+   await bill(4).getByText('2027.10.12까지 발급').waitFor();
+   assert.deepEqual(await page.evaluate(()=>deadlineCalls),[{p_month:'2027-09-01'}]);
+   await page.evaluate(async()=>{
+     window.failTracking=true;
+     await MonthlyClientDocuments.open({month:'2027-09'});
+   });
+   await openStages();
+   await bill(4).getByText('발행 기록 조회 실패').waitFor();
+   assert.equal(await page.evaluate(()=>deadlineCalls.length),1);
+   await page.evaluate(async()=>{
+     window.failTracking=false;
+     await MonthlyClientDocuments.open({month:'2026-10'});
+   });
+   await openStages();
+
+   const create=page.locator('[data-bill-month]');
+   const response=page.locator('[data-mcd-billing-status]');
+   const confirmBilling=async accept=>{
+     const opened=page.waitForEvent('dialog');
+     const click=create.click();
+     const confirmation=await opened;
+     const message=confirmation.message();
+     await (accept?confirmation.accept():confirmation.dismiss());
+     await click;
+     return message;
+   };
+   await page.evaluate(()=>window.holdBillPreview=true);
+   await create.click();
+   await page.waitForFunction(()=>window.releaseBillPreview);
+   assert.ok(await create.isDisabled());
+   await create.evaluate(button=>button.click());
+   await page.getByLabel('기준 월').fill('2027-09');
+   assert.equal(await page.getByLabel('기준 월').inputValue(),'2026-10');
+   let stalePrompt=false;
+   const dismissStale=dialog=>{stalePrompt=true;return dialog.dismiss();};
+   page.on('dialog',dismissStale);
+   await page.evaluate(()=>{window.billRoleRevoked=true;window.releaseBillPreview();});
+   await create.waitFor({state:'detached'});
+   page.off('dialog',dismissStale);
+   assert.equal(stalePrompt,false,'a preview arriving after authority changes cannot request confirmation');
+   assert.deepEqual(await page.evaluate(()=>billCalls.map(args=>args.p_preview)),[true]);
+   await page.evaluate(async()=>{
+     window.holdBillPreview=window.billRoleRevoked=false;
+     await MonthlyClientDocuments.open({month:'2026-10'});
+   });
+   await openStages();
+
+   const preview=await confirmBilling(false);
+   assert.match(preview,/2026-10 용역 매출/);
+   assert.match(preview,/합성 동부 법인 \(1234567890\) · 합성 동부 용역 계약 · 합계 33,000원 \(공급가액 30,000원, 부가세 3,000원\)/);
+   assert.match(preview,/합성 서부 법인 · 합성 서부 용역 계약 · 합계 27,500원/);
+   assert.match(preview,/2곳 합계 60,500원\(부가세 포함\)/);
+   assert.match(preview,/이번 등록 제외\nsamhyeon 22,000원 · 해당 회사 4차에서 거래처 등록·연결/);
+   assert.deepEqual(await page.evaluate(()=>billCalls.map(args=>args.p_preview)),[true,true]);
+   await page.evaluate(()=>window.rejectBillApply=true);
+   await confirmBilling(true);
+   await response.waitFor();
+   assert.match(await response.innerText(),/청구 대상이 바뀌었습니다/);
+   assert.equal(await page.evaluate(()=>window.billedSales), undefined);
+   await page.evaluate(()=>window.rejectBillApply=false);
+   await confirmBilling(true);
+   await page.getByText(/33,000원 · 등록함/).waitFor();
+   assert.match(await response.innerText(),/27,500원 · 등록함/);
+   assert.deepEqual(await page.evaluate(()=>billCalls.map(args=>args.p_preview)),[true,true,true,false,true,false]);
+   assert.deepEqual(await page.evaluate(()=>billCalls.at(-1)),{
+     p_year:2026,p_month:10,p_expected_revision:4,p_preview:false,
+     p_expected_candidates:await page.evaluate(()=>expectedCandidates),
+   });
+   assert.ok(await round(1).isVisible(),'billing leaves the current stages visible');
+   if(width===390)assert.equal(await disclosure.getAttribute('aria-expanded'),'true');
    for(const step of [4,5]){
      await bill(step).click();
      assert.deepEqual(await page.evaluate(()=>window.billingSelection),{companyId:'beomhan',month:'2026-10',step});
