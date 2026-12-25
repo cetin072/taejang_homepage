@@ -463,9 +463,9 @@ try {
  check(statuses(preview(3)).beomhan==='link_changed','changing a document company link cannot create a second charge');
 
  // Contractless service billing end-to-end (no contract required)
- const directCustomer=partyFor('Synthetic Direct Service Co','5555555555','hyundai-bng');
- const directRows=[snapshot('hyundai-bng',7)];
- const directPayload=JSON.stringify({companies:[{id:'hyundai-bng',enabled:true}]});
+ const directCustomer=partyFor('Synthetic Direct Service Co','5555555555','hyundai-bng-steel');
+ const directRows=[snapshot('hyundai-bng-steel',7)];
+ const directPayload=JSON.stringify({companies:[{id:'hyundai-bng-steel',enabled:true}]});
  db.raw(`insert into public.monthly_client_document_sets(year,month,status,payload,calculation_snapshot,created_by,updated_by,confirmed_by,confirmed_at)
   values(2098,7,'confirmed','${directPayload}','${JSON.stringify(directRows)}','${OPS}','${OPS}','${OPS}',now());`);
  const directPreview=preview(7);
@@ -481,7 +481,7 @@ try {
   'contractless service sale persists exact amounts with contract_id=null');
  check(db.rpc('erp_sales_get_receipts',{p_sale_id:directSale.id}).balance===6980050,
   'contractless service sale enters the existing receipt ledger');
- check(statuses(bill(7,candidates(preview(7))))['hyundai-bng']==='exists',
+ check(statuses(bill(7,candidates(preview(7))))['hyundai-bng-steel']==='exists',
   're-billing a contractless month stays idempotent');
  reject(()=>db.raw(`insert into public.erp_sales_transactions(kind,party_id,sales_month,order_date,sales_date,party_snapshot,commission,created_by,updated_by)
   values('service','${directCustomer.id}','2098-07-01','2098-07-01','2098-07-31','{}'::jsonb,'{"kind":"none","value":0,"settlement_rule":"after_full_payment"}'::jsonb,'${OPS}','${OPS}');`),
