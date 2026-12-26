@@ -64,6 +64,7 @@ try {
   await page.evaluate(()=>window.mount(false));
   assert.equal(await panel.count(),0);
   assert.equal(await page.locator('.pme-incentive').count(),0);
+  assert.equal(await page.locator('.pme-annual').count(),0);
   const calls = await page.evaluate(()=>window.calls);
   assert.equal(calls.filter(([name])=>name==='payroll_month_end_checks').length,5);
   assert.ok(calls.every(([name,,action])=>name==='payroll_month_end_checks'||(name==='payroll_month_end'&&action==='read')));
@@ -182,6 +183,96 @@ try {
     assert.equal(await grant.count(),0);
   }
   console.log('PASS incentive comparisons, malformed save, recheck, evidence and account change');
+
+  await page.evaluate(()=>{
+    window.denied=null;
+    window.years=[];
+    const original=TaejangApp.rpc;
+    TaejangApp.rpc=(name,args)=>{
+      if(name!=='payroll_annual_reference_review')return original(name,args);
+      years.push(args);
+      if(window.denied===name)return Promise.reject({code:'42501'});
+      return new Promise(resolve=>respond.push(resolve));
+    };
+    TaejangMonthEndPayroll.open(true);
+  });
+  const annual=page.locator('.pme-annual');
+  const reload=annual.getByRole('button',{name:'기준 다시 조회'});
+  const selectMonth=async value=>{
+    await page.locator('input[type=month]').fill(value);
+    await page.getByRole('button',{name:'조회',exact:true}).click();
+    await annual.getByText(new RegExp(value.slice(0,4)+'년')).waitFor();
+  };
+  await selectMonth('2027-02');
+  assert.deepEqual(await page.evaluate(()=>years),[]);
+  await grant.locator('summary').click();
+  await click('장려금 조회');
+  await answer({revision:0});
+  await amount('신청액').fill('42000');
+  const valid={year:2027,attendanceCount:15,paidCount:15,calendarDiffs:[],baseAllowed:true,baseAmount:1342000,
+    hourlyCount:22,minimumWage:10700,belowCount:0,
+    rates:['national_pension','health_insurance','long_term_care','employment_insurance']
+      .map((code,i)=>({code,months:Array(12).fill([.05,.03595,.139,.009][i])}))};
+  await annual.locator('summary').click();
+  await answer(valid);
+  assert.deepEqual(await page.evaluate(()=>years),[{p_year:2027}]);
+  assert.match(await annual.innerText(),/1,342,000원/);
+  assert.match(await annual.innerText(),/건강보험 · 1~12월 3\.595%/);
+  assert.match(await annual.innerText(),/장기요양 \(건강보험료 대비\) · 1~12월 13\.9%/);
+  assert.equal(await annual.locator('.pme-year-warning').count(),0);
+  for (const baseAmount of [null,1342000]) {
+    await reload.click();
+    await answer({...valid,baseAllowed:false,baseAmount});
+    assert.match(await annual.innerText(),/월간 서류 조회 권한 필요/);
+    assert.doesNotMatch(await annual.innerText(),/1,342,000원|연도별 금액 미등록/);
+  }
+  await reload.click();
+  await page.locator('input[type=month]').fill('2028-01');
+  await answer(valid);
+  await page.locator('input[type=month]').fill('2027-02');
+  assert.match(await annual.innerText(),/급여월 선택이 바뀌었습니다/);
+  assert.equal(await annual.locator('.pme-year-grid').count(),0);
+  await reload.click();
+  const gaps=structuredClone(valid);
+  gaps.rates[0].months.fill(null,6);
+  gaps.rates[3].months.fill(.01,8);
+  await answer({...gaps,belowCount:2,baseAmount:null,calendarDiffs:[
+    {date:'2027-01-01',attendance:'신정',payroll:null},{date:'2027-02-08',attendance:null,payroll:'설날 다음날'}]});
+  for (const line of ['서로 다르게 등록된 날짜 2건','01-01 신정 · 근태에만 등록','02-08 설날 다음날 · 급여에만 등록',
+    '월간 용역 서류 담당자에게 2027년 계약 기준 확인과 금액 등록을 요청하세요.',
+    '기준 미만 2명','연도별 금액 미등록','국민연금 · 7~12월 확인 필요','고용보험 · 9~12월 1%']) {
+    assert.ok((await annual.innerText()).includes(line),line);
+  }
+  for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:960});
+    assert.ok(await annual.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && el.getBoundingClientRect().right<=innerWidth+1));
+    if(process.env.ANNUAL_QA_OUTPUT){
+      await mkdir(process.env.ANNUAL_QA_OUTPUT,{recursive:true});
+      await annual.screenshot({path:path.join(process.env.ANNUAL_QA_OUTPUT,'annual-'+width+'.png')});
+    }
+  }
+  for (const bad of [{...valid,year:2026},{...valid,rates:[]},{...valid,baseAllowed:undefined},null]) {
+    await reload.click();
+    await answer(bad);
+    await annual.getByText(/불러오지 못했습니다/).waitFor();
+    assert.equal(await annual.locator('.pme-year-grid').count(),0);
+  }
+  assert.equal(await dirty(),true);
+  assert.equal(await amount('신청액').inputValue(),'42,000');
+  await reload.click();
+  page.once('dialog',dialog=>dialog.accept());
+  await selectMonth('2028-01');
+  await answer(valid);
+  assert.equal(await annual.locator('.pme-year-grid').count(),0);
+  await annual.locator('summary').click();
+  await answer({...valid,year:2028,minimumWage:null,belowCount:null,attendanceCount:0,paidCount:0});
+  assert.match(await annual.innerText(),/등록 내역 없음/);
+  assert.match(await annual.innerText(),/비교 불가/);
+  await page.evaluate(()=>window.denied='payroll_annual_reference_review');
+  await reload.click();
+  await page.getByText('급여 화면 권한을 다시 확인해 주세요.').waitFor();
+  assert.equal(await annual.count(),0);
+  console.log('PASS annual references, month gaps, draft preservation, stale and denied responses');
 } finally {
   await browser.close();
 }
