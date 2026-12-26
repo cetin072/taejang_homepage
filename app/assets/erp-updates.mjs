@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261226-capacity-review', date:'2026-12-26', title:'주주·정원 계산의 채용 인원과 월 손익', roles:['operations_manager'],
+    summary:'같은 달의 지분안을 다시 확정해도 앞서 반영한 채용 인원이 유지됩니다. 회사별 매출과 월 매출 합계의 계산 기준을 맞추고 단시간 근로자의 인건비 계산을 바로잡았습니다. 키보드로 월을 선택하거나 상세 창을 닫아도 작업하던 위치에서 이어갈 수 있습니다.',
+    menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류', action:'기존 계획을 사용하기 전에 월별 채용 인원과 예상 손익을 다시 확인하세요.'
+  },
+  {
     key:'20261226-sales-print-list', date:'2026-12-26', title:'인쇄용 영업 명단 엑셀', roles:['operations_manager'],
     summary:'모회사 유치 현황의 발굴 명단에서 ‘엑셀 받기 → 영업 명단 (인쇄용)’을 누르면 경남 영업 대상과 전국 전체 두 탭을 큰 글씨로 받습니다. 발굴 명단에 대표 전화번호도 저장합니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'부담금 납부 기록이 들어 있는 내부 자료입니다. 상대 회사에 보내지 마세요.'

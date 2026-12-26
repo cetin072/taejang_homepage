@@ -258,7 +258,7 @@
 .parent-cap .pc-kpi{display:grid;grid-template-columns:auto 1fr;justify-content:start;gap:2px 6px;padding:12px;text-align:left}
 .parent-cap .pc-kpi .pc-i{color:var(--pc-ours)}
 .parent-cap .pc-kpi small{align-self:center;color:var(--pc-sub)}
-.parent-cap .pc-kpi strong{grid-column:1/-1;font-size:22px;line-height:1.25;white-space:nowrap}
+.parent-cap .pc-kpi strong{grid-column:1/-1;font-size:22px;line-height:1.25;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
 .parent-cap .pc-kpi em{grid-column:1/-1;color:var(--pc-sub);font-size:12px;font-style:normal}
 .parent-cap .pc-tabs{display:flex;gap:2px;border-bottom:1px solid var(--pc-line);overflow-x:auto}
 .parent-cap .pc-tabs button{flex:1 0 auto;min-height:46px;border:0;border-bottom:3px solid transparent;border-radius:0;background:none;color:var(--pc-sub);font-weight:600}
@@ -382,7 +382,7 @@
   .parent-cap .pc-new{min-height:80px}.parent-cap td.pc-wide>div{min-width:0}.parent-cap :is(th,td){padding:7px 5px}
   .parent-cap .pc-kpis{grid-template-columns:repeat(6,minmax(0,1fr))}
   .parent-cap .pc-kpi{grid-column:span 2;padding:9px}.parent-cap .pc-kpi:nth-child(n+4){grid-column:span 3}
-  .parent-cap .pc-kpi strong{font-size:18px}
+  .parent-cap .pc-kpi strong{font-size:clamp(16px,5vw,18px)}
   .parent-cap .pc-top .pc-plain span{display:none}
   .parent-cap .pc-tabs button{flex:1 1 0;flex-direction:column;gap:2px;padding:6px 2px;font-size:13px}
   .parent-cap .pc-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.parent-cap .pc-options{grid-template-columns:minmax(0,1fr)}

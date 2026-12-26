@@ -226,6 +226,7 @@ export function stateAt(base, doc, month) {
   const state = {
     month,
     staff: {...base.staff},
+    shortHires: 0,
     common: {...base.common},
     holders: [...base.holders, ...doc.added].map(h => ({...h})),
   };
@@ -233,6 +234,7 @@ export function stateAt(base, doc, month) {
     if (key > month) break;
     const change = doc.changes[key];
     Object.assign(state.staff, change.staff);
+    state.shortHires = Math.min(state.shortHires, state.staff.severeShort || 0);
     Object.assign(state.common, change.common);
     for (const h of state.holders) Object.assign(h, change.holders?.[h.id]);
     const register = change.register;
@@ -240,6 +242,7 @@ export function stateAt(base, doc, month) {
       state.common.issued = register.issued;
       for (const h of state.holders) if (h.id in register.shares) h.shares = register.shares[h.id];
       // 확정할 때 전제한 채용 인원은 그보다 적게 잡히지 않는다.
+      state.shortHires += Math.max(0, (register.staff?.severeShort || 0) - (state.staff.severeShort || 0));
       for (const [k, v] of Object.entries(register.staff || {})) state.staff[k] = Math.max(state.staff[k] || 0, v);
       if (register.credit && state.common.credit > 0) state.common.credit = Math.max(state.common.credit, register.credit);
     }
@@ -343,6 +346,10 @@ export function propose(state, {mode = 'min', margin = 0, total, personMin = 10,
     }
   }
   const ours = rows => sum(rows.filter(r => !r.parent).map(r => r.pct));
+  for (const h of now) {
+    const need = h.parent ? h.need || 0 : 0;
+    h.billable = plan.feasible ? need : Math.min(h.applied, need);
+  }
   const nowMet = sum(now.filter(h => h.parent).map(h => Math.min(h.applied, h.need || 0)));
   const demand = sum(parents.map(h => h.need || 0));
   return {
@@ -350,7 +357,7 @@ export function propose(state, {mode = 'min', margin = 0, total, personMin = 10,
     month: state.month, state, credit, issued, options, required, design, target, hires, plan, now, met, byCeiling,
     demand, nowMet,
     // 지분안이 성립하지 않으면 지금 지분으로 되는 만큼만 청구할 수 있다.
-    billable: plan.feasible ? demand : nowMet,
+    billable: sum(now.map(h => h.billable)),
     contracts: parents.filter(h => has(h.cap) && h.need > h.cap),
     // 산정 인원을 직접 적은 달은 인원 구성과의 차이도 사람 수로 바꿔 더한다.
     heads: headsOf(staff) + Math.ceil(Math.max(0, credit - creditOf(staff)) / 2) + hires,
