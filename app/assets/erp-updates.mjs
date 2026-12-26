@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261226-payroll-profit', date:'2026-12-26', title:'월 손익 한눈에 보기', roles:['operations_manager'],
+    summary:'급여 관리에서 확정 매출과 장려금 결정액, 확정 급여와 팀 구매 지출을 모아 월 손익을 가늠할 수 있습니다.',
+    menu:'payroll.manage', menuLabel:'급여 관리', action:'급여월을 조회하고 ‘월 손익’을 펼치세요. 매출 조회 권한이 필요하며, 팀 구매 전체 조회 권한이 있으면 영수증 보관 위치도 확인할 수 있습니다.'
+  },
+  {
     key:'20261226-payroll-year', date:'2026-12-26', title:'급여 연도별 기준 대조', roles:['operations_manager'],
     summary:'급여 관리에서 평일 휴일 차이, 1월 1일 기준 시급, 부담기초액과 월별 보험료율을 한 번에 확인할 수 있습니다.',
     menu:'payroll.manage', menuLabel:'급여 관리', action:'급여월을 조회한 뒤 ‘연도별 기준 대조’를 펼치세요. 표시된 차이와 미등록 항목은 원본에서 확인하세요.'

@@ -209,6 +209,48 @@
     return cards;
   }
 
+  function profitCards(selected,data) {
+    const {sales,salesCount,draftCount,incentive,payroll,expenses,expenseCount,receipts,profit} = data;
+    const count = n => Number.isSafeInteger(n) && n >= 0;
+    if (data.month !== selected+'-01' || !Number.isSafeInteger(sales) || ![salesCount,draftCount].every(count)
+        || (!salesCount && sales !== 0) || ![incentive,payroll,expenses,expenseCount].every(n=>n===null || count(n))
+        || (expenses===null) !== (expenseCount===null) || !Array.isArray(receipts) || receipts.length !== (expenseCount ?? 0)
+        || receipts.some(r=>!count(r.amount) || !r.amount || typeof r.location!=='string' || !r.location.trim()
+          || !/^\d{4}-\d\d-\d\d$/.test(r.date) || !r.date.startsWith(selected+'-'))
+        || receipts.reduce((sum,r)=>sum+r.amount,0) !== (expenses ?? 0)) throw Error();
+    const ready = salesCount>0 && draftCount===0 && ![incentive,payroll,expenses].includes(null);
+    if (ready ? !Number.isSafeInteger(profit) || BigInt(profit)!==BigInt(sales)+BigInt(incentive)-BigInt(payroll)-BigInt(expenses)
+        : profit!==null) throw Error();
+
+    const result = build('div');
+    const total = !ready ? '계산 보류' : profit>0 ? '예상 이익 '+money(profit) : profit<0 ? '예상 손실 '+money(-profit) : '손익 균형 0원';
+    const grid = build('div',null,'pme-year-grid');
+    result.append(build('strong',total,'pme-profit-total'+(!ready || profit<0 ? ' pme-year-warning' : '')),
+      build('p','등록된 네 항목만 합산한 운영 참고액입니다. 매입·수수료 등 기타 비용은 제외하므로 회계상 순이익과 다를 수 있습니다.','pme-help'),grid);
+    function card(label,amount,detail,warning) {
+      const box = build('div');
+      box.append(build('span',label),build('strong',amount===null ? '미확인' : money(amount)),build('span',detail,'pme-help'));
+      if (warning) box.append(build('span',warning,'pme-year-warning'));
+      grid.append(box);
+    }
+    card('＋ 확정 매출',sales,'매출일 기준 '+salesCount+'건 · 조정 후 부가세 포함',
+      draftCount ? '매출·정산에서 미확정 '+draftCount+'건을 확인하세요.' : !salesCount ? '매출·정산에서 해당 월의 매출을 확인하세요.' : '');
+    card('＋ 장려금 결정액',incentive,'관리월 기준 · 입금액 제외',
+      incentive===null ? '고용장려금 점검에서 결정액을 확인하세요.' : '');
+    card('－ 확정 급여',payroll,'급여월 기준 · 세전 지급합계',
+      payroll===null ? '급여 확정 여부와 지급합계를 확인하세요.' : '');
+    card('－ 팀 구매 지출',expenses,expenses===null ? '결제일 기준' : '결제일 기준 · 구매 완료 '+expenseCount+'건',
+      expenses===null ? '팀 구매 전체 조회 권한이 필요합니다.' : '');
+    if (receipts.length) {
+      const details = build('details');
+      const list = build('ul');
+      for (const r of receipts) list.append(build('li',r.date+' · '+money(r.amount)+' · '+r.location));
+      details.append(build('summary','영수증 보관 위치 · '+receipts.length+'건'),list);
+      result.append(details);
+    }
+    return result;
+  }
+
   function mount(root, {rpc, manage, month = today().slice(0,7)}) {
     activeRoot = root;
     dirty = false;
@@ -260,7 +302,9 @@
     incentive.hidden = true;
     const annual = build('details',null,'pme-annual');
     annual.hidden = true;
-    root.replaceChildren(heading,...(manage ? [overview,checks,incentive,annual] : []),nav,notice,body);
+    const profit = build('details',null,'pme-profit');
+    profit.hidden = true;
+    root.replaceChildren(heading,...(manage ? [overview,checks,incentive,profit,annual] : []),nav,notice,body);
     monthInput.addEventListener('input', () => {
       const requiresLoad = monthInput.value !== month;
       body.inert = requiresLoad;
@@ -269,6 +313,7 @@
       checks.hidden = overview.hidden;
       incentive.hidden = overview.hidden;
       annual.hidden = overview.hidden;
+      prepareProfit();
       message(requiresLoad ? '선택한 급여월의 자료를 보려면 조회를 눌러 주세요.' : '');
     });
 
@@ -277,6 +322,51 @@
         monthInput.value === selected && window.TaejangApp === owner && owner?.getRoute?.() === 'operations_manager' &&
         owner.can?.('payroll.manage') && owner.getAccessContext?.()?.id === actor &&
         !owner.getAccessContext?.()?.role_simulation?.active && window.TaejangMenuAuthority?.allowed('payroll.manage',true) !== false;
+    }
+
+    function canReadProfit(selected) {
+      return manage && currentManager(selected) && owner.hasCapabilityContract?.() && owner.can('erp_sales.read') &&
+        owner.getActualRoles?.()?.includes('operations_manager') && owner.getEffectiveRoles?.()?.includes('operations_manager') &&
+        window.TaejangMenuAuthority?.allowed('erp_sales.manage',true) !== false;
+    }
+
+    function prepareProfit() {
+      const selected = month;
+      profit.ontoggle = null;
+      profit.open = false;
+      profit.replaceChildren();
+      profit.hidden = overview.hidden || !canReadProfit(selected);
+      if (profit.hidden) return;
+      const result = build('div');
+      result.setAttribute('aria-live','polite');
+      const retry = button('손익 다시 조회',read,true);
+      const heading = build('div',null,'pme-actions');
+      heading.append(build('span','조회 전용 · 저장된 자료만 반영합니다.','pme-help'),retry);
+      profit.append(build('summary','월 손익 · '+monthText(selected)),heading,result);
+      let version = 0;
+      profit.ontoggle = () => {
+        if (profit.open) void read();
+        else { version++; result.replaceChildren(); }
+      };
+      async function read() {
+        const id = ++version;
+        const current = () => version===id && result.isConnected && profit.open && canReadProfit(selected);
+        if (!current()) return prepareProfit();
+        retry.disabled = true;
+        result.replaceChildren(build('p','손익 조회 중…'));
+        try {
+          const row = await rpc('payroll_monthly_profit_review',{p_month:selected+'-01'});
+          if (current()) result.replaceChildren(profitCards(selected,row));
+        } catch (error) {
+          if (current()) result.replaceChildren(build('p',error?.code==='42501' ?
+            '급여와 매출 조회 권한을 확인하세요.' : '월 손익을 불러오지 못했습니다. ‘손익 다시 조회’를 눌러 주세요.'));
+        } finally {
+          if (version===id) {
+            retry.disabled = false;
+            if (!current()) result.replaceChildren();
+          }
+        }
+      }
     }
 
     function prepareAnnual() {
@@ -385,6 +475,7 @@
               control.value = amounts.includes(key) && row[key]!=null ? format.format(row[key]) : row[key] ?? '';
             }
             incentiveDirty = false;
+            if (payload) prepareProfit();
             form.hidden = save.hidden = false;
             load.textContent = '장려금 다시 조회';
             compare();
@@ -535,6 +626,7 @@
         checks.hidden = false;
         incentive.hidden = false;
         annual.hidden = false;
+        prepareProfit();
         message('');
         return;
       }
@@ -567,7 +659,7 @@
         dirty = false;
         message('');
         render();
-        if (manage) { prepareIncentive(); prepareAnnual(); void checkMonth(); }
+        if (manage) { prepareIncentive(); prepareProfit(); prepareAnnual(); void checkMonth(); }
       });
     }
 
@@ -1026,6 +1118,7 @@
         const revision = await request('save_draft',{cutoff,rows,decisions,token:data.progress?.token??null,version:saved?.id ?? null,reason:revisionReason});
         if (!root.isConnected) return;
         data.latest = revision;
+        prepareProfit();
         data.progress = null;
         editingDraft = false;
         draftRows = savedDraftRows(revision.draft.rows);
@@ -1274,6 +1367,7 @@
           {version:data.latest.id, updated_at:data.latest.updated_at, ...review, attendance:attendanceReview, details_reviewed:reviewedDetails});
         if (!root.isConnected) return;
         data.latest = result.latest;
+        prepareProfit();
         data.publication = result.publication;
         review = result.latest.review;
         if (confirm) draftRows = savedDraftRows(data.latest.draft.rows);
@@ -1331,7 +1425,7 @@
     }
 
     load();
-    return {clearSensitive, currentUser:()=>owner === window.TaejangApp && owner.getAccessContext?.()?.id === actor};
+    return {clearSensitive, prepareProfit, currentUser:()=>owner === window.TaejangApp && owner.getAccessContext?.()?.id === actor};
   }
 
   let workspace;
@@ -1344,6 +1438,7 @@
     if (!activeRoot.isConnected || !workspace?.currentUser() || app?.getAccessContext?.()?.role_simulation?.active ||
       app?.getRoute?.() !== role || !app?.can?.(key)
       || window.TaejangMenuAuthority?.allowed(key,true) === false) workspace?.clearSensitive();
+    else workspace?.prepareProfit();
   }
   function open(manage) {
     const app = window.TaejangApp;
