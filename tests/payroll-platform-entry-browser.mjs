@@ -461,7 +461,8 @@ try {
   const notice = payroll.getByRole('status');
   await month.fill('2026-11');
   await payroll.getByRole('button', {name:'조회', exact:true}).click();
-  const initialUpload = payroll.getByLabel('이전 급여대장 엑셀');
+  // The previous month's file input stays visible but disabled until the read completes.
+  const initialUpload = payroll.getByLabel('이전 급여대장 엑셀').and(page.locator('input:enabled'));
   await initialUpload.waitFor({state:'visible'});
   await initialUpload.setInputFiles({name:'broken.xlsx',mimeType:'application/octet-stream',buffer:Buffer.from('invalid')});
   await notice.getByText(/엑셀을 읽지 못했습니다/).waitFor();
