@@ -51,8 +51,13 @@ async function checkUpdateCenterLive() {
       await mountFixture();
     });
     const matching=page.locator('[data-erp-update-key="20261221-support-matching"]');
-    const first=page.locator('[data-erp-update-key]').first();
-    assert.equal(await first.getAttribute('data-erp-update-key'),'20261221-support-matching');
+    const leave=page.locator('[data-erp-update-key="20261226-leave-calendar-year"]');
+    const payroll=page.locator('[data-erp-update-key="20261226-payroll-month-checks"]');
+    const keys=await page.locator('[data-erp-update-key]').evaluateAll(cards=>cards.map(card=>card.dataset.erpUpdateKey));
+    assert.ok(keys.includes('20261226-leave-calendar-year') && keys.indexOf('20261226-leave-calendar-year')<keys.indexOf('20261221-support-matching'));
+    assert.equal(await payroll.count(),0);
+    await leave.locator('summary').click();
+    await leave.getByText(/전월 만근이 확인되면/).waitFor();
     assert.equal(await matching.locator('details[open]').count(),0);
     await matching.locator('summary').click();
     await matching.getByText(/최대 3명/).waitFor();
@@ -67,6 +72,7 @@ async function checkUpdateCenterLive() {
     // The manager can inspect lead's reports and prefill the existing authoring
     // form, but the update center does not issue tasks or write on their behalf.
     await page.evaluate(async()=>{Object.assign(updateFixture,{role:'operations_manager',id:'director'});await mountFixture();});
+    await payroll.getByText('급여 월 마감 누락 자동 점검',{exact:true}).waitFor();
     const employee=page.locator('[data-erp-update-key="20261221-employee-details"]');
     await employee.getByText('팀 확인 0/1 · 조치 완료 보고 0/1').click();
     await employee.getByText('가상 운영팀장 · 미확인',{exact:true}).waitFor();

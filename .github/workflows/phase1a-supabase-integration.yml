@@ -58,6 +58,10 @@ jobs:
         if: steps.scope.outputs.db == 'true' || steps.scope.outputs.parent_crm == 'true' || steps.scope.outputs.updates == 'true'
         run: npm ci
 
+      - name: Verify annual leave and monthly attendance grants in PGlite
+        if: steps.scope.outputs.db == 'true'
+        run: node --test tests/employee-leave-calendar-year.test.mjs
+
       - name: Verify ERP update center receipts and actions
         if: steps.scope.outputs.updates == 'true'
         run: CHROME_PATH=$(command -v google-chrome) node tests/erp-update-center-browser.mjs
@@ -67,9 +71,12 @@ jobs:
         timeout-minutes: 5
         run: |
           if [ -z "$(fc-list :lang=ko family)" ]; then
-            # Official Google Fonts source, SIL OFL 1.1. Avoid unrelated APT index downloads.
+            # Prefer Google Fonts (SIL OFL 1.1), leaving time for Ubuntu's package if unavailable.
             mkdir -p "$HOME/.local/share/fonts"
-            curl --fail --location --retry 2 --max-time 90 'https://raw.githubusercontent.com/google/fonts/main/ofl/notosanskr/NotoSansKR%5Bwght%5D.ttf' -o "$HOME/.local/share/fonts/NotoSansKR.ttf"
+            if ! curl --fail --location --retry 2 --max-time 30 --remove-on-error 'https://raw.githubusercontent.com/google/fonts/main/ofl/notosanskr/NotoSansKR%5Bwght%5D.ttf' -o "$HOME/.local/share/fonts/NotoSansKR.ttf"; then
+              sudo apt-get update -qq
+              sudo apt-get install --no-install-recommends -y fonts-noto-cjk
+            fi
             fc-cache -f
           fi
           test -n "$(fc-list :lang=ko family)"

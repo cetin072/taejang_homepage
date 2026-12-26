@@ -1,0 +1,140 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { PGlite } from '@electric-sql/pglite';
+
+const sql = name => readFileSync(new URL('../supabase/migrations/' + name + '.sql', import.meta.url), 'utf8');
+const employee = '00000000-0000-0000-0000-000000000001';
+const actor = '00000000-0000-0000-0000-000000000002';
+const migration = name => sql(name).replaceAll('now()', "timestamptz '2027-01-02T15:05Z'");
+
+test('confirmed monthly attendance and manager-only close review across January 1', async t => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  const scalar = async query => (await db.query('select ' + query + ' as result')).rows[0].result;
+  const verdict = () => scalar(`private_leave_month_eligibility('${employee}','2027-01-01')`);
+  const check = (month='2026-12-01') => scalar(`payroll_month_end_checks('${month}')`);
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role;
+    create schema auth;
+    create function auth.uid() returns uuid language sql as $$select '${actor}'::uuid$$;
+    create function private_payroll_operator_allowed() returns boolean language sql as $$select true$$;
+    create function private_menu_denied(text) returns boolean language sql as $$select false$$;
+    create function current_profile_is_active() returns boolean language sql as $$select true$$;
+    create function private_employee_is_attendance_subject_on(uuid,date) returns boolean language sql as $$select true$$;
+    create table role_simulation_modes(profile_id uuid,expires_at timestamptz);
+    create table people(id int,full_name text);
+    create table employees(id uuid,employee_id text,person_id int,hired_on date,departed_on date,
+      archived_at timestamptz,employment_status text default 'active',attendance_required boolean default true);
+    create table employee_work_terms(id int,employee_uuid uuid,effective_from date,weekdays int[],
+      starts_at time,ends_at time,break_starts_at time,break_ends_at time,location_id int);
+    create table employee_leave_requests(id int,employee_uuid uuid,work_date date,status text,portion text,leave_minutes int);
+    create table attendance_calendar_overrides(work_date date,is_workday boolean,reason text);
+    create table attendance_holiday_work_assignments(employee_uuid uuid,work_date date,revoked_at timestamptz);
+    create table employee_days_off(employee_uuid uuid,work_date date,revoked_at timestamptz);
+    create table attendance_confirmation_revisions(id int,work_date date,revision_no int);
+    create table attendance_confirmation_reopens(confirmation_revision_id int);
+    create table attendance_confirmed_records(employee_uuid uuid,work_date date,confirmation_revision_id int,
+      clock_in_at timestamptz,clock_out_at timestamptz,record_snapshot jsonb);
+    create table employee_leave_accounts(employee_uuid uuid,monthly_enabled boolean,baseline_on date);
+    create table employee_leave_ledger(employee_uuid uuid,kind text,entry_key text,accrued_delta numeric);
+    create table payroll_employment_terms(employee_uuid uuid,pay_type text,effective_from date,effective_to date);
+    create table payroll_statutory_profiles(employee_uuid uuid,effective_from date,effective_to date);
+    insert into people values (1,'A'),(2,'B');
+    insert into employees(id,employee_id,person_id,hired_on) values
+      ('${employee}','TJ-1',1,'2026-11-01'),('${actor}','TJ-2',2,'2026-12-31');
+    insert into employee_work_terms values (1,'${employee}','2026-11-01','{1,2,3,4,5}','09:00','15:00',null,null,1);
+    insert into employee_leave_accounts values ('${employee}',true,'2026-11-04');
+    insert into employee_leave_ledger values ('${employee}','monthly_hold','month:2027-01-01',0);
+    insert into payroll_employment_terms values
+      ('${employee}','hourly','2026-11-01','2026-12-15'),('${employee}','hourly','2026-12-16',null);
+    insert into payroll_statutory_profiles values ('${employee}','2026-12-01','2026-12-01');
+    insert into attendance_calendar_overrides values ('2026-12-25',false,'Christmas');
+    insert into employee_days_off values (null,'2026-12-24',null);
+    insert into attendance_confirmation_revisions
+      select i,'2026-12-01'::date+i-1,1 from generate_series(1,31) i
+      where extract(isodow from '2026-12-01'::date+i-1)<=5 and i not in (24,25);
+    insert into attendance_confirmed_records
+      select '${employee}',work_date,id,work_date+time '09:03',work_date+time '14:45','{"attendance_status":"work"}'
+      from attendance_confirmation_revisions;
+  `);
+  const leave = sql('20261101140848_employee_work_terms_leave_v1');
+  await db.exec(leave.slice(leave.indexOf('create function public.private_work_terms('),
+    leave.indexOf('create function public.private_accrue_employee_leave(')));
+  for (const [name, fn] of [
+    ['20260903234600_worker_attendance_non_workday_guard','get_attendance_workday_status'],
+    ['20260919143000_issue_251_daily_attendance_confirmation_revisions','private_attendance_day_is_confirmed'],
+  ]) {
+    const body = sql(name);
+    const start = body.indexOf('create or replace function public.' + fn + '(');
+    await db.exec(body.slice(start, body.indexOf('$$;',start)+3));
+  }
+  await db.exec(migration('20261226010100_leave_month_eligibility'));
+  await db.exec(migration('20261226023000_payroll_month_end_checks'));
+  assert.equal(await verdict(),'eligible');
+  const expected = {
+    month:'2026-12-01',through:'2026-12-31',staff_through:'2026-12-31',unconfirmed_dates:[],
+    missing_leave:[{employee_id:'TJ-2',name:'B'}],monthly_holds:[{employee_id:'TJ-1',name:'A'}],
+    missing_deductions:[{employee_id:'TJ-1',name:'A'}],
+  };
+  assert.deepEqual(await check(),expected);
+  assert.deepEqual(await check(),expected);
+  await db.exec('begin; delete from employee_leave_ledger');
+  assert.deepEqual((await check()).monthly_holds,expected.monthly_holds);
+  await db.exec(`update employee_leave_accounts set baseline_on='2027-01-01'`);
+  assert.deepEqual((await check()).monthly_holds,[]);
+  await db.exec(`update employee_leave_accounts set baseline_on='2026-11-04',monthly_enabled=false`);
+  assert.deepEqual((await check()).monthly_holds,[]);
+  await db.exec('rollback');
+  assert.equal((await check('2027-01-01')).through,'2027-01-02');
+  assert.equal((await check('2027-01-01')).staff_through,'2027-01-03');
+  assert.deepEqual(await check('2027-02-01'),{month:'2027-02-01',through:null,staff_through:null,
+    missing_leave:[],unconfirmed_dates:[],monthly_holds:[],missing_deductions:[]});
+  await db.exec(`
+    insert into payroll_statutory_profiles values ('${employee}','2026-12-02',null);
+    insert into employee_leave_ledger values ('${employee}','monthly','grant:2027-01-01',1);
+    insert into employee_leave_requests values (1,'${employee}','2026-12-02','approved','full',360);
+    update attendance_confirmed_records set record_snapshot='{"attendance_status":"paid_leave"}',
+      clock_in_at=null,clock_out_at=null where confirmation_revision_id=2;
+  `);
+  assert.equal(await verdict(),'eligible');
+  assert.deepEqual(await check(),{...expected,monthly_holds:[],missing_deductions:[]});
+  await db.exec(`begin; update employees set departed_on='2027-01-02',employment_status='departed'`);
+  assert.deepEqual((await check()).monthly_holds,[]);
+  await db.exec('rollback');
+  await db.exec('insert into attendance_confirmation_reopens values(2)');
+  assert.equal(await verdict(),'hold');
+  assert.deepEqual((await check()).monthly_holds,expected.monthly_holds);
+  assert.deepEqual((await check()).unconfirmed_dates,['2026-12-02']);
+  await db.exec(`insert into attendance_confirmation_revisions values (102,'2026-12-02',2)`);
+  assert.equal(await verdict(),'hold'); // older record cannot stand in for a missing latest employee snapshot
+  await db.exec(`insert into attendance_confirmed_records select employee_uuid,work_date,102,null,null,record_snapshot
+    from attendance_confirmed_records where confirmation_revision_id=2`);
+  assert.equal(await verdict(),'eligible');
+  for (const [change,result] of [
+    [`update attendance_confirmed_records set record_snapshot='{"attendance_status":"unpaid_absence"}' where confirmation_revision_id=3`,'ineligible'],
+    [`update attendance_confirmed_records set record_snapshot='{"attendance_status":"paid_holiday"}' where confirmation_revision_id=3`,'eligible'],
+    [`update attendance_confirmed_records set clock_out_at=null where confirmation_revision_id=3`,'hold'],
+    [`insert into attendance_holiday_work_assignments values ('${employee}','2026-12-25',null)`,'hold'],
+    [`update employees set hired_on='2026-12-02'`,'hold'],
+    [`update employees set attendance_required=false`,'hold'],
+    [`delete from employee_work_terms`,'hold'],
+  ]) {
+    await db.exec('begin;'+change);
+    assert.equal(await verdict(),result,change);
+    if (result!=='eligible') assert.deepEqual((await check()).monthly_holds,expected.monthly_holds);
+    await db.exec('rollback');
+  }
+  await assert.rejects(check('2026-12-02'),{code:'22023'});
+  await db.exec('set role anon');
+  await assert.rejects(check(),{code:'42501'});
+  await db.exec('reset role; set role authenticated');
+  await assert.rejects(verdict(),{code:'42501'});
+  assert.deepEqual((await check()).missing_leave,expected.missing_leave);
+  await db.exec(`reset role; insert into role_simulation_modes values ('${actor}','infinity')`);
+  await assert.rejects(check(),{code:'42501'});
+  await db.exec('truncate role_simulation_modes; create or replace function private_menu_denied(text) returns boolean language sql as $$select true$$');
+  await assert.rejects(check(),{code:'42501'});
+  await db.exec('create or replace function private_menu_denied(text) returns boolean language sql as $$select false$$; create or replace function private_payroll_operator_allowed() returns boolean language sql as $$select false$$');
+  await assert.rejects(check(),{code:'42501'});
+});
