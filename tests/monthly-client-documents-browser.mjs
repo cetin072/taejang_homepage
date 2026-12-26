@@ -87,7 +87,36 @@ try {
  await cap.locator('[data-open=credits]').click();
  assert.match(await cap.locator('.pc-dialog').innerText(),/산정 인원[\s\S]*월 매출 가능/);
  await cap.getByRole('button',{name:'팝업 닫기'}).click();
+ await cap.getByRole('tab',{name:'수익',exact:true}).click();
+ const lastBar=cap.locator('.pc-cols button').last();
+ await lastBar.press('Enter');
+ assert.equal(await lastBar.getAttribute('aria-pressed'),'true');
+ assert.ok(await lastBar.evaluate(b=>b===document.activeElement && b.getBoundingClientRect().right<=innerWidth));
+ await cap.locator(`.pc-months [data-month="${nextMonth}"]`).click();
+ await cap.getByRole('tab',{name:'배정',exact:true}).click();
+ const detailsButton=cap.getByRole('button',{name:'가상후보 상세'});
+ await detailsButton.press('Enter');
+ const details=cap.getByRole('dialog',{name:'가상후보'});
+ const held=details.getByRole('spinbutton',{name:'보유 주식'});
+ await details.locator('summary').click();
+ assert.equal(await details.locator('.pc-heir').isVisible(),false);
+ await held.fill('500');
+ assert.notEqual(await details.locator('.pc-facts b').first().innerText(),'0.00%');
+ assert.equal(await details.getByRole('combobox',{name:'500주를 넘겨받을 주주'}).isVisible(),true);
+ await held.fill('0');
+ assert.equal(await details.locator('.pc-heir').isVisible(),false);
+ await page.keyboard.press('Escape');
+ await cap.locator('.pc-dialog h3').waitFor({state:'detached'});
+ assert.ok(await detailsButton.evaluate(b=>b===document.activeElement));
  await cap.locator('.pc-top [data-open=settings]').click();
+ if(width===390){
+   await page.setViewportSize({width:320,height:900});
+   await cap.locator('.pc-dialog [data-k=base]').fill('6549000');
+   const sales=cap.locator('.pc-kpi strong').nth(2);
+   assert.match(await sales.innerText(),/억/);
+   assert.ok(await sales.evaluate(e=>e.scrollWidth<=e.clientWidth && e.getBoundingClientRect().right<=innerWidth));
+   await page.setViewportSize({width,height:900});
+ }
  page.once('dialog',dialog=>dialog.accept());
  await cap.getByRole('button',{name:'처음 상태로'}).click();
  assert.equal(await demand(),demandBefore);

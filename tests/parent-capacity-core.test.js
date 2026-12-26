@@ -174,6 +174,18 @@ test('불러온 파일은 아는 항목만 숫자로 받고 잘못된 달은 버
   assert.throws(()=>readDoc('{}'));
 });
 
+test('계획 파일의 추가 주주는 식별자와 이름, 구분, 보유 주식이 있어야 하며 식별자는 겹칠 수 없다',async()=>{
+  const {readDoc}=await import('../app/assets/parent-capacity.mjs');
+  const h={id:'후보',name:'가상 후보',parent:true,shares:0};
+  const read=(added,changes={})=>readDoc(JSON.stringify({added,changes}),[{id:'persons'}]);
+  for(const key of Object.keys(h)) assert.throws(()=>read([{...h,[key]:undefined}]));
+  for(const shares of [null,'',false,-1,0.5,'오류']) assert.throws(()=>read([{...h,shares}]));
+  assert.throws(()=>read([h,h]));
+  assert.throws(()=>read([{...h,id:'persons'}]));
+  assert.throws(()=>read([],[]));
+  assert.deepEqual(read([h]).added,[h]);
+});
+
 test('필요 인원만 바꾸면 지분·채용·계약 변경이 이어서 정해지고 여유 인원을 지킨다',async()=>{
   const {propose,countedOf}=await load();
   const state=(need,cap=null)=>({month:'2027-01',staff:{severe:20,mildM:2},common:{base:1000,rate:70,issued:10000,credit:0},
@@ -254,6 +266,58 @@ test('채용이 필요한 안을 확정하면 채용 인원까지 반영돼 새 
   const after=computePlan(base,readDoc(JSON.stringify(doc)),'2027-01','2026-12');
   assert.deepEqual([after.main.changed,after.main.hires,after.main.nowMet,after.broken],[false,0,15,false]);
   assert.ok(after.record.rows.find(r=>r.id==='나').shares===0,'보고서는 확정 전 명부와 비교한다');
+});
+
+test('주식 증감 없이 채용만 필요한 안도 확정 대상이다',async()=>{
+  const {computePlan}=await import('../app/assets/parent-capacity.mjs');
+  const base=baseOf([holderOf('가',2000,12)]);
+  const doc={added:[],changes:{},settings:{capital:10000000,pace:0}};
+  const at=()=>computePlan(base,doc,base.month,base.month);
+  const first=at();
+  assert.equal(first.main.changed,false);
+  assert.ok(first.main.hires>0&&first.pending);
+  confirm(doc,base.month,first.main);
+  assert.equal(at().pending,false);
+  assert.equal(at().main.nowMet,12);
+});
+
+test('단시간 채용을 확정하고 다시 불러와도 인건비와 장려금이 그대로다',async()=>{
+  const {computePlan,readDoc}=await import('../app/assets/parent-capacity.mjs');
+  const base=baseOf([holderOf('가',1500,5),holderOf('나',0,10)]);
+  for(const hours of [1,2.5]){
+    const doc={added:[],changes:{'2027-01':{staff:{severeShort:2}}},settings:{hours,pace:0}};
+    const first=computePlan(base,doc,'2027-01','2026-12').selected;
+    assert.ok(first.hires>0&&first.perHire===1);
+    confirm(doc,'2027-01',first);
+    const after=computePlan(base,readDoc(JSON.stringify(doc)),'2027-01','2026-12');
+    assert.deepEqual(after.selected.pl,first.pl);
+    assert.deepEqual(after.rows.find(r=>r.month==='2027-02').pl,first.pl);
+  }
+});
+
+test('불가능한 안은 회사별 매출 인원도 현재 지분과 계약 상한으로 제한한다',async()=>{
+  const {computePlan}=await import('../app/assets/parent-capacity.mjs');
+  const base=baseOf([holderOf('가',3000,8,{cap:6}),holderOf('나',3000,8),holderOf('다',0,500)]);
+  const vm=computePlan(base,{added:[],changes:{},settings:{pace:0}},base.month,base.month);
+  assert.equal(vm.main.plan.feasible,false);
+  const counts=vm.main.now.filter(h=>h.parent).map(h=>h.billable);
+  assert.deepEqual(counts,[6,8,0]);
+  assert.equal(counts.reduce((a,b)=>a+b,0)*vm.price,vm.selected.pl.sales);
+});
+
+test('이미 확정한 달에 새 지분안이 생기면 PDF에 계획으로 표시한다',async()=>{
+  const {computePlan}=await import('../app/assets/parent-capacity.mjs');
+  const {reportHtml}=await import('../app/assets/parent-capacity-report.mjs');
+  const base=baseOf([holderOf('가',1500,5),holderOf('나',0,10),holderOf('다',0,null)]);
+  const doc={added:[],changes:{},settings:{pace:0}};
+  const at=()=>computePlan(base,doc,'2027-01','2026-12');
+  confirm(doc,'2027-01',at().main);
+  assert.match(reportHtml(at()),/2027년 1월 확정/);
+  doc.changes['2027-01'].holders={'다':{need:1}};
+  const next=at();
+  assert.equal(next.main.changed,true);
+  assert.match(reportHtml(next),/2027년 1월 계획/);
+  assert.doesNotMatch(reportHtml(next),/2027년 1월 확정/);
 });
 
 test('확정 뒤 앞 달에 직접 고친 주식은 확정 기록에도 적용되고 명부 합계는 유지된다',async()=>{
