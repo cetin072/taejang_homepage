@@ -111,6 +111,17 @@
 .mcd-dispatch{margin:16px 0 20px;border-block:1px solid var(--line,#d8dfdb);padding:16px 0}
 .mcd-dispatch .help{font-size:.9rem;line-height:1.5;color:var(--sub,#52635d)}
 .mcd-dispatch-row{display:grid;align-items:center;grid-template-columns:minmax(108px,.8fr) repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.mcd-reconciliation:not([hidden]){grid-column:1/-1;min-width:0;padding:9px 12px;border-left:3px solid #b57915;background:#fff8e8;color:#613e09;font-size:.88rem;line-height:1.55;word-break:keep-all;font-variant-numeric:tabular-nums}
+.mcd-review-summary,.mcd-review-amounts{display:flex;align-items:center;flex-wrap:wrap;gap:3px 16px}
+.mcd-review-summary strong,.mcd-review-amounts span{font-weight:650;overflow-wrap:normal}
+.mcd-review-detail p,.mcd-review-amounts{margin:5px 0 0}
+.mcd-review-tables{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,355px),1fr));gap:10px 24px;margin:8px 0;overflow:auto}
+.mcd-review-comparison{border-collapse:collapse;width:100%;font-size:.86rem;align-self:start;background:white;color:#283934}
+.mcd-review-comparison :is(th,td){padding:5px 7px;text-align:right;white-space:nowrap;font-weight:500;border-bottom:1px solid #ebe6db}
+.mcd-review-comparison th:first-child{text-align:left}
+.mcd-review-comparison :is(thead th,td:last-child){font-weight:700}
+.mcd-review-comparison thead th{background:#f4eddd;color:#674612}
+.mcd-dispatch-row .mcd-review-summary .mcd-button{min-height:44px;padding:6px 12px}
 @media(min-width:761px){
  .mcd-dispatch-row.with-billing{grid-template-columns:minmax(108px,.88fr) repeat(5,minmax(0,1fr));align-items:start}
  .mcd-dispatch-row.with-billing>strong{align-self:center}
@@ -212,7 +223,10 @@
     .mcd-dispatch-row > strong progress { grid-column:1/-1; grid-row:2; margin:0; height:4px; }
     .mcd-dispatch-row > strong .mcd-progress { margin:0; }
     .mcd-regular .mcd-dispatch-row .mcd-button.mcd-toggle { display:block; min-height:44px; padding:6px 10px; }
-    .mcd-regular .mcd-dispatch-row:has(.mcd-toggle[aria-expanded=false]) > :not(strong) { display:none; }
+    .mcd-regular .mcd-dispatch-row:has(.mcd-toggle[aria-expanded=false]) > :not(strong,.mcd-reconciliation),
+    .mcd-regular .mcd-dispatch-row:has(.mcd-toggle[aria-expanded=false]) .mcd-review-detail { display:none; }
+    .mcd-review-comparison :is(th,td){font-size:.81rem;padding:5px 3px}
+    .mcd-review-summary strong{font-size:.84rem}
     .mcd-regular .mcd-dispatch-row.with-billing .mcd-button { min-height:44px; }
   }
 }
