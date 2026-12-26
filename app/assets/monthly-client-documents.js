@@ -615,6 +615,43 @@
       }
     }
   }
+  // Only compare recorded values. The PDF digest alone says nothing about its amounts.
+  function reconciliation(company,sent,sale,bill,payment,issued,paid){
+    const issues=[];
+    const matches=Array.isArray(record.calculationSnapshot)?record.calculationSnapshot.filter(
+      row=>row?.companyId===company.id && row.yearMonth===activeMonthKey):[];
+    const confirmed=matches.length===1?matches[0]:null;
+    const money=n=>n.toLocaleString('ko-KR')+'원';
+    function compare(label,fields){
+      if(!confirmed||fields.some(([,value,key])=>!Number.isSafeInteger(value)||!Number.isSafeInteger(confirmed[key]))){
+        issues.push(label+' · 수치 확인 불가');
+        return;
+      }
+      const changes=fields.filter(([,value,key])=>value!==confirmed[key]).map(([title,value,key])=>{
+        const show=key==='appliedHeadcount'?n=>n+'명':money;
+        return title+' '+show(value)+' → '+show(confirmed[key]);
+      });
+      if(changes.length)issues.push(label+' → 현재 확정 · '+changes.join(', '));
+    }
+    if(sent)compare('1차 발송 당시 확정분',[
+      ['인원',sent.appliedHeadcount,'appliedHeadcount'],['단가',sent.unitPrice,'unitPrice'],
+      ['공급가액',sent.supplyAmount,'supplyAmount']
+    ]);
+    if(!sale){
+      issues.push(bill==='거래처 연결'?'4차에서 거래처를 연결하세요.':bill);
+    }else{
+      if(sale.receipt){
+        const r=sale.receipt;
+        compare('최초 청구',[['공급가액',r.supply_amount,'supplyAmount'],['부가세',r.tax_amount,'vatAmount'],['합계',r.total_amount,'totalAmount']]);
+        if(Number.isSafeInteger(r.effective_total)&&Number.isSafeInteger(r.total_amount)&&r.effective_total!==r.total_amount)
+          issues.push('조정 후 청구 합계 '+money(r.effective_total)+' (부가세 포함)');
+      }
+      if(!issued)issues.push(sale.tracking?'발급일 미등록':bill);
+      if(!paid)issues.push(sale.receipt?.overpaid?'초과 입금 '+money(sale.receipt.overpaid):payment);
+    }
+    return issues;
+  }
+
   // Use explicit links only. Missing sales and failed queries are not unpaid invoices.
   async function settlementStatus(month,targets,valid){
     const [masters,sales]=await Promise.all([rpc('erp_sales_bootstrap'),rpc('erp_sales_service_month',{p_month:month+'-01'})]);
@@ -651,7 +688,7 @@
       const payment=balance==null?'입금 조회 실패':receipt.overpaid?'초과 입금 확인':
         balance===0?(info?.closed_on?'마감 '+info.closed_on:paid>0?'입금 완료 '+(last||''):'잔액 없음'):
         (paid>0?'일부 입금 · 잔액 ':'미수 ')+amount;
-      display(bill,payment,info?.invoice_on||info?.not_applicable,balance===0&&!receipt?.overpaid,paid>0&&balance>0);
+      display(bill,payment,info?.invoice_on||info?.not_applicable,balance===0&&!receipt?.overpaid,paid>0&&balance>0,{receipt,tracking});
     }));
   }
 
@@ -684,7 +721,7 @@
     }
     board.append(grid);
     note.setAttribute('role','status');
-    function draw(rows,parts=[]){
+    function draw(rows,parts=[],sentBasis={}){
       const targets=[];
       grid.replaceChildren();
       for(const company of state.companies.filter(c=>c.enabled)){
@@ -780,10 +817,17 @@
             row.append(action);
             return action;
           });
-          targets.push({id:company.id,display(bill,payment=bill,issued=false,paid=false,partial=false){
+          const review=el('div',undefined,'mcd-reconciliation');
+          review.hidden=true;
+          review.setAttribute('aria-label',company.key+' 대조 결과');
+          row.append(review);
+          targets.push({id:company.id,display(bill,payment=bill,issued=false,paid=false,partial=false,sale){
             invoiceIssued=Boolean(issued);
             if(!current())return;
             showProgress(issued,paid);
+            const issues=reconciliation(company,sentBasis?.[company.id]||receipts[1],sale,bill,payment,issued,paid);
+            review.hidden=!issues.length;
+            review.replaceChildren(...issues.map(text=>el('span',text)));
             steps.forEach((action,i)=>{
               action.querySelector('small').textContent=i?payment:bill;
               action.classList.toggle('is-sent',!!(i?paid:issued));
@@ -809,7 +853,7 @@
         if(!valid())return;
         if(!Array.isArray(data?.receipts))throw Error();
         note.textContent='메일 발송 후 완료를 누르면 1·2차 원본이 보관됩니다.';
-        draw(data.receipts,data.parts);
+        draw(data.receipts,data.parts,data.sent_basis);
       }).catch(()=>{if(valid())note.replaceChildren('발송 기록을 확인하지 못했습니다. ',button('다시 조회',()=>render()));});
     }
     return board;

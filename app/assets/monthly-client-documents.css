@@ -111,6 +111,7 @@
 .mcd-dispatch{margin:16px 0 20px;border-block:1px solid var(--line,#d8dfdb);padding:16px 0}
 .mcd-dispatch .help{font-size:.9rem;line-height:1.5;color:var(--sub,#52635d)}
 .mcd-dispatch-row{display:grid;align-items:center;grid-template-columns:minmax(108px,.8fr) repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.mcd-reconciliation:not([hidden]){grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 16px;padding:8px 12px;border-left:3px solid #c68a16;background:#fff8e8;color:#704700;font-size:.86rem;line-height:1.55;overflow-wrap:anywhere}
 @media(min-width:761px){
  .mcd-dispatch-row.with-billing{grid-template-columns:minmax(108px,.88fr) repeat(5,minmax(0,1fr));align-items:start}
  .mcd-dispatch-row.with-billing>strong{align-self:center}
@@ -212,7 +213,7 @@
     .mcd-dispatch-row > strong progress { grid-column:1/-1; grid-row:2; margin:0; height:4px; }
     .mcd-dispatch-row > strong .mcd-progress { margin:0; }
     .mcd-regular .mcd-dispatch-row .mcd-button.mcd-toggle { display:block; min-height:44px; padding:6px 10px; }
-    .mcd-regular .mcd-dispatch-row:has(.mcd-toggle[aria-expanded=false]) > :not(strong) { display:none; }
+    .mcd-regular .mcd-dispatch-row:has(.mcd-toggle[aria-expanded=false]) > :not(strong,.mcd-reconciliation) { display:none; }
     .mcd-regular .mcd-dispatch-row.with-billing .mcd-button { min-height:44px; }
   }
 }

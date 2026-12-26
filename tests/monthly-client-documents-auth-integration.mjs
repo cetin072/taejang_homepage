@@ -103,6 +103,9 @@ begin
   perform public.monthly_dispatch_complete(2025,12,rev,client,2,repeat('2',64),first_part);
   perform public.monthly_dispatch_complete(2025,12,rev,client,2,repeat('2',64),first_part);
   snapshot:=public.monthly_dispatch_status(2025,12,rev,true);
+  if (snapshot->'sent_basis'->client->>'revision')::int is distinct from rev
+    or (snapshot->'sent_basis'->client->>'appliedHeadcount')::int is distinct from 7
+    then raise exception 'MISSING_FIRST_DISPATCH_BASIS'; end if;
   if jsonb_array_length(snapshot->'parts') is distinct from 1 or jsonb_array_length(snapshot->'receipts') is distinct from 1
     then raise exception 'PARTIAL_STATUS'; end if;
   begin

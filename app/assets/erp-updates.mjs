@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261226-document-reconciliation', date:'2026-12-26', title:'월간 용역 서류와 청구 대조', roles:['operations_manager'],
+    summary:'월 확정 후 회사별 발송·수금 현황에서 1차 발송 당시 확정분과 현재 서류의 인원·단가·공급가액 차이, 청구 금액 차이와 입금 잔액을 확인할 수 있습니다. 발송 당시 수치가 없으면 확인 불가로 표시합니다.',
+    menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류'
+  },
+  {
     key:'20261226-leave-calendar-year', date:'2026-12-26', title:'연차 잔여와 전월 만근 확인', roles:['operations_manager','promotion_lead'],
     summary:'2027년부터 매년 1월 1일에 전년도 미사용 연차는 이월되지 않습니다. 전월 만근이 확인되면 다음 달 1일 기준으로 연차 1일이 발생합니다. 유급휴가는 출근으로 인정하고, 근태가 미확정이면 부여를 보류합니다.',
     menu:'leave.manage', menuLabel:'연차 관리', action:'발생이 보류된 직원은 전월 근태를 확인하고 확정 후 연차 이력에서 적용 월과 발생 일수를 확인하세요.'

@@ -62,6 +62,10 @@ jobs:
         if: steps.scope.outputs.db == 'true'
         run: node --test tests/employee-leave-calendar-year.test.mjs
 
+      - name: Verify monthly dispatch and sales comparison in PGlite
+        if: steps.scope.outputs.db == 'true'
+        run: node --test tests/monthly-document-reconciliation.test.mjs
+
       - name: Verify ERP update center receipts and actions
         if: steps.scope.outputs.updates == 'true'
         run: CHROME_PATH=$(command -v google-chrome) node tests/erp-update-center-browser.mjs
