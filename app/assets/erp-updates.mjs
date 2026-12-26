@@ -9,6 +9,11 @@ export const erpUpdates = Object.freeze([
     menu:'payroll.manage', menuLabel:'급여 관리', action:'급여월을 조회한 뒤 ‘연도별 기준 대조’를 펼치세요. 표시된 차이와 미등록 항목은 원본에서 확인하세요.'
   },
   {
+    key:'20261226-erp-manual', date:'2026-12-26', title:'화면에서 바로 여는 업무 매뉴얼', roles:updateRoles,
+    summary:'상단 업무 매뉴얼에서 현재 화면의 작업 순서와 완료 확인 방법을 볼 수 있습니다. 메뉴 이름이나 할 일로 검색해 보세요.',
+    menu:'dashboard', menuLabel:'대시보드'
+  },
+  {
     key:'20261226-payroll-incentive', date:'2026-12-26', title:'고용장려금 대조와 증빙 초안', roles:['operations_manager'],
     summary:'급여 관리에서 관리월별 신청액·결정액·누적 입금액의 차이를 확인하고 한 달분 확정 급여와 근태 자료를 엑셀로 받을 수 있습니다.',
     menu:'payroll.manage', menuLabel:'급여 관리', action:'미확인 금액은 비워 두세요. 지급 대상과 장려금액은 직접 확인하세요.'
