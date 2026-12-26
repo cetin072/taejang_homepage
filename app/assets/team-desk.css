@@ -245,7 +245,7 @@
  .td-director .td-tools-toggle::after{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
  .td-director .td-tools-toggle[aria-expanded=true]::after{transform:translateY(2px) rotate(225deg)}
  .td-director .td-head>.primary::before{content:'＋';margin-right:4px}
- .td-director .td-metrics{gap:0;margin:14px 0 10px;border-block:1px solid var(--td-line)}
+ .td-director .td-metrics{grid-template-columns:repeat(7,minmax(0,1fr));gap:0;margin:14px 0 10px;border-block:1px solid var(--td-line)}
  .td-director .td-metric[data-kind]{flex-direction:row;justify-content:center;align-items:center;gap:9px;min-height:56px;padding:6px 2px;border:0;border-radius:0;background:white;color:#41556d;font-size:.94rem;word-break:keep-all}
  .td-director .td-metric strong{margin:0;font-size:1rem;color:#24374d;background:#eef2f6;padding:3px 7px;border-radius:6px;font-variant-numeric:tabular-nums}
  .td-director .td-metric[data-kind=issue]:not(.td-zero) strong{background:#fff0e9;color:#a33916}
@@ -257,6 +257,9 @@
  .td-director .td-tools h3{display:none}
  .td-director .td-tools select{margin-left:auto}
  .td-director .td-row{padding:9px 0}
+ .td-director .td-review-guide{font-size:.92rem;color:#41556d;line-height:1.55;word-break:keep-all}
+ .td-director .td-review-guide small{display:block;font-size:.87rem;margin-top:4px}
+ .td-director .td-review-guide~.td-row .td-detail strong{color:#174e9d;text-decoration:underline;text-underline-offset:2px}
  .td-director .td-detail strong{line-height:1.45}
  .td-director .td-detail:hover strong{text-decoration:underline;text-underline-offset:4px}
  .td-director .td-row .td-detail span{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
@@ -288,6 +291,7 @@
   .td-director .td-head .button{flex:0 0 auto;padding-inline:10px;min-height:44px}
   .td-director .td-utilities .button{flex:1 1 auto}
   .td-director .td-metrics{grid-template-columns:repeat(3,minmax(0,1fr));margin:10px 0}
+  .td-director .td-metric[data-kind=attention]{grid-column:1/-1}
   .td-director .td-metric[data-kind]{gap:5px;font-size:.87rem;min-height:46px}
   .td-director .td-metric strong{font-size:.9rem;padding:3px 5px}
   .td-director .td-head>.primary::before{content:none}
