@@ -35,6 +35,7 @@
     edited:new Set(core.draftFields.filter(field => String(row[field] ?? '').trim() !== ''))}));
   let activeRoot;
   let dirty = false;
+  let incentiveDirty = false;
 
   function table(headers, rows, label) {
     const box = build('div', null, 'pme-table-box');
@@ -158,6 +159,9 @@
   function mount(root, {rpc, manage, month = today().slice(0,7)}) {
     activeRoot = root;
     dirty = false;
+    incentiveDirty = false;
+    const owner = window.TaejangApp;
+    const actor = owner?.getAccessContext?.()?.id;
     root.classList.add('payroll-month-end');
     let tab = manage ? 0 : 2;
     let data = {};
@@ -199,15 +203,139 @@
     checks.setAttribute('aria-label','월 마감 누락 점검');
     checks.setAttribute('aria-live','polite');
     let checkVersion = 0;
-    root.replaceChildren(heading,...(manage ? [overview,checks] : []),nav,notice,body);
+    const incentive = build('details',null,'pme-incentive');
+    incentive.hidden = true;
+    root.replaceChildren(heading,...(manage ? [overview,checks,incentive] : []),nav,notice,body);
     monthInput.addEventListener('input', () => {
       const requiresLoad = monthInput.value !== month;
       body.inert = requiresLoad;
       nav.inert = requiresLoad;
       overview.hidden = requiresLoad || !nav.children.length;
       checks.hidden = overview.hidden;
+      incentive.hidden = overview.hidden;
       message(requiresLoad ? '선택한 급여월의 자료를 보려면 조회를 눌러 주세요.' : '');
     });
+
+    function prepareIncentive() {
+      const selected = month;
+      const current = () => activeRoot === root && root.isConnected && month === selected &&
+        monthInput.value === selected && window.TaejangApp === owner && owner?.getRoute?.() === 'operations_manager' &&
+        owner.can?.('payroll.manage') && owner.getAccessContext?.()?.id === actor &&
+        !owner.getAccessContext?.()?.role_simulation?.active && window.TaejangMenuAuthority?.allowed('payroll.manage',true) !== false;
+      const status = build('p','','pme-help');
+      status.setAttribute('role','status');
+      const form = build('div',null,'pme-incentive-form');
+      const controls = build('div',null,'pme-actions');
+      const load = button('장려금 조회',()=>submit(null),true);
+      const save = button('장려금 저장',()=>{
+        if (amounts.some(key=>!fields[key+'_on'].validity.valid)) {
+          status.textContent='날짜를 끝까지 입력하거나 모두 지워 주세요.'; return;
+        }
+        const payload = values();
+        if (!payload) { compare(); return; }
+        if (!payload.period && !Object.keys(fields).some(key=>payload[key] != null && key!=='period')) {
+          status.textContent='대상 기간, 금액, 날짜 중 한 가지 이상 입력하세요.'; return;
+        }
+        submit(payload);
+      });
+      const period = input('text');
+      period.maxLength = 100;
+      period.placeholder = '예: 2026년 4분기 · 미확인은 빈칸';
+      const fields = {period};
+      const stages = build('div',null,'pme-incentive-stages');
+      const amounts = ['applied','decided','received'];
+      for (const [key,label,dateLabel] of [['applied','신청액','신청일'],['decided','결정액','결정일'],['received','누적 입금액','최근 입금일']]) {
+        const group = build('div');
+        const amount = fields[key] = input('text');
+        amount.inputMode = 'numeric';
+        amount.placeholder = '미확인';
+        amount.addEventListener('blur',()=>{
+          if (/^\d{1,12}$/.test(amount.value)) amount.value=format.format(Number(amount.value));
+        });
+        const day = fields[key+'_on'] = input('date');
+        group.append(field(label+' (원)',amount),field(dateLabel,day));
+        stages.append(group);
+      }
+      const result = build('div',null,'pme-result');
+      result.setAttribute('aria-live','polite');
+      let revision;
+      function values() {
+        const data = {revision,period:period.value.trim()};
+        for (const key of amounts) {
+          const value = fields[key].value.trim();
+          if (value && !/^(?:\d{1,12}|\d{1,3}(?:,\d{3}){1,3})$/.test(value)) return null;
+          data[key] = value ? Number(value.replaceAll(',','')) : null;
+          data[key+'_on'] = fields[key+'_on'].value || null;
+        }
+        return data;
+      }
+      function compare() {
+        const v = values();
+        if (!v) { result.textContent='금액은 12자리 이내의 0 이상 정수로 입력하세요.'; return; }
+        const decision = v.applied == null || v.decided == null ? '비교 대기' :
+          v.decided === v.applied ? '일치' : money(Math.abs(v.decided-v.applied))+(v.decided>v.applied?' 증액':' 감액');
+        const deposit = v.decided == null || v.received == null ? '비교 대기' :
+          v.received === v.decided ? '일치' : v.received > v.decided ? '초과 입금 '+money(v.received-v.decided) :
+            (v.received ? '일부 입금 · 잔액 ' : '미입금 ')+money(v.decided-v.received);
+        result.replaceChildren(build('span','신청 대비 결정 · '+decision),build('span','결정 대비 입금 · '+deposit));
+      }
+      function submit(payload) {
+        if (!current() || busy) return;
+        if (!payload && incentiveDirty && !window.confirm('장려금 입력을 버리고 저장된 내용을 다시 조회할까요?')) return;
+        update(async()=>{
+          try {
+            const row = await rpc('payroll_incentive_review',{p_month:selected+'-01',p_data:payload});
+            if (!current()) return;
+            if (!Number.isInteger(row?.revision) || row.revision < 0 || (payload && row.revision !== payload.revision+1)
+                || (row.revision > 0 && (typeof row.period !== 'string' || row.period.length > 100 || !amounts.every(key =>
+                  (row[key] === null || (Number.isInteger(row[key]) && row[key] >= 0 && row[key] <= 999999999999)) &&
+                  (row[key+'_on'] === null || /^\d{4}-\d\d-\d\d$/.test(row[key+'_on'])))))) throw Error();
+            revision = row.revision;
+            for (const [key,control] of Object.entries(fields)) {
+              control.value = amounts.includes(key) && row[key]!=null ? format.format(row[key]) : row[key] ?? '';
+            }
+            incentiveDirty = false;
+            form.hidden = save.hidden = false;
+            load.textContent = '장려금 다시 조회';
+            compare();
+            status.textContent = payload ? '저장했습니다.' : revision ? '저장된 합계를 불러왔습니다.' : '저장된 기록이 없습니다.';
+          } catch (error) {
+            if (error?.code==='42501') return clearSensitive();
+            if (current()) status.textContent = error?.code==='40001' || error?.message?.includes('PAYROLL_INCENTIVE_STALE')
+              ? '다른 사용자가 수정했습니다. 입력을 따로 보관한 뒤 다시 조회하세요.'
+              : payload ? '저장 실패 · 금액과 날짜를 확인하고 다시 저장하세요.' : '조회 실패 · 장려금 조회를 다시 눌러 주세요.';
+          } finally { if (current()) message(''); }
+        });
+      }
+      form.addEventListener('input',()=>{incentiveDirty=true;status.textContent='저장 전';compare();});
+      form.append(field('지급 대상 기간',period),stages,result);
+      form.hidden = save.hidden = true;
+      controls.append(load,save,button('증빙 초안 엑셀',()=>{
+        if (!current()) return;
+        if (revisionReason !== null || editingDraft || !data.latest?.confirmed_at) {
+          status.textContent='해당 월 급여를 확정한 뒤 증빙 초안을 받을 수 있습니다.'; return;
+        }
+        update(async()=>{
+          try {
+            const latest = await request('read');
+            if (!current()) return;
+            if (latest.latest?.id !== data.latest.id) { status.textContent='급여가 변경됐습니다. 급여월을 다시 조회하세요.'; return; }
+            downloadWorkbook(core.incentiveWorkbook(selected,latest.latest,latest.publication,window.TaejangAttendanceMonthlyXlsx),
+              '고용장려금_증빙초안_'+selected+'_v'+latest.latest.revision+'.xlsx');
+            status.textContent='확정 급여와 근태 기준 초안입니다. 신청 대상은 직접 확인하세요.';
+          } catch (error) {
+            if (error?.code==='42501') return clearSensitive();
+            if (current()) status.textContent=friendly(error);
+          }
+          finally { if (current()) message(''); }
+        });
+      },true));
+      incentiveDirty = false;
+      incentive.hidden = false;
+      incentive.replaceChildren(build('summary','고용장려금 점검 · '+monthText(selected)),
+        build('p','관리월별 합계 한 건을 기록합니다. 미확인은 빈칸, 확인된 0원은 0을 입력하세요. 추가 입금은 처음 기록한 관리월에서 통장으로 확인한 누적액을 수정하세요.','pme-help'),
+        form,controls,status,build('p','증빙 초안은 선택한 급여월 한 달의 확정 급여와 근태 자료입니다. 지급 대상과 장려금액은 직접 확인하세요.','pme-help'));
+    }
 
     async function checkMonth() {
       const version = ++checkVersion;
@@ -310,11 +438,12 @@
       rpc('payroll_month_end', {p_month:month + '-01',p_action:action,p_data:values});
     function load(selected = month) {
       if (!/^\d{4}-\d{2}$/.test(selected)) { message('급여월을 선택해 주세요.', true); return; }
-      if (dirty && !window.confirm('저장하지 않은 급여 입력을 버리고 조회할까요?')) {
+      if ((dirty || incentiveDirty) && !window.confirm('저장하지 않은 급여·장려금 입력을 버리고 조회할까요?')) {
         monthInput.value = month;
         body.inert = nav.inert = false;
         overview.hidden = false;
         checks.hidden = false;
+        incentive.hidden = false;
         message('');
         return;
       }
@@ -347,7 +476,7 @@
         dirty = false;
         message('');
         render();
-        if (manage) void checkMonth();
+        if (manage) { prepareIncentive(); void checkMonth(); }
       });
     }
 
@@ -1111,7 +1240,7 @@
     }
 
     load();
-    return {clearSensitive};
+    return {clearSensitive, currentUser:()=>owner === window.TaejangApp && owner.getAccessContext?.()?.id === actor};
   }
 
   let workspace;
@@ -1121,7 +1250,8 @@
     const app = window.TaejangApp;
     const key = authorityMode ? 'payroll.manage' : 'payslip.issue';
     const role = authorityMode ? 'operations_manager' : 'promotion_lead';
-    if (!activeRoot.isConnected || app?.getRoute?.() !== role || !app?.can?.(key)
+    if (!activeRoot.isConnected || !workspace?.currentUser() || app?.getAccessContext?.()?.role_simulation?.active ||
+      app?.getRoute?.() !== role || !app?.can?.(key)
       || window.TaejangMenuAuthority?.allowed(key,true) === false) workspace?.clearSensitive();
   }
   function open(manage) {
@@ -1135,11 +1265,11 @@
     authorityMode = manage;
     workspace = mount(root,{manage,rpc:app.rpc.bind(app)});
   }
-  for (const event of ['taejang-menu-authority-changed','taejang-capabilities-ready','taejang-app-ready']) {
+  for (const event of ['taejang-menu-authority-changed','taejang-capabilities-ready','taejang-capabilities-changed','taejang-app-ready']) {
     document.addEventListener(event, invalidateWorkspace);
   }
   window.TaejangMonthEndPayroll = {
     open, mount, close:() => workspace?.clearSensitive(),
-    hasUnsavedChanges: () => Boolean(activeRoot?.isConnected && dirty),
+    hasUnsavedChanges: () => Boolean(activeRoot?.isConnected && (dirty || incentiveDirty)),
   };
 })();

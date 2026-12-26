@@ -444,6 +444,44 @@
     ]);
   }
 
+  function incentiveWorkbook(month, latest, publication, exporter) {
+    const draft = latest?.draft;
+    if (!latest?.confirmed_at || !latest.id || latest.id !== publication?.id ||
+        latest.revision !== publication.revision || latest.payroll_month !== month+'-01' ||
+        !draft?.cutoff?.startsWith(month+'-') || !Array.isArray(draft.rows) || !Array.isArray(publication.slips) || !publication.slips.length) {
+      throw new Error('선택한 월의 최신 급여 확정본과 직원 명세서를 확인해 주세요.');
+    }
+    // Slips exclude directors. Match each staff member once, including namesakes.
+    const staff = draft.rows.filter(r=>r.staff && !isReviewAccount(r));
+    const byId = new Map(staff.map(r=>[r.employee_id,r]));
+    const slips = publication.slips.filter(r=>!isReviewAccount(r));
+    const mismatch = '확정 명세서와 근태 자료의 사번·이름·인원을 확인해 주세요.';
+    if (!staff.length || byId.size !== staff.length || slips.length !== staff.length) throw new Error(mismatch);
+    const differences = latest.review?.attendance?.differences;
+    const rows = slips.map(({employee_id:id,name,gross})=>{
+      const source = byId.get(id);
+      if (!id || !name || source?.name !== name || !Array.isArray(source.days) || !Number.isSafeInteger(gross) || gross < 0) throw new Error(mismatch);
+      byId.delete(id);
+      const days = source.days.filter(day=>day.date.startsWith(month+'-'));
+      if (new Set(days.map(d=>d.date)).size !== days.length) throw new Error('중복된 근태 날짜를 확인해 주세요.');
+      const flags = [];
+      if (!days.length) flags.push('근태 자료 없음');
+      if (!Array.isArray(differences)) flags.push('근태 대조 미확인');
+      else if (differences.some(d=>d.employee_id === id && d.date?.startsWith(month+'-'))) flags.push('근태 변경');
+      if (source.settlement) flags.push('전월 정산 확인');
+      const count = label => days.length ? days.filter(d=>d.label===label).length : null;
+      return [id,name,gross,count('확정 근무'),count('근무 기록'),
+        days.length ? days.filter(d=>d.label.startsWith('예정')).length : null,count('확인 필요'),
+        flags.join(' · '),null,null];
+    });
+    return exporter.buildTableWorkbookXlsx([{
+      name:'장려금 검토', title:month+' 고용장려금 신청 증빙 초안 · 급여 확정 v'+latest.revision,
+      note:'근태 기준일 '+draft.cutoff+' · 근무일 수는 급여 초안 기준입니다. 지급 대상과 신청액은 증빙 대조 후 직접 작성하세요.',
+      headers:['ERP 사번','성명','확정 지급총액(원)','확정 근무(일)','근무 기록(일)','예정 근무·연차(일)','확인 필요(일)','확인 사항','신청 대상 / 제외','신청액(원)'],
+      rows, widths:[17,16,22,17,17,22,17,42,20,18]
+    }]);
+  }
+
   // Only server-confirmed records count as final. The published version can
   // remain available while a newer draft is being reconciled.
   function payTotals(rows) {
@@ -517,7 +555,7 @@
   }
 
   const api = { reviewRows, draftPayload, pendingTax, progressRows, restoreProgress, settlementBasis, forecast, inputIssues, decide, previewPriorLedger, inDraftOrder, payTotals, payChanges, payrollProgress, parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
-    draftFields, attendanceSummary, previousMonth, compare, monthEnd, won, compact, taxId, draftWorkbook, adviserWorkbook };
+    draftFields, attendanceSummary, previousMonth, compare, monthEnd, won, compact, taxId, draftWorkbook, adviserWorkbook, incentiveWorkbook };
   root.TaejangMonthEndPayrollCore = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);
