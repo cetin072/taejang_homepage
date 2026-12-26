@@ -33,14 +33,17 @@ export function leadFacts(lead) {
     ['정리한 내용', lead.disposition && [PLACES[lead.disposition], lead.disposition_note, lead.recheck_on && lead.recheck_on + ' 재확인'].filter(Boolean).join(' · ')],
     ['구분', lead.public_body && '공공·학교·병원 · 출자 어려움'], ['장애인 고용', jobText(lead)],
     ['연속 공표', lead.repeat_years && `${lead.repeat_years}년 이상`], ['직원 수', countText(lead)],
-    ['업종', [...new Set([lead.industry, lead.industry_detail])].filter(Boolean).join(' · ')], ['주소', lead.address], ['명단 출처', lead.source]].filter(([, value]) => value);
+    ['업종', [...new Set([lead.industry, lead.industry_detail])].filter(Boolean).join(' · ')], ['주소', lead.address], ['전화번호', lead.phone], ['명단 출처', lead.source]].filter(([, value]) => value);
 }
 
-const COLUMNS = { 회사명:'name', 지역:'region', 시군구:'city', 업종:'industry', 세부업종:'industry_detail', 주소:'address', 직원수:'employee_count',
+// 주소의 첫 낱말로 지역을 정한다. 주소를 모르는 후보는 경남 회원사 명단에서 온 곳으로 본다.
+export const regionOf = address => { const head = address.split(' ')[0]; return SHORT[head] || (REGIONS.has(head) ? head : '경남'); };
+
+const COLUMNS = { 회사명:'name', 지역:'region', 시군구:'city', 업종:'industry', 세부업종:'industry_detail', 주소:'address', 전화번호:'phone', 직원수:'employee_count',
   인원기준:'employee_basis', 의무인원:'duty_count', 장애인근로자:'disabled_count', 연속공표:'repeat_years', 부담금납부액:'levy_paid', 구분:'public_body',
   출처:'source', 기존후보명:'prospect_name', 제외사유:'excluded_reason' };
 const NUMBERS = ['employee_count','duty_count','disabled_count','repeat_years','levy_paid'];
-const LIMITS = { name:200, city:40, industry:60, industry_detail:200, address:300, source:300, excluded_reason:300 };
+const LIMITS = { name:200, city:40, industry:60, industry_detail:200, address:300, phone:100, source:300, excluded_reason:300 };
 // 서버의 erp_parent_name_key와 규칙이 같아야 한다.
 export const nameKey = name => { const text = name.toLowerCase(); return text.replace(/주식회사|유한책임회사|유한회사|㈜|재단법인|사단법인|의료법인|학교법인|[(（](주|유|재|사|의|학|합)[)）]|[\s.·,]/g, '') || text.trim(); };
 // 원본 파일의 줄 번호를 함께 돌려준다.
@@ -283,14 +286,14 @@ export function mountLeads(container, state, ui) {
     if (!body.isConnected) return;
     const id = crypto.randomUUID();
     const failure = alertLine();
-    const phone = ui.quick && input({ name:'phone', type:'tel', maxlength:100, autocomplete:'off', placeholder:'알고 있으면 적어 주세요' });
+    const phone = ui.quick && input({ name:'phone', type:'tel', maxlength:100, autocomplete:'off', placeholder:'알고 있으면 적어 주세요', value:lead.phone || '' });
     if (phone) phone.addEventListener('input', () => hold(true, false));
     const list = ui.quick ? '전화 돌리기' : '우편 후속';
     // 등록이 먼저다. 번호 저장이 실패해도 등록은 남기고 적은 번호를 알려 준다.
     const register = async link => {
       const row = await rpc('erp_sales_parent_lead_register', { p_id:lead.id, p_prospect_id:id, p_link:link, p_new:similar.length > 0 });
       const number = phone ? phone.value.trim() : '';
-      if (!number || row.phone) return { row, lost:number && number !== row.phone ? number : '' };
+      if (!number || row.phone) return { row, lost:number && ![row.phone, lead.phone].includes(number) ? number : '' };
       const { party_id, name, status, status_note, counterpart, next_action, next_action_on, memo, revision } = row;
       try {
         await rpc('erp_sales_parent_save', { p_id:row.id, p_revision:revision,
@@ -401,7 +404,8 @@ export function mountLeads(container, state, ui) {
     const failure = alertLine();
     const progress = el('p', { role:'status' });
     const body = el('div', { class:'pld-load' });
-    async function run(query) {
+    // make는 모은 회사로 [파일 내용, 파일 이름, 회사 수]를 만든다.
+    async function run(query, make) {
       if (body.inert) return;
       body.inert = true; failure.hidden = true;
       try {
@@ -413,25 +417,34 @@ export function mountLeads(container, state, ui) {
           pages = Math.ceil(next.total / next.page_size);
           for (const lead of next.items) found.set(lead.id, lead);
         }
-        const [{ leadsXlsx }] = await Promise.all([import('./erp-parent-leads-xlsx.mjs'), window.JSZip || import('./vendor/jszip-3.10.1.min.js')]);
-        const bytes = await leadsXlsx([...found.values()], window.JSZip);
+        const [xlsx] = await Promise.all([import('./erp-parent-leads-xlsx.mjs'), window.JSZip || import('./vendor/jszip-3.10.1.min.js')]);
+        const [bytes, name, count] = await make([...found.values()], xlsx);
         // 만드는 동안 창을 닫았거나 다른 화면으로 갔으면 내려받지 않는다.
         if (!body.isConnected) return;
         const url = URL.createObjectURL(new Blob([bytes], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-        el('a', { href:url, download:`태장_발굴명단_${data.today.replaceAll('-', '')}_${found.size}곳.xlsx` }).click();
+        el('a', { href:url, download:name }).click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         closeDialog(true);
-        toast(`${found.size.toLocaleString('ko-KR')}곳을 엑셀로 받았습니다`);
+        toast(`${count.toLocaleString('ko-KR')}곳을 엑셀로 받았습니다`);
       } catch (error) {
         failure.textContent = '엑셀 파일을 만들지 못했습니다. 다시 시도해 주세요.';
         failure.hidden = false; progress.textContent = '';
       } finally { body.inert = false; }
     }
+    const day = data.today.replaceAll('-', '');
+    const all = { place:'all', region:'', kind:'' };
+    const plain = async (leads, xlsx) => [await xlsx.leadsXlsx(leads, window.JSZip), `태장_발굴명단_${day}_${leads.length}곳.xlsx`, leads.length];
+    const sales = async (leads, xlsx) => {
+      const rows = xlsx.salesRows(leads, (await rpc('erp_sales_parent_list', {})).items, data.today, ui.mailed);
+      return [await xlsx.salesXlsx(rows, window.JSZip), `태장_모회사_영업명단_${day}.xlsx`, rows.length];
+    };
     const { page, ...shown } = filter;
     body.append(el('p', { class:'ppl-hint', text:'부담금 납부 기록이 함께 들어갑니다. 내부에서만 보고 밖으로 보내지 마세요.' }), progress, failure,
-      el('div', { class:'ppl-form-actions' },
-        button(`지금 조건 ${data.total.toLocaleString('ko-KR')}곳`, () => void run(shown), { kind:'button', disabled:!data.total }),
-        button(`전체 ${data.stored.toLocaleString('ko-KR')}곳`, () => void run({ place:'all', region:'', kind:'' }), { kind:'button' })));
+      el('div', { class:'ppl-form-actions' }, button('영업 명단 (인쇄용)', () => void run(all, sales), { kind:'button' })),
+      el('p', { class:'ppl-hint', text:'경남 영업 대상과 전국 전체(후보 포함) 두 탭을 큰 글씨로 만듭니다.' }),
+      el('details', {}, el('summary', { text:'발굴 명단 원본으로 받기' }), el('div', { class:'ppl-form-actions' },
+        button(`지금 조건 ${data.total.toLocaleString('ko-KR')}곳`, () => void run(shown, plain), { class:'ppl-log', disabled:!data.total }),
+        button(`전체 ${data.stored.toLocaleString('ko-KR')}곳`, () => void run(all, plain), { class:'ppl-log' }))));
     openDialog('엑셀 받기', body);
   }
 

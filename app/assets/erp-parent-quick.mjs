@@ -40,7 +40,7 @@ export function callTally(items, inList, today) {
 export function rosterFacts(memo = '') {
   const [, name = '', title = ''] = memo.match(/(?:^|\n)대표: *([^/]{1,100}?)\s*\/\s*직위: *([^(]{0,100})/) || [];
   const flat = text => text.trim().split(/\s*\n\s*/).join(', ');
-  return { person:[flat(name), flat(title)].filter(Boolean).join(' '),
+  return { name:flat(name), person:[flat(name), flat(title)].filter(Boolean).join(' '),
     address:memo.match(/(?:^|\n)주소: *([^\n]+)/)?.[1].replace(/\s+/g,' ').trim() || '' };
 }
 

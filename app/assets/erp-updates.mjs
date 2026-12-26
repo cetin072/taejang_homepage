@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261226-sales-print-list', date:'2026-12-26', title:'인쇄용 영업 명단 엑셀', roles:['operations_manager'],
+    summary:'모회사 유치 현황의 발굴 명단에서 ‘엑셀 받기 → 영업 명단 (인쇄용)’을 누르면 경남 영업 대상과 전국 전체 두 탭을 큰 글씨로 받습니다. 발굴 명단에 대표 전화번호도 저장합니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'부담금 납부 기록이 들어 있는 내부 자료입니다. 상대 회사에 보내지 마세요.'
+  },
+  {
     key:'20261226-document-reconciliation', date:'2026-12-26', title:'월간 용역 서류와 청구 대조', roles:['operations_manager'],
     summary:'월 확정 후 회사별 발송·수금 현황에서 1차 발송 당시 확정분과 현재 서류의 인원·단가·공급가액 차이, 청구 금액 차이와 입금 잔액을 확인할 수 있습니다. 발송 당시 수치가 없으면 확인 불가로 표시합니다.',
     menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류'

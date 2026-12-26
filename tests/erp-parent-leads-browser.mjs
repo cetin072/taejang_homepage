@@ -37,11 +37,11 @@ const open = async (viewport = { width:1258, height:900 }, actor = 'ops') => {
   return page;
 };
 const press = (scope, name) => scope.getByRole('button', { name, exact:true }).click();
-const csv = ['회사명,지역,시군구,업종,직원수,인원기준,의무인원,장애인근로자,연속공표,부담금납부액,출처,주소',
-  '가상 바다중공업,경남,창원시,제조업,1200,상시근로자,,,,300000000,가상 납부,가상로 1', '가상 태양정공 산업,경남,김해시,제조업,280,상시근로자,,,,90000000,가상 납부,',
-  '가상 채운회사,경남,창원시,제조업,500,상시근로자,,,,80000000,가상 납부,', '가상 영도물류,부산,남구,운수·창고,400,상시근로자,12,0,10,,가상 공표,',
-  '가상 서울상사,서울,중구,도소매업,900,상시근로자,27,3,3,,가상 공표,', '가상 모름공업,경남,창원시,제조업,2000,국민연금,,,,,가상 연금,',
-  ...Array.from({ length:120 }, (_, i) => `가상 울산${i + 1}호,울산,북구,제조업,${100 + i},국민연금,,,,,가상 연금,`)].join('\n');
+const csv = ['회사명,지역,시군구,업종,직원수,인원기준,의무인원,장애인근로자,연속공표,부담금납부액,출처,주소,전화번호',
+  '가상 바다중공업,경남,창원시,제조업,1200,상시근로자,,,,300000000,가상 납부,가상로 1,051-000-1111', '가상 태양정공 산업,경남,김해시,제조업,280,상시근로자,,,,90000000,가상 납부,,',
+  '가상 채운회사,경남,창원시,제조업,500,상시근로자,,,,80000000,가상 납부,,', '가상 영도물류,부산,남구,운수·창고,400,상시근로자,12,0,10,,가상 공표,,02-000-2222',
+  '가상 서울상사,서울,중구,도소매업,900,상시근로자,27,3,3,,가상 공표,,', '가상 모름공업,경남,창원시,제조업,2000,국민연금,,,,,가상 연금,,',
+  ...Array.from({ length:120 }, (_, i) => `가상 울산${i + 1}호,울산,북구,제조업,${100 + i},국민연금,,,,,가상 연금,,`)].join('\n');
 try {
   const page = await open();
   await page.getByText('아직 올린 명단이 없습니다.').waitFor();
@@ -83,6 +83,7 @@ try {
   // 엑셀 받기: 지금 조건과 전체(여러 쪽)를 실제 파일로 받는다.
   const excel = async (label) => {
     await press(page, '엑셀 받기');
+    await dialog.getByText('발굴 명단 원본으로 받기').click();
     const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name:label }).click()]);
     const zip = await page.evaluate(async bytes => {
       const file = await window.JSZip.loadAsync(Uint8Array.from(bytes));
@@ -101,6 +102,27 @@ try {
   assert.equal(all.rows.length, 127);
   assert.equal(new Set(all.rows.slice(1).map(row => row.B)).size, 126);
   assert.equal(all.rows.find(row => row.B === '가상 모름공업').K, undefined, '모르는 값은 빈칸');
+
+  // 인쇄용 영업 명단은 한 번에 받는다. 두 탭의 줄 수와 모든 조각의 XML을 확인한다.
+  await press(page, '엑셀 받기');
+  await page.screenshot({ path:path.join(shots, '01b-excel.png') });
+  const [printed] = await Promise.all([page.waitForEvent('download'), press(dialog, '영업 명단 (인쇄용)')]);
+  assert.match(printed.suggestedFilename(), /^태장_모회사_영업명단_\d{8}\.xlsx$/);
+  const book = await page.evaluate(async bytes => {
+    const file = await window.JSZip.loadAsync(Uint8Array.from(bytes)), result = { broken:[], sheets:{} };
+    for (const name of Object.keys(file.files).filter(n => !file.files[n].dir)) {
+      const doc = new DOMParser().parseFromString(await file.file(name).async('string'), 'application/xml');
+      if (doc.querySelector('parsererror')) result.broken.push(name);
+      if (name.includes('worksheets/')) result.sheets[name.slice(-10, -4)] = { filter:doc.querySelector('autoFilter')?.getAttribute('ref'), rows:[...doc.querySelectorAll('row')].slice(3).map(row => [...row.querySelectorAll('c')].map(c => c.textContent)) };
+    }
+    return result;
+  }, [...await readFile(await printed.path())]);
+  assert.deepEqual(book.broken, []);
+  assert.deepEqual(book.sheets.sheet1.rows.map(row => [row[1], row[3], row[4]]), [['가상 바다중공업','051-000-1111','30000'],['가상 태양정공 산업','','9000']], '고용을 채운 회사는 영업 탭에 없다');
+  // 명단 126곳 + 아직 잇지 않은 후보 1곳.
+  assert.equal(book.sheets.sheet2.rows.length, 127);
+  assert.equal(book.sheets.sheet2.filter, 'A3:N130');
+  await printed.saveAs(path.join(shots, 'print.xlsx'));
 
   // 후보 관리에 다녀와도 조건이 남는다.
   await page.locator('[data-view=prospects]').click();
@@ -130,7 +152,8 @@ try {
   await page.evaluate(() => { const rpc = TaejangApp.rpc; window.TaejangApp.rpc = (name, params) => { if (name.endsWith('_register')) { TaejangApp.rpc = rpc; return Promise.reject(new Error('끊김')); } return rpc(name, params); }; });
   await press(dialog, '후보로 등록');
   await dialog.getByText('저장하지 못했습니다.').waitFor();
-  // 등록하면서 번호를 함께 적는다. 등록과 번호 저장이 한 번에 끝난다.
+  // 등록하면서 번호를 함께 적는다. 명단에 있던 번호가 먼저 들어 있다.
+  assert.equal(await dialog.getByLabel('대표 전화번호 (선택)').inputValue(), '051-000-1111');
   await dialog.getByLabel('대표 전화번호 (선택)').fill('051-000-7777');
   await press(dialog, '후보로 등록');
   await page.getByText('가상 바다중공업 · 전화 돌리기에 등록했습니다', { exact:false }).waitFor();
