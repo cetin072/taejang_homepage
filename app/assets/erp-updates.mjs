@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261226-payroll-incentive', date:'2026-12-26', title:'고용장려금 대조와 증빙 초안', roles:['operations_manager'],
+    summary:'급여 관리에서 관리월별 신청액·결정액·누적 입금액의 차이를 확인하고 한 달분 확정 급여와 근태 자료를 엑셀로 받을 수 있습니다.',
+    menu:'payroll.manage', menuLabel:'급여 관리', action:'미확인 금액은 비워 두세요. 지급 대상과 장려금액은 직접 확인하세요.'
+  },
+  {
     key:'20261226-capacity-review', date:'2026-12-26', title:'주주·정원 계산의 채용 인원과 월 손익', roles:['operations_manager'],
     summary:'같은 달의 지분안을 다시 확정해도 앞서 반영한 채용 인원이 유지됩니다. 회사별 매출과 월 매출 합계의 계산 기준을 맞추고 단시간 근로자의 인건비 계산을 바로잡았습니다. 키보드로 월을 선택하거나 상세 창을 닫아도 작업하던 위치에서 이어갈 수 있습니다.',
     menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류', action:'기존 계획을 사용하기 전에 월별 채용 인원과 예상 손익을 다시 확인하세요.'

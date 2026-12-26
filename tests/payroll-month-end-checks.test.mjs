@@ -8,6 +8,61 @@ const employee = '00000000-0000-0000-0000-000000000001';
 const actor = '00000000-0000-0000-0000-000000000002';
 const migration = name => sql(name).replaceAll('now()', "timestamptz '2027-01-02T15:05Z'");
 
+test('payroll incentive totals preserve unknowns, revisions and manager-only access', async t => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role;
+    create schema auth; create schema private;
+    create function auth.uid() returns uuid language sql as $$select '${actor}'::uuid$$;
+    create function private_payroll_operator_allowed() returns boolean language sql as $$select true$$;
+    create function private_menu_denied(text) returns boolean language sql as $$select false$$;
+    create table role_simulation_modes(profile_id uuid,expires_at timestamptz);
+  `);
+  await db.exec(migration('20261226060000_payroll_incentive_review'));
+  const call = async (data=null,month='2026-12-01') => (await db.query(
+    'select payroll_incentive_review($1,$2::jsonb) as result',[month,data===null?null:JSON.stringify(data)]
+  )).rows[0].result;
+  const empty = {revision:0,period:'',applied:null,decided:null,received:null,
+    applied_on:null,decided_on:null,received_on:null};
+  const first = {...empty,decided:999999999999,decided_on:'2026-12-30',received:0};
+  await db.exec('set role anon');
+  await assert.rejects(call(),{code:'42501'});
+  await db.exec('reset role; set role authenticated');
+  await assert.rejects(db.query('select * from private.payroll_incentive_reviews'),{code:'42501'});
+  assert.deepEqual(await call(),{revision:0});
+  for (const month of [null,'2019-12-01','2026-12-02','2027-02-01']) {
+    await assert.rejects(call(first,month),{code:'22023'});
+  }
+  for (const bad of [empty,{...empty,period:'   '},{},[],{...first,extra:1},{...first,period:'가'.repeat(101)},
+    {...first,revision:null},{...first,applied:'0'},{...first,applied:-1},{...first,received:0.5},
+    {...first,decided:1000000000000},{...first,applied_on:'2026-02-29'},{...first,received_on:'12/31/2026'}]) {
+    await assert.rejects(call(bad),{code:'22023'});
+  }
+  assert.deepEqual(await call(first),{...first,revision:1});
+  await assert.rejects(call(first),{code:'40001'});
+  const correction = {...first,revision:1,period:'4분기',applied:0,received:9000,received_on:'2027-01-02'};
+  assert.deepEqual(await call(correction),{...correction,revision:2});
+  await assert.rejects(call(correction),{code:'40001'});
+  assert.deepEqual(await call(),{...correction,revision:2});
+  assert.deepEqual(await call(null,'2027-01-01'),{revision:0});
+  await db.exec('reset role');
+  assert.deepEqual((await db.query('select revision,saved_by from private.payroll_incentive_reviews order by revision')).rows,
+    [{revision:1,saved_by:actor},{revision:2,saved_by:actor}]);
+  for(const block of [
+    `insert into role_simulation_modes values ('${actor}','infinity')`,
+    'create or replace function private_menu_denied(text) returns boolean language sql as $$select true$$',
+    'create or replace function private_payroll_operator_allowed() returns boolean language sql as $$select false$$',
+    'create or replace function auth.uid() returns uuid language sql as $$select null::uuid$$'
+  ]) {
+    await db.exec('begin;'+block+';set local role authenticated');
+    await assert.rejects(call(),{code:'42501'});
+    await db.exec('rollback;begin;'+block+';set local role authenticated');
+    await assert.rejects(call({...correction,revision:2}),{code:'42501'});
+    await db.exec('rollback');
+  }
+});
+
 test('confirmed monthly attendance and manager-only close review across January 1', async t => {
   const db = new PGlite();
   t.after(() => db.close());
