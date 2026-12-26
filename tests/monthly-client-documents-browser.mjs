@@ -669,15 +669,17 @@ try {
    TaejangApp.getConfig=()=>({url:location.origin,publishableKey:'fixture'});
    TaejangApp.getSession=()=>({access_token:'fixture'});
    TaejangApp.rpc=async(name,args)=>{
-     if(name==='erp_sales_bootstrap'){
-       const parties=[{id:'p',document_company_id:'beomhan'},...ready.map(row=>({id:row.candidate.party,document_company_id:row.company_id}))];
-       return {parties,contracts:parties.map(p=>({id:p.id+'-contract',party_id:p.id,status:'active',starts_on:'2026-01-01',ends_on:'2027-12-31'}))};
-     }
-     if(name==='erp_sales_service_month'){
-       if(args.p_month==='2027-09-01')return {'p-contract':{id:'september-sale',status:'confirmed'}};
-       return {'p-contract':{id:'sale',status:'confirmed'},...window.billedSales};
+     if(name==='monthly_document_sales_status'){
+       window.statusArgs=args;
+       if(window.stale==='sales')throw Error('REVISION_CONFLICT');
+       return {
+         beomhan:window.linkChanged?{status:'link_changed'}:{id:args.p_year===2027?'september-sale':'sale',status:'confirmed'},
+         samhyeon:{status:'no_party'},'cheongwoo-bj':{status:'no_sale'},'hyundai-bng-steel':{status:'no_sale'},
+         ...window.billedSales,
+       };
      }
      if(name==='erp_sales_tracking'){
+       window.lastTracked=args.p_ids;
        if(window.failTracking)throw Error('fixture tracking unavailable');
        return {sale:{invoice_on:'2026-10-15'}};
      }
@@ -696,9 +698,10 @@ try {
        Object.assign(september.payload.common,{year:2027,month:9});
        return september;
      }
+     if(name==='monthly_dispatch_status' && window.stale==='dispatch')return null;
      if(name==='monthly_dispatch_status')return {receipts,parts,sent_basis:{
-       beomhan:window.paidMatching?{revision:3,appliedHeadcount:5,unitPrice:906500,supplyAmount:4532500}
-         :{revision:3,appliedHeadcount:7,unitPrice:900000,supplyAmount:6300000},
+       beomhan:window.paidMatching?{revision:3,sent:'2026-10-04T02:00:00Z',appliedHeadcount:5,unitPrice:906500,supplyAmount:4532500}
+         :{revision:3,sent:'2026-10-04T02:00:00Z',appliedHeadcount:7,unitPrice:900000,supplyAmount:6300000},
        samhyeon:{revision:2,sent:'2026-10-03T02:00:00Z'}
      }};
      if(name==='erp_sales_bill_document_month'){
@@ -706,7 +709,7 @@ try {
        if(args.p_preview && window.holdBillPreview)await new Promise(resolve=>window.releaseBillPreview=resolve);
        if(!args.p_preview){
          if(window.rejectBillApply)throw Error('ERP_BILL_PREVIEW_CHANGED');
-         window.billedSales=Object.fromEntries(ready.map(row=>[row.candidate.party+'-contract',{id:row.company_id,status:'confirmed'}]));
+         window.billedSales=Object.fromEntries(ready.map(row=>[row.company_id,{id:row.company_id,status:'confirmed'}]));
        }
        return [
          args.p_preview?ready[0]:{...ready[0],status:'created'},
@@ -757,20 +760,37 @@ try {
    assert.match(await bill(4).innerText(),/2026.10.15/);
    assert.match(await bill(5).innerText(),/20,000원/);
    const review=id=>page.locator('[data-dispatch="'+id+'-1"]').locator('..').locator('.mcd-reconciliation');
-   const mismatch=await review('beomhan').innerText();
-   assert.match(mismatch,/인원 7명 → 5명, 단가 900,000원 → 906,500원, 공급가액 6,300,000원 → 4,532,500원/);
-   assert.match(mismatch,/공급가액 22,727원 → 4,532,500원, 부가세 2,273원 → 453,250원, 합계 25,000원 → 4,985,750원/);
-   assert.match(mismatch,/잔액 20,000원/);
-   assert.match(await review('samhyeon').innerText(),/수치 확인 불가/);
-   assert.match(await review('samhyeon').innerText(),/거래처를 연결/);
-   assert.doesNotMatch(await review('samhyeon').innerText(),/미수|원 →/);
+   assert.deepEqual(await page.evaluate(()=>statusArgs),{p_year:2026,p_month:10,p_expected_revision:4});
+   const summary=review('beomhan').locator('.mcd-review-summary');
+   const details=review('beomhan').locator('.mcd-review-detail');
+   assert.match(await summary.innerText(),/기존 청구 잔액 20,000원/);
+   assert.match(await summary.innerText(),/청구 금액 차이/);
+   assert.match(await round(1).innerText(),/이전판 발송 · 현재판 미발송/);
+   assert.match(await details.innerText(),/이전 1차 발송 .*3판.*현재 확정 4판/);
+   assert.ok(await details.isVisible());
+   const tables=details.locator('.mcd-review-comparison');
+   assert.equal(await tables.count(),2);
+   const cells=table=>table.locator('tbody tr').evaluateAll(rows=>rows.map(row=>Array.from(row.cells,c=>c.textContent.trim())));
+   assert.deepEqual(await cells(tables.nth(0)),[['인원','7명','5명'],['단가','900,000원','906,500원'],['공급가액','6,300,000원','4,532,500원']]);
+   assert.deepEqual(await cells(tables.nth(1)),[['공급가액','22,727원','4,532,500원'],['부가세','2,273원','453,250원'],['합계','25,000원','4,985,750원']]);
+   assert.match(await review('samhyeon').textContent(),/수치 확인 불가/);
+   assert.match(await review('samhyeon').textContent(),/거래처를 연결/);
+   assert.doesNotMatch(await review('samhyeon').textContent(),/미수|원 →/);
    if(width===390){
+     assert.ok(await details.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
      await disclosure.click();
-     assert.ok(await review('beomhan').isVisible());
+     assert.ok(await summary.isVisible());
+     assert.equal(await details.isVisible(),false);
      assert.ok(await review('beomhan').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
    }
    assert.deepEqual(await page.evaluate(()=>billCalls),[]);
-   await page.evaluate(async()=>{window.paidMatching=true;await MonthlyClientDocuments.open({month:'2026-10'});});
+   await page.evaluate(async()=>{window.lastTracked=null;window.linkChanged=true;await MonthlyClientDocuments.open({month:'2026-10'});});
+   await openStages();
+   await bill(4).getByText('거래처 연결 변경').waitFor();
+   for(const step of [4,5])assert.ok(await bill(step).isDisabled());
+   assert.equal(await page.evaluate(()=>window.lastTracked),null,'changed links cannot load the old company sale');
+   assert.doesNotMatch(await review('beomhan').innerText(),/20,000원|최초 청구|미수/);
+   await page.evaluate(async()=>{window.linkChanged=false;window.paidMatching=true;await MonthlyClientDocuments.open({month:'2026-10'});});
    await openStages();
    await bill(5).getByText(/입금 완료/).waitFor();
    assert.equal(await review('beomhan').isVisible(),false);
@@ -791,14 +811,27 @@ try {
    });
    await openStages();
    await bill(4).getByText('발행 기록 조회 실패').waitFor();
-   assert.match(await review('beomhan').innerText(),/입금 조회 실패/);
+   await bill(5).getByText('입금 조회 실패').waitFor();
+   assert.match(await summary.innerText(),/조회 실패/);
    assert.doesNotMatch(await review('beomhan').innerText(),/미수|발급일 미등록/);
    assert.equal(await page.evaluate(()=>deadlineCalls.length),1);
-   await page.evaluate(async()=>{
+   await page.evaluate(()=>{
      window.failTracking=false;
      window.failReceipts=false;
-     await MonthlyClientDocuments.open({month:'2026-10'});
    });
+   await review('beomhan').getByRole('button',{name:'다시 조회'}).click();
+   await bill(4).getByText('2027.10.12까지 발급').waitFor({state:'attached'});
+   assert.doesNotMatch(await review('beomhan').textContent(),/조회 실패/);
+   assert.deepEqual(await page.evaluate(()=>billCalls),[],'retry is read-only');
+   for(const stale of ['sales','dispatch']){
+     await page.evaluate(async mode=>{window.stale=mode;await MonthlyClientDocuments.open({month:'2026-10'});},stale);
+     await page.locator('.mcd-dispatch [role=status]').filter({hasText:'월을 다시 열어 주세요.'}).waitFor();
+     assert.equal(await page.locator('.mcd-dispatch-row').count(),0);
+     assert.ok(await page.locator('[data-bill-month]').isDisabled());
+     assert.equal(await page.locator('.mcd-dispatch').getByRole('button',{name:'다시 조회'}).count(),0);
+   }
+   await page.evaluate(()=>window.stale=null);
+   await page.evaluate(()=>MonthlyClientDocuments.open({month:'2026-10'}));
    await openStages();
 
    const create=page.locator('[data-bill-month]');

@@ -59,7 +59,7 @@ export async function createParentDatabase({ register = true } = {}) {
     finally { await db.exec('reset role'); }
   });
   const rpc = async (name, params={}, {actor=OPS, role='authenticated'}={}) => {
-    if (!/^(erp_sales_(parent_[a-z_]+|bootstrap)|monthly_(client_documents|dispatch)_[a-z_]+)$/.test(name)) throw new Error('fixture RPC outside pipeline');
+    if (!/^(erp_sales_(parent_[a-z_]+|bootstrap)|monthly_(client_documents|dispatch)_[a-z_]+|monthly_document_sales_status)$/.test(name)) throw new Error('fixture RPC outside pipeline');
     const keys = Object.keys(params);
     if (keys.some(k => !/^p_[a-z_]+$/.test(k))) throw new Error('invalid param');
     const args = keys.map((k,i) => `${k} => $${i+1}`).join(',');

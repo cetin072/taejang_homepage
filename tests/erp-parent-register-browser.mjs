@@ -15,6 +15,7 @@ await prepareMonthlyPdf(process.cwd());
 const shots = path.resolve(process.env.PPR_SHOTS || 'admin-ui-qa-artifacts/erp-parent-register');
 await mkdir(shots, { recursive:true });
 const db = await createParentDatabase();
+await db.raw(await readFile('supabase/migrations/20261226030000_monthly_document_reconciliation.sql', 'utf8'));
 const today = new Date().toLocaleDateString('en-CA', { timeZone:'Asia/Seoul' });
 const month = offset => { const d = new Date(`${today.slice(0, 7)}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + offset); return d.toISOString().slice(0, 7); };
 const [y, m] = [0, 1].map(o => month(o)).map(k => k.split('-').map(Number)).map(([a, b]) => ({ p_year:a, p_month:b }));
@@ -40,7 +41,7 @@ for (const [id, data, stages] of [[a, { name:'A사' }, 3], [b, { name:'B사', pa
 const loader = ['vendor/jszip-3.10.1.min.js', 'monthly-client-document-core.js', 'monthly-client-document-docx.js', 'monthly-client-document-email.js', 'monthly-client-documents.js']
   .map(file => `<script src="/app/assets/${file}"></script>`).join('')
   + `<link rel="stylesheet" href="/app/assets/monthly-client-documents.css"><script>window.TaejangMonthlyClientDocumentsLoader=s=>window.MonthlyClientDocuments.open(s);</script>`;
-const stubs = { erp_sales_service_month:{} };
+const stubs = {};
 const server = await startParentServer(db, { caps:['erp_sales.read', 'erp_sales.write', 'monthly_client_documents.manage'], scripts:loader, stubs });
 const browser = await chromium.launch({ executablePath:server.executablePath });
 try {
@@ -142,8 +143,11 @@ try {
   assert.equal('startMonth' in stored[4], false);
   await btn('확정').click();
   await page.getByText('월을 확정했습니다.').waitFor();
-  await page.getByText('계약 확인').first().waitFor();
-  assert.equal(await page.locator('.mcd-dispatch-row', { hasText:'B사' }).getByText('계약 확인').count(), 2, 'billing steps follow the linked party');
+  const linkedRow = page.locator('.mcd-dispatch-row', { hasText:'B사' });
+  for (const step of [4,5]) {
+    await linkedRow.locator('[data-billing$="-'+step+'"]').getByText('계약 확인',{exact:true}).waitFor({state:'attached'});
+  }
+  assert.equal(await linkedRow.locator('[data-billing]').count(), 2, 'both billing steps follow the linked party');
 
   page.on('dialog', d => d.accept());
   const all = await saveFile(() => btn('선택 회사 서류 모음').click(), 'five-companies.docx');

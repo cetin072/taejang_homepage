@@ -49,6 +49,63 @@ begin
     where s.year=p_year and s.month=p_month and s.status='confirmed' and s.revision=p_expected_revision);
 end $$;
 
+-- Match sales by the customer recorded on the transaction. The current owner
+-- of a service contract may have changed since the company was billed.
+create function public.monthly_document_sales_status(p_year integer,p_month integer,p_expected_revision integer)
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare
+  doc public.monthly_client_document_sets;
+  period_start date;
+begin
+  perform private.erp_sales_guard('read');
+  if public.private_actor_can('monthly_client_documents.manage') is not true then
+    raise exception 'FORBIDDEN' using errcode='42501';
+  end if;
+  select * into doc from public.monthly_client_document_sets
+    where year=p_year and month=p_month and revision=p_expected_revision and status='confirmed';
+  if not found then raise exception 'REVISION_CONFLICT' using errcode='40001'; end if;
+  period_start:=make_date(p_year,p_month,1);
+
+  return (
+    with companies as (
+      select c->>'id' as company, c->>'enabled'='true' as enabled,
+        md5('erp-document-billing:'||doc.id||':'||(c->>'id'))::uuid as billing_key
+      from jsonb_array_elements(doc.payload->'companies') c
+    ), matches as (
+      select c.company,s.id,
+        case
+          when billed.id is not null and (billed.party_id is distinct from p.id
+            or billed.kind<>'service' or billed.sales_month is distinct from period_start) then 'link_changed'
+          when p.id is null then 'no_party'
+          when s.matches>1 then 'ambiguous_sale'
+          when s.id is not null and (coalesce(s.party_snapshot->>'document_company_id',c.company)<>c.company
+            or exists (select from companies other where other.billing_key=s.request_key and other.company<>c.company))
+            then 'link_changed'
+          when s.id is not null then s.status
+          when exists (select from public.erp_sales_contracts k where k.organization_key='taejang'
+            and k.party_id=p.id and k.status='active' and k.ends_on>=period_start
+            and k.starts_on<period_start+interval '1 month') then 'no_sale'
+          else 'no_contract'
+        end as state
+      from companies c
+      left join public.erp_sales_parties p on p.organization_key='taejang' and p.document_company_id=c.company
+        and p.active and 'customer'=any(p.relationships)
+      left join public.erp_sales_transactions billed on billed.organization_key='taejang' and billed.request_key=c.billing_key
+      left join lateral (
+        select t.id,t.status,t.party_snapshot,t.request_key,count(*) over() as matches
+        from public.erp_sales_transactions t
+        where t.organization_key='taejang' and t.party_id=p.id and t.kind='service' and t.sales_month=period_start
+        limit 1
+      ) s on true
+      where c.enabled
+    )
+    select coalesce(jsonb_object_agg(company,jsonb_strip_nulls(jsonb_build_object(
+      'status',state,'id',case when state='confirmed' then id end))), '{}'::jsonb) from matches
+  );
+end $$;
+revoke all on function public.monthly_document_sales_status(integer,integer,integer) from public,anon,authenticated;
+grant execute on function public.monthly_document_sales_status(integer,integer,integer) to authenticated;
+
 -- The original VAT breakdown belongs to the sales reader. Adjustments and
 -- refunds still use the existing customer position, not the original total.
 create or replace function public.erp_sales_get_receipts(p_sale_id uuid)

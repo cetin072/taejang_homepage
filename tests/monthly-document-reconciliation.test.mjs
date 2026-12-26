@@ -5,10 +5,10 @@ import { PGlite } from '@electric-sql/pglite';
 
 const migration = name => readFileSync(new URL('../supabase/migrations/'+name+'.sql',import.meta.url),'utf8');
 const adjustments = migration('20261106165111_erp_sales_adjustments_v1');
-function fn(name) {
-  const start = adjustments.indexOf(name);
+function fn(name, source=adjustments) {
+  const start = source.indexOf(name);
   assert.notEqual(start,-1);
-  return adjustments.slice(start,adjustments.indexOf('$$;',start)+3);
+  return source.slice(start,source.indexOf('$$;',start)+3);
 }
 
 test('first dispatch basis survives reconfirmation, sales stay separately authorized', async t => {
@@ -16,6 +16,7 @@ test('first dispatch basis survives reconfirmation, sales stay separately author
   t.after(()=>db.close());
   const value = async expr => (await db.query('select '+expr+' as result')).rows[0].result;
   const status = revision => value('monthly_dispatch_status(2026,12,'+revision+',true)');
+  const match = () => value('monthly_document_sales_status(2026,12,4)');
   const sale = () => value("erp_sales_get_receipts('00000000-0000-0000-0000-000000000001')");
   const complete = rev => value("monthly_dispatch_complete(2026,12,"+rev+",'alpha',1,repeat('a',64))");
   await db.exec(`
@@ -29,12 +30,15 @@ test('first dispatch basis survives reconfirmation, sales stay separately author
     create table storage.objects(bucket_id text,name text,metadata jsonb);
     create table monthly_client_document_sets(id uuid primary key default gen_random_uuid(),year int,month int,
       revision int,status text,payload jsonb,calculation_snapshot jsonb);
-    create table erp_sales_transactions(id uuid,organization_key text,status text,supply_amount numeric,tax_amount numeric,total_amount numeric);
+    create table erp_sales_parties(id uuid,organization_key text,document_company_id text unique,active boolean,relationships text[]);
+    create table erp_sales_contracts(id uuid,organization_key text,party_id uuid,status text,starts_on date,ends_on date);
+    create table erp_sales_transactions(id uuid,organization_key text,status text,supply_amount numeric,tax_amount numeric,total_amount numeric,
+      party_id uuid,contract_id uuid,kind text,sales_month date,request_key uuid unique,party_snapshot jsonb);
     create table erp_sales_receipts(id uuid,sale_id uuid,amount numeric,recorded_on date,note text,reverses_id uuid,created_at timestamptz);
     create table erp_sales_receipt_schedule(sale_id uuid,due_on date);
     create table erp_sales_adjustments(id int,sale_id uuid,kind text,detail jsonb);
-    create table erp_sales_adjustment_events(adjustment_id int,action text,amount numeric);
-    ${fn('create function private.erp_sales_customer_position(')}
+    create table erp_sales_adjustment_events(adjustment_id int,action text,amount numeric,sales_delta bigint);
+    ${fn('create or replace function private.erp_sales_customer_position(',migration('20261108115308_erp_sales_apply_amount_adjustments'))}
     ${fn('create or replace function public.erp_sales_get_receipts(')}
     revoke all on function erp_sales_get_receipts(uuid) from public;
     grant execute on function erp_sales_get_receipts(uuid) to authenticated;
@@ -53,6 +57,7 @@ test('first dispatch basis survives reconfirmation, sales stay separately author
   const legacy = await status(1);
   assert.deepEqual(legacy.sent_basis.alpha,{revision:1,sent:legacy.receipts[0].sent});
   await assert.rejects(sale(), /ERP_FORBIDDEN/);
+  await assert.rejects(match(), /ERP_FORBIDDEN/);
   await assert.rejects(db.query('select * from private.monthly_dispatch_receipts'),{code:'42501'});
   await db.exec('reset role; update monthly_client_document_sets set revision=2');
   await complete(2);
@@ -73,17 +78,53 @@ test('first dispatch basis survives reconfirmation, sales stay separately author
     insert into erp_sales_transactions values('00000000-0000-0000-0000-000000000001','taejang','confirmed',700,70,770);
     insert into erp_sales_receipts select gen_random_uuid(),id,500,current_date,'test',null,now() from erp_sales_transactions;
     insert into erp_sales_adjustments select 1,id,'return_goods','{"credit_amount":110}' from erp_sales_transactions;
-    insert into erp_sales_adjustment_events values(1,'approve',null);
+    insert into erp_sales_adjustments select 2,id,'service_change','{}' from erp_sales_transactions;
+    insert into erp_sales_adjustment_events values(1,'approve',null,null),(2,'approve',null,30);
   `);
   assert.deepEqual((await status(4)).sent_basis,{});
   await db.exec("set role authenticated; set test.docs='no'; set test.sales='yes'");
   await assert.rejects(status(4),/FORBIDDEN/);
+  await assert.rejects(match(),/FORBIDDEN/);
   const receipt = await sale();
   assert.deepEqual([receipt.supply_amount,receipt.tax_amount,receipt.total_amount,receipt.effective_total,
-    receipt.net_received,receipt.balance,receipt.overpaid,receipt.entries.length],[700,70,770,660,500,160,0,1]);
-  await db.exec("reset role; update erp_sales_transactions set status='draft'");
+    receipt.net_received,receipt.balance,receipt.overpaid,receipt.entries.length],[700,70,770,690,500,190,0,1]);
+
+  const a='00000000-0000-0000-0000-00000000000a', b='00000000-0000-0000-0000-00000000000b';
+  const confirmed={status:'confirmed',id:'00000000-0000-0000-0000-000000000001'};
+  await db.exec(`
+    reset role; set test.docs='yes';
+    update monthly_client_document_sets set payload='{"companies":[{"id":"alpha","enabled":true},{"id":"beta","enabled":true},{"id":"hidden","enabled":false}]}';
+    insert into erp_sales_parties values ('${a}','taejang','alpha',true,'{customer}'), ('${b}','taejang','beta',true,'{customer}');
+    insert into erp_sales_contracts values (gen_random_uuid(),'taejang','${a}','active','2026-01-01','2026-12-31');
+    update erp_sales_transactions set party_id='${a}',contract_id=(select id from erp_sales_contracts),kind='service',sales_month='2026-12-01',
+      party_snapshot='{"document_company_id":"alpha"}';
+    insert into erp_sales_transactions(id,organization_key,party_id,kind,status,sales_month) values
+      (gen_random_uuid(),'taejang','${a}','service','confirmed','2026-11-01'),
+      (gen_random_uuid(),'taejang','${a}','product','confirmed','2026-12-01'),
+      (gen_random_uuid(),'other','${a}','service','confirmed','2026-12-01');
+    set role authenticated;
+  `);
+  await assert.rejects(value('monthly_document_sales_status(2026,12,3)'),/REVISION_CONFLICT/);
+  assert.deepEqual(await match(),{alpha:confirmed,beta:{status:'no_contract'}});
+  await db.exec(`reset role; update erp_sales_contracts set party_id='${b}'`);
+  assert.deepEqual(await match(),{alpha:confirmed,beta:{status:'no_sale'}});
+  await db.exec(`update erp_sales_parties set document_company_id=null where id='${b}';
+    update erp_sales_parties set document_company_id='beta' where id='${a}'`);
+  assert.deepEqual(await match(),{alpha:{status:'no_party'},beta:{status:'link_changed'}});
+  await db.exec(`update erp_sales_transactions set request_key=(select md5('erp-document-billing:'||id||':alpha')::uuid from monthly_client_document_sets),
+      party_snapshot='{}' where id='${confirmed.id}';
+    update erp_sales_parties set document_company_id='alpha' where id='${b}'`);
+  assert.deepEqual(await match(),{alpha:{status:'link_changed'},beta:{status:'link_changed'}});
+  await db.exec(`update erp_sales_parties set document_company_id=null where id='${b}';
+    update erp_sales_parties set document_company_id='alpha' where id='${a}';
+    insert into erp_sales_transactions(id,organization_key,party_id,kind,status,sales_month)
+      values (gen_random_uuid(),'taejang','${a}','service','draft','2026-12-01')`);
+  assert.deepEqual(await match(),{alpha:{status:'ambiguous_sale'},beta:{status:'no_party'}});
+  await db.exec("delete from erp_sales_transactions where status='draft'; update erp_sales_transactions set status='draft'");
+  assert.deepEqual((await match()).alpha,{status:'draft'});
   await assert.rejects(sale(),/ERP_RECEIPT_CONFIRMED_REQUIRED/);
   await db.exec('set role anon');
   await assert.rejects(sale(),{code:'42501'});
   await assert.rejects(status(4),{code:'42501'});
+  await assert.rejects(match(),{code:'42501'});
 });
