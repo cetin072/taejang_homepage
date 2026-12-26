@@ -43,7 +43,32 @@ const leadPosition=db("select id from public.positions where code='department_le
 db(`update public.profiles set position_id='${leadPosition}' where id='${lead.id}';update public.profiles set position_id='${opsPosition}' where id='${ops.id}';`);
 const person=crypto.randomUUID(),employee=crypto.randomUUID();
 db(`insert into public.people(id,full_name) values('${person}','Synthetic Leave572');insert into public.employees(id,employee_id,person_id,department_id,position_id,hired_on,attendance_required,updated_at) values('${employee}','TJ-${crypto.randomInt(890001,990000)}','${person}','${dept}','${pos}','2020-01-01',true,'2020-01-01');insert into public.account_person_links(profile_id,person_id,linked_by,reason) values('${worker.id}','${person}','${ops.id}','Synthetic test link');`);
-const today=db("select (now() at time zone 'Asia/Seoul')::date"),add=n=>db(`select '${today}'::date+${n}`);
+const wallDate=db("select (now() at time zone 'Asia/Seoul')::date");
+// In late December the positive multi-week flow cannot fit before the reset.
+// Move only its business date to Dec 1 inside this disposable Docker DB.
+// The year guard, quotas, grant eligibility, auth and real scheduler stay live.
+const today=wallDate.slice(5)>='12-10'?wallDate.slice(0,4)+'-12-01':wallDate;
+const add=n=>db(`select '${today}'::date+${n}`);
+function useDecemberFixture(enable){
+ if(today===wallDate)return;
+ const real="(now() at time zone 'Asia/Seoul')::date",fixed="date '"+today+"' /* leave-auth-date */";
+ db(`do $fixture$
+ declare f record;
+ begin
+  for f in select pg_get_functiondef(oid) as ddl from pg_proc
+   where pronamespace='public'::regnamespace and proname in (
+    'save_employee_work_terms','save_employee_work_override','revoke_employee_work_override',
+    'initialize_employee_leave','private_get_my_leave_context_pre573',
+    'private_get_employee_leave_admin_context_pre_overrides572','submit_my_leave_request',
+    'edit_my_pending_leave','review_employee_leave','request_my_leave_change',
+    'private_review_employee_leave_change','admin_change_employee_leave','admin_register_urgent_employee_leave'
+   ) loop
+   execute replace(f.ddl,$src$${enable?real:fixed}$src$,$dst$${enable?fixed:real}$dst$);
+  end loop;
+ end $fixture$`);
+}
+useDecemberFixture(true);
+try {
 const retiredPerson=crypto.randomUUID(),retiredEmployee=crypto.randomUUID();
 db(`insert into public.people(id,full_name) values('${retiredPerson}','Synthetic retired roster');insert into public.employees(id,employee_id,person_id,department_id,position_id,hired_on,employment_status,departed_on) values('${retiredEmployee}','TJ-${crypto.randomInt(790001,890000)}','${retiredPerson}','${dept}','${pos}','2020-01-01','departed','${today}');`);
 const metadata=await rpc('get_employee_leave_admin_context',lead);check(metadata.ok,'lead receives narrow leave roster metadata');equal(metadata.data.roster_version,1,'versioned employee roster contract');
@@ -56,11 +81,16 @@ check(!(await rpc('save_employee_work_terms',worker,{p_employee_uuid:employee,p_
 check((await rpc('initialize_employee_leave',ops,{p_employee_uuid:employee,p_baseline_on:today,p_accrued:10,p_remaining:7,p_monthly_enabled:true,p_reason:'Synthetic baseline'})).ok,'web administrator initializes both accrued and remaining');
 check(!(await rpc('initialize_employee_leave',ops,{p_employee_uuid:employee,p_baseline_on:today,p_accrued:10,p_remaining:7,p_monthly_enabled:true,p_reason:'Duplicate baseline'})).ok,'baseline cannot be silently overwritten');
 let mine=await rpc('get_my_leave_context',worker);check(mine.ok,'app reads shared server data');equal(mine.data.remaining,7,'app displays baseline balance');check(!('accrued' in mine.data),'app response does not expose administrator ledger');
+equal(mine.data.server_today,today,'leave RPC uses the fixture business day');
 check(!(await rpc('get_my_leave_context',outsider)).ok,'unlinked account cannot impersonate employee');
 check(!(await rpc('get_employee_leave_admin_context',worker)).ok,'worker cannot read all staff leave');
 check(!(await rpc('get_my_leave_context',null)).ok,'anonymous blocked');
 const firstEligible=(await rpc('get_my_leave_context',worker)).data.earliest_date;
 const firstEligibleOffset=Math.round((Date.parse(firstEligible)-Date.parse(today))/86400000);
+const nextYearDay=db(`select d::date from generate_series(make_date(${Number(today.slice(0,4))+1},1,1),make_date(${Number(today.slice(0,4))+1},1,31),interval '1 day') d where (public.private_employee_schedule('${employee}',d::date)->>'is_workday')::boolean order by d limit 1`);
+const nextYear=await rpc('submit_my_leave_request',worker,{p_id:crypto.randomUUID(),p_days:[{date:nextYearDay,portion:'full'}]});
+check(!nextYear.ok&&nextYear.data.message==='INSUFFICIENT_LEAVE','the current balance cannot fund next year');
+equal((await rpc('get_my_leave_context',worker)).data.remaining,7,'failed next-year request reserves nothing');
 const early=await rpc('submit_my_leave_request',worker,{p_id:crypto.randomUUID(),p_days:[{date:add(2),portion:'full'}]});check(!early.ok&&String(early.data.message).includes('LEAVE_THREE_DAYS_REQUIRED'),'server rejects +2 days');
 const [d,d2,d3,d4,d5]=Array.from({length:5},(_,i)=>add(firstEligibleOffset+i));const calendarDays=[d,d2,d3,d4,d5].map(x=>`'${x}'`).join(',');const oldOverrides=db(`select coalesce(json_agg(c),'[]') from public.attendance_calendar_overrides c where work_date in (${calendarDays})`);
 db(`insert into public.attendance_calendar_overrides(work_date,is_workday,reason) values ${[d,d2,d3,d4,d5].map(x=>`('${x}',true,'Synthetic leave test')`).join(',')} on conflict(work_date) do update set is_workday=true;`);
@@ -126,17 +156,12 @@ const id2=crypto.randomUUID();check((await rpc('submit_my_leave_request',worker,
 check((await rpc('cancel_my_leave_request',worker,{p_request_id:id2})).ok,'pending cancellation restores reserved quantity');equal((await rpc('get_my_leave_context',worker)).data.remaining,6.5,'reservation restored once');
 check((await rpc('cancel_my_leave_request',worker,{p_request_id:id2})).ok,'repeated cancellation idempotent');
 check(!(await rpc('cancel_my_leave_request',worker,{p_request_id:id})).ok,'approved cancellation stays gated pending policy');
-// Reconcile a synthetic baseline from the prior month. No hosted DB is reachable.
-db(`update public.employee_leave_accounts set baseline_on=(date_trunc('month','${today}'::date)-interval '1 month')::date where employee_uuid='${employee}';`);
-check((await rpc('get_my_leave_context',worker)).ok,'guarded app read reconciles due monthly occurrence');
-const count=db(`select count(*) from public.employee_leave_ledger where employee_uuid='${employee}' and kind='monthly'`);equal(count,'1','one monthly occurrence added');
-equal((await rpc('get_my_leave_context',worker)).data.remaining,7.5,'monthly balance +1');equal(db(`select count(*) from public.employee_leave_ledger where employee_uuid='${employee}' and kind='monthly'`),'1','read retry cannot duplicate accrual');
 const fullId=crypto.randomUUID();check((await rpc('submit_my_leave_request',worker,{p_id:fullId,p_days:[{date:d3,portion:'full'}]})).ok,'full-day request accepted');
 check((await rpc('review_employee_leave',ops,{p_request_id:fullId,p_decision:'approved',p_note:'Synthetic full-day approval'})).ok,'operations manager approves full-day leave');
 equal(JSON.parse(db(`select public.private_attendance_effective_status('${employee}','${d3}')`)).status,'paid_leave','full-day approval updates canonical attendance atomically');
 equal(JSON.parse(db(`select public.private_employee_schedule('${employee}','${d3}')`)).is_workday,false,'approved full day removed from scheduled attendance');
-equal((await rpc('get_my_leave_context',worker)).data.remaining,6.5,'full-day approval charges exactly one');
-const adjust=await rpc('adjust_employee_leave',ops,{p_employee_uuid:employee,p_id:crypto.randomUUID(),p_delta:-5.5,p_reason:'Synthetic concurrency fixture'});check(adjust.ok,'administrator adjusts synthetic remaining to one');
+equal((await rpc('get_my_leave_context',worker)).data.remaining,5.5,'full-day approval charges exactly one');
+const adjust=await rpc('adjust_employee_leave',ops,{p_employee_uuid:employee,p_id:crypto.randomUUID(),p_delta:-4.5,p_reason:'Synthetic concurrency fixture'});check(adjust.ok,'administrator adjusts synthetic remaining to one');
 const attempts=[{id:crypto.randomUUID(),date:d4},{id:crypto.randomUUID(),date:d5}];
 const parallel=await Promise.all(attempts.map(a=>rpc('submit_my_leave_request',worker,{p_id:a.id,p_days:[{date:a.date,portion:'full'}]})));
 equal(parallel.filter(r=>r.ok).length,1,'concurrent requests cannot over-reserve one remaining day');
@@ -156,7 +181,10 @@ for(const table of ['employee_leave_accounts','employee_work_terms','employee_le
 }
 check(!(await rpc('private_reconcile_leave_monthly',worker)).ok,'worker cannot control monthly batch');
 // Real SQL evaluation of the employee reminders, inside a rollback-only fixture.
+{
+const today=wallDate;
 db(`begin;
+update public.employee_work_terms set effective_from='${today}' where employee_uuid='${employee}' and effective_from='${terms.effective_from}';
 update public.employee_reminder_policy set enabled=true where singleton;
 insert into public.attendance_calendar_overrides(work_date,is_workday,reason) values('${today}',true,'Synthetic reminder day') on conflict(work_date) do update set is_workday=true;
 create function pg_temp.expect_reminder(p_expected boolean,p_kind text,p_time text,p_message text) returns void language plpgsql as $reminder$
@@ -245,6 +273,7 @@ begin
 end $claim$;
 rollback;`);
 check(true,'real reminder boundary, exclusion, device and outbox checks pass');
+}
 check(!(await rpc('private_claim_attendance_reminders',worker,{p_claim:crypto.randomUUID(),p_limit:1})).ok,'employee cannot invoke reminder dispatcher');
 
 // Approved future leave appears immediately and changes remain manager-reviewed.
@@ -364,7 +393,7 @@ check(!leadAdjust.ok&&String(leadAdjust.data.message).includes('FORBIDDEN'),'lea
 const opsContext=await rpc('get_employee_leave_admin_context',ops,{p_employee_uuid:employee});
 equal(opsContext.data.can_manage_work_terms,true,'operations manager keeps work-hour authoring');
 equal(opsContext.data.can_initialize,true,'operations manager keeps leave-balance authoring');
-const makeBaselineEmployee=()=>{const p=crypto.randomUUID(),e=crypto.randomUUID();db(`insert into public.people(id,full_name) values('${p}','Synthetic baseline test');insert into public.employees(id,employee_id,person_id,department_id,position_id,hired_on,attendance_required) values('${e}','TJ-${crypto.randomInt(890001,990000)}','${p}','${dept}','${pos}','2020-01-01',false);`);return e;};
+const makeBaselineEmployee=()=>{const p=crypto.randomUUID(),e=crypto.randomUUID();db(`insert into public.people(id,full_name) values('${p}','Synthetic baseline test');insert into public.employees(id,employee_id,person_id,department_id,position_id,hired_on,attendance_required,updated_at) values('${e}','TJ-${crypto.randomInt(890001,990000)}','${p}','${dept}','${pos}','2020-01-01',false,'2020-01-01');`);return e;};
 const zeroEmployee=makeBaselineEmployee();
 const zeroArgs={p_employee_uuid:zeroEmployee,p_baseline_on:today,p_accrued:0,p_remaining:0,p_monthly_enabled:true,p_reason:'Synthetic initial zero'};
 check((await rpc('initialize_employee_leave',lead,zeroArgs)).ok,'lead registers real zero as first baseline');
@@ -376,7 +405,7 @@ const races=await Promise.all([rpc('initialize_employee_leave',lead,raceArgs),rp
 equal(races.filter(r=>r.ok).length,1,'concurrent first registrations have one winner');
 const saved=JSON.parse(db(`select public.private_employee_leave_balance('${raceEmployee}')`));equal(saved.remaining,races[0].ok?5:6,'losing registration never overwrites winning baseline');
 // Admin-only short-notice registration uses the same approval and attendance rules.
-const urgentDay=add(2), urgentAmendDay=add(91);
+const urgentDay=add(2), urgentAmendDay=add(firstEligibleOffset+12);
 const urgentDays=[today,urgentDay,urgentAmendDay].map(day=>`'${day}'`).join(',');
 const priorUrgentOverrides=JSON.parse(db(`select coalesce(json_agg(c),'[]') from public.attendance_calendar_overrides c where work_date in (${urgentDays})`));
 db(`insert into public.attendance_calendar_overrides(work_date,is_workday,reason)
@@ -425,4 +454,19 @@ const sameDay=await register(ops,{...urgentArgs,p_id:crypto.randomUUID(),p_work_
 check(sameDay.ok,'operations manager can register today after punch conflict is resolved');
 db(`delete from public.attendance_calendar_overrides where work_date in (${urgentDays})`);
 for(const row of priorUrgentOverrides)db(`insert into public.attendance_calendar_overrides(work_date,is_workday,reason,updated_by,updated_at) values('${row.work_date}',${row.is_workday},'Restored fixture',${row.updated_by?"'"+row.updated_by+"'":'null'},'${row.updated_at}')`);
+// Use a separate zero baseline so a January reset cannot erase the worker's
+// concurrency fixture. No prior-month schedule or attendance was confirmed.
+db(`update public.employee_leave_accounts set baseline_on=(date_trunc('month','${today}'::date)-interval '1 month')::date where employee_uuid='${zeroEmployee}'`);
+for(let i=0;i<2;i++){
+ const result=await rpc('get_employee_leave_admin_context',ops,{p_employee_uuid:zeroEmployee});
+ check(result.ok,'authorized read reconciles due month');
+ const balance=result.data.employees.find(e=>e.id===zeroEmployee).balance;
+ const legacy=today<'2027-01-01';
+ equal(balance.remaining,legacy?1:0,'unverified month cannot grant leave after cutover');
+ equal(balance.monthly_hold_count,legacy?0:1,'unverified month remains visible');
+}
+equal(db(`select count(*) from public.employee_leave_ledger where employee_uuid='${zeroEmployee}'`),'1','retry cannot duplicate monthly decision');
+} finally {
+ useDecemberFixture(false);
+}
 console.log(`LEAVE_AUTH_INTEGRATION_PASS ${assertions} assertions`);
