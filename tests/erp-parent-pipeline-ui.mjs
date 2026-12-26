@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { companyGroup, sortItems, attention, activityDefaults, unconfirmedLabel, isComplete, supportsCrm, schedule, matchesCompany, totals, byPerformer, STAGES, stageValue, isFinished, resultText, uniquePeople, replyDay } from '../app/assets/erp-parent-pipeline.mjs';
 import { allAgreed, changeText, recordType, sortTopics, waitingText } from '../app/assets/erp-parent-topics.mjs';
 import { agentCompanies, agentCounts, linkedAgents } from '../app/assets/erp-parent-agents.mjs';
+import { callRows, salesRows } from '../app/assets/erp-parent-leads-xlsx.mjs';
 import { callRank, callTally, needsCall, phoneParts, rosterFacts, telNumber } from '../app/assets/erp-parent-quick.mjs';
 import { estimate } from '../app/assets/erp-parent-estimate.mjs';
 
@@ -39,8 +40,8 @@ test('오늘 걸 곳은 새 회사, 지난날 부재중, 다시 전화할 날이
 
 test('명단 메모의 대표·주소와 걸 수 있는 번호를 읽는다', () => {
   assert.deepEqual(rosterFacts('출처\n대표: 김가상\n이가상 / 직위: 대표이사\n공장장 (명단 기재, 미확인)\n주소: 가상도  가상시 1 (가상동)\n인원: 1'),
-    { person:'김가상, 이가상 대표이사, 공장장', address:'가상도 가상시 1 (가상동)' });
-  assert.deepEqual(rosterFacts('자유 메모'), { person:'', address:'' });
+    { name:'김가상, 이가상', person:'김가상, 이가상 대표이사, 공장장', address:'가상도 가상시 1 (가상동)' });
+  assert.deepEqual(rosterFacts('자유 메모'), { name:'', person:'', address:'' });
   for (const [text, tel] of [['(055) 000-0001','0550000001'],['(055) 0000-0002','05500000002'],['(055)-000-0004','0550000004'],['(055)000-0005','0550000005'],
     ['02-000-0006 (내선 12)','020000006'],['055-000-0007 / 010-0000-0008','0550000007'],['1588-0009','15880009'],['미상','']]) assert.equal(telNumber(text), tel, text);
   // 번호가 둘 이상일 때만 나누고 번호마다 따로 건다.
@@ -310,6 +311,28 @@ test('안건 변경 줄은 상태·차례·이름·문구 변경을 구분한다
   assert.equal(changeText(event({ from_status:'agreed', turn:'ours' })), '다시 협의 · 우리 차례로 변경');
   assert.equal(changeText(event({ status:'hold' })), '보류');
   assert.equal(changeText(event({ conclusion_changed:true, title:'새 이름' })), '안건 이름 변경 · 새 이름 · 결론 수정');
+});
+
+test('영업 명단은 발굴 명단과 후보를 한 줄씩 합치고 경남부터 줄 세운다', () => {
+  const lead = extra => ({ region:'경남', city:'', industry:'', address:'', source:'', phone:'', employee_count:300, duty_count:null, disabled_count:null, shortage:null, estimate:0, levy_paid:null, public_body:false, place:'open', linked:null, ...extra });
+  const rows = salesRows([
+    lead({ name:'가상서울', region:'서울', duty_count:9, shortage:7, estimate:7 * 1295000 * 12, phone:'02-000-0000' }),
+    lead({ name:'가상납부', levy_paid:60000000, phone:'055-000-0001', linked:{ id:'a' }, place:'linked' }),
+    lead({ name:'가상공공', levy_paid:90000000, public_body:true }),
+    lead({ name:'가상제외', levy_paid:80000000, place:'excluded' })
+  ], [
+    { id:'a', name:'가상납부 후보', phone:'055-000-0002', status:'hold', memo:'대표: 김가상 / 직위: 대표이사 (명단)\n주소: 경상남도 가상시' },
+    { id:'b', name:'가상부산', phone:'', status:'active', memo:'주소: 부산광역시 가상구', employee_count:100 },
+    { id:'c', name:'가상메모', status:'closed', memo:'' }
+  ], '2026-12-26', item => item.id === 'a');
+  assert.deepEqual(rows.map(r => r.name), ['가상공공','가상제외','가상납부','가상메모','가상부산','가상서울']);
+  const paid = rows.find(r => r.name === '가상납부');
+  assert.deepEqual([paid.person, paid.phone, paid.levy, paid.need, paid.short, paid.known, paid.note], ['김가상','055-000-0002',6000,9,4,false,['보류','우편']]);
+  const seoul = rows.at(-1);
+  assert.deepEqual([seoul.phone, seoul.levy, seoul.paid, seoul.short, seoul.known], ['02-000-0000',10878,false,7,true]);
+  assert.deepEqual([rows[0].need, rows[0].short, rows[0].note], [null,null,['공공']], '공공의 의무 인원은 어림하지 않는다');
+  assert.deepEqual([rows[4].region, rows[4].need, rows[4].short, rows[4].levy], ['부산',3,null,null], '모르는 값은 비운다');
+  assert.deepEqual(callRows(rows).map(r => r.name), ['가상납부']);
 });
 
 test('1분 제안 계산은 의무·부담금·용역비·출자를 같은 식으로 낸다', () => {

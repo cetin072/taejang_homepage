@@ -452,7 +452,7 @@ function renderLeads() {
   const body = el('div', { class:'pld' });
   root.style.minHeight = '';
   root.replaceChildren(body);
-  mountLeads(body, leadState, { ...formUi(), quick:quickOn(), tabs:viewTabs(), closeDialog, hold:(changed, busy) => { dirty = changed; saving = busy; }, errorText, toast, keepPhone:(id, phone) => phoneDrafts.set(id, phone), openCompany:async id => {
+  mountLeads(body, leadState, { ...formUi(), mailed:sentPost, quick:quickOn(), tabs:viewTabs(), closeDialog, hold:(changed, busy) => { dirty = changed; saving = busy; }, errorText, toast, keepPhone:(id, phone) => phoneDrafts.set(id, phone), openCompany:async id => {
     view = 'prospects';
     leadState.changed = false;
     await refresh();

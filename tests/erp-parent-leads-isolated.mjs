@@ -56,6 +56,12 @@ try {
   assert.deepEqual(await load([{ name:'(주)가상경남대', region:'경남', city:'김해시', employee_count:950, source:'가상 갱신' }]), { added:0, updated:1, unmatched:0 });
   const again = (await list({ search:'가상경남대' })).items[0];
   assert.deepEqual([again.employee_count, again.levy_paid, again.address], [950, 300000000, '가상로 1']);
+  // 번호 칸만 올리면 번호만 바뀌고, 번호 칸이 없는 파일은 번호를 지우지 않는다.
+  await load([{ name:'(주)가상경남대', region:'경남', city:'김해시', phone:' 055-000-0000 ' }]);
+  await load([{ name:'(주)가상경남대', region:'경남', city:'김해시', employee_count:950 }]);
+  const called = (await list({ search:'가상경남대' })).items[0];
+  assert.deepEqual([called.phone, called.levy_paid, called.address, called.source], ['055-000-0000', 300000000, '가상로 1', '가상 갱신']);
+  await rejects(load([{ name:'가', region:'경남', phone:'0'.repeat(101) }]), 'ERP_PARENT_LEAD_VALUE');
   for (const bad of [{ name:'', region:'경남' }, { name:'가', region:'경남', employee_count:-1 }, { name:'가', region:'경남', employee_count:'많음' }, { name:'가' },
     { name:'가', region:'경남', repeat_years:5 }, { name:'가', region:'경남 어딘가' }].map(row => [row])) await rejects(load(bad), 'ERP_PARENT_LEAD_VALUE');
   for (const bad of [[], Array(501).fill(rows[0]), { name:'가' }]) await rejects(load(bad), 'ERP_INVALID_INPUT');
