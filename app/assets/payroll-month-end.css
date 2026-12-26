@@ -121,10 +121,16 @@
 .pme-checks .pme-actions { align-items:center; justify-content:space-between; }
 .pme-checks details p { margin:0 0 8px; overflow-wrap:anywhere; }
 .pme-checks a { color:var(--pme-green); text-decoration:underline; }
-:is(.pme-incentive,.pme-annual) { min-width:0;padding:12px 18px;background:white;border:1px solid var(--pme-border);border-radius:16px;word-break:keep-all;overflow-wrap:anywhere;line-height:1.55; }
-:is(.pme-incentive,.pme-annual) summary { padding:8px 0;color:var(--pme-green);font-weight:700;cursor:pointer; }
-.pme-annual .pme-actions { align-items:center;justify-content:space-between;margin:4px 0 12px; }
-.pme-annual .pme-help { font-size:.92rem; }
+:is(.pme-incentive,.pme-annual,.pme-profit) { min-width:0;padding:12px 18px;background:white;border:1px solid var(--pme-border);border-radius:16px;word-break:keep-all;overflow-wrap:anywhere;line-height:1.55; }
+:is(.pme-incentive,.pme-annual,.pme-profit) summary { padding:8px 0;color:var(--pme-green);font-weight:700;cursor:pointer; }
+:is(.pme-annual,.pme-profit) .pme-actions { align-items:center;justify-content:space-between;margin:4px 0 12px; }
+:is(.pme-annual,.pme-profit) .pme-help { font-size:.92rem; }
+.pme-profit-total { display:block;font-size:1.25rem;font-weight:750;color:var(--pme-green);font-variant-numeric:tabular-nums;margin:0 0 8px; }
+.pme-profit .pme-year-warning { color:#893e05; }
+.pme-profit .pme-year-grid strong { font-size:1.1rem; }
+.pme-profit p { margin:8px 0; }
+.pme-profit ul { padding:0;list-style:none;margin:0; }
+.pme-profit li { padding:8px 0;border-top:1px solid var(--pme-border); }
 .pme-year-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px; }
 @media(min-width:1280px){.pme-year-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }}
 @media(max-width:700px){.pme-year-grid { grid-template-columns:minmax(0,1fr); }}
@@ -139,7 +145,7 @@
 .pme-incentive input { box-sizing:border-box;width:100%;font:inherit;font-weight:400; }
 .pme-incentive input[inputmode=numeric] { text-align:right; }
 @media(max-width:700px){
- :is(.pme-incentive,.pme-annual) { padding:10px 12px; }
+ :is(.pme-incentive,.pme-annual,.pme-profit) { padding:10px 12px; }
  .pme-incentive-stages,.pme-incentive .pme-result { grid-template-columns:minmax(0,1fr);gap:8px; }
  .pme-incentive-stages>div { grid-template-columns:repeat(2,minmax(0,1fr));gap:8px; }
  .pme-incentive-stages input { font-size:14px;padding-inline:4px!important; }

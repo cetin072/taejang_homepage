@@ -231,6 +231,7 @@ export const testGroups = Object.freeze({
     'tests/payroll-month-end.test.js',
     'tests/payroll-month-end-checks.test.mjs',
     'tests/payroll-annual-reference-review.test.mjs',
+    'tests/payroll-monthly-profit-review.test.mjs',
     'tests/payroll-attendance-consistency.test.mjs',
     'tests/payroll-current-month-bootstrap.test.js',
     'tests/payroll-september-holidays.test.js',

@@ -65,6 +65,7 @@ try {
   assert.equal(await panel.count(),0);
   assert.equal(await page.locator('.pme-incentive').count(),0);
   assert.equal(await page.locator('.pme-annual').count(),0);
+  assert.equal(await page.locator('.pme-profit').count(),0);
   const calls = await page.evaluate(()=>window.calls);
   assert.equal(calls.filter(([name])=>name==='payroll_month_end_checks').length,5);
   assert.ok(calls.every(([name,,action])=>name==='payroll_month_end_checks'||(name==='payroll_month_end'&&action==='read')));
@@ -273,6 +274,96 @@ try {
   await page.getByText('급여 화면 권한을 다시 확인해 주세요.').waitFor();
   assert.equal(await annual.count(),0);
   console.log('PASS annual references, month gaps, draft preservation, stale and denied responses');
+
+  const profit=page.locator('.pme-profit');
+  const openProfit=()=>profit.locator(':scope > summary').click();
+  const refreshProfit=profit.getByRole('button',{name:'손익 다시 조회'});
+  const total=profit.locator('.pme-profit-total');
+  await page.evaluate(()=>{
+    window.denied=null;
+    window.profitReads=[];
+    const original=TaejangApp.rpc;
+    TaejangApp.rpc=(name,args)=>{
+      if(name!=='payroll_monthly_profit_review')return original(name,args);
+      profitReads.push(args);
+      if(window.denied===name)return Promise.reject({code:'42501'});
+      return new Promise(resolve=>respond.push(resolve));
+    };
+    TaejangApp.getActualRoles=TaejangApp.getEffectiveRoles=()=>['operations_manager'];
+    TaejangApp.can=key=>key!=='erp_sales.read';
+    TaejangMonthEndPayroll.open(true);
+  });
+  await selectMonth('2026-11');
+  assert.equal(await profit.isVisible(),false);
+  await page.evaluate(()=>{TaejangApp.can=()=>true;TaejangMonthEndPayroll.open(true);});
+  await selectMonth('2026-11');
+  assert.deepEqual(await page.evaluate(()=>profitReads),[]);
+  const statement={month:'2026-11-01',sales:24500000,salesCount:4,draftCount:0,incentive:3200000,
+    payroll:21900000,expenses:550000,expenseCount:2,profit:5250000,receipts:[
+      {date:'2026-11-12',amount:130000,location:'물류팀 11월 구매철 3쪽'},
+      {date:'2026-11-23',amount:420000,location:'사무실 11월 증빙철 12쪽'}]};
+  await openProfit();
+  await answer(statement);
+  assert.deepEqual(await page.evaluate(()=>profitReads),[{p_month:'2026-11-01'}]);
+  assert.match(await total.innerText(),/예상 이익\s*5,250,000원/);
+  for(const value of ['24,500,000원','3,200,000원','21,900,000원','550,000원','부가세']) {
+    assert.ok((await profit.innerText()).includes(value),value);
+  }
+  await profit.locator('details summary').click();
+  assert.match(await profit.innerText(),/사무실 11월 증빙철 12쪽/);
+  assert.match(await profit.innerText(),/130,000원/);
+  const captureProfit=async name=>{
+    for(const width of [320,390,768,1440]){
+      await page.setViewportSize({width,height:960});
+      assert.ok(await profit.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && el.getBoundingClientRect().right<=innerWidth+1));
+      if(process.env.PROFIT_QA_OUTPUT){
+        await mkdir(process.env.PROFIT_QA_OUTPUT,{recursive:true});
+        await profit.screenshot({path:path.join(process.env.PROFIT_QA_OUTPUT,name+'-'+width+'.png')});
+      }
+    }
+  };
+  await captureProfit('profit');
+  const recalculate=async changes=>{
+    await refreshProfit.click();
+    await answer({...statement,...changes});
+  };
+  await recalculate({payroll:28000000,profit:-850000,receipts:[{...statement.receipts[0],location:'<b>보관함</b>'},statement.receipts[1]]});
+  assert.match(await total.innerText(),/예상 손실\s*850,000원/);
+  await profit.locator('details summary').click();
+  assert.match(await profit.innerText(),/<b>보관함<\/b>/);
+  assert.equal(await profit.locator('details b').count(),0);
+  await recalculate({payroll:24500000,incentive:0,expenseCount:0,expenses:0,receipts:[],profit:0});
+  assert.match(await total.innerText(),/손익 균형\s*0원/);
+  for(const changes of [{payroll:null},{incentive:null},{salesCount:0,sales:0},{draftCount:1},
+    {expenses:null,expenseCount:null,receipts:[]}]){
+    await recalculate({...changes,profit:null});
+    assert.match(await total.innerText(),/계산 보류/);
+    assert.doesNotMatch(await profit.innerText(),/5,250,000원/);
+  }
+  assert.match(await profit.innerText(),/권한/);
+  assert.equal(await profit.locator('details').count(),0);
+  await recalculate({payroll:null,incentive:null,draftCount:2,profit:null});
+  await captureProfit('incomplete');
+  for(const bad of [{month:'2026-10-01'},{profit:1},{receipts:[]},{sales:Number.MAX_SAFE_INTEGER+1}]){
+    await recalculate(bad);
+    await profit.getByText(/불러오지 못했습니다/).waitFor();
+    assert.equal(await total.count(),0);
+  }
+  await refreshProfit.click();
+  await selectMonth('2025-12');
+  await answer(statement);
+  assert.equal(await total.count(),0);
+  await grant.locator('summary').click();
+  await click('장려금 조회');
+  await answer({revision:0});
+  await amount('결정액').fill('38000');
+  await page.evaluate(()=>window.denied='payroll_monthly_profit_review');
+  await openProfit();
+  await profit.getByText(/권한/).first().waitFor();
+  assert.equal(await total.count(),0);
+  assert.equal(await amount('결정액').inputValue(),'38,000');
+  assert.equal(await dirty(),true);
+  console.log('PASS monthly profit, incomplete sources, receipts, permissions, stale responses and draft preservation');
 } finally {
   await browser.close();
 }
