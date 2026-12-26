@@ -58,13 +58,15 @@ test('public privacy, account deletion, and visitor guidance remain reachable by
 
   const privacy = read('privacy.html');
   assert.match(privacy, /시행일: 2026년 10월 20일/);
+  assert.match(privacy, /변경 시행일: 2026년 12월 27일/);
+  assert.match(privacy, /클래스·상품 신청폼의 필수 항목은 이름, 연락처\(전화번호\), 신청한 클래스·상품명, 인원 또는 수량/);
   assert.match(privacy, /회사·기관명과 연락처는 선택 항목입니다/);
   assert.match(privacy, /홈페이지 문의폼과 이메일을 통해 수집합니다/);
   assert.doesNotMatch(privacy, /전화 또는 이메일|전화, 이메일/);
 
   const appPrivacy = read('employee-app-privacy.html');
   assert.match(appPrivacy, /전화번호, 입사일/, 'description of actual employee data processing must not be erased');
-  assert.match(read('thanks.html'), /입력하신 이메일로 회신드리겠습니다/);
+  assert.match(read('thanks.html'), /입력하신 연락처나 이메일로 회신드리겠습니다/);
 });
 
 test('terrarium and minhwa have independent inquiry dialogs', () => {
