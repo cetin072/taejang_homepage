@@ -53,6 +53,7 @@ export async function createERPDatabase({amountAdjustments=true,productAutomatio
   raw(payrollSchema.match(/create table if not exists public\.payroll_holidays \([\s\S]*?\);/)[0]);
   for(const holidays of rollover.match(/insert into public\.payroll_holidays[\s\S]*?;/g)) raw(holidays);
   raw(readFileSync('supabase/migrations/20261225120000_erp_sales_bill_document_month.sql','utf8'));
+  raw(readFileSync('supabase/migrations/20261225130000_erp_service_optional_contract.sql','utf8'));
   const sql=(statement,{actor=OPS,role='authenticated'}={})=>raw(`set role ${role};select set_config('request.jwt.claim.sub','${actor||''}',false);${statement}`).split(/\r?\n/).filter(s=>s!==actor).join('\n');
   const rpc=(fn,params={},{actor=OPS}={})=>{
    if(!/^erp_sales_[a-z0-9_]+$/.test(fn))throw new Error('fixture RPC outside ERP');

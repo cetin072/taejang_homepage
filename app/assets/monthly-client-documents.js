@@ -571,7 +571,7 @@
       const names=new Map(state.companies.map(company=>[company.id,company.name]));
       const won=amount=>Number(amount).toLocaleString('ko-KR')+'원';
       const labels={exists:'이미 등록됨',created:'등록함',no_party:'해당 회사 4차에서 거래처 등록·연결',
-        no_contract:'해당 회사 4차에서 용역 계약 등록',ambiguous_contract:'해당 회사 4차에서 겹치는 계약 확인',
+        ambiguous_contract:'해당 회사 4차에서 겹치는 계약 확인',
         zero:'청구 금액 없음',draft:'매출 초안 있음 · 4차에서 확인',mismatch:'기존 매출과 금액이 다름 · 4차에서 확인',
         link_changed:'이미 등록된 매출의 거래처 연결이 바뀜 · 4차에서 확인',ambiguous_sale:'기존 매출이 여러 건 있음 · 4차에서 확인'};
       const lines=rows=>rows.map(row=>(row.party_name || names.get(row.company_id) || row.company_id)+' '+won(row.total)+' · '+(labels[row.status] || '상태 확인 필요')).join('\n');
@@ -586,10 +586,10 @@
         return;
       }
       const candidates=ready.map(row=>row.candidate);
-      if(ready.some(row=>!row.party_name || !row.contract_title || !row.candidate))throw new Error('청구 대상 정보를 불러오지 못했습니다.');
+      if(ready.some(row=>!row.party_name || !row.candidate))throw new Error('청구 대상 정보를 불러오지 못했습니다.');
       const details=ready.map(row=>{
         const name=row.party_name+(row.business_number?' ('+row.business_number+')':'');
-        return name+' · '+row.contract_title+' · 합계 '+won(row.total)+' (공급가액 '+won(row.supply)+', 부가세 '+won(row.vat)+')';
+        return name+' · '+(row.contract_title || '계약 없이 청구')+' · 합계 '+won(row.total)+' (공급가액 '+won(row.supply)+', 부가세 '+won(row.vat)+')';
       }).join('\n');
       const skipped=lines(preview.filter(row=>row.status!=='ready'));
       const total=won(ready.reduce((sum,row)=>sum+Number(row.total),0));
@@ -625,8 +625,10 @@
       if(!party){display('거래처 연결');continue;}
       const contracts=masters.contracts.filter(c=>c.party_id===party.id);
       const monthly=contracts.map(c=>sales[c.id]).filter(Boolean);
+      const directSale=sales['party:'+party.id];
+      if(directSale)monthly.push(directSale);
       if(!monthly.length){
-        display(contracts.some(c=>c.status==='active'&&c.starts_on.slice(0,7)<=month&&c.ends_on.slice(0,7)>=month)?'매출 미등록':'계약 확인');
+        display('매출 미등록');
       }else if(monthly.length>1)display('매출 '+monthly.length+'건 확인');
       else if(monthly[0].status!=='confirmed')display('매출 확정 대기');
       else linked.push({sale:monthly[0].id,display});
