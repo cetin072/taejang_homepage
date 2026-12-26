@@ -899,6 +899,13 @@ async function browserPass(){
    await page.getByText('저장했습니다.').waitFor();await click('닫기');
    await mount(director);
    await filter('attention');await fits();
+   const guide=await page.locator('.td-review-guide').innerText();
+   assert.match(guide,/낮 12시.*문제·지연/);
+   assert.match(guide,/문제 보고 → 결정 요청 → 결과 검토 → 기타.*기한순/);
+   assert.equal(await page.locator('.td-row .td-detail strong').first().evaluate(e=>getComputedStyle(e).textDecorationLine),'underline');
+   await filter('issue');
+   assert.equal(await page.locator('.td-review-guide').count(),0);
+   await filter('attention');
    const teamFilter=page.getByLabel('담당 팀',{exact:true});
    await teamFilter.selectOption('office');
    assert.equal(await page.locator('.td-row').count(),0);

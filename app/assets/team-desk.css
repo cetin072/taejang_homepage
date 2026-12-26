@@ -257,6 +257,9 @@
  .td-director .td-tools h3{display:none}
  .td-director .td-tools select{margin-left:auto}
  .td-director .td-row{padding:9px 0}
+ .td-director .td-review-guide{font-size:.92rem;color:#41556d;line-height:1.55;word-break:keep-all}
+ .td-director .td-review-guide small{display:block;font-size:.87rem;margin-top:4px}
+ .td-director .td-review-guide~.td-row .td-detail strong{color:#174e9d;text-decoration:underline;text-underline-offset:2px}
  .td-director .td-detail strong{line-height:1.45}
  .td-director .td-detail:hover strong{text-decoration:underline;text-underline-offset:4px}
  .td-director .td-row .td-detail span{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}

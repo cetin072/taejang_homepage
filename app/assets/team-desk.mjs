@@ -737,7 +737,11 @@ export async function mountDesk(anchor){
   more.title='마감이 남은 업무와 최근 완료 건을 포함한 전체 처리 이력';
   toolbar.append(more);
   rows.setAttribute('aria-live','polite');
-  if(filter==='attention')rows.append(el('p','오늘 낮 12시부터 접수한 문제 보고와 모든 결정 대기·기한 초과 업무입니다. 제목을 누르면 상세 내역이 열립니다.','td-asof'));
+  if(filter==='attention'){
+   const guide=el('p','오늘 낮 12시부터 접수한 문제와 모든 결정 대기·기한 초과 업무입니다. 이전 문제는 ‘문제·지연’에서 확인하세요.','td-review-guide');
+   guide.append(el('small','문제 보고 → 결정 요청 → 결과 검토 → 기타 순으로, 각 그룹은 기한순입니다. 긴급도는 직접 판단하세요.'));
+   rows.append(guide);
+  }
   for(const task of subset.slice(0,5)){
    const row=el('div','','td-row');
    const tag=el('span',stages[task.stage],'td-tag');tag.dataset.stage=task.stage;
