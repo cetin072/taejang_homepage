@@ -139,8 +139,23 @@
     });
   }
 
+  function lifecycleRows(employees, month, today) {
+    const rows = [];
+    for (const employee of employees) {
+      const events = [];
+      const { hired_on, departed_on, employment_status } = employee;
+      for (const [label, date] of [['입사', hired_on], ['퇴사', departed_on]]) {
+        if (date?.slice(0, 7) === month) events.push(label + (date > today ? ' 예정 ' : ' ') + date);
+      }
+      if (!hired_on) events.push('입사일 누락');
+      if (employment_status === 'departed' && !departed_on) events.push('퇴사일 누락');
+      if (events.length) rows.push({ employee, events });
+    }
+    return rows;
+  }
+
   // The controller owns state and all RPCs. Views only build DOM and call its actions.
-  function create({ el, button, input, select, field, setAvatar, statusLabel, listState, selectEmployee, backToList, makeEmployeeForm, roleSummaryPanel, photoPicker, disabilityPanel, welfarePanel, sensitiveIdentityPanel, residentNumberPanel, insuranceDeductionPanel, nationalPensionAgeLabel, employmentInsuranceAgeLabel, requestLabel, requestSummary, saveEmployeeAppCheck, passwordResetPanel }) {
+  function create({ el, button, input, select, field, setAvatar, statusLabel, listState, loadLifecycleChecks, canCheckLifecycle, selectEmployee, backToList, makeEmployeeForm, roleSummaryPanel, photoPicker, disabilityPanel, welfarePanel, sensitiveIdentityPanel, residentNumberPanel, insuranceDeductionPanel, nationalPensionAgeLabel, employmentInsuranceAgeLabel, requestLabel, requestSummary, saveEmployeeAppCheck, passwordResetPanel }) {
     function avatar(employee, path, label = '업무용 사진') {
       const placeholder = el('span', employee.full_name?.slice(0, 1) || '직', 'employee-avatar employee-avatar-placeholder');
       if (!path) return placeholder;
@@ -163,6 +178,90 @@
         const row = el('div'); row.append(el('dt', label), el('dd', value ?? '—')); dl.append(row);
       });
       return dl;
+    }
+
+    function lifecyclePanel(employees, reviewIds) {
+      const panel = el('details', null, 'employee-lifecycle');
+      const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone:'Asia/Seoul' }).format(new Date());
+      const month = input('month', today().slice(0, 7));
+      const bar = el('div', null, 'employee-toolbar');
+      const output = el('div');
+      output.setAttribute('aria-live', 'polite');
+      let generation = 0;
+      function authorized() {
+        if (canCheckLifecycle()) return true;
+        panel.remove();
+        return false;
+      }
+      const query = button('조회', async () => {
+        if (!authorized()) return;
+        const selected = month.value;
+        const date = today();
+        if (!/^\d{4}-\d{2}$/.test(selected)) return output.replaceChildren(el('p','점검할 월을 선택하세요.'));
+        const rows = lifecycleRows(employees, selected, date);
+        if (!rows.length) return output.replaceChildren(el('p','해당 월 입·퇴사 및 날짜 누락 직원이 없습니다.'));
+        const version = ++generation;
+        query.disabled = true;
+        output.replaceChildren(el('p', '점검 중…'));
+        let checks, notice;
+        if (selected > date.slice(0,7)) notice = '예정 월 · 연차와 공제는 해당 월에 확인하세요.';
+        else {
+          try {
+            checks = await loadLifecycleChecks(selected);
+            notice = checks ? '월 마감 기준 ' + checks.staff_through : '급여 조회 권한 없음 · 연차·공제 미확인';
+          } catch {
+            notice = '월 마감 조회 실패 · 연차·공제 미확인. 조회를 다시 눌러 주세요.';
+          }
+        }
+        if (!panel.isConnected || !authorized() || generation !== version || month.value !== selected) return;
+        query.disabled = false;
+        const heading = el('p', selected + ' · ' + rows.length + '명 · ');
+        heading.append(el('span', notice));
+        output.replaceChildren(heading);
+        for (const {employee:e, events} of rows) {
+          const row = el('article', null, 'employee-lifecycle-row');
+          const open = button(e.full_name + ' (' + e.employee_id + ') 인사카드 열기', () => {
+            if (authorized()) selectEmployee(e.id);
+          }, true);
+          const dates = el('strong');
+          dates.append(...events.map(event => el('span',event)));
+          row.append(open, dates);
+          const account = accountState(e, reviewIds);
+          const attendance = e.attendance_required ? workShift(e) + ' · ' + (e.worksite_name || '근무지 미배정') : '근태 제외';
+          const accountLabel = account.label.replace(/^퇴사 · /, '');
+          row.append(el('p', '현재 · ' + [statusLabel(e.employment_status), accountLabel, attendance].join(' · ')));
+          const alerts = [];
+          if (account.review || (e.employment_status === 'active' && e.linked_profile?.account_status !== 'active')) alerts.push('앱 계정 확인');
+          if (e.departed_on && e.departed_on < date && e.employment_status !== 'departed') alerts.push('퇴사 처리·계정 확인');
+          if (e.attendance_required && e.employment_status === 'active' && (!e.worksite_name || workShift(e) === '근무반 미지정')) alerts.push('근무 배정 확인');
+          if (checks) {
+            const matches = person => person.employee_id === e.employee_id;
+            if (!e.hired_on || e.hired_on > checks.staff_through || (e.departed_on && e.departed_on < selected + '-01')) alerts.push('월 마감 범위 밖 · 연차·공제 직접 확인');
+            else {
+              if (checks.missing_leave.some(matches)) alerts.push('연차 미등록');
+              if (checks.monthly_holds?.some(matches)) alerts.push('월 만근·연차 확인');
+              if (checks.missing_deductions.some(matches)) alerts.push('공제 설정 공백');
+            }
+          }
+          if (e.departed_on?.slice(0,7) === selected || e.employment_status === 'departed') alerts.push('담당 업무·자료 인계 직접 확인');
+          if (alerts.length) {
+            const note = el('p', null, 'employee-protected-note');
+            note.append(...alerts.map(alert => el('span', alert)));
+            row.append(note);
+          }
+          output.append(row);
+        }
+      });
+      month.addEventListener('input', () => {
+        if (!authorized()) return;
+        generation++;
+        query.disabled = false;
+        output.replaceChildren();
+      });
+      bar.append(field('점검 월', month), query);
+      panel.append(el('summary','입·퇴사 점검'), bar,
+        el('p','전체 명단에서 선택한 월의 입·퇴사자와 날짜 누락 직원을 찾습니다. 계정·근무 배정은 현재 명단 기준입니다. 연차·공제는 월 마감에서 발견한 항목만 표시하며, 표시가 없어도 등록 완료를 뜻하지 않습니다.','help'), output);
+      return panel;
     }
 
     function employeeList(context) {
@@ -268,6 +367,7 @@
           section.append(notice);
         }
       }
+      if (context.access_level === 'operations_manager' && canCheckLifecycle?.()) section.append(lifecyclePanel(employees, reviewIds));
       const instructors = arr(context.external_instructors);
       if (instructors.length) {
         const group = el('details', null, 'employee-protected-note');
@@ -469,7 +569,7 @@
     }
     return { employeeList, employeeProfile };
   }
-  const api = { create, departmentIssue, departmentLabel, connectionReviewIds, accountState, filterEmployees, sortEmployees, orderedPositions, positionRanks, positionIssue };
+  const api = { create, lifecycleRows, departmentIssue, departmentLabel, connectionReviewIds, accountState, filterEmployees, sortEmployees, orderedPositions, positionRanks, positionIssue };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.TaejangEmployeeViews = api;
 })();

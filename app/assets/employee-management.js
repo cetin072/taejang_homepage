@@ -1628,10 +1628,30 @@
     load();
   }
 
+  async function loadLifecycleChecks(month) {
+    const owner = app();
+    const allowed = () => owner.can?.('payroll.manage') === true
+      && window.TaejangMenuAuthority?.allowed('payroll.manage', true) !== false;
+    if (!allowed()) return null;
+    const result = await owner.rpc('payroll_month_end_checks', { p_month: month + '-01' });
+    if (!allowed()) return null;
+    if (result?.month !== month + '-01' || !result.staff_through?.startsWith(month + '-')
+        || ![result.missing_leave, result.missing_deductions, result.monthly_holds].every(rows =>
+          Array.isArray(rows) && rows.every(row => row?.employee_id))) throw Error('MONTH_CHECK_FAILED');
+    return result;
+  }
+
   function getViews() {
     if (!window.TaejangEmployeeViews) throw new Error('직원관리 화면 파일을 불러오지 못했습니다. 새로고침해 주세요.');
+    const owner = app();
+    const uid = owner.getAccessContext?.()?.id;
+    const canCheckLifecycle = () => {
+      const access = owner.getAccessContext?.();
+      return owner === app() && uid && access?.id === uid && access.account_status === 'active'
+        && !access.role_simulation?.active && route() === 'operations_manager' && allowedRoute('employee.manage');
+    };
     return window.TaejangEmployeeViews.create({
-      el, button, input, select, field, setAvatar, statusLabel, listState,
+      el, button, input, select, field, setAvatar, statusLabel, listState, loadLifecycleChecks, canCheckLifecycle,
       selectEmployee: (id, section) => { selectedEmployeeId = id; renderEmployeeManagement(currentContext, section); },
       backToList: closeEmployeeProfile,
       makeEmployeeForm, roleSummaryPanel, photoPicker, disabilityPanel, welfarePanel, sensitiveIdentityPanel, residentNumberPanel, insuranceDeductionPanel, passwordResetPanel,
@@ -1815,6 +1835,9 @@
     // Payroll uses the same account name to identify the Google Play review account.
     const employees = context.employees.filter(employee => !/^\[PLAY-REVIEW\]/i.test(employee.full_name?.trim() || ''));
     return { ...context, employees };
+  }
+  for (const event of ['taejang-menu-authority-changed', 'taejang-capabilities-ready', 'taejang-capabilities-changed', 'taejang-app-ready']) {
+    document.addEventListener(event, () => main()?.querySelector('.employee-lifecycle input')?.dispatchEvent(new Event('input')));
   }
   document.addEventListener('taejang-menu-authority-changed', () => {
     if (main()?.querySelector('[data-employee-support-workspace]')) return;
