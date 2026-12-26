@@ -2,7 +2,26 @@ import {PGlite} from '@electric-sql/pglite';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
-import {priorityTasks} from '../app/assets/team-desk.mjs';
+import {directorReviewTasks,priorityTasks} from '../app/assets/team-desk.mjs';
+{
+ const today='2027-01-01',late='2026-12-31';
+ const issue=(id,at,due=today)=>({id,stage:'issue',due,last_event:{at}});
+ const tasks=[
+  issue('morning','2027-01-01T02:59:59.999Z'),
+  issue('noon','2027-01-01T03:00:00Z'),
+  issue('late issue','2027-01-01T14:59:59Z',late),
+  issue('tomorrow','2027-01-01T15:00:00Z'),
+  issue('yesterday','2026-12-31T08:00:00Z',late),
+  {id:'pending',stage:'decision',due:null},
+  {id:'late decision',stage:'decision',due:late},
+  {id:'due today',stage:'doing',due:today},
+  {id:'no deadline',stage:'doing',due:null},
+  ...['doing','new','review','closed','idea','declined'].map(stage=>({id:stage,stage,due:late}))
+ ];
+ const ids=seat=>directorReviewTasks({seat,tasks,today}).map(t=>t.id);
+ assert.deepEqual(ids('director'),['noon','late issue','yesterday','pending','late decision','doing','new','review']);
+ for(const seat of ['shipping','office','field'])assert.deepEqual(ids(seat),[]);
+}
 {
  const tasks=['new','doing','decision','issue','review','idea','closed','declined']
   .map(stage=>({id:stage,stage,due:'2027-01-11'}));
@@ -819,7 +838,9 @@ async function browserPass(){
       &&!await page.locator('.td-utilities').isVisible()){
      await page.getByRole('button',{name:'업무 도구'}).click();
     }
-    await (await active.count()?active:page).getByRole('button',{name,exact:true}).first().click();
+    // The director's create button includes a decorative CSS plus in its accessible name.
+    const label=name==='업무 등록'?/^＋?\s*업무 등록$/:name;
+    await (await active.count()?active:page).getByRole('button',{name:label,exact:true}).first().click();
    };
    const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&
      [...document.querySelectorAll('dialog[open]')].every(d=>d.scrollWidth<=d.clientWidth+1)));
@@ -862,6 +883,7 @@ async function browserPass(){
    await mount(shipping);
    assert.equal(await page.getByRole('button',{name:'경영분석'}).count(),0);
    assert.equal(await page.getByRole('button',{name:'전무 비서'}).count(),0);
+   assert.equal(await page.locator('[data-kind=attention]').count(),0);
    await fits();await click('업무 등록');
    assert.equal(await page.inputValue('[name=requires_review]'),'false');
    await page.fill('[name=title]','포장재 준비');
@@ -876,6 +898,15 @@ async function browserPass(){
    await page.fill('[name=note]','포장재 구매 승인 요청');await click('결정 요청');
    await page.getByText('저장했습니다.').waitFor();await click('닫기');
    await mount(director);
+   await filter('attention');await fits();
+   const teamFilter=page.getByLabel('담당 팀',{exact:true});
+   await teamFilter.selectOption('office');
+   assert.equal(await page.locator('.td-row').count(),0);
+   await teamFilter.selectOption('shipping');
+   assert.equal(await page.locator('.td-row').count(),1);
+   await click('포장재 준비 상세 보기');
+   await page.locator('dialog').getByRole('heading',{name:'포장재 준비',exact:true}).waitFor();
+   await click('닫기');await teamFilter.selectOption('all');
    await click('경영분석');await fits();
    await page.locator('.td-flow-link').filter({hasText:'전무 결정 대기'}).click();
    await page.locator('.td-report-row').filter({hasText:'포장재 준비'}).click();
@@ -893,6 +924,8 @@ async function browserPass(){
    await click('결정 전달');assert.equal(await page.inputValue('[name=note]'),'');
    await page.fill('[name=note]','구매 진행');await click('결정 전달');
    await page.getByText('저장했습니다.').waitFor();await click('닫기');
+   await filter('attention');
+   assert.equal(await page.locator('.td-row').count(),0);
    await mount(shipping);await page.getByText('구매 진행',{exact:true}).waitFor();
    await submitNote('문제 보고','주문 수량 변경');
    await mount(director);await filter('issue');
