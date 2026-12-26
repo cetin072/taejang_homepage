@@ -163,7 +163,7 @@ test('holiday and pre-06:00 states disable the single attendance action before G
   assert.match(card, /title = '출근 전입니다'/);
   assert.match(card, /오전 6시부터 출근할 수 있습니다/);
   assert.match(card, /holiday_work_assigned/);
-  assert.match(card, /휴일근무일입니다 · 회사에서 눌러주세요/);
+  assert.match(card, /오늘은 휴일 근무일입니다/);
   assert.match(card, /setTimeout\(\(\) => void refresh\(\), waitMs \+ 250\)/);
   assert.doesNotMatch(card, /오전 11시부터|11시부터 퇴근/);
 });

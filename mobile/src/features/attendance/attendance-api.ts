@@ -25,6 +25,8 @@ export type AttendanceToday = {
   field_work?: { site: string; clock_in: boolean; clock_out: boolean; clock_out_opens_at: string };
   is_workday?: boolean;
   holiday_work_assigned?: boolean;
+  public_holiday_name?: string | null;
+  company_day_off?: boolean;
   day_reason?: string | null;
   server_time?: string;
   work_schedule?: { configured: boolean; is_workday?: boolean; starts_at?: string; ends_at?: string; leave_portion?: string | null; working_minutes?: number };

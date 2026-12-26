@@ -6,7 +6,7 @@ import test from 'node:test';
 
 const ts = createRequire(new URL('../mobile/package.json', import.meta.url))('typescript');
 const jsx = (type, props) => ({ type, props });
-function load(path, modules) {
+function load(path, modules, timers = {}) {
   const exports = {};
   const code = ts.transpileModule(readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
@@ -15,7 +15,7 @@ function load(path, modules) {
     if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
     if (name in modules) return modules[name];
     throw new Error(`Unexpected dependency: ${name}`);
-  }, setTimeout, clearTimeout, AbortController });
+  }, setTimeout, clearTimeout, AbortController, ...timers });
   return exports;
 }
 function hooks() {
@@ -59,6 +59,7 @@ const native = {
   Alert: { alert: (_title, _message, buttons) => buttons.at(-1).onPress() },
 };
 async function attendance({
+  serverDay = {}, timers,
   required = false,
   mode = 'qa',
   isWorkday = true,
@@ -128,6 +129,7 @@ async function attendance({
       is_workday: isWorkday, day_reason: dayReason,
       clock_in_available: clockInAvailable, clock_in: recordedIn, clock_out: recordedOut,
       remote_work: remoteWork, field_work: fieldWork,
+      ...serverDay,
     } };
     if (name === 'get_attendance_workday_status') return { data: calendarDay };
     if (name === 'request_attendance_exception') {
@@ -163,7 +165,7 @@ async function attendance({
       AppState: { get currentState() { return active; }, addEventListener: (event, callback) => {
         if (event === 'change') appListeners.push(callback);
         else shadeListeners[event] = callback;
-        return { remove() {} };
+        return { remove() { if (event === 'change') appListeners.splice(appListeners.indexOf(callback), 1); } };
       } },
     },
     './attendance-api': api,
@@ -188,11 +190,17 @@ async function attendance({
     },
     '@/src/features/qa/qa-preview-state': previewState,
     '@/src/providers/platform-provider': { usePlatform: () => ({ client, session: { user: { id: 'worker' } } }) },
-  });
+  }, timers);
   const render = () => { h.begin(); return nodes(card.AttendanceCard({ mode, previewScenario })); };
   render();
-  for (const effect of h.effects.splice(0)) effect();
+  const cleanup = h.effects.splice(0).map(effect => effect());
   await settle();
+  if (timers) {
+    for (const remove of cleanup) remove?.();
+    render();
+    for (const effect of h.effects.splice(0)) effect();
+    await settle();
+  }
   return {
     animations, haptics, finishAnimation: (finished = true) => pendingAnimations.shift()?.(finished),
     reduceMotion(value) { motionListener(value); },
@@ -224,6 +232,42 @@ async function attendance({
   };
 }
 const mutations = fixture => fixture.calls.filter(call => !['get_my_attendance_today', 'get_attendance_workday_status'].includes(call.name));
+
+test('Korean midnight refreshes Dec 31 in foreground, or on resume if backgrounded', async () => {
+  for (const background of [false, true]) {
+    const serverDay = { work_date: '2026-12-31', server_time: '2026-12-31T14:59:59Z' };
+    const timers = [];
+    const fixture = await attendance({ mode: 'record', required: true, serverDay,
+      timers: { setTimeout: (callback, ms) => timers.push({ callback, ms }) } });
+    const midnight = timers.find(timer => timer.ms === 1250);
+    assert.ok(midnight);
+    if (background) await fixture.background();
+    const reads = fixture.calls.length;
+    Object.assign(serverDay, { work_date: '2027-01-01', server_time: '2026-12-31T15:00:00Z',
+      is_workday: false, public_holiday_name: '신정' });
+    midnight.callback();
+    await settle();
+    if (background) {
+      assert.equal(fixture.calls.length, reads);
+      await fixture.foreground();
+    }
+    assert.equal(fixture.calls.length, reads + 1);
+    const screen = fixture.render();
+    assert.ok(screen.includes('오늘은 신정입니다 🎉'));
+    assert.ok(screen.includes('공휴일로 출근하지 않습니다.'));
+    assert.equal(screen.find(node => node?.type === 'Pressable').props.disabled, true);
+    assert.equal(mutations(fixture).length, 0);
+  }
+});
+
+test('company closure and holiday work preserve server attendance and location requirements', async () => {
+  const closed = await attendance({ mode: 'record', required: true, isWorkday: false, serverDay: { company_day_off: true } });
+  assert.ok(closed.render().includes('오늘은 회사 휴무일입니다'));
+  assert.equal(closed.render().find(node => node?.type === 'Pressable').props.disabled, true);
+  const assigned = await attendance({ mode: 'record', required: true, serverDay: { holiday_work_assigned: true } });
+  assert.ok(assigned.render().includes('오늘은 휴일 근무일입니다\n회사에서 눌러주세요.'));
+  assert.equal(assigned.render().find(node => node?.type === 'Pressable').props.disabled, false);
+});
 
 test('QA required employee is disabled; stale eligibility is rechecked before any location/write', async () => {
   const blocked = await attendance({ required: true });

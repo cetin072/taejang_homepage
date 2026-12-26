@@ -93,6 +93,7 @@ export function AttendanceCard({
   } | null>(null);
   const attempts = useRef<Record<AttendanceEventType, number>>({ clock_in: 0, clock_out: 0 });
   const readSequence = useRef(0);
+  const lastWorkDate = useRef<string | null>(null);
   const hasConfirmationMessage = useRef(false);
   const operation = useRef(false);
   const confirmationOpen = useRef(false);
@@ -155,6 +156,13 @@ export function AttendanceCard({
       const blocker = checkLocation ? await getAttendanceLocationBlocker() : null;
       if (requestId !== readSequence.current) return null;
       diagnostics();
+      if (lastWorkDate.current && lastWorkDate.current !== next.work_date) {
+        attempts.current = { clock_in: 0, clock_out: 0 };
+        setExceptionTarget(null);
+        setLocationSettings(undefined);
+        setMessage('');
+      }
+      lastWorkDate.current = next.work_date;
       setClockInLocationBlocker(blocker);
       if (hasConfirmationMessage.current) {
         hasConfirmationMessage.current = false;
@@ -237,6 +245,18 @@ export function AttendanceCard({
       focus?.remove();
     };
   }, [mode, refresh]);
+
+  useEffect(() => {
+    if (mode === 'qa' || (mode === 'preview' && previewScenario !== 'today') || !today?.server_time) return;
+    // The server's Korean work date and clock stay independent of device timezone and clock skew.
+    const midnight = Date.parse(today.work_date + 'T00:00:00+09:00') + 86_400_000;
+    const waitMs = midnight - Date.parse(today.server_time);
+    if (!Number.isFinite(waitMs) || waitMs <= 0 || waitMs > 86_400_000) return;
+    const timer = setTimeout(() => {
+      if (AppState.currentState === 'active') void refresh();
+    }, waitMs + 250);
+    return () => clearTimeout(timer);
+  }, [mode, previewScenario, today?.work_date, today?.server_time, refresh]);
 
   useEffect(() => {
     if (
@@ -619,6 +639,12 @@ export function AttendanceCard({
       && today.work_schedule.leave_portion === 'full') {
       title = '오늘은 연차입니다';
       subtitle = '';
+    } else if (today.company_day_off) {
+      title = '오늘은 회사 휴무일입니다';
+      subtitle = '';
+    } else if (today.public_holiday_name) {
+      title = `오늘은 ${today.public_holiday_name}입니다 🎉`;
+      subtitle = '공휴일로 출근하지 않습니다.';
     } else {
       title = '오늘은 출근일이 아닙니다';
       subtitle = today.day_reason || '휴일입니다';
@@ -629,12 +655,15 @@ export function AttendanceCard({
     subtitle = today.field_work?.clock_in ? formatTime(today.clock_in_available_at) + '부터 현장 출근할 수 있습니다' : '오전 6시부터 출근할 수 있습니다';
   } else if (today?.remote_work) {
     subtitle = '재택근무 출근을 기록해 주세요.';
-  } else if (today?.holiday_work_assigned) {
-    subtitle = '휴일근무일입니다 · 회사에서 눌러주세요';
   }
 
   if (!qaMode && action && today?.field_work?.[action]) {
     subtitle = `현장근무 · ${today.field_work.site}`;
+  }
+
+  if (!qaMode && today?.is_workday && today.holiday_work_assigned && !clockedIn && !pending && !invalidated
+    && today.attendance_required !== false) {
+    subtitle = `오늘은 휴일 근무일입니다\n${subtitle}`;
   }
 
   const clockInNeedsLocation = mode === 'record' && action === 'clock_in'
