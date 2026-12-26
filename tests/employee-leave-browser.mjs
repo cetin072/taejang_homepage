@@ -9,6 +9,11 @@ for(const width of [320,390,786,1440]){
  await page.goto('http://localhost/leave-qa');
  await page.evaluate(()=>{
   const e={id:'employee',name:'검수 직원',employee_id:'TEST-001',full_name:'검수 직원',employment_status:'active',hired_on:'2020-01-01',departed_on:null,position_id:'ops',position_name:'운영총괄',balance:null,terms:[]};const ctx={roster_version:1,positions:[{id:'ops',name:'운영총괄',code:'operations_manager',sort_order:1},{id:'worker',name:'일반직원',code:'general_worker',sort_order:99}],server_today:'2026-11-01',can_initialize:true,can_adjust:true,can_manage_work_terms:true,can_review:true,employees:[e,{...e,id:'second',name:'둘째 직원',full_name:'둘째 직원',employee_id:'TEST-002',position_id:'worker',position_name:'일반직원'},{...e,id:'retired',name:'퇴직 검수',employee_id:'TEST-003',employment_status:'departed',departed_on:'2026-10-30'}],requests:[{id:'retired-request',employee_uuid:'retired',employee_name:'퇴직 검수',work_date:'2026-10-20',portion:'full',units:1,status:'pending'},{id:'request',employee_uuid:'employee',employee_name:'검수 직원',work_date:'2026-11-10',portion:'full',units:1,status:'pending'},{id:'request2',employee_uuid:'second',employee_name:'둘째 직원',work_date:'2026-11-11',portion:'first_half',units:0.5,status:'pending'}],change_requests:[{id:'change',employee_uuid:'employee',request_id:'approved-original',employee_name:'검수 직원',original_work_date:'2026-11-15',original_portion:'full',action:'amend',new_work_date:'2026-11-16',new_portion:'first_half',reason:'',status:'pending'}],ledger:[],days_off:[],locations:[{id:'office',name:'본사'}]};
+  ctx.ledger=[
+   {created_at:'2026-12-31T15:05:00Z',entry_key:'month:2027-01-01',note:'전월 만근 확인 대기',delta:0},
+   {created_at:'2027-02-03T04:00:00Z',entry_key:'grant:2027-01-01',note:'전월 만근',delta:1},
+   {created_at:'2026-12-31T14:59:59Z',note:'잔여 조정',delta:-1}
+  ];
   window.fixtureLeaveContext=ctx;window.calls=[];window.failNext=false;window.conflictNext=false;window.rosterMissing=false;
   window.TaejangMenuAuthority={allowed:(_key,legacy)=>legacy};window.TaejangApp={can:()=>true,rpc:async(name,args)=>{
    window.calls.push({name,args});if(window.failNext){window.failNext=false;throw Error('NETWORK');}
@@ -22,7 +27,7 @@ for(const width of [320,390,786,1440]){
    if(name==='admin_change_employee_leave'){const r=ctx.requests.find(r=>r.id===args.p_request_id);r.work_date=args.p_new_work_date||r.work_date;r.status=args.p_action==='cancel'?'cancelled':'approved';return {ok:true};}
    if(name==='review_employee_leave'){const r=ctx.requests.find(r=>r.id===args.p_request_id);r.status=args.p_decision;r.decision_note=args.p_note;return {ok:true};}
    if(name==='save_employee_work_terms'){if(window.conflictNext){window.conflictNext=false;throw Error('ATTENDANCE_CONFLICT');}ctx.employees.find(e=>e.id===args.p_employee_uuid).terms.unshift({id:'saved-term',...args.p_values});return {ok:true};}
-   if(name==='initialize_employee_leave'){ctx.employees.find(e=>e.id===args.p_employee_uuid).balance={accrued:args.p_accrued,remaining:args.p_remaining,reserved:0,available:args.p_remaining};return {ok:true};}
+   if(name==='initialize_employee_leave'){ctx.employees.find(e=>e.id===args.p_employee_uuid).balance={year:2026,monthly_hold_count:1,accrued:args.p_accrued,remaining:args.p_remaining,reserved:0,available:args.p_remaining};return {ok:true};}
    return {ok:true};
   }};
  });
@@ -74,10 +79,18 @@ for(const width of [320,390,786,1440]){
  assert.equal(await page.getByLabel('기타 입력 근거',{exact:true}).isVisible(),false,'no free typing for a predefined reason');
  fs.mkdirSync('leave-admin-qa-artifacts',{recursive:true});await page.getByRole('button',{name:'최초 연차 등록',exact:true}).locator('..').screenshot({path:`leave-admin-qa-artifacts/initial-leave-${width}.png`});
  await page.getByLabel('지금까지 발생한 연차').fill('10');await page.getByLabel('현재 남은 연차').fill('7');await page.getByLabel('입력 근거',{exact:true}).selectOption('other');await page.getByLabel('기타 입력 근거',{exact:true}).fill('기존 수기대장 확인');
- await page.getByLabel('매월 1일 1개 발생 대상 확인').check();
+ await page.getByLabel('전월 만근 시 매월 1일 연차 1개 발생 대상 확인').check();
  await page.evaluate(()=>{window.failNext=true;});await page.getByRole('button',{name:'최초 연차 등록',exact:true}).click();
  await page.getByText('저장하지 못했습니다.',{exact:false}).waitFor();assert.equal(await page.getByLabel('현재 남은 연차').inputValue(),'7');assert.equal(await page.getByLabel('입력 근거',{exact:true}).inputValue(),'other');assert.equal(await page.getByLabel('기타 입력 근거',{exact:true}).inputValue(),'기존 수기대장 확인');
  await page.getByRole('button',{name:'최초 연차 등록',exact:true}).click();await page.getByText('발생 10개 · 남은 7개',{exact:false}).waitFor();
+ await page.getByText(/2026년 기준 · 매년 1월 1일에 전년도 미사용 연차는 이월되지 않습니다/).waitFor();
+ await page.getByText(/연차 발생 확인 필요 1건/).waitFor();
+ const history=page.getByText('연차 발생·사용·조정 이력',{exact:true});
+ await history.click();
+ for(const row of ['2027-01-01 기록 · 2027-01 적용분 · 전월 만근 확인 대기 · 0개','2027-02-03 기록 · 2027-01 적용분 · 전월 만근 · +1개','2026-12-31 기록 · 잔여 조정 · -1개']){
+   await page.getByText(row,{exact:true}).waitFor();
+ }
+ await history.click();
  const saved=await page.evaluate(()=>window.calls.find(c=>c.name==='initialize_employee_leave'));assert.equal(saved.args.p_accrued,10);assert.equal(saved.args.p_remaining,7);assert.equal(saved.args.p_monthly_enabled,true);assert.equal(saved.args.p_reason,'기존 수기대장 확인');
  // These small forms share a row on desktop, without changing their free-text contracts.
  await page.getByText('잔여 연차 조정',{exact:true}).click();

@@ -110,16 +110,19 @@
   .pme-draft td summary { min-width:0; min-height:44px; padding:10px 7px; }
 }
 
-.pme-overview:not([hidden]) { display:grid; min-width:0; gap:14px; padding:18px; background:white; border:1px solid var(--pme-border); border-radius:16px; }
+:is(.pme-overview,.pme-checks):not([hidden]) { display:grid; min-width:0; gap:14px; padding:18px; background:white; border:1px solid var(--pme-border); border-radius:16px; }
 .pme-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
 .pme-metrics div { display:grid; gap:4px; color:#486051; font-size:.9rem; }
 .pme-metrics strong { color:#18382c; font-size:clamp(1rem,1.6vw,1.35rem); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .pme-metrics div:last-child strong { color:var(--pme-green); }
 .pme-overview .pme-actions { align-items:center; justify-content:space-between; padding-top:12px; border-top:1px solid var(--pme-border); }
 .pme-overview details { min-width:0; }
-.pme-overview summary { cursor:pointer; padding:8px 0; color:var(--pme-green); font-weight:600; }
+:is(.pme-overview,.pme-checks) summary { cursor:pointer; padding:8px 0; color:var(--pme-green); font-weight:600; }
+.pme-checks .pme-actions { align-items:center; justify-content:space-between; }
+.pme-checks details p { margin:0 0 8px; overflow-wrap:anywhere; }
+.pme-checks a { color:var(--pme-green); text-decoration:underline; }
 @media(max-width:850px) { .pme-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-@media(max-width:500px) { .pme-overview .button { width:100%; } }
+@media(max-width:500px) { :is(.pme-overview,.pme-checks) .button { width:100%; } }
 
 @media screen {
   .payroll-month-end .pme-import { padding:14px; border:1px dashed #aabdd6; border-radius:10px; background:#f5f8fd; align-items:center; gap:12px; }

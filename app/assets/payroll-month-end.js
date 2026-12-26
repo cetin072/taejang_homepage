@@ -194,14 +194,68 @@
     const body = build('section', null, 'pme-body');
     const overview = build('section',null,'pme-overview');
     overview.hidden = true;
-    root.replaceChildren(heading,...(manage ? [overview] : []),nav,notice,body);
+    const checks = build('section',null,'pme-checks');
+    checks.hidden = true;
+    checks.setAttribute('aria-label','월 마감 누락 점검');
+    checks.setAttribute('aria-live','polite');
+    let checkVersion = 0;
+    root.replaceChildren(heading,...(manage ? [overview,checks] : []),nav,notice,body);
     monthInput.addEventListener('input', () => {
       const requiresLoad = monthInput.value !== month;
       body.inert = requiresLoad;
       nav.inert = requiresLoad;
       overview.hidden = requiresLoad || !nav.children.length;
+      checks.hidden = overview.hidden;
       message(requiresLoad ? '선택한 급여월의 자료를 보려면 조회를 눌러 주세요.' : '');
     });
+
+    async function checkMonth() {
+      const version = ++checkVersion;
+      const first = month + '-01';
+      checks.hidden = false;
+      checks.replaceChildren(build('span',monthText(month)+' 마감 누락 점검 중…'));
+      const current = () => version === checkVersion && activeRoot === root && checks.isConnected;
+      const retry = button('다시 점검',checkMonth,true);
+      try {
+        const result = await rpc('payroll_month_end_checks',{p_month:first});
+        if (!current()) return;
+        const groups = [
+          ['근태 미확정',result.unconfirmed_dates,'attendance.view','출근부'],
+          ['연차 미등록',result.missing_leave,'leave.manage','연차 관리'],
+          ['다음 달 연차 발생 재검토',result.monthly_holds,'leave.manage','연차 관리'],
+          ['보험 공제 미설정',result.missing_deductions,'employee.manage','직원 관리']
+        ];
+        if (result.month !== first || groups.some(([,items]) => !Array.isArray(items))
+          || [result.through,result.staff_through].some(day => day !== null && !day?.startsWith(month+'-'))) throw Error();
+        const missing = groups.filter(([,items]) => items.length);
+        const status = !result.staff_through ? '점검 대상일 없음' : missing.length ? missing.length+'개 항목 확인 필요' : '누락 없음';
+        const heading = build('div',null,'pme-actions');
+        heading.append(build('strong',monthText(month)+' 마감 점검 · '+status),retry);
+        checks.replaceChildren(heading);
+        if (result.staff_through) checks.append(build('span',
+          (result.through ? '근태 '+result.through+'까지' : '근태 점검 대상일 없음')+' · 인사 '+result.staff_through+'까지','pme-help'));
+        for (const [label,items,key,destination] of missing) {
+          const dates = key === 'attendance.view';
+          const detail = build('details');
+          detail.append(build('summary',label+' '+items.length+(dates?'일':'명')));
+          if (items === result.monthly_holds) detail.append(build('p','만근 확인이 보류됐거나 근태 변경 후 연차 발생 내역이 맞지 않습니다.','pme-help'));
+          detail.append(build('p',items.map(item => dates ? Number(item.slice(-2))+'일' : item.name+' ('+item.employee_id+')').join(', ')));
+          const registry = window.TaejangPlatformNavigationRegistry;
+          const app = window.TaejangApp;
+          const allowed = registry?.roleAllows(registry.byKey(key),app?.getRoute?.(),app);
+          if (window.TaejangMenuAuthority?.allowed(key,allowed) ?? allowed) {
+            const link = build('a',destination+' 열기 (새 탭)');
+            link.href = '?view='+key;
+            link.target = '_blank';
+            link.rel = 'noopener';
+            detail.append(link);
+          }
+          checks.append(detail);
+        }
+      } catch {
+        if (current()) checks.replaceChildren(build('span',monthText(month)+' 마감 점검을 불러오지 못했습니다.'),retry);
+      }
+    }
 
     function message(text, error = false) {
       notice.textContent = text;
@@ -260,6 +314,7 @@
         monthInput.value = month;
         body.inert = nav.inert = false;
         overview.hidden = false;
+        checks.hidden = false;
         message('');
         return;
       }
@@ -292,6 +347,7 @@
         dirty = false;
         message('');
         render();
+        if (manage) void checkMonth();
       });
     }
 
