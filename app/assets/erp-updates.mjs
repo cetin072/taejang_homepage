@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261226-payroll-year', date:'2026-12-26', title:'급여 연도별 기준 대조', roles:['operations_manager'],
+    summary:'급여 관리에서 평일 휴일 차이, 1월 1일 기준 시급, 부담기초액과 월별 보험료율을 한 번에 확인할 수 있습니다.',
+    menu:'payroll.manage', menuLabel:'급여 관리', action:'급여월을 조회한 뒤 ‘연도별 기준 대조’를 펼치세요. 표시된 차이와 미등록 항목은 원본에서 확인하세요.'
+  },
+  {
     key:'20261226-payroll-incentive', date:'2026-12-26', title:'고용장려금 대조와 증빙 초안', roles:['operations_manager'],
     summary:'급여 관리에서 관리월별 신청액·결정액·누적 입금액의 차이를 확인하고 한 달분 확정 급여와 근태 자료를 엑셀로 받을 수 있습니다.',
     menu:'payroll.manage', menuLabel:'급여 관리', action:'미확인 금액은 비워 두세요. 지급 대상과 장려금액은 직접 확인하세요.'

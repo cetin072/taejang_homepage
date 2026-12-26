@@ -156,6 +156,59 @@
     return prior ? core.parsePriorTaxLedger(parsed.sheets,month) : core.parseTaxLedger(parsed.sheets,month,waiting);
   }
 
+  function annualCards(year,data) {
+    const {attendanceCount,paidCount,calendarDiffs,baseAllowed,hourlyCount,minimumWage,belowCount,rates} = data;
+    const baseAmount = baseAllowed === true ? data.baseAmount : null;
+    const count = n => Number.isSafeInteger(n) && n >= 0;
+    if (data.year !== year || typeof baseAllowed !== 'boolean' || ![attendanceCount,paidCount,hourlyCount].every(count)
+        || !Array.isArray(calendarDiffs) || !Array.isArray(rates) || rates.length !== 4
+        || ![baseAmount,minimumWage].every(n => n === null || (count(n) && n > 0))
+        || (belowCount !== null && (!count(belowCount) || belowCount > hourlyCount))) throw Error();
+    const cards = build('div',null,'pme-year-grid');
+    function card(title,warning,help) {
+      const box = build('div');
+      box.append(build('strong',title));
+      if (warning) box.append(build('strong',warning,'pme-year-warning'));
+      box.append(build('span',help,'pme-help'));
+      cards.append(box);
+      return box;
+    }
+    const calendar = card('평일 휴일 · 근태 '+attendanceCount+'일 / 급여 유급 '+paidCount+'일',
+      calendarDiffs.length ? '서로 다르게 등록된 날짜 '+calendarDiffs.length+'건' : !attendanceCount ? '등록 내역 없음' : '',
+      '주말과 명칭은 제외합니다. 회사 지정 휴무 등 예외를 근태·급여 달력에서 확인하세요.');
+    for (const row of calendarDiffs) {
+      if (!row.date.startsWith(year+'-') || (row.attendance === null) === (row.payroll === null)
+          || typeof (row.attendance ?? row.payroll) !== 'string') throw Error();
+      calendar.append(build('span',row.date.slice(5)+' '+(row.attendance ?? row.payroll)
+        +(row.attendance === null ? ' · 급여에만 등록' : ' · 근태에만 등록')));
+    }
+    card('부담기초액'+(baseAmount ? ' · '+money(baseAmount) : ''),
+      !baseAllowed ? '월간 서류 조회 권한 필요' : baseAmount ? '' : '연도별 금액 미등록',
+      !baseAllowed ? '월간 용역 서류 담당자에게 금액 확인을 요청하세요.'
+        : baseAmount ? '월간 용역 서류에 적용할 금액을 계약 기준과 대조하세요.'
+        : '월간 용역 서류 담당자에게 '+year+'년 계약 기준 확인과 금액 등록을 요청하세요.');
+    card('기준 시급'+(minimumWage ? ' · '+money(minimumWage) : ''),
+      !hourlyCount ? '대상 없음' : !minimumWage || belowCount === null ? '비교 불가' : belowCount ? '기준 미만 '+belowCount+'명' : '',
+      '현재 재직자 중 1월 1일 시급 적용 '+hourlyCount+'명. '+(hourlyCount && minimumWage && belowCount===0 ? '기준 미만 0명. ' : '')+'직원 관리에서 급여 조건을 확인하세요.');
+    const insurance = card('근로자 보험료율', '', '매월 1일 기준입니다. 확인이 필요한 달은 급여 담당자에게 요율 등록 상태를 문의하세요.');
+    const percent = new Intl.NumberFormat('ko-KR',{style:'percent',maximumFractionDigits:6});
+    for (const [code,title] of [['national_pension','국민연금'],['health_insurance','건강보험'],
+      ['long_term_care','장기요양 (건강보험료 대비)'],['employment_insurance','고용보험']]) {
+      const {months} = rates.find(row=>row.code === code);
+      if (!Array.isArray(months) || months.length !== 12) throw Error();
+      for (let start=0,end;start<12;start=end) {
+        const rate = months[start];
+        if (rate !== null && !(Number.isFinite(rate) && rate > 0 && rate <= 1)) throw Error();
+        end = start+1;
+        while (end<12 && months[end]===rate) end++;
+        const period = start+1 === end ? end+'월' : (start+1)+'~'+end+'월';
+        insurance.append(build('span',title+' · '+period+' '+(rate === null ? '확인 필요' : percent.format(rate)),
+          rate === null ? 'pme-year-warning' : ''));
+      }
+    }
+    return cards;
+  }
+
   function mount(root, {rpc, manage, month = today().slice(0,7)}) {
     activeRoot = root;
     dirty = false;
@@ -205,7 +258,9 @@
     let checkVersion = 0;
     const incentive = build('details',null,'pme-incentive');
     incentive.hidden = true;
-    root.replaceChildren(heading,...(manage ? [overview,checks,incentive] : []),nav,notice,body);
+    const annual = build('details',null,'pme-annual');
+    annual.hidden = true;
+    root.replaceChildren(heading,...(manage ? [overview,checks,incentive,annual] : []),nav,notice,body);
     monthInput.addEventListener('input', () => {
       const requiresLoad = monthInput.value !== month;
       body.inert = requiresLoad;
@@ -213,15 +268,50 @@
       overview.hidden = requiresLoad || !nav.children.length;
       checks.hidden = overview.hidden;
       incentive.hidden = overview.hidden;
+      annual.hidden = overview.hidden;
       message(requiresLoad ? '선택한 급여월의 자료를 보려면 조회를 눌러 주세요.' : '');
     });
 
-    function prepareIncentive() {
-      const selected = month;
-      const current = () => activeRoot === root && root.isConnected && month === selected &&
+    function currentManager(selected) {
+      return activeRoot === root && root.isConnected && month === selected &&
         monthInput.value === selected && window.TaejangApp === owner && owner?.getRoute?.() === 'operations_manager' &&
         owner.can?.('payroll.manage') && owner.getAccessContext?.()?.id === actor &&
         !owner.getAccessContext?.()?.role_simulation?.active && window.TaejangMenuAuthority?.allowed('payroll.manage',true) !== false;
+    }
+
+    function prepareAnnual() {
+      const selected = month;
+      const year = Number(selected.slice(0,4));
+      const result = build('div');
+      result.setAttribute('aria-live','polite');
+      const retry = button('기준 다시 조회',read,true);
+      const heading = build('div',null,'pme-actions');
+      heading.append(build('span','조회 전용 · 급여와 설정은 바뀌지 않습니다.','pme-help'),retry);
+      annual.open = false;
+      annual.hidden = false;
+      annual.replaceChildren(build('summary','연도별 기준 대조 · '+year+'년'),heading,result);
+      annual.ontoggle = () => { if (annual.open && !result.hasChildNodes()) void read(); };
+      async function read() {
+        const current = () => result.isConnected && currentManager(selected);
+        if (!current()) return;
+        retry.disabled = true;
+        result.replaceChildren(build('span','기준 조회 중…'));
+        try {
+          const data = await rpc('payroll_annual_reference_review',{p_year:year});
+          if (current()) result.replaceChildren(annualCards(year,data));
+        } catch (error) {
+          if (error?.code==='42501' && current()) return clearSensitive();
+          if (current()) result.replaceChildren(build('p','기준을 불러오지 못했습니다. ‘기준 다시 조회’를 눌러 주세요.'));
+        } finally {
+          retry.disabled = false;
+          if (!current()) result.replaceChildren(build('p','급여월 선택이 바뀌었습니다. ‘기준 다시 조회’를 눌러 주세요.'));
+        }
+      }
+    }
+
+    function prepareIncentive() {
+      const selected = month;
+      const current = () => currentManager(selected);
       const status = build('p','','pme-help');
       status.setAttribute('role','status');
       const form = build('div',null,'pme-incentive-form');
@@ -444,6 +534,7 @@
         overview.hidden = false;
         checks.hidden = false;
         incentive.hidden = false;
+        annual.hidden = false;
         message('');
         return;
       }
@@ -476,7 +567,7 @@
         dirty = false;
         message('');
         render();
-        if (manage) { prepareIncentive(); void checkMonth(); }
+        if (manage) { prepareIncentive(); prepareAnnual(); void checkMonth(); }
       });
     }
 
