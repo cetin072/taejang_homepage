@@ -58,6 +58,10 @@ jobs:
         if: steps.scope.outputs.db == 'true' || steps.scope.outputs.parent_crm == 'true' || steps.scope.outputs.updates == 'true'
         run: npm ci
 
+      - name: Verify annual leave and monthly attendance grants in PGlite
+        if: steps.scope.outputs.db == 'true'
+        run: node --test tests/employee-leave-calendar-year.test.mjs
+
       - name: Verify ERP update center receipts and actions
         if: steps.scope.outputs.updates == 'true'
         run: CHROME_PATH=$(command -v google-chrome) node tests/erp-update-center-browser.mjs

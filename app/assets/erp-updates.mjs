@@ -4,6 +4,16 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261226-leave-calendar-year', date:'2026-12-26', title:'연차 잔여와 전월 만근 확인', roles:['operations_manager','promotion_lead'],
+    summary:'2027년부터 매년 1월 1일에 전년도 미사용 연차는 이월되지 않습니다. 전월 만근이 확인되면 다음 달 1일 기준으로 연차 1일이 발생합니다. 유급휴가는 출근으로 인정하고, 근태가 미확정이면 부여를 보류합니다.',
+    menu:'leave.manage', menuLabel:'연차 관리', action:'발생이 보류된 직원은 전월 근태를 확인하고 확정 후 연차 이력에서 적용 월과 발생 일수를 확인하세요.'
+  },
+  {
+    key:'20261226-payroll-month-checks', date:'2026-12-26', title:'급여 월 마감 누락 자동 점검', roles:['operations_manager'],
+    summary:'급여월을 조회하면 근태 미확정일, 연차 미등록, 다음 달 연차 발생 확인 대상, 보험 공제 설정 누락을 보여 줍니다.',
+    menu:'payroll.manage', menuLabel:'급여 관리', action:'마감 전에 각 항목을 펼쳐 원본 화면에서 확인하고, 수정 후 ‘다시 점검’을 누르세요.'
+  },
+  {
     key:'20261226-monthly-billing', date:'2026-12-26', title:'월간 서류 확정액으로 청구 만들기', roles:['operations_manager'],
     summary:'확정한 월의 ‘회사별 발송·수금 현황’에서 ‘이번 달 청구 만들기’를 누르면, 확인 창에 표시된 거래처·용역 계약·금액으로 매출이 확정 등록됩니다. 이미 등록한 매출은 다시 만들지 않습니다. 4차에서 공휴일을 반영한 세금계산서 발급 기한도 확인할 수 있습니다.',
     menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류', action:'해당 회사의 4차에서 사업자번호가 있는 거래처를 연결하고 유효한 용역 계약을 등록하세요. 확정 전에 거래처와 금액을 검토하세요. 세금계산서는 홈택스에서 직접 발급하고 4차에서 발급일을 기록하세요.'
