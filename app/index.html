@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="assets/dashboard-accent-theme.css" data-dashboard-accent-theme>
   <link rel="stylesheet" href="assets/team-desk.css" id="tdesk-style">
   <link rel="stylesheet" href="assets/logistics.css" data-logistics-style="1">
+  <link rel="stylesheet" href="assets/erp-manual.css">
 </head>
 <body>
   <main class="staff-shell">
@@ -35,12 +36,25 @@
         <header class="app-topbar">
           <button id="sidebar-toggle" class="icon-button" type="button" aria-label="메뉴 열기" aria-controls="app-sidebar" aria-expanded="false">☰</button>
           <div><p id="desktop-role-label" class="eyebrow"></p><h1 id="desktop-page-title">업무 대시보드</h1><span id="menu-loading-status" class="help" role="status"></span></div>
-          <div class="app-user-actions"><span id="desktop-user-label" class="app-user-label"></span><span id="desktop-remote-work"></span><button id="desktop-logout-button" class="button button-quiet" type="button">로그아웃</button></div>
+          <div class="app-user-actions"><span id="desktop-user-label" class="app-user-label"></span><span id="desktop-remote-work"></span>
+            <button type="button" id="erp-manual-open" class="button" aria-haspopup="dialog" aria-controls="erp-manual">업무 매뉴얼</button>
+            <button id="desktop-logout-button" class="button button-quiet" type="button">로그아웃</button>
+          </div>
         </header>
         <p id="app-status-message" class="message" role="status" aria-live="polite" hidden></p>
         <main id="dashboard-main" class="dashboard-main" tabindex="-1" aria-live="polite"></main>
       </div>
     </section>
+
+    <dialog id="erp-manual" aria-labelledby="erp-manual-title">
+      <div class="manual-header">
+        <h2 id="erp-manual-title">업무 매뉴얼</h2>
+        <form method="dialog"><button type="submit" class="button button-quiet">닫기</button></form>
+        <input type="search" id="erp-manual-search" aria-label="업무 매뉴얼 검색" placeholder="메뉴 이름이나 할 일 검색" autocomplete="off" autofocus>
+        <span id="erp-manual-status" role="status"></span>
+      </div>
+      <div id="erp-manual-results"></div>
+    </dialog>
 
     <section id="loading-panel" class="panel state-panel" aria-live="polite">
       <h1>업무 화면을 확인하고 있습니다</h1>

@@ -1,0 +1,46 @@
+#desktop-app-shell .app-topbar .app-user-actions { flex-wrap:wrap; justify-content:flex-end; }
+#desktop-app-shell #erp-manual-open {
+  background:var(--erp-accent-soft,#e6f3ef); color:var(--brand-dark,#16483f);
+  padding:8px 12px; white-space:nowrap; min-height:44px; border:1px solid currentColor;
+}
+#desktop-app-shell #erp-manual-open:hover { text-decoration:underline; }
+@media(max-width:900px) {
+  #desktop-app-shell #erp-manual-open { font-size:.85rem; padding:6px; }
+}
+#erp-manual {
+  box-sizing:border-box; width:min(620px,calc(100vw - 24px)); max-width:none;
+  max-height:88vh; max-height:88dvh; border:0; padding:0; border-radius:16px;
+  color:#172b42; background:#fff; line-height:1.6; word-break:keep-all; overflow-wrap:anywhere;
+}
+#erp-manual[open] { display:flex; flex-direction:column; }
+#erp-manual::backdrop { background:rgba(15,30,45,.5); }
+#erp-manual .manual-header {
+  display:grid; grid-template-columns:1fr auto; align-items:center; gap:8px;
+  padding:16px 20px 10px; background:#f3f7fa; border-bottom:1px solid #dbe4ed;
+}
+#erp-manual h2 { margin:0; font-size:1.25rem; }
+#erp-manual form { margin:0; }
+#erp-manual-search, #erp-manual-status { grid-column:1/-1; }
+#erp-manual-search {
+  min-height:44px; width:100%; min-width:0; padding:8px 12px; font:inherit;
+  color:inherit; background:white; border:1px solid #8799aa; border-radius:8px;
+}
+#erp-manual-status { font-size:.88rem; color:#42546a; }
+#erp-manual-results { overflow:auto; padding:0 20px; overscroll-behavior:contain; }
+#erp-manual details + details { border-top:1px solid #dbe4ed; }
+#erp-manual details[open] { padding-bottom:16px; }
+#erp-manual summary { cursor:pointer; padding:12px 0; }
+#erp-manual summary span { color:#146454; font-size:.9rem; font-weight:650; }
+#erp-manual summary strong { display:block; }
+#erp-manual ol { margin:0 0 12px; padding-left:1.5em; }
+#erp-manual li + li { margin-top:6px; }
+#erp-manual li::marker { color:#146454; font-weight:700; }
+#erp-manual p { margin:6px 0; font-size:.94rem; }
+#erp-manual b { margin-right:8px; color:#146454; }
+#erp-manual p + p b { color:#914b11; }
+#erp-manual button { min-height:44px; }
+#erp-manual [data-manual-go] { margin-top:8px; }
+#erp-manual :focus-visible { outline:2px solid #155f93; outline-offset:-2px; }
+@media(max-height:420px) {
+  #erp-manual[open] { display:block; overflow:auto; }
+}
