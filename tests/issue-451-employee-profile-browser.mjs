@@ -46,6 +46,100 @@ try {
     const count = async(n)=>assert.equal(await page.locator('.employee-list-row').count(),n);
     const setFail = value=>page.evaluate(value=>{window.fail=value;},value);
     const file = ()=>page.locator('.employee-photo-actions input[type=file]').first().setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:image});
+    // The check uses the authorized roster before the default departed-staff filter.
+    await page.goto('http://127.0.0.1:'+server.address().port);
+    await page.evaluate(async()=>{
+      const [leaver,joiner,other]=fixtureContext.employees;
+      Object.assign(leaver,{full_name:'가상 김지원',hired_on:'2026-11-01',departed_on:'2026-11-30',employment_status:'departed',attendance_required:true,work_shift:'근무반 미지정'});
+      Object.assign(joiner,{full_name:'가상 이현수',hired_on:'2026-11-16',work_shift:'오전반'});
+      Object.assign(other,{full_name:joiner.full_name,hired_on:'2026-10-31',departed_on:'2099-01-01'});
+      fixtureContext.employees=[leaver,joiner,other];
+      window.lifecycleActor={id:'qa-manager',account_status:'active'};
+      TaejangApp.getAccessContext=()=>lifecycleActor;
+      const rpc=TaejangApp.rpc;
+      TaejangApp.rpc=async(name,args)=>{
+        if(name!=='payroll_month_end_checks')return rpc(name,args);
+        calls.push({name,args});
+        if(fail==='payroll')throw Error('합성 급여 조회 실패');
+        if(fail==='defer')await new Promise(resolve=>{window.releaseChecks=resolve;});
+        const person=e=>({employee_id:e.employee_id,name:e.full_name});
+        return {month:'2026-11-01',through:'2026-11-30',staff_through:'2026-11-30',
+          unconfirmed_dates:[],monthly_holds:[],missing_leave:[person(joiner)],missing_deductions:[person(leaver),person(other)]};
+      };
+      await TaejangEmployeeManagement.openEmployeeManagement();
+    });
+    const lifecycle=page.locator('.employee-lifecycle');
+    await lifecycle.locator('summary').click();
+    const month=lifecycle.locator('input[type=month]');
+    const query=lifecycle.getByRole('button',{name:'조회',exact:true});
+    const checks=()=>page.evaluate(()=>calls.filter(c=>c.name==='payroll_month_end_checks').map(c=>c.args));
+    await month.fill('2099-01');
+    await query.click();
+    assert.match(await lifecycle.innerText(),/퇴사 예정 2099-01-01/);
+    await month.fill('2026-11');
+    assert.equal(await lifecycle.locator('.employee-lifecycle-row').count(),0);
+    assert.deepEqual(await checks(),[]);
+    await setFail('payroll');
+    await query.click();
+    await lifecycle.getByText(/월 마감 조회 실패/).first().waitFor();
+    assert.doesNotMatch(await lifecycle.innerText(),/공제 설정 공백|연차 미등록/);
+    await setFail('');
+    await query.click();
+    const lifecycleRows=lifecycle.locator('.employee-lifecycle-row');
+    const leaver=lifecycleRows.filter({hasText:'가상 김지원'});
+    const joiner=lifecycleRows.filter({hasText:'가상 이현수'});
+    await joiner.getByText(/연차 미등록/).first().waitFor();
+    assert.equal(await lifecycleRows.count(),2);
+    assert.match(await leaver.innerText(),/퇴사 · 계정 활성/);
+    assert.match(await leaver.innerText(),/공제 설정 공백/);
+    assert.match(await leaver.innerText(),/인계 직접 확인/);
+    assert.match(await joiner.innerText(),/근무 배정 확인/);
+    assert.doesNotMatch(await joiner.innerText(),/공제 설정 공백|인계 직접 확인/);
+    assert.deepEqual(await checks(),[{p_month:'2026-11-01'},{p_month:'2026-11-01'}]);
+    assert.equal(await page.evaluate(()=>calls.some(c=>c.name==='get_employee_leave_admin_context')),false,'checking does not accrue leave');
+    await fits();
+    assert.ok(await lifecycle.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+    await lifecycle.screenshot({path:path.join(output,'lifecycle-'+width+'.png')});
+    await leaver.getByRole('button',{name:/인사카드 열기/}).click();
+    await page.locator('[data-employee-profile="fixture-0"] [data-employee-heading]').filter({hasText:'가상 김지원'}).waitFor();
+    await page.keyboard.press('Escape');
+    await setFail('defer');
+    await query.click();
+    await page.waitForFunction(()=>typeof releaseChecks==='function');
+    await page.evaluate(()=>{
+      const can=TaejangApp.can;
+      TaejangApp.can=key=>key!=='payroll.manage'&&can(key);
+      document.dispatchEvent(new Event('taejang-menu-authority-changed'));
+      releaseChecks();
+    });
+    assert.doesNotMatch(await lifecycle.innerText(),/공제 설정 공백|연차 미등록/,'late results cannot restore payroll after revocation');
+    await query.click();
+    await lifecycle.getByText(/급여 조회 권한 없음/).first().waitFor();
+    assert.equal((await checks()).length,3);
+    assert.doesNotMatch(await lifecycle.innerText(),/공제 설정 공백|연차 미등록/);
+    for(const change of ['route','simulation','user']){
+      await page.evaluate(async()=>{
+        fixtureRoute='operations_manager';
+        window.lifecycleActor={id:'qa-manager',account_status:'active'};
+        TaejangApp.can=()=>true;
+        window.releaseChecks=null;
+        await TaejangEmployeeManagement.openEmployeeManagement();
+      });
+      await lifecycle.locator('summary').click();
+      await month.fill('2026-11');
+      await setFail(change==='route'?'':'defer');
+      await query.click();
+      if(change==='route')await joiner.getByText(/연차 미등록/).first().waitFor();
+      else await page.waitForFunction(()=>typeof releaseChecks==='function');
+      await page.evaluate(change=>{
+        if(change==='route')fixtureRoute='department_lead';
+        if(change==='simulation')lifecycleActor.role_simulation={active:true};
+        if(change==='user')lifecycleActor.id='different-manager';
+        document.dispatchEvent(new Event('taejang-app-ready'));
+        releaseChecks?.();
+      },change);
+      assert.equal(await lifecycle.count(),0,change+' cannot retain or repopulate the previous lifecycle panel');
+    }
     // A task lead heads their own shift, retaining the displayed position.
     await page.goto('http://127.0.0.1:'+server.address().port);
     await page.evaluate(async()=>{
@@ -883,6 +977,7 @@ try {
     await page.evaluate(()=>{
       const original=TaejangApp.rpc;
       window.personalAllowed=true;
+      TaejangApp.getAccessContext=()=>({id:'qa-delegated',account_status:'active'});
       TaejangApp.rpc=async(name,args)=>name==='get_my_menu_authority'
         ? {version:1,can_manage:false,decisions:[{menu_key:'employee.manage',allowed:personalAllowed,revision:personalAllowed?1:2}]}
         : original(name,args);
@@ -890,6 +985,7 @@ try {
     for (const delegatedRole of ['general_worker','promotion_staff','promotion_lead']) {
       await page.evaluate(async role=>{fixtureRoute=role;personalAllowed=true;await TaejangMenuAuthority.refresh();await TaejangEmployeeManagement.openEmployeeManagement();},delegatedRole);
       assert.equal(await reviewDeparture.count(),delegatedRole==='promotion_lead'?1:0,'only the delegated operations lead receives the alert');
+      assert.equal(await lifecycle.count(),0,'delegation does not grant lifecycle checks');
       await open();
       assert.equal(await page.locator('.employee-disability-section').count(),0,'delegated employee management does not reveal disability section');
       await page.locator('.employee-section-account > summary').click();
@@ -981,6 +1077,7 @@ try {
     });
     await page.evaluate(()=>TaejangEmployeeManagement.openEmployeeManagement());
     assert.equal(await reviewDeparture.count(),0,'no operations alert for team leaders');
+    assert.equal(await lifecycle.count(),0);
     await open(3);
     assert.equal(await page.getByText('일괄 작업',{exact:true}).count(),0);
     assert.equal(await page.getByRole('button',{name:'수정',exact:true}).count(),0);
