@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261228-strategy-equity', date:'2026-12-28', title:'주주·지분 관리 메뉴 이동', roles:['operations_manager'],
+    summary:'월간 용역 서류에 있던 주주·정원 계산을 전략·경영관리로 옮겼습니다. 기존 계산안은 같은 브라우저에서 이어서 볼 수 있습니다.',
+    menu:'strategy.equity', menuLabel:'주주·지분 관리', action:'월을 선택하고 배정 인원과 지분안을 확인하세요.'
+  },
+  {
     key:'20261228-payroll-colors', date:'2026-12-28', title:'급여대장 근태 색상 구분', roles:['operations_manager'],
     summary:'정상·예정 근무는 흰색, 연차·예정 연차는 파란색, 유급휴일은 연두색, 결근은 빨간색, 확인이 필요한 날은 주황색으로 표시합니다.',
     menu:'payroll.manage', menuLabel:'급여 관리', action:'저장한 초안을 다시 내려받으세요. 실제 근무와 예정 근무는 일자별 근태 시트에서 구분할 수 있습니다.'
