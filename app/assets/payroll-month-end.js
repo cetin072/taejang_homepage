@@ -142,7 +142,7 @@
     return messages[code] || (/^(?:[가-힣]|ERP 초안)/.test(code) ? code : '처리하지 못했습니다. 입력을 확인하고 다시 시도해 주세요.');
   }
 
-  async function readLedger(file,month,prior,waiting) {
+  async function readLedger(file,month,prior) {
     if (!file || !/\.xlsx?$/i.test(file.name)) throw new Error('급여대장 엑셀(.xlsx 또는 .xls)을 선택해 주세요.');
     if (!file.size) throw new Error('빈 파일입니다. 원본 엑셀을 다시 선택해 주세요.');
     if (file.size > 4*1024*1024) throw new Error('엑셀 파일은 4MB까지 읽을 수 있습니다.');
@@ -150,7 +150,7 @@
     let parsed;
     try { parsed = await window.TaejangPayrollAttendanceXlsx.parseXlsxFile(file); }
     catch { throw new Error('엑셀을 읽지 못했습니다. 암호를 해제하고 Excel 통합 문서(.xlsx)로 다시 저장해 주세요.'); }
-    return prior ? core.parsePriorTaxLedger(parsed.sheets,month) : core.parseTaxLedger(parsed.sheets,month,waiting);
+    return prior ? core.parsePriorTaxLedger(parsed.sheets,month) : core.parseTaxLedger(parsed.sheets,month);
   }
 
   function annualCards(year,data) {
@@ -655,6 +655,13 @@
         previousPay = undefined;
         showChanges = false;
         review = data.latest?.review || null;
+        if (review && !data.latest.confirmed_at) {
+          const savedReview=review;
+          review=core.applyReplyDeductions(data.latest.draft.rows,review);
+          if (Object.keys(review.changes).some(id=>review.changes[id]!==savedReview.changes?.[id])) {
+            review.details_reviewed=false;
+          }
+        }
         editComparison = false;
         correctionsDraft = null;
         selectedFile = null;
@@ -686,7 +693,7 @@
       const {latest,publication} = data;
       const confirmed = latest?.confirmed_at && revisionReason === null;
       const selected = draftRows.filter(selectedDraftRow);
-      const rows = confirmed ? latest.review?.reply || [] : review?.auto_tax && !editingDraft && tab===1
+      const rows = confirmed ? latest.review?.reply || [] : review?.reply && !editingDraft && tab===1
         ? core.reviewRows(selected,review) : selected;
       const stale = loadedCutoff && loadedCutoff !== cutoff;
       const totals = core.payTotals(rows);
@@ -695,7 +702,7 @@
       if (pendingTax && !missing && !confirmed && rows.every(r => r.deduction==null || String(r.deduction).trim()==='' || !core.payTotals([r]).invalid)) {
         totals.gross = rows.reduce((sum,r)=>sum+core.won(r.gross),0);
       }
-      const source = confirmed ? '확정 회신' : editingDraft ? '작성 중인 초안' : latest ? '저장 초안' : '초안';
+      const source = confirmed ? '확정 회신' : editingDraft ? '작성 중인 초안' : review?.reply && tab===1 ? 'ERP 검토본' : latest ? '저장 초안' : '초안';
       const title = build('strong',monthText(month)+' · '+source);
       const metrics = build('div',null,'pme-metrics');
       for (const [label,value] of [['지급 대상',rows.length+'명'],['지급합계',totals.gross],['공제합계',totals.deduction],['실지급액',totals.net]]) {
@@ -1234,7 +1241,7 @@
         if (!chosen) throw new Error('세무사 회신 엑셀을 먼저 선택해 주세요.');
         let reply;
         try {
-          reply = await readLedger(chosen,month,false,waiting);
+          reply = await readLedger(chosen,month,false);
         } catch (error) {
           const previous = review ? ' 기존 대조 내용은 보관했습니다.' : '';
           file.value = '';
@@ -1245,18 +1252,18 @@
         if (!root.isConnected || activeRoot !== root) return;
         const same = review?.fingerprint === fingerprint;
         if ((editComparison || (!same && Object.keys(review?.changes || {}).length)) &&
-            !window.confirm('새 대조를 시작하면 이전 정정 작업이 초기화됩니다. 계속할까요?')) {
+            !window.confirm('반영한 지급액과 산출 근거 정정은 유지합니다. 공제액은 새 회신으로 대조하며 편집 중인 내용은 사라집니다. 계속할까요?')) {
           message('기존 대조를 유지했습니다. 선택 취소로 돌아갈 수 있습니다.');
           return;
         }
-        const next = {reply, filename:chosen.name, fingerprint, changes:same ? review.changes || {} : {}};
+        const next = {reply, filename:chosen.name, fingerprint, changes:same ? review.changes || {} : core.retainedCorrections(saved.draft.rows,review)};
         if (waiting.length) {
           next.auto_tax = await request('match_reply',{version:saved.id,updated_at:saved.updated_at,...next});
           if (!root.isConnected || activeRoot !== root) return;
           if (core.reviewRows(saved.draft.rows,next).some(core.pendingTax)) throw Error('자동 연결 결과를 확인할 수 없습니다.');
         }
         correctionsDraft = null;
-        review = next;
+        review = core.applyReplyDeductions(saved.draft.rows,next);
         if (!same) attendanceReview = null;
         reviewedDetails = false;
         selectedFile = null;
@@ -1275,6 +1282,13 @@
       const linked = core.reviewRows(waiting,review);
       if (linked.length) {
         body.append(table(['회신 자동 입력','세무 사번','공제액'],linked.map(r=>[r.name,r.tax_id,money(r.deduction)]),'신규 입사자 회신 자동 입력'));
+      }
+      if (review.applied?.length) {
+        const panel=build('details');
+        panel.append(build('summary','세무사 회신 공제 반영 '+review.applied.length+'명 · 초안과 비교'),
+          table(['직원','초안 공제','회신 공제','증감'],review.applied.map(r=>[
+            r.name,money(r.before),money(r.after),money(r.after-r.before)]),'공제액 변동 내역'));
+        body.append(panel);
       }
       const differences = core.compare(expected,review.reply);
       const unresolved = differences.filter(row => row.status !== '일치');
@@ -1310,6 +1324,9 @@
             build('p','공제 · '+lines(row.received.deductions)),build('p','산출 근거 · '+(row.expected?.basis || '미입력')));
         }
         const tax = build('div');
+        if (row.status==='금액 차이' && row.expected.gross!==row.received.gross) {
+          tax.append(build('strong','지급액 불일치 · 수정 회신 대기'));
+        }
         const figures = amounts(row.received,row.expected);
         if (figures instanceof Node) tax.append(figures, detail);
         else tax.textContent = figures;
@@ -1380,8 +1397,9 @@
       }), 'ERP 검토본 정정'));
       body.append(button('변경 반영',() => {
         try {
-          const changes = {};
-          for (const row of core.reviewRows(data.latest.draft.rows,{auto_tax:review.auto_tax})) {
+          const changes = {...review.changes};
+          const original = new Map(data.latest.draft.rows.map(r=>[r.employee_id,r]));
+          for (const row of expected) {
             const c = corrections.get(row.employee_id);
             const values = {gross:core.won(c.gross.value),deduction:core.won(c.deduction.value),
               basis:core.settlementBasis({...row,basis:c.basis.value}),reason:c.reason.value.trim()};
@@ -1389,9 +1407,12 @@
             if (row.gross === values.gross && row.deduction === values.deduction && row.basis === values.basis) continue;
             if (!values.reason) throw new Error(row.name + ' 직원의 정정 사유를 입력해 주세요.');
             if (values.gross < 0 || values.gross-values.deduction < 0) throw new Error(row.name + ' 직원의 금액을 확인해 주세요.');
+            const draft=original.get(row.employee_id);
+            if (row.gross!==values.gross && row.deduction===values.deduction && draft.deduction!=null &&
+                review.applied?.some(v=>v.employee_id===row.employee_id)) values.deduction=draft.deduction;
             changes[row.employee_id] = values;
           }
-          review = {...review,changes};
+          review = core.applyReplyDeductions(data.latest.draft.rows,{...review,changes});
           correctionsDraft = null;
           reviewedDetails = false;
           editComparison = false;
@@ -1406,13 +1427,14 @@
       update(async () => {
         monthChanged();
         if (selectedFile) throw new Error('선택한 회신 파일을 먼저 대조해 주세요.');
+        const {applied,...payload}=review;
         const result = await request(confirm ? 'finalize' : 'save_review',
-          {version:data.latest.id, updated_at:data.latest.updated_at, ...review, attendance:attendanceReview, details_reviewed:reviewedDetails});
+          {version:data.latest.id, updated_at:data.latest.updated_at, ...payload, attendance:attendanceReview, details_reviewed:reviewedDetails});
         if (!root.isConnected) return;
         data.latest = result.latest;
         prepareProfit();
         data.publication = result.publication;
-        review = result.latest.review;
+        review = confirm ? result.latest.review : core.applyReplyDeductions(result.latest.draft.rows,result.latest.review);
         if (confirm) draftRows = savedDraftRows(data.latest.draft.rows);
         reviewedDetails = review?.details_reviewed === true;
         attendanceReview = review?.attendance || null;

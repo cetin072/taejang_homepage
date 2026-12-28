@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261228-payroll-reply-deductions', date:'2026-12-28', title:'세무사 회신 공제액 자동 반영', roles:['operations_manager'],
+    summary:'사번·성명·지급합계와 세부 합계가 맞으면 회신 공제액을 검토본에 적용합니다. 초안 공제액은 비교할 수 있고 지급액이 다르면 수정 회신을 기다립니다.',
+    menu:'payroll.manage', menuLabel:'급여 관리', action:'회신·확정에서 공제 변동과 차이 항목을 확인하고 대조 내용을 저장하세요. 지급액 정정은 회신 파일을 교체해도 유지됩니다. 급여 확정은 별도입니다.'
+  },
+  {
     key:'20261228-parent-lead-representative', date:'2026-12-28', title:'발굴 명단 대표자명과 연락처 표시', roles:['operations_manager'],
     summary:'회사명 아래 대표자명·확인 상태·대표전화·주소를 확인하고 대표자명으로도 검색할 수 있습니다. 공개조사 원문은 보존합니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'발굴 명단의 자세히에서 대표자명을 수정하거나 확인 상태를 바꾸세요. 공개정보는 실제 통화 상대가 아닙니다.'
