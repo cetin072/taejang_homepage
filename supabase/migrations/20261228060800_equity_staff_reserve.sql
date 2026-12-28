@@ -1,11 +1,28 @@
+-- Some installations do not include payroll workbook demographics. Use the same
+-- private, owner-only interface in both schemas. No public view or client grant.
+do $install$
+begin
+  if to_regclass('public.payroll_protected_hr_profiles') is null then
+    create view private.equity_staff_gender with (security_invoker=true) as
+      select null::uuid as employee_uuid, null::text as gender where false;
+  else
+    create view private.equity_staff_gender with (security_invoker=true) as
+      select distinct on (employee_uuid) employee_uuid, gender::text as gender
+      from public.payroll_protected_hr_profiles
+      where effective_from <= (now() at time zone 'Asia/Seoul')::date
+        and (effective_to is null or effective_to >= (now() at time zone 'Asia/Seoul')::date)
+      order by employee_uuid, effective_from desc, updated_at desc;
+  end if;
+end;
+$install$;
+revoke all on private.equity_staff_gender from public,anon,authenticated;
+
 -- Current roster estimate only. No employee data or saved plans leave this boundary.
 create function public.monthly_client_documents_equity_reserve()
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare
   today_kst date := (now() at time zone 'Asia/Seoul')::date;
   result jsonb;
-  female_ids uuid[] := '{}';
-  male_ids uuid[] := '{}';
 begin
   if auth.uid() is null
     or public.private_actor_can('monthly_client_documents.manage') is not true
@@ -14,24 +31,11 @@ begin
     or public.private_payroll_operator_allowed() is not true then
     raise exception 'FORBIDDEN' using errcode='42501';
   end if;
-  -- The protected workbook extension is optional. Unknown sex is counted conservatively.
-  if to_regclass('public.payroll_protected_hr_profiles') is not null then
-    execute $q$
-      select coalesce(array_agg(employee_uuid) filter(where gender='female'),'{}'),
-             coalesce(array_agg(employee_uuid) filter(where gender='male'),'{}')
-      from (
-        select distinct on (employee_uuid) employee_uuid, gender
-        from public.payroll_protected_hr_profiles
-        where effective_from<=$1 and (effective_to is null or effective_to>=$1)
-        order by employee_uuid, effective_from desc, updated_at desc
-      ) latest
-    $q$ into female_ids, male_ids using today_kst;
-  end if;
   -- Match the simulator's five-day week. Never assume missing hours qualify for double credit.
   with roster as (
-    select d.is_disabled, d.degree, t.daily_scheduled_hours as hours,
-      case when e.id=any(female_ids) then 'female' when e.id=any(male_ids) then 'male' end as gender
+    select d.is_disabled, d.degree, t.daily_scheduled_hours as hours, g.gender
     from public.employees e
+    left join private.equity_staff_gender g on g.employee_uuid=e.id
     left join private.employee_disability_info d on d.employee_uuid=e.id
     left join lateral (
       select x.daily_scheduled_hours from public.payroll_employment_terms x

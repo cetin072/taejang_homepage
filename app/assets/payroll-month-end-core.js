@@ -42,7 +42,7 @@
     return {matrix, titles, periods};
   }
 
-  function parseTaxLedger(sheets, month, pending = []) {
+  function parseTaxLedger(sheets, month) {
     const forms=sheets.filter(s=>String(s.matrix[0]?.[0]).includes('급여대장(임금대장) · 세무 검토용'));
     if(forms.length){
       if(forms.length!==1||sheets.some(s=>s.matrix.some(row=>row?.some(v=>compact(v)==='사원번호')))) throw Error('회신 파일에 여러 양식이 있습니다.');
@@ -80,7 +80,7 @@
       const earnings = amounts(taxEarnings);
       const deductions = amounts(taxDeductions);
       const gross = amountAt(2,9,'지급합계');
-      if (blank(cell(1,15)) && pending.some(r=>blank(r.deduction) && compact(r.name)===compact(name))) {
+      if (blank(cell(1,15))) {
         throw Error(name+' 회신 공제합계가 비어 있습니다. 공제가 없으면 0원을 명시한 회신을 사용하세요.');
       }
       const deduction = amountAt(1,15,'공제합계',true);
@@ -403,6 +403,55 @@
         deduction:row.deduction ?? tax?.deduction,
         ...review?.changes?.[row.employee_id]};
     });
+  }
+
+  const taxReason = '세무사 회신 공제 자동 반영';
+
+  // A replacement file must never undo an approved gross/basis correction or
+  // carry the previous file's deductions into an unmatched row.
+  function retainedCorrections(rows,review) {
+    const kept={};
+    for (const row of rows) {
+      const change=review?.changes?.[row.employee_id];
+      if (!change) continue;
+      if (change.gross!==row.gross || change.basis!==row.basis) {
+        kept[row.employee_id]={...change,deduction:row.deduction ?? change.deduction};
+      }
+    }
+    return kept;
+  }
+
+  function applyReplyDeductions(rows,review) {
+    if (!review?.reply) return review;
+    const changes={...review.changes};
+    const expected=reviewRows(rows,review);
+    const index=new Map(), seen=new Set();
+    for (const item of review.reply) {
+      const key=taxId(item.tax_id);
+      if (!key || index.has(key)) throw Error('회신 세무 사번을 확인해 주세요. 중복 또는 누락된 사번이 있습니다.');
+      index.set(key,item);
+    }
+    const applied=[];
+    for (const [i,row] of expected.entries()) {
+      const key=taxId(row.tax_id);
+      if (!key || seen.has(key)) throw Error('ERP 세무 사번을 확인해 주세요. 중복 또는 누락된 사번이 있습니다.');
+      seen.add(key);
+      const item=index.get(key);
+      if (!item || !compact(item.name) || compact(item.name)!==compact(row.name) || item.gross!==row.gross) continue;
+      if (![item.gross,item.deduction,item.net].every(Number.isSafeInteger) || item.net<0 ||
+          item.net!==item.gross-item.deduction || !Array.isArray(item.deductions) ||
+          !Array.isArray(item.earnings) || sum(item.deductions)!==item.deduction || sum(item.earnings)!==item.gross)
+        throw Error('회신 지급·공제 내역과 실지급액을 확인해 주세요.');
+      const original=rows[i], id=row.employee_id;
+      if (blank(original.deduction) || original.deduction===item.deduction) continue;
+      if (row.deduction!==item.deduction) {
+        // A conflicting manual deduction requires operator review.
+        if (row.deduction!==original.deduction && changes[id]?.reason!==taxReason) continue;
+        changes[id]={gross:row.gross,deduction:item.deduction,basis:row.basis||'',reason:changes[id]?.reason||taxReason};
+      }
+      applied.push({employee_id:id,name:row.name,before:original.deduction,after:item.deduction});
+    }
+    return {...review,changes,applied};
   }
 
   function pendingTax(row) {
@@ -918,7 +967,7 @@
     ];
   }
 
-  const api = { reviewRows, draftPayload, pendingTax, progressRows, restoreProgress, settlementBasis, forecast, inputIssues, decide, previewPriorLedger, inDraftOrder, payTotals, payChanges, payrollProgress, parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
+  const api = { applyReplyDeductions, retainedCorrections, reviewRows, draftPayload, pendingTax, progressRows, restoreProgress, settlementBasis, forecast, inputIssues, decide, previewPriorLedger, inDraftOrder, payTotals, payChanges, payrollProgress, parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
     draftFields, attendanceSummary, previousMonth, compare, monthEnd, won, compact, taxId, draftWorkbook, adviserWorkbook, incentiveWorkbook };
   root.TaejangMonthEndPayrollCore = api;
   if (typeof module !== 'undefined') module.exports = api;
