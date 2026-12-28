@@ -19,6 +19,7 @@ export const periodLabel = period => period === '2025-AVG' ? '2025년 월평균'
 export function sourceLabel(lead) {
   const labels = [];
   if (lead.publication_date) labels.push('명단공표 · ' + periodLabel(lead.employment_basis_period) + ' 기준');
+  else if (/고용노동부\s+\d{4}\.\d{1,2}\.\d{1,2}\s+공표/.test(lead.source || '')) labels.push('명단공표 이력 · 고용 기준일 미확인');
   if (lead.levy_paid > 0) labels.push('과거 부담금 납부 · 귀속연도 미확인');
   return labels.join(' / ') || '자료 기준일 미확인';
 }

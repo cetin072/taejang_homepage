@@ -63,9 +63,9 @@ const padMonth = n => String(n).padStart(2, '0');
 // 단순한 공개자료 전화번호 조사는 고용 명단 공표로 보지 않는다.
 function employmentFacts(lead) {
   const match = lead?.source?.match(/고용노동부\s+(\d{4})\.(\d{1,2})\.(\d{1,2})\s+공표(?:\((\d{4})\.(\d{1,2})\s*기준\))?/);
-  const published = lead?.publication_date || (match ? `${match[1]}-${padMonth(match[2])}-${padMonth(match[3])}` : '');
-  const period = lead?.employment_basis_period || (match?.[4] ? `${match[4]}-${padMonth(match[5])}` : '');
-  const notice = Boolean(published || period || lead?.repeat_years);
+  const published = lead && Object.hasOwn(lead, 'publication_date') ? (lead.publication_date || '') : (match ? `${match[1]}-${padMonth(match[2])}-${padMonth(match[3])}` : '');
+  const period = lead && Object.hasOwn(lead, 'employment_basis_period') ? (lead.employment_basis_period || '') : (match?.[4] ? `${match[4]}-${padMonth(match[5])}` : '');
+  const notice = Boolean(published || period || match || lead?.repeat_years);
   const paid = lead?.levy_paid > 0;
   const periodLabel = period.endsWith('-AVG') ? `${period.slice(0,4)}년 평균` : period.replace('-', '.');
   const label = [notice && ('공표' + (published ? ' ' + published.slice(2).replaceAll('-', '.') : '')),

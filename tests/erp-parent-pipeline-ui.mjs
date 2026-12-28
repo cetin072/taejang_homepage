@@ -363,6 +363,8 @@ test('영업 명단은 전부 보존하되 경남 신규 영업만 별도 인쇄
   assert.equal(find('양쪽').basis, '공표 26.12.18\n기준 2025.12\n과거 납부\n귀속 미확인');
   assert.equal(find('양쪽').short, 0, '확인된 0명은 빈칸이 아니다');
   assert.equal(find('조사').notice, false, '전화번호 공개자료 조사를 명단 공표로 오인하지 않는다');
+  const [revised] = salesRows([lead({ name:'가상수정', source:'고용노동부 2026.12.18 공표(2025.12 기준)', publication_date:null, employment_basis_period:null, duty_count:12, shortage:4 })], [], '2026-12-26', () => false);
+  assert.equal(revised.basis, '공표\n기준 미확인', '서버가 명시적으로 해제한 기준일은 옛 원문으로 복원하지 않는다');
   const seoul = find('서울');
   assert.deepEqual([seoul.phone, seoul.levy, seoul.paid, seoul.short, seoul.known], ['02-000-0000',10878,false,7,true]);
   assert.deepEqual([find('공공').need, find('공공').short, find('공공').note], [null,null,['공공']], '공공의 의무 인원은 어림하지 않는다');
