@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261228-payroll-formulas', date:'2026-12-28', title:'급여대장 월말 근무 예상과 자동 계산', roles:['operations_manager'],
+    summary:'급여대장에 월말까지 예정 근무를 정상 출근으로 가정한 시간을 표시합니다. 확정된 결근은 0으로 유지하고 실제 근태는 변경하지 않습니다.',
+    menu:'payroll.manage', menuLabel:'급여 관리', action:'기존 초안을 다시 내려받으세요. 설정 시트의 시급과 요율, 주황색 확인 항목을 살펴본 뒤 공제 내역을 입력하고 계산하여 저장하세요.'
+  },
+  {
     key:'20261228-payroll-form', date:'2026-12-28', title:'세무사 급여대장 양식', roles:['operations_manager'],
     summary:'저장 초안과 세무사 검토용 엑셀의 첫 시트에서 근태, 주휴, 지급액과 공제를 함께 확인할 수 있습니다.',
     menu:'payroll.manage', menuLabel:'급여 관리', action:'기존 3줄 회신도 지원합니다. 새 양식은 세무 사번과 공제 내역을 입력하고 계산 후 저장하세요. 무공제는 0을 입력하세요. 이전 초안은 다시 내려받으면 됩니다.'

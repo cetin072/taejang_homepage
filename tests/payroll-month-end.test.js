@@ -458,8 +458,47 @@ test('실제 XLSX 첫 시트는 월별 세무사 양식이고 원본 근태와 �
   const row={employee_id:'E',name:'가상',tax_id:'1',gross:100,deduction:0,staff:true,days:[],
     basis:'계약 월급 100원 · 변동분 확인',hired_on:'2026-01-01'};
   const xml=Buffer.from(core.draftWorkbook('2026-12',{cutoff:'2026-12-25',rows:[row]},2,exporter)).toString();
-  assert.match(xml,/name="2026-12" sheetId="1".*급여대장 초안.*일자별 근태.*설정/);
+  assert.match(xml,/name="2026-12" sheetId="1".*설정.*급여대장 초안.*일자별 근태/);
   assert.match(xml,/주휴 W4/);
   assert.doesNotMatch(xml,/주휴 W5/);
   assert.match(xml,/<f>IF\(COUNT\(AY5:BD5\)/);
+});
+
+test('월말 만근 가정은 근태 원본을 유지하고 월초 주휴와 월말 예정 근무에 숫자 시간을 쓴다',()=>{
+  const days=Array.from({length:32},(_,i)=>{
+    const date=new Date(Date.UTC(2026,11,i)),holiday=[0,6].includes(date.getUTCDay());
+    return {date:date.toISOString().slice(0,10),label:holiday?'휴무':i===14?'결근':i===25?'유급휴일':
+      i===30?'예정 연차':i>21?'예정 근무':'확정 근무',minutes:holiday?null:180};
+  });
+  const row={employee_id:'A',name:'가상',hired_on:'2026-08-01',staff:true,days,
+    tax_id:'99',gross:774000,deduction:0,basis:'예상 기본급 · 근무·연차 21일 + 유급휴일 1일 × 일 3시간 / 주휴 9시간 / 시급 10320원'};
+  const capture={buildTableWorkbookXlsx:(sheets,{cover,settings})=>({sheets,cover,settings})};
+  const {cover,settings,sheets}=core.draftWorkbook('2026-12',{cutoff:'2026-12-21',rows:[row]},1,capture);
+  const values=cover.rows[0];
+  assert.deepEqual(values.slice(32,36),[3,3,3,3]);
+  assert.equal(values[22],0);
+  assert.deepEqual(values.slice(36,43),[66,1,3,3,0,3,9]);
+  assert.equal(cover.layout.freeze,11);
+  assert.equal(cover.widths.length,values.length);
+  assert.equal(settings.rows[0][1],10320);
+  assert.equal(days[30].label,'예정 연차');
+  assert.equal(sheets[1].rows[0].at(-1),'예정 근무 (180)');
+  const xml=Buffer.from(core.draftWorkbook('2026-12',{cutoff:'2026-12-21',rows:[row]},1,
+    require('../app/assets/attendance-monthly-xlsx.js'))).toString();
+  for(const marker of ['L5','orientation="portrait"','SUM(N5:AJ5)','SUM(AM5:AP5)','설정!$B$5',
+    'ROUNDDOWN','설정!$B$10','세무사무실 확인 요청','COUNTIF(N5:Q5,','SUM(N5:Q5)+3']) assert.ok(xml.includes(marker),marker);
+  assert.equal(cover.layout.footer.filter(r=>r.length).length,12);
+});
+
+test('검토 대기일은 저장된 급여에 이미 포함된 경우에만 예상 시간을 표시한다',()=>{
+  const row={employee_id:'B',name:'가상',staff:true,hired_on:'2026-08-01',days:[
+    {date:'2026-12-30',label:'확인 필요'},{date:'2026-12-31',label:'예정 근무',minutes:180}
+  ]};
+  const exportRow=count=>core.draftWorkbook('2026-12',{cutoff:'2026-12-30',rows:[{...row,gross:30960*count,
+    basis:'예상 기본급 · 근무·연차 '+count+'일 + 유급휴일 0일 × 일 3시간 / 주휴 0시간 / 시급 10320원'}]},1,
+    {buildTableWorkbookXlsx:(_,options)=>options.cover.rows[0]});
+  assert.equal(exportRow(1)[34],'확인');
+  assert.deepEqual(exportRow(2).slice(34,36),[3,3]);
+  assert.match(exportRow(2).at(-1),/12\/30 확인/);
+  assert.equal(exportRow(2).at(-8),null);
 });

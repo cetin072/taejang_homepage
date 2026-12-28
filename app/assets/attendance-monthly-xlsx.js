@@ -90,14 +90,8 @@
   }
 
   function buildTableWorkbookXlsx(sheets, options = {}) {
-    const styles = options.accent ? STYLES_XML.replace('FF2F6B57','FF003D3B')
-      .replace('<fills count="3">','<fills count="5">')
-      .replace('</fills>', ['FFFFF2CC','FFD9EEE9'].map(color =>
-        '<fill><patternFill patternType="solid"><fgColor rgb="'+color+'"/><bgColor indexed="64"/></patternFill></fill>').join('')+'</fills>')
-      .replace('<cellXfs count="5">','<cellXfs count="10">')
-      .replace('</cellXfs>', [[0,0],[3,3],[3,4],[0,3],[0,4]].map(([num,fill]) =>
-        '<xf numFmtId="'+num+'" fontId="0" fillId="'+fill+'" borderId="1" xfId="0" applyFill="1" applyAlignment="1" applyNumberFormat="1"><alignment horizontal="'+(num?'right':'center')+'" vertical="center" wrapText="1"/></xf>').join('')+'</cellXfs>') : STYLES_XML;
-    if (options.cover) sheets=[options.cover,...sheets];
+    const styles = options.styles || STYLES_XML;
+    if (options.cover) sheets=[options.cover,...(options.settings?[options.settings]:[]),...sheets];
     const files = [
       { name: '_rels/.rels', content: '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
       { name: 'xl/styles.xml', content: styles },
@@ -109,8 +103,8 @@
       overrides.push('<Override PartName="/xl/worksheets/sheet'+id+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>');
       relationships.push('<Relationship Id="rId'+id+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+id+'.xml"/>');
       if (sheet.layout) {
-        const {height,style,formula,freeze=2}=sheet.layout;
-        const data=[...sheet.layout.top,sheet.headers,...sheet.rows];
+        const {height,style,formula,freeze=2,mergedRows=[1,2],footer=[]}=sheet.layout;
+        const data=[...sheet.layout.top,sheet.headers,...sheet.rows,...footer];
         const head=sheet.layout.top.length+1;
         const rows=data.map((values,i)=>{
           const n=i+1;
@@ -119,13 +113,20 @@
             // Formula text is supplied only by the layout, never by imported cell values.
             const f=formula(i,c,columnName);
             if (!f) return cellXml(v,ref,format);
-            return '<c r="'+ref+'" s="'+format+'"'+(v==null?' t="str"':'')+'><f>'+xml(f)+'</f><v>'+xml(v)+'</v></c>';
+            return '<c r="'+ref+'" s="'+format+'"'+(v==null||typeof v==='string'?' t="str"':'')+'><f>'+xml(f)+'</f><v>'+xml(v)+'</v></c>';
           });
           return '<row r="'+n+'" ht="'+height(i)+'" customHeight="1">'+cells.join('')+'</row>';
         });
         const cols=sheet.widths.map((w,c)=>'<col min="'+(c+1)+'" max="'+(c+1)+'" width="'+w+'" customWidth="1"/>');
+        const pane=freeze?'<pane xSplit="'+freeze+'" ySplit="'+head+'" topLeftCell="'+columnName(freeze)+(head+1)+'" activePane="bottomRight" state="frozen"/>':'';
+        const merges=mergedRows.map(n=>'<mergeCell ref="A'+n+':'+last+n+'"/>');
         files.push({name:'xl/worksheets/sheet'+id+'.xml',content:
-          '<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0" zoomScale="85"><pane xSplit="'+freeze+'" ySplit="'+head+'" topLeftCell="'+columnName(freeze)+(head+1)+'" activePane="bottomRight" state="frozen"/></sheetView></sheetViews><cols>'+cols.join('')+'</cols><sheetData>'+rows.join('')+'</sheetData><mergeCells count="2"><mergeCell ref="A1:'+last+'1"/><mergeCell ref="A2:'+last+'2"/></mergeCells><pageSetup orientation="landscape" paperSize="8" scale="65"/></worksheet>'});
+          '<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+
+          '<sheetViews><sheetView workbookViewId="0">'+pane+'</sheetView></sheetViews><sheetFormatPr defaultRowHeight="16.5"/>'+
+          '<cols>'+cols.join('')+'</cols><sheetData>'+rows.join('')+'</sheetData>'+
+          (merges.length?'<mergeCells count="'+merges.length+'">'+merges.join('')+'</mergeCells>':'')+
+          '<pageMargins left="0.75" right="0.75" top="1" bottom="1" header="0.5" footer="0.5"/>'+
+          '<pageSetup orientation="portrait" paperSize="9"/></worksheet>'});
         return;
       }
       const rows=[
@@ -139,7 +140,7 @@
     relationships.push('<Relationship Id="rId'+(sheets.length+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>');
     files.push(
       {name:'[Content_Types].xml',content:'<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+overrides.join('')+'</Types>'},
-      {name:'xl/workbook.xml',content:'<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+names.join('')+'</sheets></workbook>'},
+      {name:'xl/workbook.xml',content:'<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+names.join('')+'</sheets>'+(options.styles?'<calcPr calcMode="auto" fullCalcOnLoad="1"/>':'')+'</workbook>'},
       {name:'xl/_rels/workbook.xml.rels',content:'<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+relationships.join('')+'</Relationships>'}
     );
     return storedZip(files);
