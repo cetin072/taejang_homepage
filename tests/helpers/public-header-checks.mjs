@@ -227,7 +227,7 @@ export async function exercisePublicHeaders(browser, base, root, output) {
       const dialog = catalog.getByRole('dialog');
       await dialog.waitFor();
       await dialog.getByLabel('인원').fill('2');
-      assert.match(await dialog.locator('.total').innerText(), /146,000원/);
+      assert.match(await dialog.locator('.total').innerText(), /^예상 합계 100,000원$/);
       await page.keyboard.press('Escape');
       await dialog.waitFor({state:'hidden'});
       assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), '테라리움 원데이 바로 신청', 'focus returns to the opener');
@@ -242,7 +242,7 @@ export async function exercisePublicHeaders(browser, base, root, output) {
       const apply = page.locator('a[data-inquiry]:visible').first();
       await apply.click();
       await page.getByRole('dialog').getByLabel('인원').fill('2');
-      assert.match(await page.getByRole('dialog').locator('.total').innerText(), /146,000원/);
+      assert.match(await page.getByRole('dialog').locator('.total').innerText(), /^예상 합계 100,000원$/);
       assert.ok(new URL(page.url()).pathname.startsWith('/products/forest'), 'the form opens without leaving the class page');
       await page.keyboard.press('Escape');
       assert.equal(await page.getByRole('dialog').count(), 0);
