@@ -432,3 +432,15 @@
   .parent-cap .pc-foot .pc-actions{width:100%}
   .parent-cap .pc-foot .pc-actions button{flex:auto}
 }
+
+.parent-cap .pc-reserve{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px;padding:14px 16px;margin:10px 0;border-left:5px solid var(--reserve-color,#60717c);background:white;border-radius:10px;overflow-wrap:anywhere}
+.parent-cap .pc-reserve>div{flex:1 1 360px;min-width:0}
+.parent-cap .pc-reserve b,.parent-cap .pc-reserve span{font-size:13px}
+.parent-cap .pc-reserve strong{display:block;font-size:18px;color:var(--reserve-color,#435467);margin:4px 0}
+.parent-cap .pc-reserve details{flex-basis:100%;font-size:13px}
+.parent-cap .pc-reserve summary{cursor:pointer;font-weight:700}
+.parent-cap .pc-reserve small{color:#50625c;line-height:1.5}
+.parent-cap .pc-reserve[data-tone=good]{--reserve-color:#107448}
+.parent-cap .pc-reserve[data-tone=watch]{--reserve-color:#896300;background:#fffbed}
+.parent-cap .pc-reserve[data-tone=urgent]{--reserve-color:#a44300;background:#fff5eb}
+.parent-cap .pc-reserve[data-tone=danger]{--reserve-color:#ac2530;background:#fff2f2}
