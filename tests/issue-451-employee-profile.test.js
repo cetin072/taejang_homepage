@@ -4,6 +4,24 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const views = require('../app/assets/employee-management-views.js');
+test('lifecycle checks include both month boundaries, one row per employee and undated exceptions', () => {
+  const staff = [
+    {id:'both', hired_on:'2026-12-01', departed_on:'2026-12-26', employment_status:'departed'},
+    {id:'scheduled', hired_on:'2026-12-31', employment_status:'active'},
+    {id:'previous', hired_on:'2026-11-30', departed_on:'2027-01-01', employment_status:'active'},
+    {id:'no-start', hired_on:null, employment_status:'active'},
+    {id:'no-end', hired_on:'2024-02-29', employment_status:'departed'}
+  ];
+  const original = structuredClone(staff);
+  const result = views.lifecycleRows(staff,'2026-12','2026-12-26');
+  assert.equal(result.length,4);
+  assert.deepEqual(Object.fromEntries(result.map(r=>[r.employee.id,r.events])),{
+    both:['입사 2026-12-01','퇴사 2026-12-26'], scheduled:['입사 예정 2026-12-31'],
+    'no-start':['입사일 누락'], 'no-end':['퇴사일 누락']
+  });
+  assert.deepEqual(views.lifecycleRows([staff[2]],'2027-01','2026-12-26')[0].events,['퇴사 예정 2027-01-01']);
+  assert.deepEqual(staff,original);
+});
 const rows = [
   { id:'linked', full_name:'가상 직원', hired_on:'2026-01-02', employee_id:'TJ-001', employment_status:'active', linked_profile:{account_status:'active'}, profile_photo_path:'fixture/profile.png' },
   { id:'unlinked', full_name:'가상 직원', hired_on:'2026-01-02', employee_id:'TJ-002', employment_status:'departed' },

@@ -38,7 +38,7 @@ export async function createShopDatabase() {
     ${cut('20261216043500_team_notification_push.sql', 'create function team_desk.can_receive(', '$$;')}
     update team_desk.seats set account='${SHIPPING}' where seat='shipping';
     update team_desk.seats set account='${OTHER_LEAD}' where seat='field';`);
-  await db.raw(readFileSync('supabase/migrations/20261224190000_shop_price.sql', 'utf8'));
+  await db.raw(readFileSync('supabase/migrations/20261228010000_shop_price.sql', 'utf8'));
   const rpc = async (name, params = {}, { actor = OPS, role = 'authenticated' } = {}) => {
     if (!/^(shop_price_[a-z_]+|erp_sales_parent_[a-z_]+)$/.test(name)) throw new Error('fixture RPC outside shop prices');
     const keys = Object.keys(params);

@@ -2,6 +2,14 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
 
+-- Run the year guard on the same synthetic day as the briefing. The final
+-- rollback restores its original clock together with the fixture rows.
+do $fixture$
+begin
+  execute replace(pg_get_functiondef('public.private_guard_employee_leave_year()'::regprocedure),
+    $clock$(now() at time zone 'Asia/Seoul')::date$clock$, $clock$date '2099-11-23'$clock$);
+end $fixture$;
+
 insert into auth.users(id,email,raw_app_meta_data,raw_user_meta_data)
 values ('98010000-0000-4000-8000-000000000001','briefing-manager@example.test','{}','{}'),
  ('98010000-0000-4000-8000-000000000002','briefing-lead@example.test','{}','{}'),

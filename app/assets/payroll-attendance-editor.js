@@ -256,38 +256,88 @@
     renderSummary();
   }
 
-  function statusOptions(value) {
-    const options = [
-      ['', '선택'],
-      ['work', '근무'],
-      ['paid_leave', '유급휴가'],
-      ['unpaid_absence', '결근'],
-      ['paid_holiday', '유급공휴일'],
-      ['off', '휴무'],
-      ['review_required', '확인 필요'],
-    ];
-    return options.map(([key, label]) => `<option value="${key}"${key === value ? ' selected' : ''}>${label}</option>`).join('');
+  const STATUS_CHOICES = [
+    ['', '선택'],
+    ['work', '근무'],
+    ['paid_leave', '유급휴가'],
+    ['unpaid_absence', '결근'],
+    ['paid_holiday', '유급공휴일'],
+    ['off', '휴무'],
+    ['review_required', '확인 필요'],
+  ];
+
+  function createStatusSelect(value) {
+    const select = document.createElement('select');
+    select.dataset.field = 'status';
+    for (const [key, label] of STATUS_CHOICES) {
+      const option = document.createElement('option');
+      option.value = key;
+      option.textContent = label;
+      if (key === value) option.selected = true;
+      select.appendChild(option);
+    }
+    return select;
   }
 
   function renderTable() {
     const tbody = el('payroll-attendance-editor-body');
     if (!tbody || !state.context) return;
     const workDate = state.selectedDate;
-    tbody.innerHTML = '';
+    tbody.textContent = '';
     for (const employee of state.context.employees || []) {
       if (!employeeActiveOn(employee, workDate)) continue;
       const cell = getCell(employee, workDate);
       const term = currentTerm(employee.employee_uuid, workDate);
       const tr = document.createElement('tr');
       tr.classList.add('app-authoring-inline');
-      tr.innerHTML = `
-        <td>${employee.employee_id || '—'}</td>
-        <td class="payroll-attendance-name">${employee.name || '—'}</td>
-        <td><select data-field="status">${statusOptions(cell.status)}</select></td>
-        <td><input data-field="clockIn" type="time" value="${cell.clockIn || ''}" aria-label="${employee.name} 출근"></td>
-        <td><input data-field="clockOut" type="time" value="${cell.clockOut || ''}" aria-label="${employee.name} 퇴근"></td>
-        <td><input data-field="confirmedHours" type="number" min="0" max="24" step="0.25" value="${cell.confirmedHours ?? ''}" placeholder="${term?.daily_scheduled_hours ?? ''}" aria-label="${employee.name} 인정시간"></td>
-        <td><span class="payroll-source-badge ${sourceClass(cell.sourceKind)}">${sourceLabel(cell.sourceKind)}</span></td>`;
+
+      const employeeName = String(employee.name || '');
+
+      const idTd = document.createElement('td');
+      idTd.textContent = employee.employee_id || '—';
+
+      const nameTd = document.createElement('td');
+      nameTd.className = 'payroll-attendance-name';
+      nameTd.textContent = employeeName || '—';
+
+      const statusTd = document.createElement('td');
+      statusTd.appendChild(createStatusSelect(cell.status));
+
+      const clockInTd = document.createElement('td');
+      const clockInInput = document.createElement('input');
+      clockInInput.dataset.field = 'clockIn';
+      clockInInput.type = 'time';
+      clockInInput.value = cell.clockIn || '';
+      clockInInput.setAttribute('aria-label', `${employeeName} 출근`);
+      clockInTd.appendChild(clockInInput);
+
+      const clockOutTd = document.createElement('td');
+      const clockOutInput = document.createElement('input');
+      clockOutInput.dataset.field = 'clockOut';
+      clockOutInput.type = 'time';
+      clockOutInput.value = cell.clockOut || '';
+      clockOutInput.setAttribute('aria-label', `${employeeName} 퇴근`);
+      clockOutTd.appendChild(clockOutInput);
+
+      const hoursTd = document.createElement('td');
+      const hoursInput = document.createElement('input');
+      hoursInput.dataset.field = 'confirmedHours';
+      hoursInput.type = 'number';
+      hoursInput.min = '0';
+      hoursInput.max = '24';
+      hoursInput.step = '0.25';
+      hoursInput.value = cell.confirmedHours ?? '';
+      hoursInput.placeholder = term?.daily_scheduled_hours ?? '';
+      hoursInput.setAttribute('aria-label', `${employeeName} 인정시간`);
+      hoursTd.appendChild(hoursInput);
+
+      const badgeTd = document.createElement('td');
+      const badge = document.createElement('span');
+      badge.className = `payroll-source-badge ${sourceClass(cell.sourceKind)}`;
+      badge.textContent = sourceLabel(cell.sourceKind);
+      badgeTd.appendChild(badge);
+
+      tr.append(idTd, nameTd, statusTd, clockInTd, clockOutTd, hoursTd, badgeTd);
       tr.querySelectorAll('[data-field]').forEach(input => {
         input.addEventListener('change', () => markChanged(cell, input.dataset.field, input.value));
       });

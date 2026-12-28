@@ -110,16 +110,50 @@
   .pme-draft td summary { min-width:0; min-height:44px; padding:10px 7px; }
 }
 
-.pme-overview:not([hidden]) { display:grid; min-width:0; gap:14px; padding:18px; background:white; border:1px solid var(--pme-border); border-radius:16px; }
+:is(.pme-overview,.pme-checks):not([hidden]) { display:grid; min-width:0; gap:14px; padding:18px; background:white; border:1px solid var(--pme-border); border-radius:16px; }
 .pme-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
 .pme-metrics div { display:grid; gap:4px; color:#486051; font-size:.9rem; }
 .pme-metrics strong { color:#18382c; font-size:clamp(1rem,1.6vw,1.35rem); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .pme-metrics div:last-child strong { color:var(--pme-green); }
 .pme-overview .pme-actions { align-items:center; justify-content:space-between; padding-top:12px; border-top:1px solid var(--pme-border); }
 .pme-overview details { min-width:0; }
-.pme-overview summary { cursor:pointer; padding:8px 0; color:var(--pme-green); font-weight:600; }
+:is(.pme-overview,.pme-checks) summary { cursor:pointer; padding:8px 0; color:var(--pme-green); font-weight:600; }
+.pme-checks .pme-actions { align-items:center; justify-content:space-between; }
+.pme-checks details p { margin:0 0 8px; overflow-wrap:anywhere; }
+.pme-checks a { color:var(--pme-green); text-decoration:underline; }
+:is(.pme-incentive,.pme-annual,.pme-profit) { min-width:0;padding:12px 18px;background:white;border:1px solid var(--pme-border);border-radius:16px;word-break:keep-all;overflow-wrap:anywhere;line-height:1.55; }
+:is(.pme-incentive,.pme-annual,.pme-profit) summary { padding:8px 0;color:var(--pme-green);font-weight:700;cursor:pointer; }
+:is(.pme-annual,.pme-profit) .pme-actions { align-items:center;justify-content:space-between;margin:4px 0 12px; }
+:is(.pme-annual,.pme-profit) .pme-help { font-size:.92rem; }
+.pme-profit-total { display:block;font-size:1.25rem;font-weight:750;color:var(--pme-green);font-variant-numeric:tabular-nums;margin:0 0 8px; }
+.pme-profit .pme-year-warning { color:#893e05; }
+.pme-profit .pme-year-grid strong { font-size:1.1rem; }
+.pme-profit p { margin:8px 0; }
+.pme-profit ul { padding:0;list-style:none;margin:0; }
+.pme-profit li { padding:8px 0;border-top:1px solid var(--pme-border); }
+.pme-year-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px; }
+@media(min-width:1280px){.pme-year-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }}
+@media(max-width:700px){.pme-year-grid { grid-template-columns:minmax(0,1fr); }}
+.pme-year-grid>div { display:grid;align-content:start;gap:6px;padding:14px;background:#f5f8f6;border-radius:12px;font-variant-numeric:tabular-nums; }
+.pme-year-warning { color:#893e05;font-weight:700; }
+.pme-incentive .pme-help { margin:6px 0 12px;font-size:.92rem; }
+.pme-incentive [role=status] { font-weight:650;margin:10px 0; }
+.pme-incentive-form,.pme-incentive-stages,.pme-incentive-stages>div,.pme-incentive .pme-result { display:grid;gap:12px; }
+.pme-incentive-form { margin-bottom:14px; }
+.pme-incentive-stages { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.pme-incentive .pme-result { grid-template-columns:repeat(2,minmax(0,1fr));font-weight:650;font-variant-numeric:tabular-nums; }
+.pme-incentive input { box-sizing:border-box;width:100%;font:inherit;font-weight:400; }
+.pme-incentive input[inputmode=numeric] { text-align:right; }
+@media(max-width:700px){
+ :is(.pme-incentive,.pme-annual,.pme-profit) { padding:10px 12px; }
+ .pme-incentive-stages,.pme-incentive .pme-result { grid-template-columns:minmax(0,1fr);gap:8px; }
+ .pme-incentive-stages>div { grid-template-columns:repeat(2,minmax(0,1fr));gap:8px; }
+ .pme-incentive-stages input { font-size:14px;padding-inline:4px!important; }
+ :is(.pme-incentive,.pme-annual) .button { min-height:44px;flex:auto; }
+}
+@media(max-width:370px){.pme-incentive-stages>div { grid-template-columns:minmax(0,1fr); }}
 @media(max-width:850px) { .pme-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-@media(max-width:500px) { .pme-overview .button { width:100%; } }
+@media(max-width:500px) { :is(.pme-overview,.pme-checks) .button { width:100%; } }
 
 @media screen {
   .payroll-month-end .pme-import { padding:14px; border:1px dashed #aabdd6; border-radius:10px; background:#f5f8fd; align-items:center; gap:12px; }

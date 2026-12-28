@@ -41,6 +41,9 @@ jobs:
       - name: Run payroll regression
         run: npm run test:payroll
 
+      - name: Verify monthly closing checks and source links
+        run: CHROME_PATH=$(command -v google-chrome) node tests/payroll-month-end-checks-browser.mjs
+
       - name: Build Netlify publish bundle with payroll operator page
         run: |
           npm run build:netlify

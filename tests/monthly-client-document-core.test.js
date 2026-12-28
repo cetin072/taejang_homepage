@@ -218,35 +218,21 @@ test('legacy confirmed output retains the original template and new output reser
 });
 
 test('planning uses the employee mix, fractional hours and the grant threshold before and after hiring',async()=>{
-  const {worker,compare,creditOf,operating,cohort}=await import('../app/assets/monthly-client-simulator.mjs');
+  const {worker,operating,cohort}=await import('../app/assets/parent-capacity-cost.mjs');
+  const {creditOf}=await import('../app/assets/parent-capacity-core.mjs');
   const x={hours:3,days:5,wage:10700,pension:5,health:3.595,care:13.9,employment:1.15,
-    accident:1,welfare:60000,material:50000,reserve:47500,keep:11,ceiling:20,
-    price:906500,baseline:22662500,income:0,overhead:0,hires:0,capital:10000000,
-    others:0,extraLabor:0,baseFixed:0,ceo:10,director:1,other:0,duty:3.3,round:Math.floor,fill:0};
-  [700000,900000,350000,500000].forEach((v,i)=>{x['rate'+i]=v;x['skip'+i]=0;x['mix'+i]=0});
-  const targets=[7,6,3,8,18,8,5,1];
-  targets.forEach((_,i)=>x['share'+i]=0);
-  x.groups=[cohort(2,3,5,3,0,x),cohort(0,20,5,3,0,x)];
-  x.credit=creditOf(x.groups,x.round).total;
-  assert.equal(x.credit,41);
-  assert.equal(creditOf(x.groups,Math.ceil).total,42);
-  assert.equal(creditOf([cohort(0,1,5,2,0,x),cohort(3,1,5,2,0,x)],Math.floor).total,1);
-  x.base=operating(x,x.groups);
+    accident:1,welfare:60000,material:50000,reserve:47500,baseline:22662500,others:0,extraLabor:0,baseFixed:0,duty:3.3};
+  [700000,900000,350000,500000].forEach((v,i)=>{x['rate'+i]=v});
+  assert.deepEqual([creditOf({severe:20,mildM:3}),creditOf({severe:20,mildM:3},Math.ceil)],[41,42]);
   const w=worker(x);
   assert.deepEqual([w.wage,w.cost,w.grants[0]],[836893,1158195,502135]);
-  assert.deepEqual([x.base.budget.paid,x.base.budget.amount,x.base.cost],[22,10742700,26638485]);
-  const [limited,partial,full]=compare(x,targets);
-  assert.deepEqual([limited.n,partial.n,full.n],[25,8,11]);
-  assert.deepEqual(partial.gaps,[0,0,0,0,7,0,0,0]);
-  assert.deepEqual([full.used,full.profit,full.after,full.budget.paid],[8893,20534840,214206102,32]);
-  assert.equal(compare({...x,overhead:350000},targets)[2].profit,full.profit-350000);
-  assert.equal(compare({...x,share0:90},targets)[3],null);
-  assert.equal(compare(x,[0,0,0,0,80,0,0,0])[2].n,25);
-  assert.equal(compare({...x,ceiling:0},targets)[0],null);
+  const base=operating(x,[cohort(2,3,5,3,0,x),cohort(0,20,5,3,0,x)]);
+  assert.deepEqual([base.budget.paid,base.budget.amount,base.cost],[22,10742700,26638485]);
+  assert.equal(cohort(2,1,5,2,0,x).count,0,'경증은 월 60시간 미만이면 산입하지 않는다');
 });
 
 test('candidate demand uses the combined staff threshold and does not subtract below zero',async()=>{
-  const {obligation}=await import('../app/assets/monthly-client-simulator.mjs');
+  const {obligation}=await import('../app/assets/parent-capacity-cost.mjs');
   assert.deepEqual(obligation(330,4,3,3.3),{before:10,after:11,need:8});
   assert.equal(obligation(49,0,0,3.3).need,0);
   assert.equal(obligation(145,0,5,3.3).need,0);
@@ -276,13 +262,12 @@ test('company shortcut previews the advance notice and quote in one document wit
 });
 
 test('December staff mix is editable without changing monthly documents or later visits',async()=>{
-  const {initialStaffGroups,creditOf,cohort}=await import('../app/assets/monthly-client-simulator.mjs');
+  const {initialStaffGroups,cohort}=await import('../app/assets/parent-capacity-cost.mjs');
   const common=Object.freeze({year:2026,month:12,severe:20,mildM:2,mildF:0});
   const {rows}=initialStaffGroups(common);
   assert.deepEqual(rows,[[2,2],[0,15],[1,5],[3,0]]);
   const groups=rows.map(([type,n])=>cohort(type,n,5,3,0,{wage:10320}));
   assert.equal(groups.reduce((total,g)=>total+g.n,0),22);
-  assert.equal(creditOf(groups,Math.floor).total,41);
   rows[0][1]=0;
   assert.equal(initialStaffGroups(common).rows[0][1],2);
   for(const override of [{month:11},{year:2027},{severe:21},{mildM:3},{mildF:1}]){

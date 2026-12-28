@@ -87,20 +87,29 @@
       host.replaceChildren();const employee=ctx.employees.find(e=>e.id===employeeId);if(!employee){host.append(el('p','직원을 찾을 수 없습니다.'));return;}
       const reload=()=>{if(!leaveOnly)host.dispatchEvent(new Event('employee-work-terms-saved',{bubbles:true}));return populate(host,employeeId,leaveOnly);};if(!leaveOnly){renderWorkTerms(host,ctx,employee,reload);return;}
       const balance=employee.balance;host.append(el('h3',`${employee.name} · 연차 등록·현황`));host.append(el('p',balance?`발생 ${balance.accrued}개 · 남은 ${balance.remaining}개 · 신청 대기 ${balance.reserved}개 · 신청 가능 ${balance.available}개`:'연차 관리자 등록 대기'));
+      if(balance?.year)host.append(el('p',`${balance.year}년 기준 · 매년 1월 1일에 전년도 미사용 연차는 이월되지 않습니다. 이전 기록은 이력에서 확인할 수 있습니다.`,'help'));
+      if(balance?.monthly_hold_count)host.append(el('p',`연차 발생 확인 필요 ${balance.monthly_hold_count}건 · 전월 근태와 연차 이력을 확인해주세요.`));
       if(!balance&&ctx.can_initialize){
         const f=el('form',null,'employee-form app-authoring');f.append(el('h4','최초 연차 등록'));
-        f.append(el('p',`기준일 ${ctx.server_today} (자동) · 과거 사용분을 뺀 남은 개수를 입력합니다.`,'help'));
+        f.append(el('p',`기준일 ${ctx.server_today} (자동) · 올해 발생분과 올해 사용분을 뺀 잔여를 입력합니다. 전년도 미사용분은 제외합니다.`,'help'));
         const amounts=el('div',null,'app-form-grid');f.append(amounts);
         const accrued=field(amounts,'지금까지 발생한 연차','number'),remaining=field(amounts,'현재 남은 연차','number');
         const confirmation=el('div',null,'app-form-grid');f.append(confirmation);
         const reason=select(confirmation,'입력 근거',[['','확인한 자료 선택'],['ledger','기존 연차대장 확인'],['records','인사자료·사용 내역 확인'],['other','기타']], '');reason.required=true;
-        const monthly=field(confirmation,'매월 1일 1개 발생 대상 확인','checkbox','',true);monthly.checked=true;
+        const monthly=field(confirmation,'전월 만근 시 매월 1일 연차 1개 발생 대상 확인','checkbox','',true);monthly.checked=true;
         const other=el('div');f.append(other);const detail=field(other,'기타 입력 근거','text','',false);detail.minLength=2;detail.maxLength=300;
         const showOther=()=>{const enabled=reason.value==='other';other.hidden=!enabled;detail.disabled=!enabled;detail.required=enabled;};reason.addEventListener('change',showOther);showOther();
         formAction(f,'최초 연차 등록',()=>rpc('initialize_employee_leave',{p_employee_uuid:employeeId,p_baseline_on:ctx.server_today,p_accrued:Number(accrued.value),p_remaining:Number(remaining.value),p_monthly_enabled:monthly.checked,p_reason:reason.value==='other'?detail.value:reason.selectedOptions[0].textContent}),reload);host.append(f);
       }else if(balance&&(ctx.can_adjust ?? ctx.can_initialize)){const d=el('details',null,'leave-adjustment');d.append(el('summary','잔여 연차 조정'));const f=el('form',null,'employee-form app-authoring leave-compact-form leave-adjustment-form');const amount=field(f,'조정 개수 (+ 또는 -)','number');amount.min='-100';amount.max='100';const reason=field(f,'조정 사유','text');reason.minLength=2;const id=crypto.randomUUID();formAction(f,'조정 저장',()=>rpc('adjust_employee_leave',{p_employee_uuid:employeeId,p_id:id,p_delta:Number(amount.value),p_reason:reason.value}),reload);d.append(f);host.append(d);
       }else if(balance&&ctx.can_initialize){host.append(el('p','등록된 연차 개수의 변경은 운영총괄에게 요청해주세요.'));}
-      const ledger=el('details');ledger.append(el('summary','연차 발생·사용·조정 이력'));ctx.ledger.forEach(l=>ledger.append(el('p',`${l.created_at.slice(0,10)} · ${l.note} · ${l.delta>0?'+':''}${l.delta}개`)));host.append(ledger);
+      const ledger=el('details');ledger.append(el('summary','연차 발생·사용·조정 이력'));
+      const koreanDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'});
+      for(const entry of ctx.ledger){
+        const date=koreanDate.format(new Date(entry.created_at));
+        const month=/^(?:month|grant):(\d{4}-\d{2})-01$/.exec(entry.entry_key)?.[1];
+        ledger.append(el('p',`${date} 기록${month?' · '+month+' 적용분':''} · ${entry.note} · ${entry.delta>0?'+':''}${entry.delta}개`));
+      }
+      host.append(ledger);
     }catch(e){if(host.isConnected)host.replaceChildren(el('p',errorText(e),'message'),button('다시 불러오기',()=>populate(host,employeeId,leaveOnly)));}
   }
   const dateAtOffset=(date,offset)=>new Date(Date.parse(date+'T12:00:00Z')+offset*86400000).toISOString().slice(0,10);

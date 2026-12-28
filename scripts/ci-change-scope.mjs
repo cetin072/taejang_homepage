@@ -72,7 +72,9 @@ register('parent_crm', `
   app/assets/erp-parent-topics.mjs app/assets/erp-parent-agents.mjs app/assets/erp-parent-quick.mjs
   tests/erp-parent-topics-isolated.mjs tests/erp-parent-topics-browser.mjs
   tests/erp-parent-quick-isolated.mjs tests/erp-parent-quick-browser.mjs
-  app/assets/erp-parent-access.mjs tests/erp-parent-access-isolated.mjs tests/erp-parent-access-browser.mjs
+  app/assets/erp-parent-script.mjs tests/erp-parent-script-isolated.mjs tests/erp-parent-script-browser.mjs
+  app/assets/erp-parent-leads.mjs app/assets/erp-parent-leads-xlsx.mjs tests/erp-parent-leads-isolated.mjs tests/erp-parent-leads-browser.mjs
+  app/assets/erp-parent-access.mjs app/assets/erp-parent-estimate.mjs tests/erp-parent-access-isolated.mjs tests/erp-parent-access-browser.mjs
   tests/erp-parent-crm-isolated.mjs tests/erp-parent-pipeline-ui.mjs
   app/assets/erp-parent-pipeline.mjs app/assets/erp-parent-pipeline.css tests/helpers/erp-parent-pipeline-db.mjs
   tests/erp-parent-pipeline-isolated.mjs tests/erp-parent-pipeline-browser.mjs
@@ -84,6 +86,7 @@ register('parent_crm', `
 register('monthly', `
   app/assets/monthly-client-documents.js app/assets/monthly-client-documents.css
   app/assets/erp-single-service-documents.mjs
+  app/assets/parent-capacity.mjs app/assets/parent-capacity-core.mjs app/assets/parent-capacity-cost.mjs app/assets/parent-capacity-report.mjs tests/parent-capacity-core.test.js
   app/assets/monthly-client-document-core.js app/assets/monthly-client-document-docx.js
   app/assets/monthly-client-document-email.js app/assets/monthly-client-document-preview.mjs
   app/assets/monthly-client-document-template.json app/assets/monthly-client-document-template-v1.json

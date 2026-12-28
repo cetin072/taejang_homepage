@@ -26,102 +26,116 @@ try {
  await page.goto('http://localhost/');
  const btn=name=>page.getByRole('button',{name,exact:true});
  const tab=name=>page.getByRole('navigation').getByRole('button',{name,exact:true});
+ const unconfirm=async (accept=true)=>{
+   const opened=page.waitForEvent('dialog');
+   const clicked=btn('확정 해제').click();
+   const confirmation=await opened;
+   const message=confirmation.message();
+   await (accept?confirmation.accept():confirmation.dismiss());
+   await clicked;
+   return message;
+ };
  await tab('공통 입력').waitFor();
  const simulationCalls=await page.evaluate(()=>calls.length);
- await tab('모회사 시뮬레이터').click();
- const sim=page.locator('.parent-sim');
- const add=sim.locator('.ps-add');
- await sim.getByText('기존 4개사 목표 수정').click();
- for(const [i,t] of [7,6,3,8].entries())await sim.locator('[name=target'+i+']').fill(String(t));
- await sim.getByText('기존 4개사 목표 수정').click();
- for(const [i,n] of [640,331,260,140].entries()){
-   await add.click();
-   await sim.locator('[name=staff'+i+']').fill(String(n));
-   await sim.locator('[name=direct'+i+']').fill('3');
+ await tab('주주·정원 계산').click();
+ const cap=page.locator('.parent-capacity');
+ const chosen=cap.locator('.pc-months [aria-pressed=true]');
+ const demand=async()=>Number.parseInt(await cap.locator('.pc-kpi strong').first().innerText(),10);
+ await cap.locator('.pc-co').first().waitFor();
+ const demandBefore=await demand();
+ const startMonth=await chosen.getAttribute('data-month');
+ await cap.locator('.pc-months button').nth(1).click();
+ const nextMonth=await chosen.getAttribute('data-month');
+ await cap.locator('[data-bump="1"]').first().click();
+ assert.equal(await demand(),demandBefore+1);
+ await cap.locator('[data-open=add]').click();
+ await cap.locator('.pc-add-form [name=name]').fill('가상후보');
+ await cap.locator('.pc-add-form [name=need]').fill('2');
+ await cap.locator('.pc-add-form button').click();
+ assert.equal(await demand(),demandBefore+3);
+ await cap.locator(`.pc-months [data-month="${startMonth}"]`).click();
+ assert.equal(await demand(),demandBefore);
+ await cap.locator(`.pc-months [data-month="${nextMonth}"]`).click();
+ assert.equal(await demand(),demandBefore+3);
+ for(const name of ['지분','수익','2호점','설명서','배정']){
+   await cap.getByRole('tab',{name,exact:true}).click();
+   assert.doesNotMatch(await cap.innerText(),/NaN|undefined|Infinity/);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),name+' viewport overflow');
  }
- const cards=sim.locator('.ps-company');
- await cards.nth(1).getByText('목표·합산 인원 조정').click();
- await sim.locator('[name=added1]').fill('4');
- assert.match(await cards.nth(1).innerText(),/태장 필요 8명/);
- await add.click();
- await sim.getByPlaceholder('신규 E사').fill('검수 <법인>');
- await sim.locator('[name=staff4]').fill('160');
- assert.match(await sim.locator('.ps-result').textContent(),/검수 <법인>/);
- await cards.nth(4).getByRole('button').click();
- await sim.locator('.ps-undo').click();
- assert.equal(await sim.locator('[name=staff4]').inputValue(),'160');
- await cards.nth(4).getByRole('button').click();
- assert.equal(await sim.locator('[name=credit],[name=trial],[name=baseline]').count(),0);
- await sim.locator('#employees summary').click();
- assert.match(await sim.locator('#empBadge').innerText(),/산입 41명/);
- await sim.locator('[name=num0]').fill('4');
- assert.match(await sim.locator('#empBadge').innerText(),/산입 42명/);
- await sim.locator('[name=num0]').fill('3');
- await sim.locator('#employees summary').click();
- await sim.locator('#fixed summary').click();
- await sim.locator('[name=rent]').fill('610000');
- await sim.locator('[name=telecom]').fill('90000');
- assert.match(await sim.locator('#fixedSum').innerText(),/700,000원/);
- await sim.locator('#fixed summary').click();
- const plans=sim.locator('.ps-options button');
- for(const index of [0,1,2]){
-   await plans.nth(index).click();
-   assert.doesNotMatch(await sim.locator('#profit').innerText(),/NaN|undefined/);
- }
- assert.match(await cards.first().innerText(),/최초 참여금 2,858,000원/);
- await sim.locator('[data-cap="100000000"]').click();
- assert.match(await cards.first().innerText(),/최초 참여금 28,580,000원/);
- await sim.locator('[data-cap="10000000"]').click();
- assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'simulator viewport overflow');
- await sim.locator('[data-output=pdf]').click();
- const report=sim.locator('.ps-report');
+ await cap.getByRole('tab',{name:'지분',exact:true}).click();
+ assert.equal(await tab('모회사 시뮬레이터').count(),0);
+ // PDF: 미리보기 2쪽, 입력란 없음, 인쇄창 호출까지 확인한다.
+ await cap.locator('[data-act=report]').click();
+ const report=cap.locator('.pc-report');
  const reportFrame=report.frameLocator('iframe');
- await reportFrame.getByText('모회사 참여에 따른 월 손익').waitFor();
+ await reportFrame.getByText('모회사 참여 계획과 월 손익').waitFor();
  assert.equal(await reportFrame.locator('section').count(),2);
- assert.match(await reportFrame.locator('body').innerText(),/700,000/);
+ assert.match(await reportFrame.locator('body').innerText(),/가상후보/);
+ assert.doesNotMatch(await reportFrame.locator('body').innerText(),/NaN|undefined|Infinity/);
  assert.equal(await reportFrame.locator('input,button').count(),0);
- const proofSim=await browser.newPage();
- await proofSim.setContent(await report.locator('iframe').evaluate(f=>f.contentDocument.documentElement.outerHTML));
- const bytesSim=await proofSim.pdf({preferCSSPageSize:true,printBackground:true});
- assert.equal((bytesSim.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length,2);
- await proofSim.close();
- await report.getByText('닫기').click();
- await page.evaluate(()=>{
-   window.simPrints=0;
-   const observer=new MutationObserver(()=>{
-     const frame=document.querySelector('.ps-report iframe');
-     if(!frame)return;
-     frame.addEventListener('load',()=>{frame.contentWindow.print=()=>{window.simPrints++;frame.contentWindow.dispatchEvent(new Event('afterprint'));};},{once:true});
-     observer.disconnect();
-   });
-   observer.observe(document.body,{childList:true,subtree:true});
- });
- await sim.locator('[data-report=print]').click();
+ const capProof=await browser.newPage();
+ await capProof.setContent(await report.locator('iframe').evaluate(f=>f.contentDocument.documentElement.outerHTML));
+ const proofBytes=await capProof.pdf({preferCSSPageSize:true,printBackground:true});
+ assert.equal((proofBytes.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length,2);
+ await capProof.close();
+ await report.locator('iframe').evaluate(f=>{window.simPrints=0;f.contentWindow.print=()=>{window.simPrints++;f.contentWindow.dispatchEvent(new Event('afterprint'));};});
+ await report.getByRole('button',{name:'PDF 저장 · 인쇄'}).click();
  await page.waitForFunction(()=>window.simPrints===1,null,{timeout:4000});
- await report.getByText('닫기').click();
- await sim.locator('#distribution summary').click();
- await sim.getByRole('button',{name:'이 안을 직접 조정'}).click();
- await sim.locator('[name=share4]').fill('95');
- assert.match(await sim.locator('.ps-result').innerText(),/주식 수/);
- await sim.locator('[name=share4]').fill('19');
- assert.match(await sim.locator('.ps-result').innerText(),/7명/);
- await sim.locator('[name=hours]').fill('2');
- assert.match(await sim.locator('#payPreview').innerText(),/60시간 미만/);
- await sim.locator('[name=hours]').fill('3');
- await plans.nth(2).click();
- assert.equal(await page.evaluate(()=>calls.length),simulationCalls);
+ await report.getByRole('button',{name:'닫기'}).click();
+ await report.waitFor({state:'detached'});
  assert.equal(await page.evaluate(()=>MonthlyClientDocuments.hasUnsavedChanges()),false);
- await tab('정기 용역').click();
- await tab('모회사 시뮬레이터').click();
- assert.equal(await sim.locator('[name=share4]').inputValue(),'19');
+ await cap.locator('[data-open=credits]').click();
+ assert.match(await cap.locator('.pc-dialog').innerText(),/산정 인원[\s\S]*월 매출 가능/);
+ await cap.getByRole('button',{name:'팝업 닫기'}).click();
+ await cap.getByRole('tab',{name:'수익',exact:true}).click();
+ const lastBar=cap.locator('.pc-cols button').last();
+ await lastBar.press('Enter');
+ assert.equal(await lastBar.getAttribute('aria-pressed'),'true');
+ assert.ok(await lastBar.evaluate(b=>b===document.activeElement && b.getBoundingClientRect().right<=innerWidth));
+ await cap.locator(`.pc-months [data-month="${nextMonth}"]`).click();
+ await cap.getByRole('tab',{name:'배정',exact:true}).click();
+ const detailsButton=cap.getByRole('button',{name:'가상후보 상세'});
+ await detailsButton.press('Enter');
+ const details=cap.getByRole('dialog',{name:'가상후보'});
+ const held=details.getByRole('spinbutton',{name:'보유 주식'});
+ await details.locator('summary').click();
+ assert.equal(await details.locator('.pc-heir').isVisible(),false);
+ await held.fill('500');
+ assert.notEqual(await details.locator('.pc-facts b').first().innerText(),'0.00%');
+ assert.equal(await details.getByRole('combobox',{name:'500주를 넘겨받을 주주'}).isVisible(),true);
+ await held.fill('0');
+ assert.equal(await details.locator('.pc-heir').isVisible(),false);
+ await page.keyboard.press('Escape');
+ await cap.locator('.pc-dialog h3').waitFor({state:'detached'});
+ assert.ok(await detailsButton.evaluate(b=>b===document.activeElement));
+ await cap.locator('.pc-top [data-open=settings]').click();
+ if(width===390){
+   await page.setViewportSize({width:320,height:900});
+   await cap.locator('.pc-dialog [data-k=base]').fill('6549000');
+   const sales=cap.locator('.pc-kpi strong').nth(2);
+   assert.match(await sales.innerText(),/억/);
+   assert.ok(await sales.evaluate(e=>e.scrollWidth<=e.clientWidth && e.getBoundingClientRect().right<=innerWidth));
+   await page.setViewportSize({width,height:900});
+ }
+ page.once('dialog',dialog=>dialog.accept());
+ await cap.getByRole('button',{name:'처음 상태로'}).click();
+ assert.equal(await demand(),demandBefore);
+ assert.equal(await page.evaluate(()=>calls.length),simulationCalls);
  await tab('정기 용역').click();
  assert.equal(await btn('수행 내용 수정').isDisabled(),true);
+ const beforeCancel=await page.evaluate(()=>calls.length);
+ assert.match(await unconfirm(false),/2026년 10월.*발송 완료.*직인 PDF/s);
+ assert.equal(await page.evaluate(()=>calls.length),beforeCancel,'cancel needs no additional dispatch lookup and sends no unconfirm RPC');
+ assert.equal(await btn('수행 내용 수정').isDisabled(),true);
  await page.evaluate(()=>window.failUnlock=true);
- await btn('확정 해제').click();
+ await unconfirm();
  await page.getByText(/다른 곳에서 수정했습니다/).waitFor();
  assert.equal(await btn('수행 내용 수정').isDisabled(),true);
  await page.evaluate(()=>window.failUnlock=false);
- await btn('확정 해제').click();
+ await unconfirm();
+ assert.deepEqual(await page.evaluate(()=>calls.at(-1)),{
+   name:'monthly_client_documents_unconfirm',args:{p_year:2026,p_month:10,p_expected_revision:4}
+ });
  await btn('수행 내용 수정').click();
  await page.getByLabel('수행 장소').fill('취소한 장소');
  await btn('취소').click();
@@ -308,7 +322,7 @@ try {
    assert.match(await dialog.frameLocator('iframe').locator('.sheet').first().textContent(),new RegExp('2026년 10월 '+Number(date.slice(-2))+'일'));
    await btn('닫기').click();
  }
- await btn('확정 해제').click();
+ await unconfirm();
  await tab('공통 입력').click();
  await btn('수행 내용 수정').click();
  await dialog.getByLabel('수행 내용',{exact:true}).fill('농원 작업 구역 정돈');
@@ -447,7 +461,7 @@ try {
  const useNovember=btn('11월 발송 공문 기준 적용');
  await useNovember.waitFor();
  assert.equal(await useNovember.isDisabled(),true,'confirmed month cannot apply the template');
- await btn('확정 해제').click();
+ await unconfirm();
  await page.evaluate(async()=>{
    const key=year+'-'+String(month).padStart(2,'0');
    Object.assign(record.payload.common,{perfDates:['2026-10-14','2026-10-23'],place:'사용자 지정 작업장',
@@ -490,7 +504,7 @@ try {
  await btn('닫기').click();
  // Mixed activities must keep the date/site pairing from entry through printing.
  await page.goto('http://localhost/?v2=1');
- await btn('확정 해제').click();
+ await unconfirm();
  await btn('날짜별 활동 등록').click();
  await dialog.getByLabel('공문 시행일').fill('2026-10-12');
  await dialog.getByLabel('세부 내용 1').fill('보행로 정비');
@@ -650,6 +664,12 @@ try {
  await page.evaluate(async split=>{
    const parts=[];
    if(split){
+     // The persisted snapshot is authoritative, even when local calculation would give 6 people.
+     record.calculationSnapshot=[
+       {companyId:'beomhan',yearMonth:'2026-09',appliedHeadcount:9},
+       {companyId:'beomhan',yearMonth:'2026-10',appliedHeadcount:5,unitPrice:906500,supplyAmount:4532500,vatAmount:453250,totalAmount:4985750},
+       {companyId:'samhyeon',yearMonth:'2026-10',appliedHeadcount:7,unitPrice:906500,supplyAmount:6345500,vatAmount:634550,totalAmount:6980050}
+     ];
      const activities=[
        {date:'2026-10-14',place:'합성 공원',title:'공원 정비',detail:'보행로 청소'},
        {date:'2026-10-24',place:'합성 급식소',title:'급식 봉사',detail:'배식 보조'}
@@ -658,9 +678,19 @@ try {
    }
    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.copied=value;}}});
    if(split){
-     TaejangApp.getActualRoles=TaejangApp.getEffectiveRoles=()=>['operations_manager'];
+     TaejangApp.getActualRoles=()=>['operations_manager'];
+     TaejangApp.getEffectiveRoles=()=>window.billRoleRevoked?[]:['operations_manager'];
      document.addEventListener('taejang-open-service-sales',event=>window.billingSelection=event.detail);
    }
+   window.billCalls=[];
+   window.deadlineCalls=[];
+   const ready=[
+     {company_id:'hyundai-bng-steel',status:'ready',party_name:'합성 동부 법인',business_number:'1234567890',contract_title:'합성 동부 용역 계약',
+       supply:30000,vat:3000,total:33000,candidate:{party:'east',contract:'east-service',revision:4}},
+     {company_id:'cheongwoo-bj',status:'ready',party_name:'합성 서부 법인',contract_title:'합성 서부 용역 계약',
+       supply:25000,vat:2500,total:27500,candidate:{party:'west',contract:'west-service',revision:7}},
+   ];
+   window.expectedCandidates=ready.map(row=>row.candidate);
    const prior=TaejangApp.rpc, files=new Map(), receipts=[];
    const canvas=document.createElement('canvas');
    canvas.width=canvas.height=32;
@@ -668,11 +698,55 @@ try {
    TaejangApp.getConfig=()=>({url:location.origin,publishableKey:'fixture'});
    TaejangApp.getSession=()=>({access_token:'fixture'});
    TaejangApp.rpc=async(name,args)=>{
-     if(name==='erp_sales_bootstrap')return {parties:[{id:'p',document_company_id:'beomhan'}],contracts:[{id:'c',party_id:'p'}]};
-     if(name==='erp_sales_service_month')return {c:{id:'sale',status:'confirmed'}};
-     if(name==='erp_sales_tracking')return {sale:{invoice_on:'2026-10-15'}};
-     if(name==='erp_sales_get_receipts')return {received:5000,balance:20000,entries:[]};
-     if(name==='monthly_dispatch_status')return {receipts,parts};
+     if(name==='monthly_document_sales_status'){
+       window.statusArgs=args;
+       if(window.stale==='sales')throw Error('REVISION_CONFLICT');
+       return {
+         beomhan:window.linkChanged?{status:'link_changed'}:{id:args.p_year===2027?'september-sale':'sale',status:'confirmed'},
+         samhyeon:{status:'no_party'},'cheongwoo-bj':{status:'no_sale'},'hyundai-bng-steel':{status:'no_sale'},
+         ...window.billedSales,
+       };
+     }
+     if(name==='erp_sales_tracking'){
+       window.lastTracked=args.p_ids;
+       if(window.failTracking)throw Error('fixture tracking unavailable');
+       return {sale:{invoice_on:'2026-10-15'}};
+     }
+     if(name==='erp_sales_invoice_deadline'){
+       window.deadlineCalls.push(args);
+       return args.p_month==='2027-09-01'?'2027-10-12':'2026-11-10';
+     }
+     if(name==='erp_sales_get_receipts'){
+       if(window.failReceipts)throw Error('receipts unavailable');
+       if(window.paidMatching)return {supply_amount:4532500,tax_amount:453250,total_amount:4985750,effective_total:4985750,net_received:4985750,balance:0,entries:[]};
+       return {supply_amount:22727,tax_amount:2273,total_amount:25000,effective_total:25000,received:5000,balance:20000,entries:[]};
+     }
+     if(name==='monthly_client_documents_get_month' && args.p_year===2027 && args.p_month===9){
+       const september=structuredClone(record);
+       Object.assign(september,{year:2027,month:9});
+       Object.assign(september.payload.common,{year:2027,month:9});
+       return september;
+     }
+     if(name==='monthly_dispatch_status' && window.stale==='dispatch')return null;
+     if(name==='monthly_dispatch_status')return {receipts,parts,sent_basis:{
+       beomhan:window.paidMatching?{revision:3,sent:'2026-10-04T02:00:00Z',appliedHeadcount:5,unitPrice:906500,supplyAmount:4532500}
+         :{revision:3,sent:'2026-10-04T02:00:00Z',appliedHeadcount:7,unitPrice:900000,supplyAmount:6300000},
+       samhyeon:{revision:2,sent:'2026-10-03T02:00:00Z'}
+     }};
+     if(name==='erp_sales_bill_document_month'){
+       window.billCalls.push(structuredClone(args));
+       if(args.p_preview && window.holdBillPreview)await new Promise(resolve=>window.releaseBillPreview=resolve);
+       if(!args.p_preview){
+         if(window.rejectBillApply)throw Error('ERP_BILL_PREVIEW_CHANGED');
+         window.billedSales=Object.fromEntries(ready.map(row=>[row.company_id,{id:row.company_id,status:'confirmed'}]));
+       }
+       return [
+         args.p_preview?ready[0]:{...ready[0],status:'created'},
+         {company_id:'samhyeon',status:'no_party',total:22000},
+         args.p_preview?ready[1]:{...ready[1],status:'created'},
+         {company_id:'beomhan',status:'exists',total:25000},
+       ];
+     }
      if(name==='monthly_client_documents_pdf_seal')return {webp:canvas.toDataURL('image/webp').split(',')[1]};
      if(name==='monthly_dispatch_complete'){
        if(args.p_step!==receipts.length+1 || args.p_company!=='beomhan')throw Error('wrong dispatch');
@@ -714,12 +788,144 @@ try {
    await bill(5).getByText(/일부 입금/).waitFor();
    assert.match(await bill(4).innerText(),/2026.10.15/);
    assert.match(await bill(5).innerText(),/20,000원/);
+   const review=id=>page.locator('[data-dispatch="'+id+'-1"]').locator('..').locator('.mcd-reconciliation');
+   assert.deepEqual(await page.evaluate(()=>statusArgs),{p_year:2026,p_month:10,p_expected_revision:4});
+   const summary=review('beomhan').locator('.mcd-review-summary');
+   const details=review('beomhan').locator('.mcd-review-detail');
+   assert.match(await summary.innerText(),/기존 청구 잔액 20,000원/);
+   assert.match(await summary.innerText(),/청구 금액 차이/);
+   assert.match(await round(1).innerText(),/이전판 발송 · 현재판 미발송/);
+   assert.match(await details.innerText(),/이전 1차 발송 .*3판.*현재 확정 4판/);
+   assert.ok(await details.isVisible());
+   const tables=details.locator('.mcd-review-comparison');
+   assert.equal(await tables.count(),2);
+   const cells=table=>table.locator('tbody tr').evaluateAll(rows=>rows.map(row=>Array.from(row.cells,c=>c.textContent.trim())));
+   assert.deepEqual(await cells(tables.nth(0)),[['인원','7명','5명'],['단가','900,000원','906,500원'],['공급가액','6,300,000원','4,532,500원']]);
+   assert.deepEqual(await cells(tables.nth(1)),[['공급가액','22,727원','4,532,500원'],['부가세','2,273원','453,250원'],['합계','25,000원','4,985,750원']]);
+   assert.match(await review('samhyeon').textContent(),/수치 확인 불가/);
+   assert.match(await review('samhyeon').textContent(),/거래처를 연결/);
+   assert.doesNotMatch(await review('samhyeon').textContent(),/미수|원 →/);
+   if(width===390){
+     assert.ok(await details.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+     await disclosure.click();
+     assert.ok(await summary.isVisible());
+     assert.equal(await details.isVisible(),false);
+     assert.ok(await review('beomhan').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+   }
+   assert.deepEqual(await page.evaluate(()=>billCalls),[]);
+   await page.evaluate(async()=>{window.lastTracked=null;window.linkChanged=true;await MonthlyClientDocuments.open({month:'2026-10'});});
+   await openStages();
+   await bill(4).getByText('거래처 연결 변경').waitFor();
+   for(const step of [4,5])assert.ok(await bill(step).isDisabled());
+   assert.equal(await page.evaluate(()=>window.lastTracked),null,'changed links cannot load the old company sale');
+   assert.doesNotMatch(await review('beomhan').innerText(),/20,000원|최초 청구|미수/);
+   await page.evaluate(async()=>{window.linkChanged=false;window.paidMatching=true;await MonthlyClientDocuments.open({month:'2026-10'});});
+   await openStages();
+   await bill(5).getByText(/입금 완료/).waitFor();
+   assert.equal(await review('beomhan').isVisible(),false);
+   await page.evaluate(()=>window.paidMatching=false);
    assert.match(await page.locator('[data-billing="samhyeon-4"]').textContent(),/거래처 연결/);
+   assert.equal(await page.getByRole('link',{name:'홈택스'}).getAttribute('href'),'https://www.hometax.go.kr/');
+   await page.evaluate(()=>MonthlyClientDocuments.open({month:'2027-09'}));
+   await openStages();
+   await bill(4).getByText('2027.10.12까지 발급').waitFor();
+   assert.match(await review('beomhan').innerText(),/발급일 미등록/);
+   assert.match(await review('beomhan').innerText(),/수치 확인 불가/);
+   assert.doesNotMatch(await review('beomhan').innerText(),/4,532,500원/);
+   assert.deepEqual(await page.evaluate(()=>deadlineCalls),[{p_month:'2027-09-01'}]);
+   await page.evaluate(async()=>{
+     window.failTracking=true;
+     window.failReceipts=true;
+     await MonthlyClientDocuments.open({month:'2027-09'});
+   });
+   await openStages();
+   await bill(4).getByText('발행 기록 조회 실패').waitFor();
+   await bill(5).getByText('입금 조회 실패').waitFor();
+   assert.match(await summary.innerText(),/조회 실패/);
+   assert.doesNotMatch(await review('beomhan').innerText(),/미수|발급일 미등록/);
+   assert.equal(await page.evaluate(()=>deadlineCalls.length),1);
+   await page.evaluate(()=>{
+     window.failTracking=false;
+     window.failReceipts=false;
+   });
+   await review('beomhan').getByRole('button',{name:'다시 조회'}).click();
+   await bill(4).getByText('2027.10.12까지 발급').waitFor({state:'attached'});
+   assert.doesNotMatch(await review('beomhan').textContent(),/조회 실패/);
+   assert.deepEqual(await page.evaluate(()=>billCalls),[],'retry is read-only');
+   for(const stale of ['sales','dispatch']){
+     await page.evaluate(async mode=>{window.stale=mode;await MonthlyClientDocuments.open({month:'2026-10'});},stale);
+     await page.locator('.mcd-dispatch [role=status]').filter({hasText:'월을 다시 열어 주세요.'}).waitFor();
+     assert.equal(await page.locator('.mcd-dispatch-row').count(),0);
+     assert.ok(await page.locator('[data-bill-month]').isDisabled());
+     assert.equal(await page.locator('.mcd-dispatch').getByRole('button',{name:'다시 조회'}).count(),0);
+   }
+   await page.evaluate(()=>window.stale=null);
+   await page.evaluate(()=>MonthlyClientDocuments.open({month:'2026-10'}));
+   await openStages();
+
+   const create=page.locator('[data-bill-month]');
+   const response=page.locator('[data-mcd-billing-status]');
+   const confirmBilling=async accept=>{
+     const opened=page.waitForEvent('dialog');
+     const click=create.click();
+     const confirmation=await opened;
+     const message=confirmation.message();
+     await (accept?confirmation.accept():confirmation.dismiss());
+     await click;
+     return message;
+   };
+   await page.evaluate(()=>window.holdBillPreview=true);
+   await create.click();
+   await page.waitForFunction(()=>window.releaseBillPreview);
+   assert.ok(await create.isDisabled());
+   await create.evaluate(button=>button.click());
+   await page.getByLabel('기준 월').fill('2027-09');
+   assert.equal(await page.getByLabel('기준 월').inputValue(),'2026-10');
+   let stalePrompt=false;
+   const dismissStale=dialog=>{stalePrompt=true;return dialog.dismiss();};
+   page.on('dialog',dismissStale);
+   await page.evaluate(()=>{window.billRoleRevoked=true;window.releaseBillPreview();});
+   await create.waitFor({state:'detached'});
+   page.off('dialog',dismissStale);
+   assert.equal(stalePrompt,false,'a preview arriving after authority changes cannot request confirmation');
+   assert.deepEqual(await page.evaluate(()=>billCalls.map(args=>args.p_preview)),[true]);
+   await page.evaluate(async()=>{
+     window.holdBillPreview=window.billRoleRevoked=false;
+     await MonthlyClientDocuments.open({month:'2026-10'});
+   });
+   await openStages();
+
+   const preview=await confirmBilling(false);
+   assert.match(preview,/2026-10 용역 매출/);
+   assert.match(preview,/합성 동부 법인 \(1234567890\) · 합성 동부 용역 계약 · 합계 33,000원 \(공급가액 30,000원, 부가세 3,000원\)/);
+   assert.match(preview,/합성 서부 법인 · 합성 서부 용역 계약 · 합계 27,500원/);
+   assert.match(preview,/2곳 합계 60,500원\(부가세 포함\)/);
+   assert.match(preview,/이번 등록 제외\nsamhyeon 22,000원 · 해당 회사 4차에서 거래처 등록·연결/);
+   assert.deepEqual(await page.evaluate(()=>billCalls.map(args=>args.p_preview)),[true,true]);
+   await page.evaluate(()=>window.rejectBillApply=true);
+   await confirmBilling(true);
+   await response.waitFor();
+   assert.match(await response.innerText(),/청구 대상이 바뀌었습니다/);
+   assert.equal(await page.evaluate(()=>window.billedSales), undefined);
+   await page.evaluate(()=>window.rejectBillApply=false);
+   await confirmBilling(true);
+   await page.getByText(/33,000원 · 등록함/).waitFor();
+   assert.match(await response.innerText(),/27,500원 · 등록함/);
+   assert.deepEqual(await page.evaluate(()=>billCalls.map(args=>args.p_preview)),[true,true,true,false,true,false]);
+   assert.deepEqual(await page.evaluate(()=>billCalls.at(-1)),{
+     p_year:2026,p_month:10,p_expected_revision:4,p_preview:false,
+     p_expected_candidates:await page.evaluate(()=>expectedCandidates),
+   });
+   assert.ok(await round(1).isVisible(),'billing leaves the current stages visible');
+   if(width===390)assert.equal(await disclosure.getAttribute('aria-expanded'),'true');
    for(const step of [4,5]){
      await bill(step).click();
      assert.deepEqual(await page.evaluate(()=>window.billingSelection),{companyId:'beomhan',month:'2026-10',step});
    }
- }else assert.equal(await page.locator('[data-billing]').count(),0);
+ }else {
+   assert.equal(await page.locator('[data-billing]').count(),0);
+   assert.equal(await page.locator('.mcd-reconciliation').count(),0);
+ }
  assert.equal(await round(2).isDisabled(),true);
  assert.ok(await page.locator('.mcd-dispatch').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
  let partial=false;
@@ -844,6 +1050,32 @@ try {
    if(n===2){await page.evaluate(()=>MonthlyClientDocuments.open());await openStages();}
  }
  console.log('MONTHLY_DISPATCH_THREE_ROUNDS_PASS width='+width);
+ }
+ if(width===1440){
+   await page.goto('http://localhost/?v2=1');
+   await tab('공통 입력').waitFor();
+   await page.evaluate(()=>{
+     const original=window.TaejangApp.rpc;
+     const priorBases={'2026-12':1300000,'2027-03':1350000,'2027-12':1370000};
+     window.TaejangApp.rpc=async (name,args)=>{
+       if(name==='monthly_client_documents_get_month'){
+         const base=priorBases[args.p_year+'-'+String(args.p_month).padStart(2,'0')];
+         if(base!==undefined){
+           const row=structuredClone(record);
+           Object.assign(row,{year:args.p_year,month:args.p_month,status:'draft'});
+           Object.assign(row.payload.common,{year:row.year,month:row.month,base});
+           return row;
+         }
+       }
+       return original(name,args);
+     };
+   });
+   for(const [month,base] of [['2027-02','1342000'],['2027-01','1342000'],['2027-04','1350000'],['2028-01','1370000'],['2028-03','1295000']]){
+     await page.evaluate(month=>MonthlyClientDocuments.open({month}),month);
+     await btn('계산 기준 수정').click();
+     assert.equal(await page.getByLabel('부담기초액(원)').inputValue(),base,month);
+     await btn('취소').click();
+   }
  }
  console.log('PERSONAL_MENU_MONTHLY_DOCUMENT_BROWSER_PASS width='+width);
  await page.close();
