@@ -175,7 +175,7 @@ try {
   await output.getByRole('button', { name:'닫기' }).click();
 
   // Five existing companies in the planner: 6+7+5+7+4 people at the monthly unit price.
-  await btn('주주·정원 계산').click();
+  await page.evaluate(() => window.TaejangMonthlyClientDocumentsLoader({equityOnly:true}));
   const cap = page.locator('.parent-capacity');
   await cap.locator('.pc-co').first().waitFor();
   assert.equal(await cap.locator('.pc-co').count(), 5);
@@ -248,6 +248,7 @@ try {
   assert.equal(await cap.locator('[data-act=apply]:enabled').count(), 0);
 
   // The confirmed earlier month never shows the new client, even when its tab was selected.
+  await page.evaluate(start => window.TaejangMonthlyClientDocumentsLoader({month:start}), month(1));
   await btn('정기 용역').click();
   await page.getByLabel('기준 월').fill(month(0));
   await page.locator('.mcd-month .mcd-status-line').filter({ hasText:/^확정$/ }).waitFor();

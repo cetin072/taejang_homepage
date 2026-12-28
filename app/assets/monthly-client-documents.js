@@ -1728,7 +1728,7 @@
       capacity.append(el('p','주주·지분 자료를 불러오는 중입니다.'));
       const allowed=()=>request===authoritySequence && workspace.isConnected && currentCapability();
       try {
-        const [, {mountCapacity,fromMonthly}]=await Promise.all([loadData(),import('./parent-capacity.mjs')]);
+        const [, {mountCapacity,fromMonthly}]=await Promise.all([loadData({month:activeMonthKey}),import('./parent-capacity.mjs')]);
         if (!allowed()) return;
         mountCapacity(capacity,fromMonthly(state.common,state.companies,window.MonthlyClientDocumentCore.projectCompany),{allowed});
       } catch (error) {
