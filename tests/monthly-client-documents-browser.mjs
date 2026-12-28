@@ -15,7 +15,13 @@ let record={year,month,status:'confirmed',revision:4,calculationVersion:'claude-
 if(enhanced)record.payload.common.documentOutput={month:year+'-'+String(month).padStart(2,'0'),shared:{},companies:{
   samhyeon:{actual:'2026-10-18'},'cheongwoo-bj':{actual:'2026-10-17',confirmedActual:'2026-10-17'}
 }};
-window.TaejangApp={hasCapabilityContract:()=>true,can:()=>true,rpc:async(name,args)=>{calls.push({name,args}); if(name==='monthly_client_documents_get')return {defaults,months:[record],performanceVersion:enhanced?2:undefined};if(name==='monthly_client_documents_get_month')return args.p_year===year&&args.p_month===month?record:null;if(name==='monthly_client_documents_unconfirm'){if(failUnlock)throw Error('REVISION_CONFLICT'); if(args.p_expected_revision!==4)throw Error('wrong revision');record={...record,status:'draft',revision:5};return record;}if(name==='monthly_client_documents_copy_previous')throw Error('MONTH_ALREADY_EXISTS');if(name==='monthly_client_documents_confirm'){record={...record,status:'confirmed',revision:record.revision+1};return record;}if(name==='monthly_client_documents_list')return [record];if(name==='monthly_client_documents_save'){if(args.p_expected_revision!==record.revision)throw Error('REVISION_CONFLICT');record={...record,revision:record.revision+1,status:'draft',templateVersion:'client-template-2',payload:structuredClone(args.p_payload)};return record;}return defaults;}};
+let equity={revision:0,doc:null};window.TaejangApp={hasCapabilityContract:()=>true,can:()=>true,rpc:async(name,args)=>{calls.push({name,args});
+if(name==='monthly_client_documents_equity_get')return structuredClone(equity);
+if(name==='monthly_client_documents_equity_save'){
+  if(args.p_expected_revision!==equity.revision)return {conflict:true};
+  equity={doc:args.p_doc,revision:equity.revision+1};return {revision:equity.revision};
+}
+if(name==='monthly_client_documents_get')return {defaults,months:[record],performanceVersion:enhanced?2:undefined};if(name==='monthly_client_documents_get_month')return args.p_year===year&&args.p_month===month?record:null;if(name==='monthly_client_documents_unconfirm'){if(failUnlock)throw Error('REVISION_CONFLICT'); if(args.p_expected_revision!==4)throw Error('wrong revision');record={...record,status:'draft',revision:5};return record;}if(name==='monthly_client_documents_copy_previous')throw Error('MONTH_ALREADY_EXISTS');if(name==='monthly_client_documents_confirm'){record={...record,status:'confirmed',revision:record.revision+1};return record;}if(name==='monthly_client_documents_list')return [record];if(name==='monthly_client_documents_save'){if(args.p_expected_revision!==record.revision)throw Error('REVISION_CONFLICT');record={...record,revision:record.revision+1,status:'draft',templateVersion:'client-template-2',payload:structuredClone(args.p_payload)};return record;}return defaults;}};
 </script><script src="/app/assets/vendor/jszip-3.10.1.min.js"></script><script src="/app/assets/monthly-client-document-core.js"></script><script src="/app/assets/monthly-client-document-docx.js"></script><script src="/app/assets/monthly-client-document-email.js"></script><script src="/app/assets/monthly-client-documents.js"></script><script>MonthlyClientDocuments.open()</script></html>`;
 try {
  for(const width of [1440,390]){
@@ -124,6 +130,10 @@ try {
  await cap.getByRole('button',{name:'처음 상태로'}).click();
  assert.equal(await demand(),demandBefore);
  assert.equal(await page.evaluate(()=>calls.length),simulationCalls);
+ assert.ok(await page.evaluate(()=>MonthlyClientDocuments.equityDirty()));
+ await btn('ERP 저장').click();
+ await cap.getByText(/내 ERP에 저장됨/).waitFor();
+ assert.equal(await page.evaluate(()=>MonthlyClientDocuments.equityDirty()),false);
  await page.evaluate(()=>MonthlyClientDocuments.open());
  await tab('정기 용역').click();
  assert.equal(await btn('수행 내용 수정').isDisabled(),true);

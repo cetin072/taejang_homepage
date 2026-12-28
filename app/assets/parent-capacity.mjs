@@ -1,5 +1,5 @@
 // 주주·정원 계산 화면. 회사별 필요 인원만 정하면 지분·채용·자본금·손익·2호점 시점이 이어서 바뀐다.
-// 바꾼 값은 고른 달부터 적용되고 이 브라우저에만 저장한다.
+// 바꾼 값은 고른 달부터 적용되고 계정별로 전체 계획을 한 번에 저장한다.
 import {
   PAR, certification, current, minimumTotal, issuedOf, countedOf,
   addMonths, monthRange, emptyDoc, stateAt, setValue, priceAt,
@@ -21,7 +21,6 @@ const sum = xs => xs.reduce((a, b) => a + b, 0);
 const has = v => v !== null && v !== undefined && v !== '';
 const positive = v => Math.max(0, Number(v) || 0);
 const label = month => `${month.slice(2, 4)}년 ${Number(month.slice(5))}월`;
-const STORE = 'taejang.parent-capacity.v1';
 // 손가락이 미끄러져 생기는 값을 막는 입력 상한.
 const LIMITS = {need: 999, cap: 999, severe: 999, severeShort: 999, mildF: 999, mildM: 999, others: 9999, credit: 2000,
   staffTotal: 999999, staffAdded: 999999, employed: 999999, shares: 1e9, issued: 1e9, limit: 100, min: 100, rate: 100};
@@ -438,34 +437,70 @@ function guidePanel(today) {
       <li>이익은 추정입니다. 인건비는 모두 주 15시간·최저시급으로 보며, 비장애 직원 급여와 임차료는 ‘기본값’의 월 운영비에 넣어야 빠집니다. 법인세는 넣지 않았습니다.</li>
       <li>장려금은 확정된 수입이 아닙니다. 2027년 부담기초액 1,342,000원은 최종 고시를 확인하세요.</li>
       <li>PDF는 내부 검토용입니다. 우리 이익과 다른 회사 지분이 들어 있으니 후보 회사에 그대로 보내지 마세요.</li>
-      <li>값은 이 브라우저에만 저장됩니다. 다른 PC로는 ‘기본값’에서 파일로 옮기세요.</li></ul></section>`;
+      <li>‘ERP 저장’을 누르면 모든 달의 계획이 내 계정에 저장됩니다. 다른 기기에서는 같은 계정으로 메뉴를 다시 여세요. 저장만으로 지분이 확정되지 않습니다.</li></ul></section>`;
 }
 
 const monthsHtml = vm => vm.rows.map(r => `<button type="button" data-month="${r.month}" aria-pressed="${r.month === vm.month}"${r.plan.feasible ? '' : ' class="pc-off"'}>
   <small>${r.month.slice(0, 4)}</small><b>${Number(r.month.slice(5))}월</b>${vm.doc.changes[r.month] ? '<i title="바꾼 달"></i>' : ''}</button>`).join('');
 
 export function mountCapacity(root, base, options = {}) {
-  const storage = options.storage === undefined ? globalThis.localStorage : options.storage;
-  const key = options.key || STORE;
+  const {draft, persist} = options;
+  let revision = draft.revision, dirty = false, saving = false, conflict = false;
   const allowed = options.allowed || (() => true);
   const today = options.today || new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Seoul'}).format(new Date()).slice(0, 7);
   const preset = () => ({...emptyDoc(), ...JSON.parse(JSON.stringify(base.preset || {})), settings: {...base.preset?.settings}});
   let doc = preset(), month = options.month || base.month, tab = 'assign', vm, dialogView = null, notice = '';
-  try {
-    const text = storage?.getItem(key);
-    if (text) doc = readDoc(text, base.holders);
-  } catch { /* 저장본을 읽지 못하면 시작 상태로 연다 */ }
+  if (revision) {
+    doc = readDoc(JSON.stringify(draft.doc), base.holders);
+    const preferred = draft.doc.selectedMonth;
+    if (typeof preferred === 'string' && computePlan(base,doc,month,today).rows.some(r=>r.month===preferred)) month = preferred;
+  }
 
   const view = document.createElement('div');
   view.className = 'parent-cap';
-  view.innerHTML = `<div class="pc-top"><div class="pc-months" aria-label="달 선택"></div><button type="button" class="pc-plain" data-open="settings" aria-label="기본값">${icon('gear')}<span>기본값</span></button></div>
+  view.innerHTML = `<div class="pc-sync"><small role="status"></small><button type="button" class="pc-main" data-act="persist">ERP 저장</button></div><div class="pc-top"><div class="pc-months" aria-label="달 선택"></div><button type="button" class="pc-plain" data-open="settings" aria-label="기본값">${icon('gear')}<span>기본값</span></button></div>
     <div class="pc-kpis" aria-live="polite"></div>
     <div class="pc-tabs" role="tablist">${TABS.map(([id, name, i]) => `<button type="button" role="tab" id="pc-tab-${id}" aria-controls="pc-panel" data-tab="${id}">${icon(i)}${name}</button>`).join('')}</div>
     <div class="pc-alert" aria-live="polite"></div><div id="pc-panel" class="pc-panel" role="tabpanel"></div>
     <dialog class="pc-dialog" aria-labelledby="pc-dialog-title"></dialog>`;
   root.replaceChildren(view);
   const $ = q => view.querySelector(q), dialog = $('.pc-dialog');
-  const save = () => { try { storage?.setItem(key, JSON.stringify(doc)); notice = ''; } catch { notice = '이 브라우저에 저장하지 못했습니다'; } };
+  const status = $('.pc-sync small'), submit = $('.pc-sync button');
+  function display(message) {
+    status.textContent = message;
+    submit.disabled = saving || conflict || !dirty;
+  }
+  const current = () => revision ? '내 ERP에 저장됨 · v' + revision : '내 계정 · 저장된 계획 없음';
+  const stale = '다른 기기에서 먼저 저장했습니다. 기본값에서 파일로 내보낸 뒤 메뉴를 다시 여세요.';
+  display(current());
+  function save() {
+    dirty = true;
+    notice = '';
+    display(conflict ? stale : '저장 전 · 모든 달의 계획');
+  }
+  async function writePlan() {
+    if (!dirty || saving || conflict || !allowed()) return;
+    saving = true;
+    display('저장 중…');
+    view.inert = true;
+    try {
+      const payload = structuredClone({...doc, selectedMonth:month});
+      readDoc(JSON.stringify(payload),base.holders);
+      const result = await persist(revision,payload);
+      if (!allowed()) return;
+      if (result?.conflict) { conflict = true; display(stale); return; }
+      if (result?.revision !== revision+1) throw new Error('SAVE_FAILED');
+      revision = result.revision;
+      dirty = false;
+      display(current());
+    } catch {
+      display('저장 실패 · 입력을 유지했습니다. 연결과 권한을 확인하고 다시 저장하세요.');
+    } finally {
+      view.inert = false;
+      saving = false;
+      submit.disabled = conflict || !dirty;
+    }
+  }
   const update = change => { doc = {...setValue(base, doc, month, change), settings: doc.settings}; };
   // 뒤 달의 확정은 옛 주주명부로 만든 것이라, 앞 달 명부가 바뀌면 지운다.
   function dropLater() {
@@ -679,6 +714,7 @@ export function mountCapacity(root, base, options = {}) {
     const target = event.target.closest('button');
     if (!target || target.closest('form')) return;
     const {tab: chosen, month: at, open: name, id, bump, set, value, act} = target.dataset;
+    if (act === 'persist') return writePlan();
     if (name) return open(name, id);
     if (act === 'close') return dialog.close();
     if (act === 'report') {
@@ -737,9 +773,9 @@ export function mountCapacity(root, base, options = {}) {
       save();
     }
     else if (act === 'reset') {
-      if (!window.confirm('저장한 변경을 모두 지우고 처음 상태로 돌아갈까요?')) return;
+      if (!window.confirm('모든 달을 처음 상태로 되돌릴까요? ERP 저장을 눌러야 반영됩니다.')) return;
       doc = preset();
-      try { storage?.removeItem(key); } catch { /* 저장할 수 없는 브라우저 */ }
+      save();
       dialog.close();
     } else if (act === 'export') {
       const link = document.createElement('a');
@@ -752,4 +788,5 @@ export function mountCapacity(root, base, options = {}) {
     render(); refocus(target);
   });
   render();
+  return {hasUnsavedChanges:()=>dirty || saving};
 }
