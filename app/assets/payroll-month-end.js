@@ -67,7 +67,7 @@
 
 
   function downloadWorkbook(bytes, filename) {
-    const url = URL.createObjectURL(new Blob([bytes], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    const url = URL.createObjectURL(new Blob([bytes], {type:filename.endsWith('.xls')?'application/vnd.ms-excel':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
     const a = build('a');
     a.href = url;
     a.download = filename;
@@ -158,7 +158,7 @@
     if (prior) return core.parsePriorTaxLedger(parsed.sheets,month);
     try { return core.parseTaxLedger(parsed.sheets,month); }
     catch (error) {
-      if (parsed.sheets.some(s=>s.name==='급여대장 초안' || s.name==='일자별 근태') || /세무사\s*전달용|초안/.test(file.name)) {
+      if (parsed.sheets.some(s=>s.sheetName==='급여대장 초안' || s.sheetName==='일자별 근태') || /세무사\s*전달용|초안/.test(file.name)) {
         throw Error('세무사에게 보낸 초안인지 확인하세요. 사번과 공제 내역이 채워진 회신본을 선택하세요. '+error.message);
       }
       throw error;
@@ -897,6 +897,64 @@
         button('세무 회신 대조로 이동',() => openTab(1)));
     }
 
+    function transferPanel(saved) {
+      const panel=build('section',null,'pme-review-task');
+      const file=input('file');
+      file.accept='.xlsx';
+      const result=build('div',null,'pme-bank-result');
+      panel.append(build('strong','농협 급여 대량이체'),
+        build('p','계좌표는 이 화면에서만 읽습니다. 지급구분이 별도 지급인 직원은 제외하며, 계좌 누락이나 중복이 있으면 이체 파일을 만들 수 없습니다.','pme-help'),
+        field('직원 계좌표 선택 (.xlsx)',file),result);
+      const current=()=>panel.isConnected && activeRoot===root && monthInput.value===month && data.latest===saved;
+      file.onchange=()=>{
+        const chosen=file.files[0];
+        result.replaceChildren();
+        if (!chosen) return;
+        update(async()=>{
+          monthChanged();
+          if (!/\.xlsx$/i.test(chosen.name) || !chosen.size || chosen.size>4194304) throw Error('계좌표는 4MB 이하의 XLSX 파일을 선택하세요.');
+          let parsed;
+          try { parsed=await window.TaejangPayrollAttendanceXlsx.parseXlsxFile(chosen); }
+          catch { throw Error('계좌표를 읽을 수 없습니다. 엑셀 파일을 확인하세요.'); }
+          if (!current()) return;
+          const plan=core.bankPlan(month,saved,parsed.sheets);
+          const list=table(['성명','실지급액','지급 방법'],plan.plan.map(r=>[r.name,money(r.net),
+            r.problem || (r.separate ? '별도 지급' : r.code+' · 끝 '+r.account.slice(-4))]),'농협 지급구분 대조');
+          const detail=build('details');
+          detail.append(build('summary','전체 계좌 대조 · 끝 4자리'),list);
+          if(plan.errors.length || !plan.lines.length) {
+            result.append(build('p',plan.errors.length ? '생성 보류 · '+plan.errors.map(r=>r.name+' ('+r.problem+')').join(', ') : '농협 이체 대상이 없습니다.','pme-alert'),detail);
+            message('계좌표를 정정한 뒤 다시 선택하세요.',true);
+            return;
+          }
+          const info='농협 이체 '+plan.lines.length+'명 · '+money(plan.transfer);
+          const other='별도 지급 '+plan.separate.length+'명 · '+money(plan.other);
+          result.append(build('strong',info),build('p',other+' '+plan.separate.map(r=>r.name).join(', ')),detail);
+          const ok=input('checkbox');
+          const download=button('농협 대량이체 XLS 받기',()=>{
+            if(!ok.checked || !current() || !window.confirm(info+' / '+other+'\n농협 이체 파일을 내려받을까요? 실제 송금은 진행되지 않습니다.')) return;
+            update(async()=>{
+              const latest=(await request('read')).latest;
+              if (!current()) return;
+              if (latest?.id!==saved.id || !latest.confirmed_at || latest.updated_at!==saved.updated_at) throw Error('PAYROLL_MONTH_END_STALE');
+              const writer=await window.TaejangPayrollAttendanceXlsx.legacyXlsParser();
+              if(!current()) return;
+              const bytes=writer.buildTransferXls(plan.lines);
+              const readback=writer.parseXlsArrayBuffer(bytes.buffer).sheets.find(s=>s.sheetName==='Sheet1')?.matrix;
+              if (JSON.stringify(readback?.slice(1))!==JSON.stringify(plan.lines)) throw Error('농협 파일 대조에 실패했습니다. 다시 확인하세요.');
+              downloadWorkbook(bytes,'태장_'+month+'_급여대량이체_농협.xls');
+              message('농협에서 예금주·인원·금액을 확인하고 예약하세요. 별도 지급 대상은 따로 확인하세요.');
+            });
+          });
+          download.disabled=true;
+          ok.onchange=()=>{download.disabled=!ok.checked;};
+          result.append(field('은행과 계좌, 이체 대상과 별도 지급 금액을 확인했습니다.',ok),download);
+          message('계좌표 대조를 완료했습니다. 실제 예금주는 농협에서 확인하세요.');
+        });
+      };
+      return panel;
+    }
+
     function renderPayment() {
       const saved = data.latest;
       body.append(build('h2','급여 이체 대조'));
@@ -918,7 +976,7 @@
       const actions = build('div',null,'pme-actions');
       actions.append(exportBank,button('명세서 교부로 이동',() => openTab(2),true));
       body.append(build('p',monthText(month)+' · 확정 v'+saved.revision+' · 지급 대상 '+rows.length+'명 · 실지급 합계 '+money(total),'pme-result'),
-        build('p','농협 기업뱅킹의 급여이체 명단과 금액을 대조하세요. 계좌번호가 없는 확인용 자료로 은행에 직접 올릴 수 없습니다. 예약과 이체 결과는 은행에서 확인하세요.','pme-help'), actions,
+        build('p','은행 업로드에는 대량이체 XLS를 사용하세요. 대조표는 전체 지급액 확인용입니다. 예약과 이체 결과는 농협에서 확인하세요.','pme-help'), transferPanel(saved), actions,
         table(['세무 사번','성명','실지급액'],rows.map(row => [row.tax_id,row.name,money(row.net)]),'확정 급여 이체 대조표'));
     }
 
@@ -1619,7 +1677,7 @@
       bulk.append(button('전체 명세서 엑셀',()=>batch(true)),button('전체 인쇄 · PDF 저장',()=>batch(false),true));
       summary.append(build('strong',monthText(month)+' · v'+publication.revision+' · 직원 '+publication.slips.length+'명 · 교부 완료 '+done+'명 · 미교부 '+(publication.slips.length-done)+'명'),
         build('p',manage ? '운영팀장은 급여명세서 메뉴에서 같은 확정본을 인쇄하고 교부를 기록할 수 있습니다.' : '직원별로 한 부씩 전달한 뒤 아래 명단에서 교부 완료를 기록하세요.'),
-        bulk,build('p','엑셀은 직원별 한 시트입니다. 전체 통합 문서를 단면 인쇄하세요. 전체 파일은 담당자만 보관하고 직원에게는 본인 명세서만 전달하세요.','pme-help'));
+        bulk,build('p','엑셀 첫 장은 교부 확인 목록입니다. 직원별 명세서는 두 번째 시트부터 단면 인쇄하세요. 전체 파일은 담당자만 보관하고 직원에게는 본인 명세서만 전달하세요.','pme-help'));
       const filter = build('div',null,'pme-filter');
       const search = input('search');
       search.placeholder='이름 또는 사번';

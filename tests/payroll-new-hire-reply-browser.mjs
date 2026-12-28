@@ -51,7 +51,7 @@ export async function verifyNewHireReply({rpc,admin,worker,lead,monthXlsx}) {
       assert.equal(name,'payroll_month_end'); assert.equal(args.p_month,period);
       return call(args.p_action,args.p_data);
     });
-    for (const asset of ['attendance-monthly-xlsx','payroll-attendance-xlsx','payroll-month-end-core','payroll-month-end'])
+    for (const asset of ['attendance-monthly-xlsx','payroll-attendance-xls','payroll-attendance-xlsx','payroll-month-end-core','payroll-month-end'])
       await page.addScriptTag({path:'app/assets/'+asset+'.js'});
     const click=name=>page.getByRole('button',{name,exact:typeof name==='string'}).click();
     const open=async()=>{
@@ -91,6 +91,20 @@ export async function verifyNewHireReply({rpc,admin,worker,lead,monthXlsx}) {
       return (await pending).suggestedFilename();
     };
     assert.match(await getFile('농협 이체 대조표 엑셀'),/이체대조용/);
+    const accountFile=page.locator('.pme-review-task input[type=file]');
+    const checkAccount=async account=>{
+      const bytes=monthXlsx.buildTableWorkbookXlsx([{name:'급여계좌',title:'가상 계좌표',note:'테스트',
+        headers:['성명','지급구분','은행코드','급여계좌'],rows:[[reply[0].name,'별도 지급','',''],[reply[1].name,'이체','011',account]]}]);
+      await accountFile.setInputFiles({name:'accounts.xlsx',buffer:Buffer.from(bytes),
+        mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    };
+    await checkAccount('');
+    await page.getByText(/생성 보류/).waitFor();
+    assert.equal(await page.getByText('농협 대량이체 XLS 받기').count(),0);
+    await checkAccount('000123456789');
+    await page.locator('.pme-bank-result input[type=checkbox]').check();
+    page.once('dialog',d=>d.accept());
+    assert.match(await getFile('농협 대량이체 XLS 받기'),/급여대량이체_농협\.xls$/);
     await click('명세서 교부로 이동');
     assert.match(await getFile('전체 명세서 엑셀'),/직원급여명세서_전체/);
     await click('전체 인쇄 · PDF 저장');

@@ -202,6 +202,18 @@
         }
       };
     });
+    const total = key=>publication.slips.reduce((n,s)=>n+s[key],0);
+    sheets.unshift({
+      name:'명세서목록',headers:['사번','성명','지급합계','공제합계','실지급액','교부확인'],
+      widths:[15,14,16,15,16,18],
+      rows:publication.slips.map(s=>[clean(s.employee_id),clean(s.name),s.gross,s.deduction,s.net,
+        publication.issued?.[s.employee_id]?'교부 완료':'']),
+      layout:{singlePage:true,freeze:0,top:[[year+'년 '+period+'월 급여명세서 · 교부 대상'],
+        ['지급일 '+payday+'   /   농업회사법인 태장 주식회사   /   확정 v'+publication.revision+'   /   담당자 보관용']],
+        footer:[['합계',publication.slips.length+'명',total('gross'),total('deduction'),total('net'),'']],
+        height:i=>i===0?46:26,formula:()=>null,
+        style:(i,c)=>i===0?1:i===1?0:i===2?2:i===publication.slips.length+3?(c>=2&&c<=4?6:5):(c>=2&&c<=4?4:3)}
+    });
     return buildTableWorkbookXlsx(sheets,{styles:SLIP_STYLES});
   }
 

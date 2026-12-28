@@ -260,6 +260,7 @@
         let value = valueNode ? valueNode.textContent : null;
         if (type === 's') value = sharedStrings[Number(value)] ?? '';
         else if (type === 'inlineStr') value = xmlText(cellNode);
+        else if (type === 'str') value = value ?? ''; // Preserve leading zeroes in textual identifiers.
         else if (type === 'b') value = value === '1';
         else if (value != null && value !== '' && Number.isFinite(Number(value))) value = Number(value);
         row[col] = value;
@@ -411,6 +412,7 @@
     normalizeTimeCell,
     analyzeMatrix,
     parseXlsxArrayBuffer,
+    legacyXlsParser,
     parseXlsxFile,
     bindAttendanceWorkbookPreview,
   });

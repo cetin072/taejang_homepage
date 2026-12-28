@@ -595,10 +595,37 @@ test('직원별 A4 시트와 수식 격리, 중복과 금액 오류 차단',()=>
   const slip={employee_id:'S1',name:'가상/직원',gross:10000,deduction:0,net:10000,earnings:[{label:'기본급',amount:10000}],deductions:[],basis:'=SUM(3) <>&',bank_account:'secret-account'};
   const data={revision:2,slips:[slip,{...slip,employee_id:'S2'}]};
   const xml=new TextDecoder().decode(build('2026-12',data));
-  assert.equal(xml.match(/fitToWidth="1" fitToHeight="1"/g).length,2);
+  assert.equal(xml.match(/fitToWidth="1" fitToHeight="1"/g).length,3);
   assert.match(xml,/02 가상_직원/);
   assert.match(xml,/=SUM\(3\) &lt;&gt;&amp;/);
   assert.doesNotMatch(xml,/<f>|secret-account/);
   for(const bad of [{employee_id:'S1'},{net:1},{gross:1},{deduction:1},{basis:''}])
     assert.throws(()=>build('2026-12',{revision:2,slips:[slip,{...slip,employee_id:'S2',...bad}]}));
+});
+
+test('농협 양식은 확정 실지급액만 담고 계좌 누락·중복·이름 충돌 시 부분 출력을 막는다',()=>{
+  globalThis.TaejangPayrollAttendanceXlsx=require('../app/assets/payroll-attendance-xlsx.js');
+  const writer=require('../app/assets/payroll-attendance-xls.js');
+  const reply=['가상가','가상나','가상다'].map((name,i)=>({tax_id:String(i+1),name,gross:120,deduction:20,net:100}));
+  const saved={confirmed_at:'2026-12-31',revision:1,payroll_month:'2026-12-01',draft:{rows:reply},review:{reply}};
+  const plan=rows=>core.bankPlan('2026-12',saved,[{sheetName:'급여계좌',matrix:[
+    ['성명','지급구분','은행코드','급여계좌','세무 사번','급여월'],...rows]}]);
+  const a=['가상가','별도 지급','','',1,'2026-12'];
+  const b=['가상나','이체','011','001-234-56789',2,'2026-12'];
+  const c=['가상다','이체','경남은행','1234567890123',3,'2026-12'];
+  const ok=plan([b,c,a]);
+  assert.equal(ok.other,100);
+  assert.equal(ok.transfer,200);
+  assert.equal(ok.total,300);
+  const bytes=writer.buildTransferXls(ok.lines);
+  const matrix=writer.parseXlsArrayBuffer(bytes.buffer).sheets.find(s=>s.sheetName==='Sheet1').matrix;
+  assert.deepEqual(matrix,[['은행코드/은행명','계좌번호','금액','입금기록사항','메모'],
+    ['011','00123456789',100,'태장12월급여','가상나'],['039','1234567890123',100,'태장12월급여','가상다']]);
+  for (const bad of [[a,b],[a,b,b,c],[a,b,[c[0],...b.slice(1,4),3,c[5]]],[a,b,[...c.slice(0,3),1234567890123,3,c[5]]],[a,b,[...c.slice(0,4),2,c[5]]]])
+    assert.deepEqual(plan(bad).lines,[]);
+  assert.throws(()=>plan([[...b.slice(0,5),'2026-11']]));
+  assert.throws(()=>writer.buildTransferXls([['011','123456789',0,'','']]));
+  const legacy=core.bankPlan('2026-12',saved,[{sheetName:'근로자',matrix:[['성명 ','급여계좌'],['가상나','우리은행 001-234-56789']]}]);
+  assert.equal(legacy.plan[1].code,'020');
+  assert.equal(legacy.errors.length,2);
 });

@@ -5,7 +5,7 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
 export const erpUpdates = Object.freeze([
   {
     key:'20261228-payroll-close', date:'2026-12-28', title:'저장 초안에서 바로 회신 대조', roles:['operations_manager'],
-    summary:'세무사 회신을 대조하고 근태를 확인한 뒤 확정하면 농협 이체 대조표와 직원 명세서를 받을 수 있습니다.',
+    summary:'세무사 회신을 대조하고 근태를 확인한 뒤 확정하면 계좌표로 농협 이체 파일을 만들고 명세서를 받을 수 있습니다.',
     menu:'payroll.manage', menuLabel:'급여 관리', action:'은행에서 별도로 이체하세요. 운영팀장은 확정 명세서를 직접 인쇄할 수 있습니다.'
   },
   {
