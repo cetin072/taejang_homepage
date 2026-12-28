@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261228-parent-mail', date:'2026-12-28', title:'발굴 명단에서 등기 발송 이력 관리', roles:['operations_manager'],
+    summary:'등기 발송 관리에서 1차 완료, 2차 예정, 2차 완료 명단을 따로 확인할 수 있습니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'실제 발송한 회사만 선택하고 발송일과 명단을 확인한 뒤 완료를 기록하세요.'
+  },
+  {
     key:'20261228-payroll-workspace', date:'2026-12-28', title:'급여 입력과 회신 차이 확인', roles:['operations_manager'],
     summary:'이름이나 사번으로 직원을 찾고, 급여 입력 중 Enter로 같은 열의 다음 직원에게 이동할 수 있습니다. 회신에 차이가 있으면 해당 직원을 먼저 표시합니다.',
     menu:'payroll.manage', menuLabel:'급여 관리', action:'전체를 누르면 모든 직원이 표시됩니다. 월 마감 점검과 부가 자료는 급여월 옆 버튼으로 이동하세요.'
