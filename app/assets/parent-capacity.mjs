@@ -331,7 +331,7 @@ const slices = (vm,rows) => [
   ...rows.filter(r=>!r.parent).map((r,i)=>['ours',r.pct,esc(r.name),ownerColor(i)]),
   ...kindShares(vm,rows).slice(1).map(([kind,value])=>[kind,value,KIND[kind],`var(--pc-${kind})`]),
 ];
-function donut(vm, rows) {
+function donut(vm, rows, title) {
   let at = 0;
   const parts = slices(vm, rows).filter(p => p[1] > 0);
   const arcs = parts.map(([kind, value, title, color]) => {
@@ -340,8 +340,8 @@ function donut(vm, rows) {
     return arc;
   }).join('');
   const ours = kindShares(vm,rows)[0][1];
-  return `<div class="pc-donut"><svg viewBox="0 0 120 120" role="img" aria-label="지분 구성"><g transform="rotate(-90 60 60)">${arcs}</g></svg>
-    <p><small>우리 지분</small><b>${ours.toFixed(1)}%</b></p></div>`;
+  return `<div class="pc-donut"><svg viewBox="0 0 120 120" role="img" aria-label="${title} 지분 구성"><g transform="rotate(-90 60 60)">${arcs}</g></svg>
+    <p><small>${title} 개인</small><b>${pct(ours)}</b></p></div>`;
 }
 const legend = (vm, rows) => `<ul class="pc-legend">${slices(vm, rows).map(([k,v,title,color]) => `<li><i class="pc-k-${k}" style="--k:${color}"></i>${title} <b>${pct(v)}</b></li>`).join('')}</ul>`;
 const stack = (vm, rows) => `<div class="pc-stack">${kindShares(vm, rows).filter(p => p[1] > 0).map(([k, v]) =>
@@ -442,7 +442,7 @@ function personPanel(vm, step) {
   return `<section class="pc-owners" aria-label="개인 주주">
     <div class="pc-owner-top"><h4>${icon('people')}개인 주주</h4>
       <label>조정 단위 <select data-person-step><option value="0.1">0.1%p</option><option value="1"${step===1?' selected':''}>1%p</option></select></label>
-      <button type="button" data-act="add-person">＋ 개인 주주</button></div>
+      <button type="button" data-open="person">＋ 개인 주주</button></div>
     <div class="pc-owner-grid">${cards}</div>
     <div class="pc-owner-bottom"><b>${valid?'전체 지분 100% · 개인 '+pct(main.ours.plan):'전체 지분 합계 확인 필요'}</b>
       <button type="button" data-person="proportional" aria-pressed="${!state.common.taker}">미고정 주주 비례 배분</button></div>
@@ -454,11 +454,15 @@ function assignPanel(vm, step) {
   const {main} = vm;
   const list = kind => vm.state.holders.filter(h => vm.kindOf(h) === kind && !later(vm, h));
   const pending = vm.pending;
+  const preview = pending && main.plan.feasible && !vm.broken && !vm.duplicates.length;
+  const rows = preview ? main.plan.rows : main.now;
   return `${personPanel(vm, step)}<div class="pc-two"><div>
       <h4>${icon('building')}기존 모회사</h4><div class="pc-cards">${list('old').map(h => companyCard(vm, h)).join('')}</div>
       <h4>${icon('plus')}후보 회사</h4><div class="pc-cards">${list('new').map(h => companyCard(vm, h)).join('')}
         <button type="button" class="pc-new" data-open="add">${icon('plus')}<b>후보 추가</b></button></div></div>
-    <aside class="mcd-panel">${donut(vm, main.now)}${legend(vm, main.now)}
+    <aside class="mcd-panel">${donut(vm, rows, preview ? '계획' : '현재')}
+      ${preview ? `<p class="pc-change">현재 ${pct(main.ours.now)} → 계획 ${pct(main.ours.plan)}</p>` : ''}
+      ${legend(vm, rows)}
       <p class="pc-heads"><span>근로자 <b>${num(main.heads)}명</b></span><span>산정 <b>${num(main.credit + main.hires * main.perHire)}명</b></span></p>
       ${main.nowMet < main.demand ? `<p class="pc-now-only">지금 지분으로는 <b>${num(main.nowMet)}명</b> / ${num(main.demand)}명</p>${meter(main.nowMet, main.demand, 'pc-k-old')}` : pending || !main.met ? '' : chip('good', 'check', '지금 지분으로 충분')}
       ${pending ? `<button type="button" class="pc-main" data-tab="share">지분안 보기 · 우리 ${main.ours.plan.toFixed(1)}%</button>` : ''}</aside></div>`;
@@ -509,7 +513,7 @@ function sharePanel(vm) {
       </span><span class="pc-actions">
       ${vm.confirmed ? '<button type="button" data-act="unapply">확정 취소</button>' : ''}
       ${changed ? `<button type="button" class="pc-main" data-act="apply"${vm.broken ? ' disabled' : ''}>${label(vm.month)}부터 확정${main.hires ? ` (중증 ${num(main.hires)}명 채용 포함)` : ''}</button>` : ''}</span></div></section>`}
-    <p><button type="button" data-act="add-person">${icon('plus')}개인 주주</button></p>`;
+    <p><button type="button" data-open="person">${icon('plus')}개인 주주</button></p>`;
 }
 
 function profitPanel(vm) {
@@ -682,8 +686,10 @@ export function mountCapacity(root, base, options = {}) {
   }
   const update = change => { doc = {...setValue(base, doc, month, change), settings: doc.settings}; };
   // 뒤 달의 확정은 옛 주주명부로 만든 것이라, 앞 달 명부가 바뀌면 지운다.
-  function dropLater() {
-    const after = Object.keys(doc.changes).filter(m => m > month && doc.changes[m].register);
+  const laterRegisters = () => Object.keys(doc.changes).filter(m => m > month && doc.changes[m].register).sort();
+  function dropLater(confirmed = false) {
+    const after = laterRegisters();
+    if (!confirmed && after.length && !window.confirm(after.map(label).join(' · ') + '의 계산상 확정이 해제됩니다. 명부를 변경할까요?')) return null;
     for (const m of after) {
       delete doc.changes[m].register;
       if (!Object.keys(doc.changes[m]).length) delete doc.changes[m];
@@ -700,6 +706,9 @@ export function mountCapacity(root, base, options = {}) {
   const n = 'type="number" min="0" step="1"', p = 'type="number" min="0" max="100" step="0.01"';
 
   const dialogs = {
+    person: () => frame('개인 주주 추가', `<form class="pc-add-form"><label class="mcd-field"><span>주주 이름</span><input name="name" required maxlength="40" autofocus></label>
+      <small>보유 주식 0주로 시작합니다. 추가 후 지분율을 입력하세요.</small>
+      <button class="pc-main">${label(month)}부터 추가</button></form>`),
     add: () => frame('후보 추가', `<form class="pc-add-form"><label class="mcd-field"><span>회사 이름</span><input name="name" required maxlength="40"></label>
       <label class="mcd-field"><span>필요 인원 (명)</span><input name="need" type="number" min="1" step="1" value="1" required></label>
       <button class="pc-main">${label(month)}부터 추가</button></form>`),
@@ -847,7 +856,7 @@ export function mountCapacity(root, base, options = {}) {
     const {g: group, k: name, id} = event.target.dataset;
     // 발행주식은 지우고 다시 쓰는 중간값으로 뒤 달 확정이 풀리지 않도록 change에서 처리한다.
     if (event.target.hasAttribute('data-grouped') && !formatInteger(event.target)) return;
-    if (!group || name === 'issued') return;
+    if (!group || name === 'issued' || name === 'shares') return;
     if (name === 'fixedPct') {
       if (!event.target.validity.valid || !event.target.value) {
         event.target.reportValidity(); return;
@@ -861,7 +870,6 @@ export function mountCapacity(root, base, options = {}) {
     }
     const raw = event.target.type === 'checkbox' ? event.target.checked
       : event.target.hasAttribute('data-grouped') ? event.target.value.replaceAll(',','') : event.target.value.trim();
-    let dropped = '';
     if (group === 'settings') doc.settings = {...doc.settings, [name]: name === 'capital' && raw === '' ? 'auto' : raw};
     else {
       let value = raw;
@@ -870,22 +878,13 @@ export function mountCapacity(root, base, options = {}) {
           : ['rate', 'limit', 'min', 'targetPct'].includes(name) ? positive(raw) : Math.floor(positive(raw));
         if (value !== null) value = Math.min(value, LIMITS[name] ?? value);
       }
-      const holder = group === 'holders' && vm.state.holders.find(h => h.id === id);
-      // 나중에 넣은 개인 주주의 주식은 합산 행(없으면 가장 많이 가진 개인)에서 나눠 온다.
-      const pool = name === 'shares' && holder && !holder.parent && doc.added.some(h => h.id === id)
-        && vm.state.holders.filter(h => !h.parent && h.id !== id && !doc.added.some(x => x.id === h.id)).sort((x, y) => y.shares - x.shares)[0];
-      if (pool) {
-        value = Math.min(value, holder.shares + pool.shares);
-        update({group, id: pool.id, key: 'shares', value: pool.shares - (value - holder.shares)});
-      }
-      if (name === 'shares' && value !== holder.shares) dropped = dropLater();
       if (raw !== '' && typeof value === 'number' && Number(raw) !== value) {
         event.target.value = groupedFields.has(name) ? num(value) : value;
         event.target.dataset.previous = event.target.value;
       }
       update({group, id, key: name, value, force: name === 'base' && value > 0});
     }
-    save(); if (dropped) notice = dropped; render();
+    save(); render();
   });
   view.addEventListener('submit', event => {
     event.preventDefault();
@@ -896,6 +895,15 @@ export function mountCapacity(root, base, options = {}) {
       field.setCustomValidity('같은 이름이 이미 있습니다');
       field.reportValidity();
       field.addEventListener('input', () => field.setCustomValidity(''), {once: true});
+      return;
+    }
+    if (dialogView.name === 'person') {
+      // 기존 제외 표시를 이용해 추가한 달부터만 노출한다.
+      doc.added.push({id, name, parent:false, shares:0, min:0, farmer:false, gone:true});
+      update({group:'holders', id, key:'gone', value:false, force:true});
+      save(); dialog.close(); tab = 'assign'; render();
+      const input = view.querySelector(`.pc-owner [data-id="${id}"][data-k=fixedPct]`);
+      input?.focus(); input?.select();
       return;
     }
     doc.added.push({id, name, parent: true, shares: 0, need: null, cap: null, limit: null});
@@ -926,6 +934,19 @@ export function mountCapacity(root, base, options = {}) {
       save(); render(); $('[data-taker]')?.focus(); return;
     }
     const {g, k} = event.target.dataset;
+    if (g === 'holders' && k === 'shares') {
+      const field = event.target, id = field.dataset.id;
+      const holder = vm.state.holders.find(h => h.id === id);
+      const pool = !holder.parent && doc.added.some(h => h.id === id)
+        && vm.state.holders.filter(h => !h.parent && h.id !== id && !doc.added.some(x => x.id === h.id)).sort((a,b) => b.shares-a.shares)[0];
+      const value = Math.min(Number(field.value.replaceAll(',','')), LIMITS.shares, pool ? holder.shares + pool.shares : Infinity);
+      const dropped = value === holder.shares ? null : dropLater();
+      field.value = field.dataset.previous = num(dropped === null ? holder.shares : value);
+      if (dropped === null) return;
+      if (pool) update({group:g, id:pool.id, key:k, value:pool.shares - (value - holder.shares)});
+      update({group:g, id, key:k, value});
+      save(); notice = dropped; render(); return;
+    }
     if (g === 'common' && k === 'issued') {
       const held = sum(vm.state.holders.map(h => h.shares)), value = Number(event.target.value.replaceAll(',',''));
       if (!event.target.validity.valid || value > LIMITS.issued || (value > 0 && value < held)) {
@@ -937,13 +958,25 @@ export function mountCapacity(root, base, options = {}) {
       }
       if (value === vm.state.common.issued) return;
       const dropped = (value || held) !== vm.main.issued ? dropLater() : '';
+      if (dropped === null) {
+        event.target.value = event.target.dataset.previous = groupedValue(vm.state.common.issued || '');
+        return;
+      }
       update({group: g, key: k, value});
       save(); if (dropped) notice = dropped; render();
       return;
     }
     if (event.target.type !== 'file' || !event.target.files[0]) return;
-    event.target.files[0].text().then(text => { doc = readDoc(text, base.holders); save(); dialog.close(); render(); })
-      .catch(() => { notice = '불러올 수 없는 파일입니다'; dialog.close(); render(); });
+    const file = event.target.files[0], source = dialogView;
+    event.target.value = '';
+    file.text().then(text => {
+      const imported = readDoc(text, base.holders);
+      if (!dialog.open || dialogView !== source) return;
+      const warning = dirty ? '저장하지 않은 수정 내용이 사라집니다. ' : '';
+      if (!window.confirm(warning + '모든 달의 계획을 선택한 파일로 교체할까요? ERP 저장은 별도입니다.')) return;
+      doc = imported; save(); dialog.close(); render();
+    })
+      .catch(() => { if (dialogView !== source) return; notice = '불러올 수 없는 파일입니다'; dialog.close(); render(); });
   });
   view.addEventListener('keydown', event => {
     if (event.target.getAttribute('role') !== 'tab' || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
@@ -1034,7 +1067,7 @@ export function mountCapacity(root, base, options = {}) {
         after.length ? after.map(label).join(' · ')+'의 후속 확정이 지워집니다.' : '',
         '다른 기기에 반영하려면 이후 ERP 저장을 눌러야 합니다. 계속할까요?'];
       if (!window.confirm(details.filter(Boolean).join('\n'))) return;
-      const dropped = dropLater();
+      const dropped = dropLater(true);
       // 같은 달에 다시 확정할 때 hires는 앞서 반영한 채용 외에 더 필요한 인원이다.
       const previous = doc.changes[month]?.register;
       const register = {...previous, issued: plan.total, shares: Object.fromEntries(plan.rows.map(r => [r.id, r.planned])),
@@ -1054,15 +1087,12 @@ export function mountCapacity(root, base, options = {}) {
     } else if (act === 'use-need') {
       update({group: 'holders', id, key: 'need', value: Number(value)});
       save();
-    } else if (act === 'add-person') {
-      const person = 'p' + (doc.added.length + 1) + '-' + Date.now().toString(36);
-      doc.added.push({id: person, name: `개인 주주 ${doc.added.filter(h => h.parent === false).length + 1}`, parent: false, shares: 0, min: 0, farmer: false});
-      save(); render(); return open('company', person);
     } else if (act === 'remove') {
       const leaving = vm.state.holders.find(h => h.id === id), heir = vm.state.holders.find(h => h.id === $('.pc-heir')?.value);
       if (leaving.shares && !heir) return;
       const laterShares = Object.entries(doc.changes).some(([m, c]) => m > month && c.register?.shares[id] > 0);
       const dropped = leaving.shares || laterShares ? dropLater() : '';
+      if (dropped === null) return;
       if (leaving.shares) update({group: 'holders', id: heir.id, key: 'shares', value: heir.shares + leaving.shares});
       update({group: 'holders', id, key: 'shares', value: 0});
       update({group: 'holders', id, key: 'gone', value: true});

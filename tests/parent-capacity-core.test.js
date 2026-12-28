@@ -492,3 +492,14 @@ test('합산 보유분은 다음 달 기초 명부와 일치할 때만 분리하
   assert.deepEqual(doc.changes['2027-01'],jan);
   assert.equal(base.holders[0].shares,8200);
 });
+
+test('개인 지분 전원 고정 시 한 인원에서만 배정 가능한 경우와 잔여 불일치를 구분한다',async()=>{
+  const {requiredCredit,allocate}=await load();
+  const holders=[{...person('갑',8500),fixedPct:80},parent('가',1500,8)];
+  const options={total:100000,mode:'min',ceiling:20};
+  assert.deepEqual([39,40,41].map(credit=>allocate(holders,{...options,credit}).feasible),[false,true,false]);
+  assert.equal(requiredCredit(holders,options),40);
+  assert.equal(requiredCredit(holders,options,39),null);
+  holders[0].fixedPct=80.1;
+  assert.equal(requiredCredit(holders,options),null);
+});

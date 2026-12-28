@@ -51,6 +51,12 @@ try {
  const chosen=cap.locator('.pc-months [aria-pressed=true]');
  const demand=async()=>Number.parseInt(await cap.locator('.pc-kpi strong').first().innerText(),10);
  await cap.locator('.pc-co').first().waitFor();
+ const ownerCount=await cap.locator('.pc-owner').count();
+ await cap.locator('[data-open=person]').click();
+ await cap.locator('.pc-add-form [name=name]').fill('취소할 주주');
+ await page.keyboard.press('Escape');
+ await cap.locator('.pc-dialog h3').waitFor({state:'detached'});
+ assert.equal(await cap.locator('.pc-owner').count(),ownerCount);
  const reserve=cap.locator('.pc-reserve');
  await reserve.getByText(/유지 목표 충족/).waitFor();
  await page.evaluate(()=>{window.reserveCredit=43;document.dispatchEvent(new Event('visibilitychange'));});
@@ -121,9 +127,11 @@ try {
  await details.locator('summary').click();
  assert.equal(await details.locator('.pc-heir').isVisible(),false);
  await held.fill('500');
+ await held.blur();
  assert.notEqual(await details.locator('.pc-facts b').first().innerText(),'0.00%');
  assert.equal(await details.getByRole('combobox',{name:'500주를 넘겨받을 주주'}).isVisible(),true);
  await held.fill('0');
+ await held.blur();
  assert.equal(await details.locator('.pc-heir').isVisible(),false);
  await page.keyboard.press('Escape');
  await cap.locator('.pc-dialog h3').waitFor({state:'detached'});

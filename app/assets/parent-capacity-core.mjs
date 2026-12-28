@@ -168,12 +168,18 @@ export function allocate(holders, {credit, total, mode = 'keep', personMin = 10,
 
 // 지분 조건을 모두 만족하는 가장 적은 산정 인원(계약 상한은 협의 사항이라 따로 본다).
 export function requiredCredit(holders, options, max = MAX_CREDIT) {
-  // 산정 인원이 가장 커도 안 되면 어떤 인원으로도 안 된다.
   const ok = credit => !allocate(holders, {...options, credit}).shareReasons.length;
-  // 개인 주주가 있으면 산정 인원이 늘수록 조건이 쉬워져 반씩 좁혀 찾는다. 없으면 차례로 본다.
-  if (holders.every(h => h.parent)) {
-    for (let credit = 1; credit <= max; credit++) if (ok(credit)) return credit;
-    return null;
+  // 잔여 인수자가 없으면 필요 주식이 줄어 100%를 지나칠 수 있다.
+  // 잔여가 생긴 구간은 제외하고, 정확히 맞는 최소 인원을 마지막에 검증한다.
+  if (holders.every(h => h.parent || has(h.fixedPct))) {
+    let low = 1, high = max;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      const plan = allocate(holders, {...options, credit:mid});
+      if (!plan.shareReasons.length || sum(plan.rows.map(r => r.planned)) < plan.total) high = mid;
+      else low = mid + 1;
+    }
+    return low <= max && ok(low) ? low : null;
   }
   if (!ok(max)) return null;
   let low = 1, high = max;

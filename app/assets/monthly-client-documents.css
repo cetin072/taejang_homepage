@@ -415,6 +415,9 @@
 .parent-cap .pc-balance .pc-donut b{font-size:17px}
 .pc-balance .pc-legend li>*:last-child,.pc-balance .pc-legend li>b{margin:0;min-width:60px;text-align:right}
 .pc-balance .pc-legend li>span{margin-right:auto}
+.pc-balance .pc-legend .pc-subtotal{border-top:1px solid var(--pc-line);padding-top:7px;font-weight:700}
+.parent-cap .pc-change{text-align:center;font-size:13px;font-weight:700;margin:6px 0}
+.parent-cap .pc-two .pc-donut b{font-size:clamp(16px,1.5vw,22px)}
 .pc-balance .pc-legend li:first-child{font-size:12px;color:var(--pc-sub)}
 .pc-balance .pc-info{display:grid;gap:5px;grid-column:1/-1}
 .pc-balance .pc-info div{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px 12px}

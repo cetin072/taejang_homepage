@@ -2,7 +2,7 @@
 import {PAR} from './parent-capacity-core.mjs';
 
 const num = n => n.toLocaleString('ko-KR', {maximumFractionDigits: 3});
-const groups = [['ours', '개인·기타'], ['old', '기존 모회사'], ['new', '후보 회사']];
+const groups = [['ours', '개인 소계'], ['old', '기존 모회사'], ['new', '후보 회사']];
 const sum = (rows, read) => rows.reduce((n, r) => n + read(r), 0);
 
 function room(vm) {
@@ -57,7 +57,7 @@ export function visual(vm, esc) {
     <div class="pc-pair">${chart('변경 전', before, prior.rows)}${chart(end, after, plan.rows)}</div>
     <ul class="pc-legend"><li><span>주주 구분</span><b>변경 전</b><b>${end}</b></li>
       ${plan.rows.filter(r=>!r.parent).map((r,i)=>`<li><i class="pc-k-ours" style="--k:${ownerColor(i)}"></i><span>${esc(r.name)}</span><b>${num(prior.rows.find(h=>h.id===r.id)?.pct || 0)}%</b><b>${num(r.pct)}%</b></li>`).join('')}
-      ${groups.map(([key, label], i) => `<li><i class="pc-k-${key}"></i><span>${label}</span><b>${num(before[i])}%</b><b>${num(after[i])}%</b></li>`).join('')}</ul>
+      ${groups.map(([key, label], i) => `<li${i===0?' class="pc-subtotal"':''}>${i===0?'':`<i class="pc-k-${key}"></i>`}<span>${label}</span><b>${num(before[i])}%</b><b>${num(after[i])}%</b></li>`).join('')}</ul>
     <div class="pc-info">${line('신주 추가 납입액', num(payment) + '원')}
       ${line('개인·기타 지분 증감', (delta > 0 ? '+' : '') + num(delta) + '%p')}
       ${line('신규 1곳 산입 여력', extra)}<small>${basis}</small></div></section>`;
