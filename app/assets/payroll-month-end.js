@@ -312,13 +312,25 @@
     annual.hidden = true;
     const profit = build('details',null,'pme-profit');
     profit.hidden = true;
-    root.replaceChildren(heading,...(manage ? [overview,checks,incentive,profit,annual] : []),nav,notice,body);
+    root.replaceChildren(heading,...(manage ? [overview] : []),nav,notice,body);
+    const jump=button('월 마감 점검 · 부가 자료',()=>{
+      checks.tabIndex=-1;
+      checks.focus({preventScroll:true});
+      checks.scrollIntoView({block:'start'});
+    },true);
+    if (manage) {
+      const extras=build('section',null,'pme-extras');
+      extras.append(incentive,profit,annual);
+      controls.append(jump);
+      root.append(checks,extras);
+    }
     monthInput.addEventListener('input', () => {
       const requiresLoad = monthInput.value !== month;
       body.inert = requiresLoad;
       nav.inert = requiresLoad;
       overview.hidden = requiresLoad || !nav.children.length;
       checks.hidden = overview.hidden;
+      jump.hidden = overview.hidden;
       incentive.hidden = overview.hidden;
       annual.hidden = overview.hidden;
       prepareProfit();
@@ -529,7 +541,8 @@
     async function checkMonth() {
       const version = ++checkVersion;
       const first = month + '-01';
-      checks.hidden = false;
+      checks.hidden = jump.hidden = false;
+      jump.textContent='월 마감 점검 · 부가 자료';
       checks.replaceChildren(build('span',monthText(month)+' 마감 누락 점검 중…'));
       const current = () => version === checkVersion && activeRoot === root && checks.isConnected;
       const retry = button('다시 점검',checkMonth,true);
@@ -547,6 +560,7 @@
         const missing = groups.filter(([,items]) => items.length);
         const status = !result.staff_through ? '점검 대상일 없음' : missing.length ? missing.length+'개 항목 확인 필요' : '누락 없음';
         const heading = build('div',null,'pme-actions');
+        if (missing.length) jump.textContent='월 마감 점검 · '+status;
         heading.append(build('strong',monthText(month)+' 마감 점검 · '+status),retry);
         checks.replaceChildren(heading);
         if (result.staff_through) checks.append(build('span',
@@ -570,7 +584,10 @@
           checks.append(detail);
         }
       } catch {
-        if (current()) checks.replaceChildren(build('span',monthText(month)+' 마감 점검을 불러오지 못했습니다.'),retry);
+        if (current()) {
+          jump.textContent='월 마감 점검 · 재조회 필요';
+          checks.replaceChildren(build('span',monthText(month)+' 마감 점검을 불러오지 못했습니다.'),retry);
+        }
       }
     }
 
@@ -631,7 +648,7 @@
         monthInput.value = month;
         body.inert = nav.inert = false;
         overview.hidden = false;
-        checks.hidden = false;
+        checks.hidden = jump.hidden = false;
         incentive.hidden = false;
         annual.hidden = false;
         prepareProfit();
@@ -795,9 +812,9 @@
             if (next !== tab) { tab = next; message(''); render(); }
             else refreshProgress();
             const focus = i === 0 ? body.querySelector('input[type=date]') :
-              i === 1 ? body.querySelector('.pme-draft') : null;
+              i === 1 ? body.querySelector('.pme-filter input') : null;
             (focus || nav.children[i]).focus({preventScroll:true});
-            (focus || body).scrollIntoView({block:'nearest'});
+            (focus || body).scrollIntoView({block:'start'});
           },true);
           step.append(build('span',(i+1)+' '+label),build('strong'));
           nav.append(step);
@@ -925,6 +942,58 @@
       }
     }
 
+    // Search changes visibility only. Keep the original controls and save all rows.
+    function employeeFilter(box,people,label,attention,only=false,bulk=null) {
+      const bar=build('div',null,'pme-filter');
+      const search=input('search');
+      search.placeholder='이름 또는 사번';
+      search.setAttribute('aria-label',label+' 직원 검색');
+      const lines=Array.from(box.querySelectorAll('tbody > tr'));
+      const eligible=bulk && people.some(p=>!core.isReviewAccount(p));
+      const count=build('span',null,'pme-help');
+      count.setAttribute('aria-live','polite');
+      const all=button('',()=>{ only=false; search.value=''; refresh(); },true);
+      const alerts=button('',()=>{ only=true; search.value=''; refresh(); },true);
+      function refresh() {
+        const term=search.value.trim().toLowerCase();
+        let shown=0, pending=0;
+        people.forEach((person,i)=>{
+          const needs=attention(person);
+          if (needs) pending++;
+          const match=[person.name,person.employee_id,person.tax_id].some(v=>String(v??'').toLowerCase().includes(term));
+          lines[i].hidden=(!match || (only && !needs)) && !lines[i].contains(document.activeElement);
+          if (!lines[i].hidden) shown++;
+        });
+        all.textContent='전체 '+lines.length;
+        alerts.textContent='확인 필요 '+pending;
+        all.setAttribute('aria-pressed',String(!only));
+        alerts.setAttribute('aria-pressed',String(only));
+        count.textContent=shown ? shown+'명 표시' : '해당 직원 없음';
+        if (bulk) {
+          bulk.disabled=shown!==lines.length || !eligible;
+          bulk.title=shown!==lines.length ? '전체 목록에서 일괄 선택할 수 있습니다.' : '';
+        }
+      }
+      search.addEventListener('input',refresh);
+      bar.append(search,all,alerts,count);
+      box.before(bar);
+      box.addEventListener('keydown',event=>{
+        if (event.key!=='Enter' || event.isComposing || !event.target.matches('input[type=text]')) return;
+        event.preventDefault();
+        const column=event.target.closest('td').cellIndex;
+        const step=event.shiftKey ? -1 : 1;
+        for (let i=lines.indexOf(event.target.closest('tr'))+step;i>=0 && i<lines.length;i+=step) {
+          const target=lines[i].cells[column].querySelector('input:not([readonly]):not(:disabled)');
+          if (lines[i].hidden || !target) continue;
+          target.focus();
+          target.select();
+          break;
+        }
+      });
+      refresh();
+      return refresh;
+    }
+
     function renderDraft() {
       const saved = data.latest;
       body.append(build('h2','세무사무실에 보낼 급여대장'));
@@ -934,6 +1003,7 @@
       picker.max = today() < core.monthEnd(month) ? today() : core.monthEnd(month);
       const cutoffHint = build('p', '', 'pme-help');
       const controlsDraft = [];
+      const dock=build('div',null,'pme-actions pme-dock');
       picker.addEventListener('input', () => {
         cutoff = picker.value;
         change();
@@ -1006,7 +1076,8 @@
         }),true);
         adviser.disabled = loadedCutoff!==cutoff;
         controlsDraft.push(adviser);
-        tools.append(temp,adviser);
+        tools.append(adviser);
+        dock.append(temp);
       }
       if (saved) tools.append(adviserDownload(saved),button(`저장 초안 다운로드 · v${saved.revision}`, () =>
         downloadDraft(month,saved.draft,saved.revision), true));
@@ -1025,7 +1096,8 @@
       }
       cutoffHint.hidden = !loadedCutoff || loadedCutoff === cutoff;
       if (!cutoffHint.hidden) cutoffHint.textContent = '근태 기준일이 바뀌었습니다. 출근부를 다시 불러와 주세요.';
-      body.append(tools,cutoffHint,build('p','출근부를 불러오면 월말까지 초안을 자동 생성합니다. 오늘 미완료 근무와 남은 근무일은 예정으로 계산합니다.','pme-help'));
+      body.append(tools,cutoffHint);
+      if (!saved || attendanceRows) body.append(build('p','출근부를 불러오면 월말까지 초안을 자동 생성합니다. 오늘 미완료 근무와 남은 근무일은 예정으로 계산합니다.','pme-help'));
       if (attendanceRows || !draftRows.length) {
         const source = build('div',null,'pme-actions pme-import');
         const priorFile = input('file');
@@ -1083,11 +1155,18 @@
       const checkboxes = [];
       const needsReview = new Set();
       const eligible = draftRows.filter(row => !core.isReviewAccount(row));
+      const attention=new Set();
+      let refreshFilter;
       const syncSelection = () => {
         const selected = eligible.filter(selectedDraftRow);
         bulk.checked = Boolean(eligible.length && selected.length === eligible.length);
         bulk.indeterminate = selected.length > 0 && selected.length < eligible.length;
         const checks = core.inputIssues(selected,month);
+        attention.clear();
+        for (const row of selected) {
+          if (needsReview.has(row) || checks.some(item=>item.startsWith(row.name+' ('))) attention.add(row);
+        }
+        refreshFilter?.();
         const waiting = selected.filter(r=>r.hired_on?.slice(0,7)===month && core.pendingTax(r));
         const excluded = eligible.filter(r=>!r.selected).map(r=>r.name);
         issues.textContent = [checks.length?'초안 저장 전 입력 필요 · '+checks.join(', '):'',waiting.length?'초안 저장 가능 · 회신 자동 입력 예정 · '+waiting.map(r=>r.name).join(', '):'',excluded.length?'미선택 · '+excluded.join(', '):''].filter(Boolean).join(' / ');
@@ -1104,7 +1183,9 @@
         change();
         syncSelection();
       });
-      body.append(build('p','당월 입사자는 세무 사번·공제가 비어 있어도 초안 저장과 엑셀 다운로드가 가능합니다. 당월 산출값이 없으면 계약과 근태로 예상합니다. 전월 공제·지급 참고액과 수당, 휴일, 근무시간 차이를 확인해 주세요.','pme-help'),selection,reviewHint,issues);
+      const help=build('details');
+      help.append(build('summary','자동 계산과 신규 입사자 입력 안내'),build('p','당월 입사자는 세무 사번·공제가 비어 있어도 초안 저장과 엑셀 다운로드가 가능합니다. 당월 산출값이 없으면 계약과 근태로 예상합니다. 전월 공제·지급 참고액과 수당, 휴일, 근무시간 차이를 확인해 주세요.','pme-help'));
+      body.append(help,reviewHint,issues);
       const editor = (row, prop, label, mode) => {
         const box = prop === 'basis' ? build('textarea') : input('text');
         box.value = row[prop] ?? '';
@@ -1157,6 +1238,9 @@
       }), '급여대장 입력');
       draftTable.classList.add('pme-draft');
       body.append(draftTable);
+      refreshFilter=employeeFilter(draftTable,draftRows,'초안',row=>attention.has(row),false,bulk);
+      draftTable.addEventListener('focusout',()=>queueMicrotask(refreshFilter));
+      draftTable.previousElementSibling.append(build('span','Enter로 다음 직원 이동','pme-help'));
       syncSelection();
       const saveDraft = button('초안 저장·엑셀 다운로드', () => update(async () => {
         monthChanged();
@@ -1185,7 +1269,9 @@
       }));
       saveDraft.disabled = loadedCutoff !== cutoff;
       controlsDraft.push(saveDraft);
-      body.append(saveDraft);
+      dock.prepend(selection);
+      dock.append(saveDraft);
+      body.append(dock);
     }
 
     function renderReview() {
@@ -1205,7 +1291,9 @@
         return;
       }
       body.append(build('p',`초안 v${saved.revision} · 근태 기준일 ${saved.draft.cutoff} · 지급일 ${core.monthEnd(month)}`,'pme-help'));
-      body.append(build('p','기존 세무사 3줄 양식 또는 새 급여대장 첫 시트를 사용하세요. 새 양식은 세무 사번과 공제 내역을 채우고 무공제는 0원으로 입력한 뒤 계산하여 저장하세요.','pme-help'));
+      const formats=build('details');
+      formats.append(build('summary','회신 엑셀 작성 방법'),build('p','기존 세무사 3줄 양식 또는 새 급여대장 첫 시트를 사용하세요. 새 양식은 세무 사번과 공제 내역을 채우고 무공제는 0원으로 입력한 뒤 계산하여 저장하세요.','pme-help'));
+      body.append(formats);
       const waiting = saved.draft.rows.filter(core.pendingTax);
       if (waiting.length && !review?.auto_tax) {
         body.append(build('p',waiting.map(row=>row.name).join(', ')+' · 회신 엑셀을 대조하면 미정 세무 사번과 공제액을 자동으로 채웁니다.','pme-help'));
@@ -1298,9 +1386,12 @@
         const deduction = rows.reduce((total,row) => total+row.deduction,0);
         return [label,rows.length+'명',money(gross),money(deduction),money(gross-deduction)];
       };
-      body.append(table(['월 합계','대상','지급','공제','실지급'],[
+      const totalsPanel=build('details');
+      totalsPanel.open=!unresolved.length;
+      totalsPanel.append(build('summary','월 급여 합계 대조'),table(['월 합계','대상','지급','공제','실지급'],[
         summarize('ERP 검토본',expected),summarize('세무 회신',review.reply)
       ],'월 급여 합계 대조'));
+      body.append(totalsPanel);
       if (unresolved.some(row => row.status !== '금액 차이')) {
         body.append(build('p','대상자나 이름 차이는 초안의 세무 사번 또는 회신 파일을 확인해 주세요.','pme-help'));
       }
@@ -1315,7 +1406,7 @@
         });
         return stack;
       };
-      body.append(table(['직원','대조','ERP 검토본','세무 회신','직원 명세서'], differences.map(row => {
+      const comparison=table(['직원','대조','ERP 검토본','세무 회신','직원 명세서'], differences.map(row => {
         const detail = row.received && build('details');
         if (detail) {
           const lines = list => list.length ? list.map(item => item.label+' '+money(item.amount)).join(' · ') : '없음';
@@ -1325,14 +1416,19 @@
         }
         const tax = build('div');
         if (row.status==='금액 차이' && row.expected.gross!==row.received.gross) {
-          tax.append(build('strong','지급액 불일치 · 수정 회신 대기'));
+          tax.append(build('strong','지급액 불일치 · 수정 회신 대기'),
+            build('p','ERP 지급액 − 회신 '+money(row.expected.gross-row.received.gross),'pme-difference'));
         }
         const figures = amounts(row.received,row.expected);
         if (figures instanceof Node) tax.append(figures, detail);
         else tax.textContent = figures;
         return [row.expected?.name || row.received.name,build('span',row.status,row.status === '일치'?'pme-tag':'pme-tag pme-alert'),
           amounts(row.expected,row.received),tax,row.expected ? row.expected.staff ? '대상' : '제외 · 임원' : '—'];
-      }), 'ERP와 세무 회신 대조표'));
+      }), 'ERP와 세무 회신 대조표');
+      comparison.classList.add('pme-comparison');
+      body.append(comparison);
+      const flagged=new Set(unresolved.map(row=>row.expected || row.received));
+      employeeFilter(comparison,differences.map(row=>row.expected || row.received),'회신',row=>flagged.has(row),unresolved.length>0);
       const changesPanel = build('div',null,'pme-attendance-review');
       const refreshAttendance = button('발송 이후 근태 대조', () => update(async () => {
         monthChanged();
@@ -1363,21 +1459,28 @@
       const finalize = button('회신 확정 및 직원 명세서 생성', () => {
         if (window.confirm(monthText(month) + ' 세무 회신을 확정하고 직원 명세서를 생성할까요?')) saveReview(true);
       });
+      const reason=build('p',null,'pme-help');
       syncButtons = () => {
+        reason.textContent=selectedFile ? '선택한 회신 파일을 먼저 대조하세요.' :
+          editComparison ? '정정 내용을 반영하거나 편집을 닫아 주세요.' :
+          unresolved.length ? '확정 보류 · '+unresolved.length+'명의 차이를 먼저 확인하세요.' :
+          !attendanceReview ? '확정 전 발송 이후 근태를 대조하세요.' :
+          !reviewedDetails ? '지급·공제 내역과 근태를 확인한 후 체크해 주세요.' : '';
         storeReview.disabled = editComparison || Boolean(selectedFile);
         finalize.disabled = unresolved.length > 0 || editComparison || !reviewedDetails || !attendanceReview || Boolean(selectedFile);
       };
       approval.addEventListener('change',() => { reviewedDetails = approval.checked; change(); syncButtons(); });
       syncButtons();
-      actions.append(finalize);
-      if (editComparison) showReviewEditor(expected);
-      body.append(actions);
+      if (editComparison) showReviewEditor(expected,flagged);
+      actions.classList.add('pme-dock');
+      body.append(actions,reason,finalize);
+      if (editComparison) body.querySelector('.pme-corrections').previousElementSibling.scrollIntoView({block:'start'});
     }
 
-    function showReviewEditor(expected) {
+    function showReviewEditor(expected,flagged) {
       const corrections = new Map();
       body.append(build('h3','ERP 검토본 정정'),build('p','확인한 지급·공제 금액과 정정 사유를 입력하세요. 초안 파일은 처음 상태로 보관됩니다.','pme-help'));
-      body.append(table(['직원','지급합계','공제합계','명세서 산출 근거','정정 사유'], expected.map(row => {
+      const editor=table(['직원','지급합계','공제합계','명세서 산출 근거','정정 사유'], expected.map(row => {
         const controls = {};
         for (const [key,label] of [['gross','정정 지급합계'],['deduction','정정 공제합계'],['basis','산출 근거'],['reason','정정 사유']]) {
           const control = input('text',correctionsDraft?.[row.employee_id]?.[key] ?? (key==='basis' ? core.settlementBasis(row,true) : row[key]) ?? '');
@@ -1394,7 +1497,10 @@
         }
         corrections.set(row.employee_id,controls);
         return [row.name,controls.gross,controls.deduction,controls.basis,controls.reason];
-      }), 'ERP 검토본 정정'));
+      }), 'ERP 검토본 정정');
+      editor.classList.add('pme-corrections');
+      body.append(editor);
+      employeeFilter(editor,expected,'정정',row=>flagged.has(row),expected.some(row=>flagged.has(row)));
       body.append(button('변경 반영',() => {
         try {
           const changes = {...review.changes};
