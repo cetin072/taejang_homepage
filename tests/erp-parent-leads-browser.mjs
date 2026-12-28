@@ -37,11 +37,11 @@ const open = async (viewport = { width:1258, height:900 }, actor = 'ops') => {
   return page;
 };
 const press = (scope, name) => scope.getByRole('button', { name, exact:true }).click();
-const csv = ['회사명,지역,시군구,업종,직원수,인원기준,의무인원,장애인근로자,연속공표,부담금납부액,출처,주소,전화번호',
-  '가상 바다중공업,경남,창원시,제조업,1200,상시근로자,,,,300000000,가상 납부,가상로 1,051-000-1111', '가상 태양정공 산업,경남,김해시,제조업,280,상시근로자,,,,90000000,가상 납부,,',
-  '가상 채운회사,경남,창원시,제조업,500,상시근로자,,,,80000000,가상 납부,,', '가상 영도물류,부산,남구,운수·창고,400,상시근로자,12,0,10,,가상 공표,,02-000-2222',
-  '가상 서울상사,서울,중구,도소매업,900,상시근로자,27,3,3,,가상 공표,,', '가상 모름공업,경남,창원시,제조업,2000,국민연금,,,,,가상 연금,,',
-  ...Array.from({ length:120 }, (_, i) => `가상 울산${i + 1}호,울산,북구,제조업,${100 + i},국민연금,,,,,가상 연금,,`)].join('\n');
+const csv = ['회사명,지역,시군구,업종,직원수,인원기준,의무인원,장애인근로자,연속공표,부담금납부액,출처,주소,전화번호,대표자명,대표자확인',
+  '가상 바다중공업,경남,창원시,제조업,1200,상시근로자,,,,300000000,가상 납부,가상로 1,051-000-1111,가상김대표,공개자료', '가상 태양정공 산업,경남,김해시,제조업,280,상시근로자,,,,90000000,가상 납부,,,,',
+  '가상 채운회사,경남,창원시,제조업,500,상시근로자,,,,80000000,가상 납부,,,,', '가상 영도물류,부산,남구,운수·창고,400,상시근로자,12,0,10,,가상 공표,,02-000-2222,가상박대표,재확인 필요',
+  '가상 서울상사,서울,중구,도소매업,900,상시근로자,27,3,3,,가상 공표,,,,', '가상 모름공업,경남,창원시,제조업,2000,국민연금,,,,,가상 연금,,,,',
+  ...Array.from({ length:120 }, (_, i) => `가상 울산${i + 1}호,울산,북구,제조업,${100 + i},국민연금,,,,,가상 연금,,,,`)].join('\n');
 try {
   const page = await open();
   await page.getByText('아직 올린 명단이 없습니다.').waitFor();
@@ -63,6 +63,16 @@ try {
   assert.match(await lines.nth(0).innerText(), /1순위[\s\S]*납부 기록 3억원[\s\S]*고용 현황 모름/);
   assert.match(await lines.nth(2).innerText(), /2순위[\s\S]*추정[\s\S]*장애인 고용 0명 · 12명 부족/);
   assert.equal(await page.locator('[data-place=fulfilled] b').innerText(), '1', '고용 충족 후보와 같은 이름');
+  assert.match(await lines.nth(0).innerText(), /대표자명: 가상김대표 · 공개자료/);
+  assert.match(await lines.nth(0).innerText(), /대표전화: 051-000-1111/);
+  await press(page, '가상 바다중공업 자세히');
+  assert.equal(await dialog.getByLabel('대표자명', {exact:true}).inputValue(), '가상김대표');
+  await dialog.getByLabel('대표자명', {exact:true}).fill('가상이대표');
+  await dialog.getByLabel('대표자 확인', {exact:true}).selectOption('confirmed');
+  await page.screenshot({path:path.join(shots,'01c-representative.png')});
+  await press(dialog,'대표자명 저장');
+  await page.getByText('가상 바다중공업 · 대표자명을 저장했습니다').waitFor();
+  await page.getByText('대표자명: 가상이대표 · 직접 확인').waitFor();
   await page.screenshot({ path:path.join(shots, '01-leads.png') });
   await server.noOverflow(page, 'desktop');
   assert.equal(await page.locator('.pld-results').getByText('false', { exact:true }).count(), 0);
@@ -97,11 +107,11 @@ try {
   };
   const shown = await excel(/지금 조건 1곳/);
   assert.match(shown.name, /^태장_발굴명단_\d{8}_1곳\.xlsx$/);
-  assert.deepEqual([shown.rows.length, shown.rows[1].B, shown.rows[1].K], [2, '가상 영도물류', '0'], '장애인 0명은 빈칸이 아니다');
+  assert.deepEqual([shown.rows.length, shown.rows[1].B, shown.rows[1].C, shown.rows[1].D, shown.rows[1].E, shown.rows[1].N], [2, '가상 영도물류', '가상박대표','재확인 필요','02-000-2222','0'], '장애인 0명은 빈칸이 아니다');
   const all = await excel(/전체 126곳/);
   assert.equal(all.rows.length, 127);
   assert.equal(new Set(all.rows.slice(1).map(row => row.B)).size, 126);
-  assert.equal(all.rows.find(row => row.B === '가상 모름공업').K, undefined, '모르는 값은 빈칸');
+  assert.equal(all.rows.find(row => row.B === '가상 모름공업').N, undefined, '모르는 값은 빈칸');
 
   // 인쇄용 영업 명단은 한 번에 받는다. 두 탭의 줄 수와 모든 조각의 XML을 확인한다.
   await press(page, '엑셀 받기');
@@ -158,7 +168,7 @@ try {
   await press(dialog, '후보로 등록');
   await page.getByText('가상 바다중공업 · 전화 돌리기에 등록했습니다', { exact:false }).waitFor();
   const added = (await db.rpc('erp_sales_parent_list')).items.find(item => item.name === '가상 바다중공업');
-  assert.deepEqual([added.phone, added.info_source, added.memo], ['051-000-7777','발굴 명단','주소: 가상로 1']);
+  assert.deepEqual([added.phone, added.info_source, added.memo], ['051-000-7777','발굴 명단','주소: 가상로 1\n대표: 가상이대표 / 직위: 대표자·기관장 (발굴 명단 · 직접 확인, 접촉 상대 아님)']);
 
   // 고용 충족과 제외, 되돌리기.
   await press(page, '가상 영도물류 고용 충족');
@@ -203,7 +213,7 @@ try {
   await press(dialog, '고용 충족으로 정리');
   await page.getByText(/가상 바다중공업 · 고용 충족으로 정리하고 보류로/).waitFor();
   const full = (await db.rpc('erp_sales_parent_list')).items.find(item => item.name === '가상 바다중공업');
-  assert.deepEqual([full.status, full.employment_status, full.status_note, full.memo], ['hold','fulfilled','고용 충족 확인 · 의무 20명 모두 채움','주소: 가상로 1']);
+  assert.deepEqual([full.status, full.employment_status, full.status_note, full.memo], ['hold','fulfilled','고용 충족 확인 · 의무 20명 모두 채움','주소: 가상로 1\n대표: 가상이대표 / 직위: 대표자·기관장 (발굴 명단 · 직접 확인, 접촉 상대 아님)']);
   assert.ok(full.next_action_on > db.today);
   await page.screenshot({ path:path.join(shots, '04b-fulfilled-prospect.png') });
   await page.locator('[data-view=leads]').click();
@@ -232,6 +242,9 @@ try {
   const text = await viewer.locator('.pld').innerText();
   assert.doesNotMatch(text, /납부|상시근로자\)|\(국민연금\)/);
   assert.equal(await viewer.getByRole('button', { name:/후보로 등록|명단 올리기|연결 해제|엑셀 받기/ }).count(), 0);
+  assert.match(text, /가상이대표/);
+  await press(viewer,'가상 바다중공업 자세히');
+  assert.equal(await viewer.getByRole('button',{name:'대표자명 저장'}).count(),0);
   assert.deepEqual(errors, []);
   console.log('ok - 발굴 명단 올리기·중요도·필터·등록·고용 충족·제외·휴대폰 화면');
 } finally { await browser.close(); server.close(); await db.close(); }

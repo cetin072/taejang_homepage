@@ -9,6 +9,8 @@ const SHORT = { 서울특별시:'서울', 부산광역시:'부산', 대구광역
 const REGIONS = new Set(Object.values(SHORT));
 export const GRADES = { 1:['1순위','부담금 · 경남'], 2:['2순위','부담금 · 부산·울산'], 3:['3순위','부담금 · 그 외 지역'], 4:['4순위','부담금 근거 없음'] };
 const STATUS = { active:'협의 진행', hold:'보류', closed:'종료' };
+export const REPRESENTATIVE_STATUS = Object.freeze({ unknown:'미확인', public:'공개자료', review:'재확인 필요', confirmed:'직접 확인' });
+const representativeStatus = lead => REPRESENTATIVE_STATUS[lead.representative_name ? lead.representative_status : 'unknown'] || '재확인 필요';
 
 // 0명과 자료 없음을 구분해 쓴다.
 export function jobText(lead) {
@@ -28,22 +30,22 @@ export const gradeLabel = lead => GRADES[lead.grade]?.[0] || '';
 export const countText = lead => lead.employee_count == null ? '인원 모름'
   : people(lead.employee_count) + (lead.employee_basis === 'pension' ? ' (국민연금)' : '');
 export function leadFacts(lead) {
-  return [['중요도', lead.grade > 0 && `${gradeLabel(lead)} · ${GRADES[lead.grade][1]}`], ['부담금', levyText(lead)],
+  return [['대표자명', lead.representative_name || '미확인'], ['대표자 확인', representativeStatus(lead)], ['중요도', lead.grade > 0 && `${gradeLabel(lead)} · ${GRADES[lead.grade][1]}`], ['부담금', levyText(lead)],
     ['추정 기준', lead.estimate > 0 && `부족 ${lead.shortage}명 × 월 1,295,000원 × 12개월. 실제 부과액과 다를 수 있습니다.`],
     ['정리한 내용', lead.disposition && [PLACES[lead.disposition], lead.disposition_note, lead.recheck_on && lead.recheck_on + ' 재확인'].filter(Boolean).join(' · ')],
     ['구분', lead.public_body && '공공·학교·병원 · 출자 어려움'], ['장애인 고용', jobText(lead)],
     ['연속 공표', lead.repeat_years && `${lead.repeat_years}년 이상`], ['직원 수', countText(lead)],
-    ['업종', [...new Set([lead.industry, lead.industry_detail])].filter(Boolean).join(' · ')], ['주소', lead.address], ['전화번호', lead.phone], ['명단 출처', lead.source]].filter(([, value]) => value);
+    ['업종', [...new Set([lead.industry, lead.industry_detail])].filter(Boolean).join(' · ')], ['주소', lead.address], ['전화번호', lead.phone], ['명단·조사 출처 (원문)', lead.source]].filter(([, value]) => value);
 }
 
 // 주소의 첫 낱말로 지역을 정한다. 주소를 모르는 후보는 경남 회원사 명단에서 온 곳으로 본다.
 export const regionOf = address => { const head = address.split(' ')[0]; return SHORT[head] || (REGIONS.has(head) ? head : '경남'); };
 
-const COLUMNS = { 회사명:'name', 지역:'region', 시군구:'city', 업종:'industry', 세부업종:'industry_detail', 주소:'address', 전화번호:'phone', 직원수:'employee_count',
+const COLUMNS = { 회사명:'name', 지역:'region', 시군구:'city', 업종:'industry', 세부업종:'industry_detail', 주소:'address', 전화번호:'phone', 대표자명:'representative_name', 대표자:'representative_name', 대표자확인:'representative_status', 직원수:'employee_count',
   인원기준:'employee_basis', 의무인원:'duty_count', 장애인근로자:'disabled_count', 연속공표:'repeat_years', 부담금납부액:'levy_paid', 구분:'public_body',
   출처:'source', 기존후보명:'prospect_name', 제외사유:'excluded_reason' };
 const NUMBERS = ['employee_count','duty_count','disabled_count','repeat_years','levy_paid'];
-const LIMITS = { name:200, city:40, industry:60, industry_detail:200, address:300, phone:100, source:300, excluded_reason:300 };
+const LIMITS = { name:200, city:40, industry:60, industry_detail:200, address:300, phone:100, representative_name:200, source:300, excluded_reason:300 };
 // 서버의 erp_parent_name_key와 규칙이 같아야 한다.
 export const nameKey = name => { const text = name.toLowerCase(); return text.replace(/주식회사|유한책임회사|유한회사|㈜|재단법인|사단법인|의료법인|학교법인|[(（](주|유|재|사|의|학|합)[)）]|[\s.·,]/g, '') || text.trim(); };
 // 원본 파일의 줄 번호를 함께 돌려준다.
@@ -94,6 +96,12 @@ export function readLeads(text) {
     if (lead.employee_basis) {
       if (!['상시근로자','국민연금'].includes(lead.employee_basis)) throw new Error(`${line}번째 줄의 인원기준은 상시근로자나 국민연금이어야 합니다.`);
       lead.employee_basis = lead.employee_basis === '국민연금' ? 'pension' : 'full';
+    }
+    if ('representative_status' in lead) {
+      const status = Object.entries(REPRESENTATIVE_STATUS).find(([key, label]) => label === lead.representative_status || key === lead.representative_status)?.[0];
+      if (lead.representative_status && !status) throw new Error(`${line}번째 줄의 대표자확인은 공개자료, 재확인 필요, 직접 확인, 미확인 중 하나여야 합니다.`);
+      if (status === 'unknown' && lead.representative_name) throw new Error(`${line}번째 줄은 대표자명이 있는데 미확인으로 되어 있습니다. 재확인 필요로 적어 주세요.`);
+      lead.representative_status = status || null;
     }
     if ('public_body' in lead) {
       if (![null,'기업','공공·학교·병원'].includes(lead.public_body)) throw new Error(`${line}번째 줄의 구분은 기업이나 공공·학교·병원이어야 합니다.`);
@@ -152,7 +160,7 @@ export function mountLeads(container, state, ui) {
   }
   function set(changes) { Object.assign(filter, { page:1 }, changes); void load(); }
 
-  const query = input({ type:'search', name:'lead-search', value:filter.search || '', placeholder:'회사 이름 검색', 'aria-label':'회사 이름 검색' });
+  const query = input({ type:'search', name:'lead-search', value:filter.search || '', placeholder:'회사명·대표자명 검색', 'aria-label':'회사명·대표자명 검색' });
   const search = () => { clearTimeout(timer); timer = setTimeout(() => { if ((filter.search || '') !== query.value.trim()) set({ search:query.value.trim() }); }, 250); };
   query.addEventListener('input', event => { if (!event.isComposing) search(); });
   query.addEventListener('compositionend', search);
@@ -237,7 +245,11 @@ export function mountLeads(container, state, ui) {
         : place === 'excluded' ? '제외' : due ? '고용 재확인할 때' : '';
     return el('li', { class:'pld-line', 'data-lead':lead.id },
       el('div', { class:'pld-name' }, lead.grade > 0 && el('span', { class:'pld-mark is-' + lead.grade, text:gradeLabel(lead) }),
-        el('div', {}, el('strong', { text:lead.name }), el('small', { text:[lead.region, lead.city, lead.industry].filter(Boolean).join(' · ') }),
+        el('div', {}, el('strong', { text:lead.name }),
+          el('small', { class:'pld-representative', text:lead.representative_name ? `대표자명: ${lead.representative_name} · ${representativeStatus(lead)}` : '대표자명 미확인' }),
+          el('small', { class:'pld-phone', text:lead.phone ? '대표전화: ' + lead.phone : '대표전화 미확인' }),
+          el('small', { text:[lead.region, lead.city, lead.industry].filter(Boolean).join(' · ') }),
+          lead.address && el('small', { class:'pld-address', text:lead.address }),
           lead.public_body && el('span', { class:'ppl-badge', text:'출자 어려움' }), state && el('span', { class:'ppl-badge' + (due ? ' is-warn' : ''), text:state }),
           lead.disposition_note && el('small', { text:lead.disposition_note }))),
       el('div', { class:'pld-fact' }, el('b', { text:levyText(lead) }), el('small', { text:jobText(lead) + (lead.repeat_years ? ` · ${lead.repeat_years}년 이상 공표` : '') })),
@@ -250,10 +262,32 @@ export function mountLeads(container, state, ui) {
           : [button('고용 충족', () => openSettle(lead, 'fulfilled'), { class:'ppl-log', 'aria-label':lead.name + ' 고용 충족' }),
             button('제외', () => openSettle(lead, 'excluded'), { class:'ppl-log', 'aria-label':lead.name + ' 제외' })]),
         !linked && place === 'open' && el('a', { class:'button button-quiet ppl-log', href:phoneSearch(lead), target:'_blank', rel:'noopener noreferrer', text:'번호 찾기', 'aria-label':lead.name + ' 전화번호 찾기 (새 창)' }),
-        button('자세히', () => openDialog(lead.name, facts(lead)), { class:'ppl-log', 'aria-label':lead.name + ' 자세히' })));
+        button('자세히', () => openFacts(lead), { class:'ppl-log', 'aria-label':lead.name + ' 자세히' })));
   }
-  const facts = lead => el('dl', { class:'ppl-facts' }, ...leadFacts(lead).flatMap(([term, value]) => [el('dt', { text:term }), el('dd', { text:value })]));
+  const facts = (lead, editing = false) => el('dl', { class:'ppl-facts' }, ...leadFacts(lead).filter(([term]) => !editing || !['대표자명','대표자 확인'].includes(term)).flatMap(([term, value]) => [el('dt', { text:term }), el('dd', { text:value })]));
 
+  function openFacts(lead) {
+    if (!data.can_import || !Object.hasOwn(lead, 'representative_name')) return openDialog(lead.name, facts(lead));
+    const name = input({ name:'representative_name', maxlength:200, value:lead.representative_name, placeholder:'대표자명 (기관장 포함)' });
+    const status = select('representative_status', Object.entries(REPRESENTATIVE_STATUS), lead.representative_status || 'unknown');
+    status.setAttribute('aria-label', '대표자 확인');
+    const failure = alertLine();
+    const form = el('form', { class:'ppl-form', onsubmit:event => {
+      event.preventDefault();
+      const value = name.value.trim();
+      if (value && status.value === 'unknown') status.value = 'review';
+      if (!value) status.value = 'unknown';
+      void send(form, failure, () => rpc('erp_sales_parent_lead_set_representative', {
+        p_id:lead.id, p_name:value, p_status:status.value,
+        p_expected_name:lead.representative_name, p_expected_status:lead.representative_status
+      }), () => toast(lead.name + ' · 대표자명을 저장했습니다'));
+    } }, field('대표자명', name, true), field('대표자 확인', status, true),
+      el('p', { class:'ppl-hint is-wide', text:'대표자·기관장 공개정보를 기록합니다. 실제 접촉 상대와는 별개입니다.' }),
+      failure, el('div', { class:'ppl-form-actions' }, el('button', { type:'submit', class:'button', text:'대표자명 저장' })));
+    form.addEventListener('input', () => hold(true, false));
+    form.addEventListener('change', () => hold(true, false));
+    openDialog(lead.name, form, facts(lead, true));
+  }
   // 저장이 끝날 때까지 창과 입력을 그대로 두고, 닫거나 다른 화면으로 넘어가지 못하게 한다.
   async function send(body, failure, work, done) {
     if (body.inert) return;
@@ -364,7 +398,7 @@ export function mountLeads(container, state, ui) {
     let rows = null;
     const body = el('div', { class:'pld-load' }, el('p', { class:'ppl-hint', text:'첫 줄에 칸 이름이 있는 CSV 파일을 고르세요. 같은 이름·지역·시군구의 회사는 새 값으로 바꾸고, 후보 등록과 정리한 내용은 그대로 둡니다. 파일에 있는 칸을 비워 두면 저장된 값도 지워집니다.' }),
       field('CSV 파일', file), el('details', { class:'ppl-help' }, el('summary', { text:'쓸 수 있는 칸 이름' }), el('p', { text:Object.keys(COLUMNS).join(', ') }),
-        el('p', { text:'회사명과 지역은 꼭 필요합니다. 인원기준은 상시근로자나 국민연금, 연속공표는 3이나 10, 구분은 기업이나 공공·학교·병원으로 적으세요. 장애인근로자는 모르면 비워 두세요. 0은 한 명도 없다는 뜻입니다.' })),
+        el('p', { text:'회사명과 지역은 꼭 필요합니다. 인원기준은 상시근로자나 국민연금, 연속공표는 3이나 10, 구분은 기업이나 공공·학교·병원으로 적으세요. 대표자확인은 공개자료, 재확인 필요, 직접 확인, 미확인 중 하나입니다. 대표자명만 새로 올리면 재확인 필요로 표시합니다. 장애인근로자는 모르면 비워 두세요. 0은 한 명도 없다는 뜻입니다.' })),
       progress, failure, el('div', { class:'ppl-form-actions' }, submit));
     file.addEventListener('change', async () => {
       rows = null; submit.disabled = true; failure.hidden = true; progress.textContent = '';
