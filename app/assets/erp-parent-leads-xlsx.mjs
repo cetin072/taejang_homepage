@@ -1,5 +1,5 @@
 // 발굴 명단을 엑셀(.xlsx) 한 장으로 만든다. 값과 권한은 erp_sales_parent_leads가 준 그대로 쓴다.
-import { regionOf } from './erp-parent-leads.mjs';
+import { regionOf, REPRESENTATIVE_STATUS } from './erp-parent-leads.mjs';
 import { rosterFacts } from './erp-parent-quick.mjs';
 import { obligation } from './parent-capacity-cost.mjs';
 import { dutyRate } from './parent-capacity-core.mjs';
@@ -19,7 +19,7 @@ function state(lead) {
 }
 // [칸 이름, 너비, 값, 숫자 모양(1: 정수, 2: 소수 둘째 자리)]. 0과 모름(빈칸)을 구분한다.
 const COLUMNS = [
-  ['순위', 6, l => l.grade > 0 ? l.grade : null, 1], ['회사명', 34, l => l.name], ['지역', 9, l => l.region], ['시군구', 10, l => l.city],
+  ['순위', 6, l => l.grade > 0 ? l.grade : null, 1], ['회사명', 34, l => l.name], ['대표자명', 18, l => l.representative_name], ['대표자확인', 13, l => REPRESENTATIVE_STATUS[l.representative_status]], ['전화번호', 18, l => l.phone], ['지역', 9, l => l.region], ['시군구', 10, l => l.city],
   ['업종', 17, l => l.industry], ['세부업종', 17, l => l.industry_detail], ['구분', 15, l => l.public_body ? '공공·학교·병원' : '기업'],
   ['직원수', 9, l => l.employee_count, 1], ['인원기준', 11, l => l.employee_basis && (l.employee_basis === 'pension' ? '국민연금' : '상시근로자')],
   ['의무인원', 9, l => l.duty_count, 1], ['장애인근로자', 12, l => l.disabled_count, 1], ['부족인원', 9, l => l.shortage, 1],
@@ -64,12 +64,12 @@ export function salesRows(leads, companies, today, mailed) {
     // 공공은 의무고용률이 달라 공표된 값이 없으면 셈하지 않는다.
     const need = lead?.duty_count ?? (staff == null || lead?.public_body ? null : obligation(staff, 0, 0, rate).before);
     const paid = lead?.levy_paid > 0, known = lead?.shortage != null;
-    return { region:lead?.region || regionOf(address), name:lead?.name || item.name, person:roster.name, phone:item?.phone || lead?.phone || '',
+    return { region:lead?.region || regionOf(address), name:lead?.name || item.name, person:lead?.representative_name || roster.name, phone:item?.phone || lead?.phone || '',
       levy:paid ? Math.round(lead.levy_paid / 10000) : lead?.estimate > 0 ? Math.round(lead.estimate / 10000) : null, paid, need, known,
       short:known ? lead.shortage : paid && need ? Math.min(Math.max(Math.round(lead.levy_paid / LEVY_YEAR), 1), need) : null,
       note:[lead?.public_body && '공공', (lead?.linked?.existing || item?.status_note?.startsWith('기존 모회사')) && '기존',
         item?.status === 'hold' && '보류', item?.status === 'closed' && '종료', lead?.place === 'excluded' && '제외',
-        (lead?.place === 'fulfilled' || item?.employment_status === 'fulfilled') && '충족', item && mailed(item) && '우편'].filter(Boolean),
+        (lead?.place === 'fulfilled' || item?.employment_status === 'fulfilled') && '충족', item && mailed(item) && '우편', lead?.representative_status === 'review' && '대표자 재확인'].filter(Boolean),
       staff, city:lead?.city || '', industry:lead?.industry || '', address, source:lead ? lead.source : '모회사 후보' };
   };
   return [...leads.map(lead => row(lead, byId.get(lead.linked?.id))), ...companies.filter(item => !linked.has(item.id)).map(item => row(null, item))]

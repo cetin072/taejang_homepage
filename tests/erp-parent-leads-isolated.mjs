@@ -1,10 +1,12 @@
 // 발굴 명단의 DB 계약. 합성 자료만 쓰는 격리 PostgreSQL에서 실행한다.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { LEAD_REPRESENTATIVE_MIGRATION } from './helpers/erp-parent-pipeline-db.mjs';
 import { randomUUID as uuid } from 'node:crypto';
 import { nameKey } from '../app/assets/erp-parent-leads.mjs';
 import { createCompensationDatabase, OPS, LEAD, WORKER } from './helpers/erp-parent-compensation-db.mjs';
 
-const db = await createCompensationDatabase();
+const db = await createCompensationDatabase({ representative:false });
 const rejects = (promise, code) => assert.rejects(promise, error => String(error.message).includes(code), code);
 const list = (p_filter = {}, options) => db.rpc('erp_sales_parent_leads', { p_filter }, options);
 // 배열 인자는 드라이버가 PostgreSQL 배열로 바꾸므로 JSON 문자열로 넘긴다.
@@ -16,6 +18,21 @@ const lead = { actor:LEAD };
 try {
   await db.raw(`create table public.positions(id uuid primary key default gen_random_uuid(),name text);
     alter table public.profiles add column position_id uuid references public.positions(id);`);
+  // 기존 조사 원문을 보존하고, 명확한 연구 태그의 이름만 독립 칸으로 이관한다.
+  const research = [
+    {name:'가상 이관 A',region:'경남',source:'2026.12.28 공개자료 조사 | 대표/기관장: 가상대표 (홈페이지 확인) | 전화: 055-000-0011',phone:'055-000-0011'},
+    {name:'가상 이관 B',region:'경남',source:'2026.12.28 공개자료 조사 | 대표/기관장: 가상기관장 (기관장 확인 필요)'},
+    {name:'가상 이관 C',region:'경남',source:'2026.12.28 공개자료 조사 | 대표/기관장 미확인'},
+    {name:'가상 이관 D',region:'경남',source:'다른 자료 | 대표/기관장: 가상과거 (과거 자료)'}
+  ];
+  await load(research);
+  const snapshot = await db.query('select id,source,phone from private.erp_parent_leads order by id');
+  await db.raw(readFileSync(LEAD_REPRESENTATIVE_MIGRATION, 'utf8'));
+  assert.deepEqual(await db.query('select id,source,phone from private.erp_parent_leads order by id'),snapshot);
+  const migrated = await db.query('select name,representative_name,representative_status from private.erp_parent_leads order by name');
+  assert.deepEqual(migrated.map(r => [r.representative_name,r.representative_status]),[['가상대표','public'],['가상기관장','review'],['','unknown'],['','unknown']]);
+  assert.equal((await list({ search:'가상대표' })).total, 1);
+  await db.raw('delete from private.erp_parent_leads');
   const old = uuid();
   await db.rpc('erp_sales_parent_save', { p_id:old, p_revision:0, p_data:{ name:'㈜가상 기존', memo:'원래 메모' } });
   const before = await db.query('select * from private.erp_parent_prospects order by id');
@@ -62,6 +79,22 @@ try {
   const called = (await list({ search:'가상경남대' })).items[0];
   assert.deepEqual([called.phone, called.levy_paid, called.address, called.source], ['055-000-0000', 300000000, '가상로 1', '가상 갱신']);
   await rejects(load([{ name:'가', region:'경남', phone:'0'.repeat(101) }]), 'ERP_PARENT_LEAD_VALUE');
+  await load([{ name:'(주)가상경남대', region:'경남', city:'김해시', representative_name:'가상대표', representative_status:'public' }]);
+  await load([{ name:'(주)가상경남대', region:'경남', city:'김해시', employee_count:950 }]);
+  const rep = (await list({ search:'가상대표' })).items[0];
+  assert.deepEqual([rep.id,rep.representative_name,rep.representative_status,rep.phone],[called.id,'가상대표','public',called.phone]);
+  const updateRep = (name,status,options) => db.rpc('erp_sales_parent_lead_set_representative',{
+    p_id:rep.id,p_name:name,p_status:status,p_expected_name:'가상대표',p_expected_status:'public'
+  },options);
+  await rejects(updateRep('가상수정','confirmed',lead),'ERP_FORBIDDEN');
+  await rejects(updateRep('가상수정','unknown'),'ERP_INVALID_INPUT');
+  await updateRep('가상수정','confirmed');
+  await rejects(updateRep('가상오류','review'),'ERP_REVISION_CONFLICT');
+  assert.equal((await list({search:'가상수정'})).items[0].representative_status,'confirmed');
+  await rejects(load([{name:'가상 잘못',region:'경남',representative_name:'가상',representative_status:'unknown'}]),'ERP_PARENT_LEAD_VALUE');
+  await load([{name:'(주)가상경남대',region:'경남',city:'김해시',representative_name:''}]);
+  assert.deepEqual([(await list({search:'가상경남대'})).items[0].representative_name,(await list({search:'가상경남대'})).items[0].representative_status],['','unknown']);
+
   for (const bad of [{ name:'', region:'경남' }, { name:'가', region:'경남', employee_count:-1 }, { name:'가', region:'경남', employee_count:'많음' }, { name:'가' },
     { name:'가', region:'경남', repeat_years:5 }, { name:'가', region:'경남 어딘가' }].map(row => [row])) await rejects(load(bad), 'ERP_PARENT_LEAD_VALUE');
   for (const bad of [[], Array(501).fill(rows[0]), { name:'가' }]) await rejects(load(bad), 'ERP_INVALID_INPUT');

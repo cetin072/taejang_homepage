@@ -626,6 +626,8 @@ details.psc-reply p{margin:0 0 12px;padding:10px 12px;border-radius:10px;backgro
 .pld-name{display:flex;gap:10px;align-items:flex-start;min-width:0}
 .pld-name>div{min-width:0;overflow-wrap:anywhere}
 .pld-line small{display:block;color:var(--muted,#526175);font-size:.88rem;margin-top:2px;word-break:keep-all}
+.pld-line .pld-representative,.pld-line .pld-phone{color:var(--text,#233147);font-weight:550;overflow-wrap:anywhere;word-break:normal}
+.pld-line .pld-address{overflow-wrap:anywhere;word-break:normal}
 .pld-size{font-size:.92rem}
 .pld-line .ppl-badge{font-size:.8rem;margin-right:4px}
 .pld-act a.button{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}

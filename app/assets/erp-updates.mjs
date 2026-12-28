@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261228-parent-lead-representative', date:'2026-12-28', title:'발굴 명단 대표자명과 연락처 표시', roles:['operations_manager'],
+    summary:'회사명 아래 대표자명·확인 상태·대표전화·주소를 확인하고 대표자명으로도 검색할 수 있습니다. 공개조사 원문은 보존합니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'발굴 명단의 자세히에서 대표자명을 수정하거나 확인 상태를 바꾸세요. 공개정보는 실제 통화 상대가 아닙니다.'
+  },
+  {
     key:'20261228-equity-review', date:'2026-12-28', title:'배분안 검토와 기기 간 충돌 확인', roles:['operations_manager'],
     summary:'지분 표에서 변경 전후 주식 수와 계약 상한을 확인하고 잔여 주식 인수자를 선택할 수 있습니다. 후보가 기존사와 중복될 때는 확정을 보류합니다.',
     menu:'strategy.equity', menuLabel:'주주·지분 관리', action:'미확정과 ERP 저장 상태를 따로 확인하세요. 기기 간 충돌이 발생하면 내 수정본을 먼저 내보내세요.'
