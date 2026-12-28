@@ -601,7 +601,10 @@
     const extra=k===8?',설정!$B$7>0,OR(J'+n+'="N",AND(J'+n+'="Y",COUNT(설정!$B$10)))':'';
     return 'IF('+flag+'="N","",IF(AND('+flag+'="Y",COUNT('+basis+'),'+rate+'>0'+extra+'),ROUNDDOWN('+basis+'*'+rate+factor+','+(k===9?0:-1)+'),""))';
   }
-  function formWorkbook(month,rows,cutoff,exporter,sheets,rates) {
+  function formWorkbook(month,rows,cutoff,exporter,sheets,rates,identities) {
+    // Keep identifiers out of the draft model, reply parser and auxiliary sheets.
+    if (identities && (Object.keys(identities).length!==rows.length ||
+        new Set(rows.map(r=>r.employee_id)).size!==rows.length)) throw Error('PAYROLL_ADVISER_ROSTER');
     const dates=[], sundays=[];
     for(let day=1;day<=Number(monthEnd(month).slice(-2));day++){
       const date=month+'-'+String(day).padStart(2,'0'), weekday=new Date(date).getUTCDay();
@@ -633,7 +636,11 @@
       if (base===null || adjustment) warnings.push('지급 내역 확인');
       const acquired=r.hired_on?(r.hired_on.slice(0,7)===month && r.hired_on!==month+'-01'?'Y':'N'):null;
       const workHours=hourly?hours:schedule.daily.some(Number.isFinite)?schedule.daily.reduce((a,v)=>a+(Number(v)||0),0):null;
-      return [i+1,r.name,null,excelDate(r.hired_on),excelDate(r.departed_on),r.staff?r.shift:'임원',acquired,
+      const identity=identities?.[r.employee_id];
+      if (identities && (!/^\d{6}-\d{7}$/.test(identity?.resident) ||
+          (r.staff && !['오전반','오후반'].includes(identity.shift)))) throw Error('PAYROLL_ADVISER_ROSTER');
+      const shift=identity && r.staff ? identity.shift.slice(0,2) : r.shift;
+      return [i+1,r.name,identity?.resident??null,excelDate(r.hired_on),excelDate(r.departed_on),r.staff?shift:'임원',acquired,
         null,null,null,acquired==='Y'?'N':null,acquired==='Y'?'N':null,r.staff?null:'N',...schedule.daily,
         workHours,schedule.daily.filter(v=>v===0).length,...schedule.weeks.map(w=>schedule.live?w.hours:null),holiday,null,
         base,bonus,null,base===null||gross===null?null:gross-meal,meal,gross,...Array(6).fill(null),deduction,
@@ -660,7 +667,8 @@
       ['4) 주휴수당은 회신 시 기본급과 합산하고 비과세는 식대, 기타 조정은 기타수당으로 반영합니다.'],
       ['■ 세무사무실 확인 요청'],
       ['· 세무 사번과 모든 공제 내역을 확인하세요. 세부 공제를 입력하면 참고액을 대체합니다. 공제가 없으면 공제란에 숫자 0을 입력하세요.'],
-      ['· 보험료와 세금은 고지액을 우선합니다. 계산 후 저장해 회신하세요. 주민번호와 급여계좌는 입력하지 마세요.']];
+      [identities ? '· 주민등록번호 포함 자료입니다. 세무사 전달 시 안전하게 보관하고 회신본에서는 주민등록번호를 지워 주세요.'
+        : '· 보험료와 세금은 고지액을 우선합니다. 계산 후 저장해 회신하세요. 주민번호와 급여계좌는 입력하지 마세요.']];
     const totalIndex=4+values.length;
     const cover={name:month,headers,rows:[...values,totals],
       widths:[5,8,15,9,9,5,7,6,...Array(5).fill(5),...dates.map(()=>4.875),
@@ -781,7 +789,7 @@
     }],rates);
   }
 
-  function draftWorkbook(month, draft, version, exporter, rates) {
+  function draftWorkbook(month, draft, version, exporter, rates, identities = null) {
     const workDates = [...new Set(draft.rows.flatMap(row => row.days.map(day => day.date)))].sort();
     return formWorkbook(month,draft.rows,draft.cutoff,exporter,[
       { name: '급여대장 초안', title: month + ' 급여대장 초안', note: `지급일 ${monthEnd(month)} · 근태 기준일 ${draft.cutoff} · 버전 ${version}`+(draft.rows.some(pendingTax)?' · 미정 항목은 빈칸 · 이체용 사용 금지':''),
@@ -797,7 +805,7 @@
             return day ? day.label + (day.minutes == null ? '' : ` (${day.minutes})`) : '';
           })];
         }), widths: [17,15,...workDates.map(() => 19)] },
-    ],rates);
+    ],rates,identities);
   }
 
   function incentiveWorkbook(month, latest, publication, exporter) {
