@@ -60,7 +60,9 @@ export async function verifyNewHireReply({rpc,admin,worker,lead,monthXlsx}) {
       await page.getByRole('navigation',{name:'급여 업무 단계'}).getByRole('button',{name:/^4 회신·확정/}).click();
     };
     await open();
-    await page.locator('input[type=file]').setInputFiles({name:'reply.xlsx',buffer:Buffer.from(file),
+    const chooser=page.waitForEvent('filechooser');
+    await click('세무사 회신 엑셀 선택');
+    await (await chooser).setFiles({name:'reply.xlsx',buffer:Buffer.from(file),
       mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     await click('회신 엑셀 대조');
     await page.getByText(/일치 2명 · 확인 필요 0명/).waitFor();
@@ -106,6 +108,13 @@ export async function verifyNewHireReply({rpc,admin,worker,lead,monthXlsx}) {
     page.once('dialog',d=>d.accept());
     assert.match(await getFile('농협 대량이체 XLS 받기'),/급여대량이체_농협\.xls$/);
     await click('명세서 교부로 이동');
+    assert.equal(await page.getByText('5 급여 지급 보기').count(),0);
+    await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:undefined,configurable:true}));
+    await click('운영팀장 교부 요청문 복사');
+    const note=await page.getByRole('textbox',{name:'운영팀장 교부 요청문'}).inputValue();
+    assert.match(note,/교부 대상 2명 · 완료 0명 · 미교부 2명/);
+    assert.match(note,/인사·근태관리 → 급여명세서/);
+    for(const r of reply) assert.ok(!note.includes(r.name) && !note.includes(String(r.net)));
     assert.match(await getFile('전체 명세서 엑셀'),/직원급여명세서_전체/);
     await click('전체 인쇄 · PDF 저장');
     await page.locator('dialog[open]').waitFor();

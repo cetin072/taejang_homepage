@@ -269,3 +269,5 @@
 .pme-bank-result .pme-table-box { margin-top:8px;max-height:42vh; }
 .pme-review-task input[type=file] { width:100%;max-width:100%; }
 .pme-steps { scroll-margin-top:86px; }
+.pme-handoff { display:flex;align-items:center;flex-wrap:wrap;gap:10px;border-top:1px solid #c6dfd2;padding-top:12px; }
+.pme-handoff textarea { flex:1 1 100%;min-width:0;padding:10px;font:inherit;line-height:1.5; }

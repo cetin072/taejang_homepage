@@ -6,12 +6,12 @@ export const erpUpdates = Object.freeze([
   {
     key:'20261228-payroll-close', date:'2026-12-28', title:'저장 초안에서 바로 회신 대조', roles:['operations_manager'],
     summary:'세무사 회신을 대조하고 근태를 확인한 뒤 확정하면 계좌표로 농협 이체 파일을 만들고 명세서를 받을 수 있습니다.',
-    menu:'payroll.manage', menuLabel:'급여 관리', action:'은행에서 별도로 이체하세요. 운영팀장은 확정 명세서를 직접 인쇄할 수 있습니다.'
+    menu:'payroll.manage', menuLabel:'급여 관리', action:'은행에서 별도로 이체하세요. 명세서 교부에서 운영팀장 교부 요청문을 복사해 전달하세요.'
   },
   {
     key:'20261228-payslip-print', date:'2026-12-28', title:'직원 명세서 전체 인쇄와 교부 기록', roles:['promotion_lead'],
     summary:'확정 직원 명세서를 한 파일로 받거나 한 번에 인쇄할 수 있습니다.',
-    menu:'payslip.issue', menuLabel:'급여명세서', action:'단면으로 인쇄해 본인에게 한 부씩 전달하고 교부 완료를 기록하세요.'
+    menu:'payslip.issue', menuLabel:'급여명세서', action:'단면으로 인쇄해 본인에게 한 부씩 전달하고 교부 완료를 기록하세요. 교부 결과 보고문을 복사할 수 있습니다.'
   },
   {
     key:'20261228-lead-source', date:'2026-12-28', title:'발굴 명단 자료 출처 필터', roles:['operations_manager'],
