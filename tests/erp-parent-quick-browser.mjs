@@ -349,6 +349,31 @@ try {
   await page.screenshot({ path:path.join(shots, 'estimate-390.png'), fullPage:true });
   await press('닫기', estimate);
 
+  // 신규 전화에서 팩스·오류 번호·보류 회사가 바로 발신되지 않도록 보호한다.
+  const found = await save('가상 번호 재확인', { phone:'055-000-5555', info_source:'발굴 명단' });
+  await save('가상 팩스 전용', { phone:'FAX 055-000-6666', info_source:'발굴 명단' });
+  await save('가상 보류 회사', { phone:'055-000-7777', status:'hold', status_note:'재협의 대기', info_source:'발굴 명단' });
+  await page.goto(url);
+  await page.locator('[data-group=mail]').click();
+  await choose('가상 팩스 전용');
+  assert.equal(await panel.locator('a[href^="tel:"]').count(), 0);
+  assert.equal(await box.count(), 0);
+  await choose('가상 번호 재확인');
+  await press('번호 오류');
+  await box.getByText(/✓ 번호 오류 저장됨/).waitFor();
+  assert.equal(await panel.locator('a[href^="tel:"]').count(), 0);
+  await reach();
+  await panel.getByLabel('대표 전화번호').fill('055-000-5556');
+  await press('번호 고치기', panel);
+  await panel.locator('a[href="tel:0550005556"]').waitFor();
+  const corrected = (await detail(found)).prospect;
+  assert.equal(corrected.next_action, '다시 전화');
+  assert.equal(corrected.calls.count, 1, '번호 수정으로 통화 건수를 추가하지 않는다');
+  await page.locator('[data-group=paused]').click();
+  await choose('가상 보류 회사');
+  assert.equal(await panel.locator('a[href^="tel:"]').count(), 0);
+  assert.equal(await box.count(), 0);
+
   const reader = await context.newPage();
   await reader.route('**/fixture-rpc', async route => {
     const response = await route.fetch();

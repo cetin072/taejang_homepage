@@ -621,14 +621,28 @@ details.psc-reply p{margin:0 0 12px;padding:10px 12px;border-radius:10px;backgro
 .pld-bar select,.pld-search>select{width:auto;margin:0}
 .pld-list{list-style:none;margin:10px 0;padding:0;border:1px solid var(--line,#d8e0ea);border-radius:12px;background:#fff}
 .pld-results[aria-busy=true]{opacity:.6}
-.pld-line{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.3fr) minmax(76px,.6fr) auto;gap:6px 14px;align-items:center;padding:10px 12px}
+.pld-line{display:grid;grid-template-columns:minmax(230px,1.35fr) minmax(230px,1.15fr) minmax(72px,.4fr) minmax(140px,1fr);gap:8px 14px;align-items:center;padding:12px}
 .pld-line+.pld-line{border-top:1px solid var(--line,#d8e0ea)}
 .pld-name{display:flex;gap:10px;align-items:flex-start;min-width:0}
 .pld-name>div{min-width:0;overflow-wrap:anywhere}
 .pld-line small{display:block;color:var(--muted,#526175);font-size:.88rem;margin-top:2px;word-break:keep-all}
 .pld-line .pld-representative,.pld-line .pld-phone{color:var(--text,#233147);font-weight:550;overflow-wrap:anywhere;word-break:normal}
 .pld-line .pld-address{overflow-wrap:anywhere;word-break:normal}
-.pld-size{font-size:.92rem}
+.pld-size{font-size:.85rem;color:var(--muted,#526175);overflow-wrap:anywhere}
+.pld-contact{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:2px 0}
+.pld-contact-number{display:flex;flex-wrap:wrap;gap:3px 10px;font-size:.9rem;font-weight:700;overflow-wrap:anywhere}
+.pld-contact-number a{color:var(--app-brand,#285494);text-decoration:underline;text-underline-offset:2px}
+.pld-contact-status{font-size:.76rem!important}
+.pld-copy{font-size:.76rem!important;min-height:30px!important;padding:1px 7px!important}
+.pld-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:5px}
+.pld-metric{min-width:0;background:#f5f7fa;border-radius:7px;padding:7px 6px;text-align:center}
+.pld-metric small{font-size:.76rem;margin:0;white-space:nowrap}
+.pld-metric b{display:block;font-size:1.05rem;line-height:1.45;overflow-wrap:anywhere}
+.pld-metric.is-short b{color:#a12622}
+.pld-source{font-size:.8rem!important;font-weight:650}
+.pld-act .pld-primary{min-height:44px;flex-basis:100%;font-size:.9rem}
+.pld-act .button{white-space:nowrap}
+
 .pld-line .ppl-badge{font-size:.8rem;margin-right:4px}
 .pld-act a.button{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
 .pld-note summary{cursor:pointer;min-height:28px;display:flex;align-items:center}
@@ -645,7 +659,7 @@ details.psc-reply p{margin:0 0 12px;padding:10px 12px;border-radius:10px;backgro
 @container (max-width:950px){
   .pld-filters{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
-@container (max-width:880px){
+@container (max-width:980px){
   .pld-line{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto}
   .pld-act{grid-column:1/-1;justify-content:flex-start}
 }
@@ -662,6 +676,9 @@ details.psc-reply p{margin:0 0 12px;padding:10px 12px;border-radius:10px;backgro
   .pld-places{grid-template-columns:repeat(3,minmax(0,1fr))}
   .pld-line{grid-template-columns:minmax(0,1fr)}
   .pld-act .button{min-height:44px;flex:1 1 auto}
+  .pld-act .pld-primary{flex-basis:100%}
+  .pld-contact-number a,.pld-copy{display:inline-flex;align-items:center;min-height:44px!important}
+  .pld-size{font-size:.8rem}
 }
 @media(forced-colors:active){.pld-mark{border-color:CanvasText}.pld-grade[aria-pressed=true]{outline:2px solid Highlight}}
 /* 좁은 화면과 손가락 조작은 44px 이상. 앞의 규칙을 덮도록 파일 끝에 둔다. */

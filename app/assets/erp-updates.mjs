@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261228-parent-lead-call-workflow', date:'2026-12-28', title:'발굴 명단에서 전화 영업 바로 이어가기', roles:['operations_manager'],
+    summary:'의무고용·고용산입·미고용 인원과 공표 기준일을 확인하고, 후보 등록 후 전화 기록 화면으로 이동합니다. 조사 전화와 확인 상태를 분리하고 인쇄 명단은 고용정보 중심으로 정리합니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'전화 전 현재 고용 상황과 인사·총무 담당자를 확인하세요. 공표·과거 납부 이력은 내부 자료입니다.'
+  },
+  {
     key:'20261228-payroll-workspace', date:'2026-12-28', title:'급여 입력과 회신 차이 확인', roles:['operations_manager'],
     summary:'이름이나 사번으로 직원을 찾고, 급여 입력 중 Enter로 같은 열의 다음 직원에게 이동할 수 있습니다. 회신에 차이가 있으면 해당 직원을 먼저 표시합니다.',
     menu:'payroll.manage', menuLabel:'급여 관리', action:'전체를 누르면 모든 직원이 표시됩니다. 월 마감 점검과 부가 자료는 급여월 옆 버튼으로 이동하세요.'

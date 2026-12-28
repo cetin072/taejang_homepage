@@ -1,8 +1,8 @@
 // 모회사 유치 현황. 권한과 입력 검증은 erp_sales_parent_* RPC가 최종 책임진다.
 import { SIDES, STATES, agreedNote, negotiationView, openLink, openRecord, openSettle, sortTopics } from './erp-parent-topics.mjs';
 import { openAgents, openAssign, peopleSection } from './erp-parent-agents.mjs';
-import { CALLS, calledToday, callOnly, callRank, callStatus, callTally, contactLine, needsCall, phoneParts, recordBox, rosterFacts } from './erp-parent-quick.mjs';
-import { GRADES, emptyFilter, gradeLabel, leadFacts, levyText, mountLeads, recheckField, scaleText } from './erp-parent-leads.mjs';
+import { CALLS, calledToday, callOnly, callRank, callStatus, callTally, contactLine, needsCall, phoneParts, recordBox, rosterFacts, telNumber } from './erp-parent-quick.mjs';
+import { GRADES, emptyFilter, gradeLabel, leadFacts, levyText, mountLeads, periodLabel, recheckField, scaleText, sourceLabel } from './erp-parent-leads.mjs';
 
 // now는 배지에 쓰는 진행 중 표현이다.
 export const STAGES = Object.freeze([
@@ -160,6 +160,8 @@ const ERRORS = Object.freeze({
   ERP_PARENT_QUICK_LOCKED:'그 뒤에 회사 내용이 바뀌어 이 기록은 고칠 수 없습니다. 새로 조회한 뒤 새로 기록해 주세요.',
   ERP_PARENT_QUICK_PROMISED:'고객과 확정한 약속이 있습니다. 다음 할 일에서 날짜를 바꿔 주세요.',
   ERP_PARENT_QUICK_DATE:'다시 전화할 날은 오늘부터 고를 수 있습니다.',
+  ERP_PARENT_CALL_BLOCKED:'전화할 수 있는 상태가 아닙니다. 회사 상태 또는 번호를 다시 확인해 주세요.',
+  ERP_PARENT_FULFILLED_EVIDENCE:'직접 확인일, 실제 통화 상대, 고용 인원, 재확인일을 확인해 주세요.',
   ERP_PARENT_QUICK_LONG:'메모가 너무 깁니다. 새로 기록해 주세요.',
   ERP_PARENT_AGENT:'활동 중인 등록 영업자를 선택해 주세요.',
   ERP_PARENT_AGENT_EXISTS:'같은 이름의 등록 영업자가 있습니다. 새로 만들지 말고 목록에서 선택해 주세요.',
@@ -212,6 +214,27 @@ export function companyGroup(item) {
   // 발굴 명단에서 등록한 회사도 첫 통화 전까지는 전화 목록에 둔다.
   return (sentPost(item) || item.info_source?.includes('발굴 명단')) && isCold(item) ? 'mail' : 'active';
 }
+
+// 후보가 된 뒤의 전화 여부는 기존 상태·직접 접촉 이력으로 판단한다. 연결 자체는 전화 금지 사유가 아니다.
+export function callBlockReason(item, phoneKind = 'unknown') {
+  if (companyGroup(item) === null || isFinished(item)) return '기존 모회사 또는 유치 완료 회사입니다.';
+  if (item.status !== 'active') return (STATUSES[item.status] || '비활성') + ' 회사입니다. 진행 상태에서 다시 연락해 주세요.';
+  if (item.employment_status === 'fulfilled') return '의무 고용 충족 회사입니다. 재확인일을 확인해 주세요.';
+  const last = item.calls?.last?.result;
+  if (last === 'refused') return '거절 이력이 있습니다. 먼저 재접촉 여부를 확인해 주세요.';
+  if (last === 'wrong_number' && !(item.next_action === '다시 전화' && item.next_action_on && telNumber(item.phone, phoneKind)))
+    return '번호 오류 이력이 있습니다. 전화번호를 먼저 고쳐 주세요.';
+  if ((phoneKind === 'fax' || phoneParts(item.phone, phoneKind).some(part => ['fax','extension'].includes(part.kind))) && !telNumber(item.phone, phoneKind))
+    return '팩스 또는 내선만 있습니다. 통화할 번호를 확인해 주세요.';
+  return '';
+}
+const candidatePhoneKind = item => {
+  const lead = leadOf(item);
+  return lead && lead.phone === item.phone ? lead.phone_kind || 'unknown' : 'unknown';
+};
+const candidateCallBlock = item => callBlockReason(item, candidatePhoneKind(item));
+const queueNeedsCall = (item, today) => !candidateCallBlock(item) && needsCall(item, today);
+
 let materialDrafts;
 let scriptWindow = null;
 let root = null, data = null, filter = 'active', dialog = null, dirty = false, saving = false, outdated = false;
@@ -452,12 +475,19 @@ function renderLeads() {
   const body = el('div', { class:'pld' });
   root.style.minHeight = '';
   root.replaceChildren(body);
-  mountLeads(body, leadState, { ...formUi(), mailed:sentPost, quick:quickOn(), tabs:viewTabs(), closeDialog, hold:(changed, busy) => { dirty = changed; saving = busy; }, errorText, toast, keepPhone:(id, phone) => phoneDrafts.set(id, phone), openCompany:async id => {
+  mountLeads(body, leadState, { ...formUi(), mailed:sentPost, quick:quickOn(), tabs:viewTabs(), closeDialog, hold:(changed, busy) => { dirty = changed; saving = busy; }, errorText, toast, keepPhone:(id, phone) => phoneDrafts.set(id, phone), openCompany:async (id, { call = false } = {}) => {
+    // 후보 등록 완료 후 가장 최신 후보를 먼저 확인한다. 발신 링크의 자동 클릭은 절대 하지 않는다.
+    const target = root;
     view = 'prospects';
     leadState.changed = false;
     await refresh();
-    const item = data?.allItems.find(company => company.id === id);
-    if (item) goToCompany(item);
+    if (target !== root || !target.isConnected || !data) return;
+    const item = data.allItems?.find(company => company.id === id);
+    if (!item) return toast('등록한 후보를 찾지 못했습니다. 권한과 목록을 확인해 주세요.');
+    const blocked = call && (candidateCallBlock(item) || (!telNumber(item.phone, candidatePhoneKind(item)) && '통화할 전화번호를 먼저 확인해 주세요.'));
+    goToCompany(item);
+    if (blocked) toast(blocked);
+    else if (call && quickOn()) target.querySelector('.ppl-now textarea')?.focus({ preventScroll:true });
   } });
 }
 
@@ -547,11 +577,12 @@ function renderWorkspace(items, keep) {
     || (filter === 'paused' || priority(a) < data.today ? priority(a).localeCompare(priority(b)) : 0));
   const callList = quickOn() && filter === 'mail';
   if (leadsOn() && criteria.ranked && !callList) list.sort(byGrade);
-  const tally = callList && callTally(data.items, item => companyGroup(item) === 'mail', data.today);
+  const tally = callList && callTally(data.items, item => companyGroup(item) === 'mail' && !candidateCallBlock(item), data.today);
   if (callList) {
     // 오늘 전화한 회사는 결과가 무엇이든 하루 동안 목록에 둔다.
     list.push(...items.filter(item => calledToday(item) && !list.includes(item)));
-    list.sort((a,b) => callRank(a,data.today) - callRank(b,data.today) || (leadsOn() ? byGrade(a,b) : 0));
+    const rank = item => candidateCallBlock(item) ? Math.max(3,callRank(item,data.today)) : callRank(item,data.today);
+    list.sort((a,b) => rank(a) - rank(b) || (leadsOn() ? byGrade(a,b) : 0));
     const byResult = key => list.filter(item => key === 'new' ? !item.calls?.count : item.calls?.last?.result === key);
     tally.results = [['new','아직 안 함'],...Object.entries(CALLS)].map(([key,text]) => [key,text,byResult(key).length]);
     if (criteria.call) list = byResult(criteria.call);
@@ -719,7 +750,7 @@ function callRow(item, onselect) {
   const plan = schedule(item, data.today);
   const status = callStatus(item, dateText, kstDay);
   const note = [item.status !== 'active' && STATUSES[item.status], item.employee_count != null && sizeLabel(item),
-    item.counterpart || rosterFacts(item.memo).person].filter(Boolean).join(' · ');
+    item.counterpart ? '통화 담당 ' + item.counterpart : rosterFacts(item.memo).person ? '대표(명단) ' + rosterFacts(item.memo).person : '통화 담당자 미확인'].filter(Boolean).join(' · ');
   return el('div', { class:'ppl-line ppl-item ppl-callrow', role:'group', 'data-company':item.id, 'aria-label':item.name,
     onclick:event => onselect(event.detail > 0) },
     el('button', { type:'button', class:'ppl-who ppl-pick', 'aria-label':item.name, 'aria-pressed':'false' },
@@ -777,7 +808,7 @@ function nextCompany(item, cold) {
   const at = shown.findIndex(row => row.id === item.id);
   const rest = cold ? [...shown.slice(at + 1), ...shown.slice(0, Math.max(at, 0))] : shown.slice(at + 1);
   const now = id => data.items.find(row => row.id === id);
-  return rest.map(row => now(row.id)).find(row => row && (!cold || isCold(row) && needsCall(row, data.today))) || null;
+  return rest.map(row => now(row.id)).find(row => row && !candidateCallBlock(row) && (!cold || isCold(row) && queueNeedsCall(row, data.today))) || null;
 }
 
 function quickBox(item) {
@@ -786,15 +817,19 @@ function quickBox(item) {
   // 이어 적던 메모가 남아 있으면 다른 회사에 다녀와도 그 기록에 이어 쓴다.
   const saved = draft.savedId && draft.savedId === item.quick?.id && (stayed === item.id || draft.note) ? item.quick : null;
   if (!saved) draft.savedId = null;
+  const blocked = candidateCallBlock(item);
+  if (!saved && blocked) return el('p', { class:'ppl-hint', text:blocked });
   const cold = isCold(item);
   if (!saved && !draft.edited) draft.counterpart = item.counterpart;
   const box = recordBox(item, draft, { cold, saved, next:saved && nextCompany(item, draft.cold) }, { el, button, today:data.today, shiftDate, errorText,
     reload:() => void refresh(), again:() => { stayed = null; draft.savedId = null; repaint(item.id); }, go:next => { stayed = null; repaint(next.id); },
-    save:(row, id, values) => quickRpc('erp_sales_parent_quick_record', { p_id:id, p_prospect_id:row.id, p_revision:currentRow(row).revision, p_data:values }, () => {
+    save:(row, id, values) => {
+      if (candidateCallBlock(currentRow(row))) throw new Error('ERP_PARENT_CALL_BLOCKED');
+      return quickRpc('erp_sales_parent_quick_record', { p_id:id, p_prospect_id:row.id, p_revision:currentRow(row).revision, p_data:values }, () => {
       quickDrafts.set(row.id, { note:'', counterpart:'', method:draft.method, savedId:id, cold, sent:values });
       stayed = row.id;
       repaint(row.id);
-    }),
+    }); },
     append:(row, id, note) => quickRpc('erp_sales_parent_quick_note', { p_id:draft.savedId, p_request:id, p_note:note }, () => {
       Object.assign(draft, { note:'', noteRequest:null, added:true });
       stayed = row.id;
@@ -953,12 +988,18 @@ async function showPanel(panel, selected, returnToList) {
     detailBox.scrollIntoView({ block:'start' });
   };
   const drawOverview = item => overview.replaceChildren(head(item),
-    contactLine(item, { el, button, sizeLabel, canWrite:data.can_write, errorText, drafts:phoneDrafts, savePhone:phone => savePhone(item, phone), reload:() => void refresh(), script:() => void showScript() }), situation(item, showHistory));
+    contactLine(item, { el, button, sizeLabel, canWrite:data.can_write, errorText, drafts:phoneDrafts, phoneKind:candidatePhoneKind(item),
+      callable:!candidateCallBlock(item), callBlocked:candidateCallBlock(item), savePhone:phone => savePhone(item, phone), reload:() => void refresh(), script:() => void showScript() }),
+    leadOf(item) && el('section', { class:'ppl-state', 'aria-label':'발굴 정보' },
+      el('div', { class:'ppl-actions' }, el('strong', { text:'발굴 자료 · 과거 기준' }),
+        button('발굴 정보 열기', () => openLeadFacts(item), { class:'ppl-log' })),
+      el('p', { class:'ppl-hint', text:[sourceLabel(leadOf(item)), !leadOf(item).publication_date && periodLabel(leadOf(item).employment_basis_period), leadOf(item).duty_count != null && '의무 ' + leadOf(item).duty_count + '명', leadOf(item).disabled_count != null && '고용 ' + leadOf(item).disabled_count + '명', leadOf(item).shortage != null && '미고용 ' + leadOf(item).shortage + '명'].filter(Boolean).join(' · ') || '과거 명단 · 현재 고용 현황은 전화로 확인하세요.' })),
+    situation(item, showHistory));
   // 위쪽 화면은 목록의 회사 행으로 바로 그리고, 상세를 받은 뒤에도 입력 중인 칸은 다시 만들지 않는다.
   if (quick) {
     drawOverview(selected);
     panel.replaceChildren(...[overview, data.can_write && quickBox(selected),
-      data.can_write && leadsOn() && !isExisting(selected) && selected.employment_status !== 'fulfilled'
+      data.can_write && leadsOn() && !candidateCallBlock(selected)
         && button('이미 고용을 채운 회사예요', () => openFulfilled(currentRow(selected)), { class:'ppl-log pld-full' }), detailBox].filter(Boolean));
   } else panel.replaceChildren(back, loading);
   panel.scrollTop = 0;
@@ -1110,6 +1151,19 @@ function showAgents(selected) {
   void openAgents(selected, { ...formUi(), canWrite:mayLinkAgents(), limited:data.limited, items:data.allItems, groupOf:companyGroup, dateText,
     stageText:item => isExisting(item) ? EXISTING : progressBadge(item),
     openCompany:goToCompany, openAgreements:mayOpenAgreements() && openAgreements, reopen:showAgents });
+}
+
+function openLeadFacts(item) {
+  const lead = leadOf(item);
+  // 서버에서 운영총괄에게만 돌려준 발굴 원본을 사용한다. 후보 기본 메모에 출처·부담금은 붙이지 않는다.
+  if (!lead) return;
+  openDialog(item.name + ' · 발굴 정보', el('dl', { class:'ppl-facts' }, ...leadFacts(lead).flatMap(([term, value]) => [el('dt', { text:term }), el('dd', { text:value })])),
+    el('p', { class:'ppl-hint', text:'발굴 명단에서 원본 전화번호·대표자 확인 상태를 수정할 수 있습니다. 후보 전화번호는 따로 유지됩니다.' }),
+    button('발굴 명단에서 확인', () => {
+      if (!closeDialog()) return;
+      leadState.filter = { ...emptyFilter(), place:'all', region:'', kind:'', search:lead.name };
+      void showView('leads');
+    }, { class:'ppl-log' }));
 }
 
 function goToCompany(item) {
@@ -1904,9 +1958,14 @@ async function savePhone(item, phone) {
         locked = true;
       }
     }
-    const { party_id, name, status, status_note, counterpart, next_action, next_action_on, memo, revision } = currentRow(item);
+    const row = currentRow(item);
+    const { party_id, name, status, status_note, counterpart, next_action, next_action_on, memo, revision } = row;
+    // 번호 오류 뒤 다른 유효번호로 고쳤을 때만 재통화를 예정하되 기존 약속은 덮지 않는다.
+    const corrected = row.calls?.last?.result === 'wrong_number' && status === 'active' && !next_action && !next_action_on
+      && telNumber(phone) && telNumber(phone) !== telNumber(row.phone, candidatePhoneKind(row));
     await rpc('erp_sales_parent_save', { p_id:item.id, p_revision:revision,
-      p_data:{ party_id, name, status, status_note, counterpart, next_action, next_action_on, memo, phone } });
+      p_data:{ party_id, name, status, status_note, counterpart, next_action:corrected ? '다시 전화' : next_action,
+        next_action_on:corrected ? data.today : next_action_on, memo, phone } });
   } finally { quickBusy = target.inert = false; }
   phoneDrafts.delete(item.id);
   if (locked) draft.savedId = null;
@@ -1919,19 +1978,43 @@ async function savePhone(item, phone) {
 
 // 전화해 보니 이미 고용을 채운 곳. 보류로 옮기고 재확인일에 다시 알린다.
 function openFulfilled(item) {
+  if (candidateCallBlock(item)) return toast(candidateCallBlock(item));
   const draft = quickDrafts.get(item.id);
-  const note = input({ name:'note', maxlength:300, value:draft?.note.trim().slice(0, 300) || '', placeholder:'예: 총무팀 통화, 의무 5명·고용 7명' });
+  const confirmed = input({ type:'date', name:'verified_on', min:data.today, max:data.today, value:data.today, required:true, readOnly:true });
+  const contact = input({ name:'counterpart', maxlength:120, value:(draft?.counterpart || item.counterpart || '').slice(0,120), required:true, placeholder:'예: 인사팀 김○○' });
+  const duty = input({ type:'number', name:'duty_count', min:0, max:2147483647, step:1, required:true });
+  const employed = input({ type:'number', name:'disabled_count', min:0, max:2147483647, step:1, required:true });
+  const note = input({ name:'note', maxlength:200, value:draft?.note.trim().slice(0,200) || '', placeholder:'추가로 확인한 내용 (선택)' });
   const recheck = recheckField({ el, input, field, button }, data.today);
   recheck.date.required = true;
+  const prior = item.calls?.last?.result === 'talked' && calledToday(item);
+  const distinct = prior && el('label', { class:'is-wide' }, input({ type:'checkbox', name:'distinct_call', required:true, value:'yes' }),
+    ' 오늘 저장된 전화 완료 기록과 별도의 새 통화입니다.');
+  const validate = () => {
+    contact.setCustomValidity(contact.value.trim() ? '' : '실제 확인한 상대 부서나 이름을 입력하세요.');
+    employed.setCustomValidity(duty.value !== '' && employed.value !== '' && Number(employed.value) < Number(duty.value) ? '고용 인원이 의무인원 이상일 때만 고용 충족으로 정리할 수 있습니다.' : '');
+  };
+  contact.addEventListener('input', validate);
+  duty.addEventListener('input', validate);
+  employed.addEventListener('input', validate);
+  // 같은 입력을 네트워크 실패 후 재전송해도 통화 기록을 중복 생성하지 않는다.
+  let request;
   openDialog(item.name + ' · 고용 충족', form('고용 충족으로 정리', [
-    el('p', { class:'ppl-hint is-wide', text:'보류로 옮기고, 재확인일이 되면 보류 목록의 일정에 다시 알립니다. 통화 횟수에는 넣지 않습니다.' }),
+    el('p', { class:'ppl-hint is-wide', text:'실제 통화로 확인한 내용입니다. 통화 이력에 남기고 고용 충족으로 보류하여 재확인일에 다시 안내합니다. 과거 명단의 인원을 그대로 옮기지 마세요. 이 결과를 선택하면 전화 완료를 따로 기록하지 않습니다.' }),
+    ...(prior ? [el('p', { class:'ppl-hint is-wide', text:'오늘 이미 전화 완료 기록이 있습니다. 같은 통화라면 중복 저장하지 말고 앞서 적은 기록을 되돌린 뒤 이 결과로 기록해 주세요.' }), distinct] : []),
+    field('직접 확인일', confirmed), field('실제 통화 상대 · 부서', contact),
+    field('의무고용 인원 (명)', duty), field('장애인 고용 인원 (명)', employed),
     field('확인 내용 (선택)', note, true), recheck.node], async values => {
-    const { party_id, name, counterpart, memo, revision } = currentRow(item);
-    await rpc('erp_sales_parent_save', { p_id:item.id, p_revision:revision, p_data:{ party_id, name, counterpart, memo, status:'hold',
-      status_note:['고용 충족 확인', values.note.trim()].filter(Boolean).join(' · '), employment_status:'fulfilled', verified_on:data.today,
-      next_action:'고용 충족 여부 재확인', next_action_on:values.recheck } });
+    const current = currentRow(item);
+    const payload = { counterpart:values.counterpart.trim(), verified_on:values.verified_on, duty_count:Number(values.duty_count),
+      disabled_count:Number(values.disabled_count), recheck_on:values.recheck, note:values.note.trim() };
+    if (prior && values.distinct_call !== 'yes' || !payload.counterpart || !values.duty_count || !values.disabled_count || payload.disabled_count < payload.duty_count
+        || !payload.verified_on || !payload.recheck_on) throw new Error('ERP_PARENT_FULFILLED_EVIDENCE');
+    const key = JSON.stringify(payload);
+    if (request?.key !== key) request = { key, id:crypto.randomUUID(), revision:current.revision };
+    await rpc('erp_sales_parent_quick_fulfilled', { p_id:request.id, p_prospect_id:item.id, p_revision:request.revision, p_data:payload });
     quickDrafts.delete(item.id);
-    return item.name + ' · 고용 충족으로 정리하고 보류로 옮겼습니다';
+    return item.name + ' · 통화 기록 및 고용 충족을 저장하고 보류로 옮겼습니다';
   }));
 }
 

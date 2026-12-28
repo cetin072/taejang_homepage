@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { companyGroup, sortItems, attention, activityDefaults, unconfirmedLabel, isComplete, supportsCrm, schedule, matchesCompany, totals, byPerformer, STAGES, stageValue, isFinished, resultText, uniquePeople, replyDay } from '../app/assets/erp-parent-pipeline.mjs';
+import { callBlockReason, companyGroup, sortItems, attention, activityDefaults, unconfirmedLabel, isComplete, supportsCrm, schedule, matchesCompany, totals, byPerformer, STAGES, stageValue, isFinished, resultText, uniquePeople, replyDay } from '../app/assets/erp-parent-pipeline.mjs';
 import { allAgreed, changeText, recordType, sortTopics, waitingText } from '../app/assets/erp-parent-topics.mjs';
 import { agentCompanies, agentCounts, linkedAgents } from '../app/assets/erp-parent-agents.mjs';
-import { callRows, salesRows } from '../app/assets/erp-parent-leads-xlsx.mjs';
+import { callRows, salesRows, salesXlsx, leadsXlsx } from '../app/assets/erp-parent-leads-xlsx.mjs';
+import JSZip from '../app/assets/vendor/jszip-3.10.1.min.js';
 import { callRank, callTally, needsCall, phoneParts, rosterFacts, telNumber } from '../app/assets/erp-parent-quick.mjs';
 import { estimate } from '../app/assets/erp-parent-estimate.mjs';
 
@@ -48,13 +49,30 @@ test('명단 메모의 대표·주소와 걸 수 있는 번호를 읽는다', ()
   const parts = text => phoneParts(text).map(part => [part.text, part.tel]);
   for (const text of ['055-000-0007 / 010-0000-0008','055-000-0007, 010-0000-0008','055-000-0007 010-0000-0008','055-000-0007\n010-0000-0008'])
     assert.deepEqual(parts(text), [['055-000-0007','0550000007'],['010-0000-0008','01000000008']], text);
-  assert.deepEqual(parts('대표 (055) 000-0001 (내선 12) / 팩스 055-000-0002'), [['대표 (055) 000-0001 (내선 12)','0550000001'],['팩스 055-000-0002','0550000002']]);
+  assert.deepEqual(parts('대표 (055) 000-0001 (내선 12) / 팩스 055-000-0002'), [['대표 (055) 000-0001 (내선 12)','0550000001'],['팩스 055-000-0002','']]);
   assert.deepEqual(parts('(055) 000-0001 (055) 000-0002'), [['(055) 000-0001','0550000001'],['(055) 000-0002','0550000002']]);
-  assert.deepEqual(parts('055-000-0001 (FAX 055-000-0002)'), [['055-000-0001','0550000001'],['(FAX 055-000-0002)','0550000002']]);
-  assert.deepEqual(parts('055-000-0001 (내선 12) 팩스 055-000-0002'), [['055-000-0001 (내선 12)','0550000001'],['팩스 055-000-0002','0550000002']]);
+  assert.deepEqual(parts('055-000-0001 (FAX 055-000-0002)'), [['055-000-0001','0550000001'],['(FAX 055-000-0002)','']]);
+  assert.deepEqual(parts('055-000-0001 (내선 12) 팩스 055-000-0002'), [['055-000-0001 (내선 12)','0550000001'],['팩스 055-000-0002','']]);
   assert.deepEqual(parts('02-000-0006 / 내선 12'), [['02-000-0006 / 내선 12','020000006']]);
+  assert.equal(telNumber('FAX 055-000-0002'), '');
+  assert.equal(telNumber('055-000-0002', 'fax'), '');
+  assert.equal(telNumber('내선 055-000-0002'), '');
+  assert.equal(telNumber('팩스 055-000-0002 / 인사팀 055-000-0003'), '0550000003');
+  assert.deepEqual(phoneParts('사업장 055-000-0002 / 직통 055-000-0003').map(part => part.kind), ['site','direct']);
+
   assert.deepEqual([parts('미상'), parts(''), parts(undefined)], [[['미상','']], [['','']], [['','']]]);
 });
+
+test('기존 모회사·보류·종료·고용충족·거절·번호 오류는 새 전화에서 보호한다', () => {
+  const active = { status:'active', phone:'055-000-0001', info_source:'발굴 명단' };
+  assert.equal(callBlockReason(active), '');
+  for (const item of [{ ...active, status:'hold' }, { ...active, status:'closed' }, { ...active, employment_status:'fulfilled' },
+    { ...active, status_note:'기존 모회사' }, { ...active, calls:{ last:{ result:'refused' } } }, { ...active, calls:{ last:{ result:'wrong_number' } } }])
+    assert.ok(callBlockReason(item));
+  assert.ok(callBlockReason(active, 'fax'));
+  assert.equal(callBlockReason({ ...active, calls:{ last:{ result:'wrong_number' } }, next_action:'다시 전화', next_action_on:'2026-12-28' }), '');
+});
+
 
 test('영업 그룹은 기존 모회사를 제외하고 등재 대기는 협의 진행에 남긴다', () => {
   const item = { status:'active', info_source:'경남경총 회원사', memo:'[1차 등기우편 발송 완료]' };
@@ -313,26 +331,70 @@ test('안건 변경 줄은 상태·차례·이름·문구 변경을 구분한다
   assert.equal(changeText(event({ conclusion_changed:true, title:'새 이름' })), '안건 이름 변경 · 새 이름 · 결론 수정');
 });
 
-test('영업 명단은 발굴 명단과 후보를 한 줄씩 합치고 경남부터 줄 세운다', () => {
+test('영업 명단은 전부 보존하되 경남 신규 영업만 별도 인쇄하고 납부액으로 미고용을 역산하지 않는다', async () => {
   const lead = extra => ({ region:'경남', city:'', industry:'', address:'', source:'', phone:'', employee_count:300, duty_count:null, disabled_count:null, shortage:null, estimate:0, levy_paid:null, public_body:false, place:'open', linked:null, ...extra });
-  const rows = salesRows([
+  const leads = [
     lead({ name:'가상서울', region:'서울', duty_count:9, shortage:7, estimate:7 * 1295000 * 12, phone:'02-000-0000' }),
-    lead({ name:'가상납부', levy_paid:60000000, phone:'055-000-0001', linked:{ id:'a' }, place:'linked' }),
+    lead({ name:'가상보류', levy_paid:60000000, phone:'055-000-0001', linked:{ id:'a' }, place:'linked' }),
+    lead({ name:'가상납부', levy_paid:60000000, phone:'055-000-0011', phone_status:'review', phone_kind:'main', phone_checked_on:'2026-12-28', phone_source:'공식 출처', source:'납부 파일(2025.03.12, 귀속연도 미상)' }),
+    lead({ name:'가상공표', publication_date:'2026-12-18', employment_basis_period:'2025-12', duty_count:9, shortage:7, phone:'055-000-0022', representative_name:'가상대표', representative_status:'review' }),
+    lead({ name:'가상양쪽', levy_paid:80000000, source:'고용노동부 2026.12.18 공표(2025.12 기준) · 경남 부담금 납부 파일(2025.03.12, 귀속연도 미상)', duty_count:9, shortage:0 }),
+    lead({ name:'가상팩스', levy_paid:1000000, phone:'055-000-0033', phone_kind:'fax' }),
+    lead({ name:'가상기존', levy_paid:90000000, linked:{ id:'mother', existing:true }, place:'linked' }),
+    lead({ name:'가상후보', levy_paid:90000000, linked:{ id:'candidate', status:'active' }, place:'linked' }),
+    lead({ name:'가상금지', levy_paid:90000000, call_eligible:false, call_block_reason:'연락 금지' }),
+    lead({ name:'가상종료', levy_paid:90000000, linked:{ id:'ended', status:'closed' }, place:'linked' }),
+    lead({ name:'가상조사', source:'2026.12.28 공개자료 조사' }),
     lead({ name:'가상공공', levy_paid:90000000, public_body:true }),
     lead({ name:'가상제외', levy_paid:80000000, place:'excluded' })
-  ], [
+  ];
+  const rows = salesRows(leads, [
     { id:'a', name:'가상납부 후보', phone:'055-000-0002', status:'hold', memo:'대표: 김가상 / 직위: 대표이사 (명단)\n주소: 경상남도 가상시' },
     { id:'b', name:'가상부산', phone:'', status:'active', memo:'주소: 부산광역시 가상구', employee_count:100 },
     { id:'c', name:'가상메모', status:'closed', memo:'' }
   ], '2026-12-26', item => item.id === 'a');
-  assert.deepEqual(rows.map(r => r.name), ['가상공공','가상제외','가상납부','가상메모','가상부산','가상서울']);
-  const paid = rows.find(r => r.name === '가상납부');
-  assert.deepEqual([paid.person, paid.phone, paid.levy, paid.need, paid.short, paid.known, paid.note], ['김가상','055-000-0002',6000,9,4,false,['보류','우편']]);
-  const seoul = rows.at(-1);
+  assert.equal(rows.length, leads.length + 2, '기존 연결은 한 줄로 합치고 전국 전체에서 어떤 회사도 빼지 않는다');
+  const find = name => rows.find(r => r.name === '가상' + name);
+  const held = find('보류');
+  assert.deepEqual([held.person, held.phone, held.levy, held.need, held.short, held.known, held.note], ['김가상','055-000-0002',6000,9,null,false,['보류','우편']]);
+  const paid = find('납부');
+  assert.deepEqual([paid.need, paid.needKnown, paid.short, paid.known, paid.basis], [9,false,null,false,'과거 납부\n귀속 미확인']);
+  assert.deepEqual([find('공표').basis, find('공표').needKnown, find('공표').short, find('공표').note], ['공표 26.12.18\n기준 2025.12',true,7,['대표자 재확인']]);
+  assert.equal(find('양쪽').basis, '공표 26.12.18\n기준 2025.12\n과거 납부\n귀속 미확인');
+  assert.equal(find('양쪽').short, 0, '확인된 0명은 빈칸이 아니다');
+  assert.equal(find('조사').notice, false, '전화번호 공개자료 조사를 명단 공표로 오인하지 않는다');
+  const [revised] = salesRows([lead({ name:'가상수정', source:'고용노동부 2026.12.18 공표(2025.12 기준)', publication_date:null, employment_basis_period:null, duty_count:12, shortage:4 })], [], '2026-12-26', () => false);
+  assert.equal(revised.basis, '공표\n기준 미확인', '서버가 명시적으로 해제한 기준일은 옛 원문으로 복원하지 않는다');
+  const seoul = find('서울');
   assert.deepEqual([seoul.phone, seoul.levy, seoul.paid, seoul.short, seoul.known], ['02-000-0000',10878,false,7,true]);
-  assert.deepEqual([rows[0].need, rows[0].short, rows[0].note], [null,null,['공공']], '공공의 의무 인원은 어림하지 않는다');
-  assert.deepEqual([rows[4].region, rows[4].need, rows[4].short, rows[4].levy], ['부산',3,null,null], '모르는 값은 비운다');
-  assert.deepEqual(callRows(rows).map(r => r.name), ['가상납부']);
+  assert.deepEqual([find('공공').need, find('공공').short, find('공공').note], [null,null,['공공']], '공공의 의무 인원은 어림하지 않는다');
+  assert.deepEqual([find('부산').region, find('부산').need, find('부산').short, find('부산').levy], ['부산',3,null,null], '모르는 값은 비운다');
+  assert.equal(rows.at(-1).region, '미확인', '주소 없는 후보는 경남으로 넣지 않는다');
+  assert.deepEqual(callRows(rows).map(r => r.name), ['가상공표','가상납부','가상팩스']);
+
+  const zip = await JSZip.loadAsync(await salesXlsx(rows, JSZip));
+  const part = path => zip.file(path).async('string');
+  const [workbook, first, second, styles] = await Promise.all(['xl/workbook.xml','xl/worksheets/sheet1.xml','xl/worksheets/sheet2.xml','xl/styles.xml'].map(part));
+  assert.match(workbook, /영업 명단'!\$A\$1:\$H\$6/);
+  assert.match(workbook, new RegExp(`전국 전체'!\\$A\\$1:\\$I\\$${rows.length + 3}`));
+  assert.match(workbook, /'영업 명단'!\$3:\$3/, '제목 행을 반복한다');
+  assert.match(first, /paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0" blackAndWhite="1"/);
+  assert.match(second, /autoFilter ref="A3:Y\d+"/);
+  assert.doesNotMatch(first, /부담금|6000/, '경남 인쇄물에는 금액을 넣지 않는다');
+  assert.match(first, /<c r="E5" s="9"><v>9<\/v><\/c><c r="F5" s="8"\/>/, '직원수로 계산한 의무인원은 약, 알 수 없는 미고용은 빈칸');
+  assert.match(first, /<c r="D6" s="4"\/>/, '팩스 번호를 전화번호로 인쇄하지 않는다');
+  assert.match(second, /<c r="J\d+"[^>]*><v>6000<\/v>/, '납부액은 인쇄 범위 오른쪽에 유지');
+  assert.match(second, /055-000-0033/, '팩스 원문도 전국 관리 자료에 보존');
+  assert.match(styles, /<sz val="14"\/>/);
+  assert.match(styles, /<left style="thin"><color rgb="FF000000"\/>/);
+  assert.doesNotMatch(styles, /patternType="solid"/);
+
+  const rawZip = await JSZip.loadAsync(await leadsXlsx(leads, JSZip));
+  const raw = await rawZip.file('xl/worksheets/sheet1.xml').async('string');
+  assert.match(raw, /<c r="R4" s="1"><v>60000000<\/v>/, '원본 납부액은 원 단위로 유지');
+  assert.match(raw, /<c r="X4"[^>]*><is><t xml:space="preserve">납부 파일\(2025\.03\.12, 귀속연도 미상\)/, '원본 자료 문자열 보존');
+  assert.match(raw, /<c r="Y5"[^>]*><is><t xml:space="preserve">2026-12-18/);
+  assert.match(raw, /<c r="Z5"[^>]*><is><t xml:space="preserve">2025-12/);
 });
 
 test('1분 제안 계산은 의무·부담금·용역비·출자를 같은 식으로 낸다', () => {
