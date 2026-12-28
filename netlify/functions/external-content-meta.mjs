@@ -200,7 +200,9 @@ export function extractArticleText(html) {
   const article = html.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i)?.[1];
   const commonBody = html.match(/<(?:div|section)\b[^>]*(?:id|class)=["'][^"']*(?:article[-_ ]?(?:body|content)|newsct_article|news[-_ ]content|post[-_ ]content|entry[-_ ]content|view[-_ ]content|content[-_ ]body)[^"']*["'][^>]*>([\s\S]*?)<\/(?:div|section)>/i)?.[1];
   const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1];
-  const candidate = article || commonBody || main || '';
+  // Mobile news layouts nest photo tables inside the story, before the like controls.
+  const mobileStory = html.match(/<div\s+id=["']MRead_b["'][^>]*>\s*<div\s+id=["']textinput["'][^>]*>([\s\S]*?)<\/div>\s*<div\s+class=["']btn_like_area["']/i)?.[1];
+  const candidate = article || commonBody || mobileStory || main || '';
   if (!candidate) return null;
   const text = cleanArticleText(candidate);
   if (text.length < 120) return null;
@@ -399,68 +401,75 @@ async function authorizePromotionRequest(request) {
 
 async function fetchYouTubeOEmbed(target) {
   // Canonical, allowlisted YouTube URL only; never fetch an arbitrary oEmbed endpoint.
-  const endpoint = await assertPublicHttps(target.oembedUrl);
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 7000);
-  try {
-    const response = await fetch(endpoint, {
-      redirect: 'manual',
-      signal: controller.signal,
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; TaejangMetadataPreview/1.0)',
-        Accept: 'application/json'
-      }
-    });
-    if (!response.ok || !(response.headers.get('content-type') || '').toLowerCase().includes('application/json')) {
-      throw new Error('YOUTUBE_METADATA_UNAVAILABLE');
-    }
-    const text = await readLimited(response, 128_000);
-    let payload;
-    try { payload = JSON.parse(text); } catch { throw new Error('YOUTUBE_METADATA_UNAVAILABLE'); }
-    return parseYouTubeOEmbed(target, payload);
-  } finally {
-    clearTimeout(timer);
-  }
+  const { text } = await fetchMetadata(target.oembedUrl, { youtube: true });
+  let payload;
+  try { payload = JSON.parse(text); } catch { throw new Error('YOUTUBE_METADATA_UNAVAILABLE'); }
+  return parseYouTubeOEmbed(target, payload);
 }
 
 async function fetchHtml(initialUrl) {
   const naverTarget = normalizeNaverBlogTarget(initialUrl);
-  let current = await assertPublicHttps(naverTarget?.fetchUrl || initialUrl);
-  for (let redirectCount = 0; redirectCount <= 3; redirectCount += 1) {
+  const { text, url } = await fetchMetadata(naverTarget?.fetchUrl || initialUrl, { naver: !!naverTarget });
+  return {
+    html: text,
+    finalUrl: naverTarget ? new URL(naverTarget.canonicalUrl) : url,
+    fetchedUrl: url,
+    naverTarget
+  };
+}
+
+async function fetchMetadata(current, { youtube, naver }) {
+  const headers = youtube ? {
+    'User-Agent': 'Mozilla/5.0 (compatible; TaejangMetadataPreview/1.0)',
+    Accept: 'application/json'
+  } : {
+    'User-Agent': naver
+      ? 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140 Safari/537.36'
+      : 'Mozilla/5.0 (compatible; TaejangMetadataPreview/1.0; +https://taejang.co.kr)',
+    Accept: 'text/html,application/xhtml+xml',
+    'Accept-Language': 'ko-KR,ko;q=0.9,en;q=0.8'
+  };
+  let retried = false;
+  const deadline = Date.now() + 12_000;
+  for (let redirectCount = 0; redirectCount <= 3;) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw new DOMException('Timeout', 'AbortError');
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 7000);
+    const timer = setTimeout(() => controller.abort(), Math.min(7000, remaining));
     let response;
     try {
-      response = await fetch(current, {
-        redirect: 'manual',
-        signal: controller.signal,
-        headers: naverTarget
-          ? {
-              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140 Safari/537.36',
-              'Accept-Language': 'ko-KR,ko;q=0.9,en;q=0.8'
-            }
-          : { 'User-Agent': 'TaejangPreviewBot/1.0 (+https://taejang.co.kr)' }
-      });
+      // dns.lookup has no cancellation API. Late results must never start a fetch.
+      const { signal } = controller;
+      current = await Promise.race([
+        assertPublicHttps(current),
+        new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
+      ]);
+      signal.throwIfAborted();
+      response = await fetch(current, { redirect: 'manual', signal, headers });
+      const contentType = (response.headers.get('content-type') || '').toLowerCase();
+      if (youtube) {
+        // Never follow oEmbed redirects, even to another public endpoint.
+        if (!response.ok || !contentType.includes('application/json')) throw new Error('YOUTUBE_METADATA_UNAVAILABLE');
+        return { text: await readLimited(response, 128_000), url: current };
+      }
+      if ([301, 302, 303, 307, 308].includes(response.status)) {
+        const location = response.headers.get('location');
+        if (!location || redirectCount === 3) throw new Error('TOO_MANY_REDIRECTS');
+        current = new URL(location, current);
+        redirectCount += 1;
+        continue;
+      }
+      if (!response.ok) throw new Error('FETCH_FAILED');
+      if (!contentType.includes('text/html')) throw new Error('NOT_HTML');
+      return { text: await readLimited(response), url: current };
+    } catch (error) {
+      // Share one pre-header retry across DNS, connections and all redirect hops.
+      if (retried || response || error?.name !== 'AbortError') throw error;
+      retried = true;
     } finally {
       clearTimeout(timer);
+      controller.abort();
     }
-
-    if ([301, 302, 303, 307, 308].includes(response.status)) {
-      const location = response.headers.get('location');
-      if (!location || redirectCount === 3) throw new Error('TOO_MANY_REDIRECTS');
-      current = await assertPublicHttps(new URL(location, current).toString());
-      continue;
-    }
-    if (!response.ok) throw new Error('FETCH_FAILED');
-    const contentType = response.headers.get('content-type') || '';
-    if (!contentType.toLowerCase().includes('text/html')) throw new Error('NOT_HTML');
-    const html = await readLimited(response);
-    return {
-      html,
-      finalUrl: naverTarget ? new URL(naverTarget.canonicalUrl) : current,
-      fetchedUrl: current,
-      naverTarget
-    };
   }
   throw new Error('FETCH_FAILED');
 }

@@ -70,7 +70,7 @@ test('link source classification uses the shared official-channel config and pre
   assert.match(live, /addEventListener\('click',[\s\S]*true\)/);
   assert.match(config, /const payload = await response\.clone\(\)\.json\(\)/);
 
-  const fetchCalls = (workspace.match(/fetchExternalMeta\(external\.value\.trim\(\)\)/g) || []).length;
+  const fetchCalls = (workspace.match(/fetchExternalMeta\(requestedUrl, false, metaController\)/g) || []).length;
   assert.equal(fetchCalls, 1, 'live workspace must issue a single metadata fetch per import click');
 });
 

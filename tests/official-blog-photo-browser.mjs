@@ -59,6 +59,16 @@ try {for(const width of [320,390,1440]) {
  await page.getByRole('button',{name:'열어 수정',exact:true}).click();
  await page.waitForFunction(()=>document.querySelectorAll('.phase-c-photo-card').length===1);
  const before=await page.evaluate(()=>photoCalls);await link.dispatchEvent('input');await page.waitForTimeout(800);assert.equal(await page.evaluate(()=>photoCalls),before,'restored media prevents duplicate');
+ // Manual failure before the automatic delay expires must not schedule a second import.
+ if(width===390){
+  await page.evaluate(()=>photoMode='fail');
+  const callsBefore=await page.evaluate(()=>photoCalls);
+  await link.fill('https://blog.naver.com/taejang-official/125');
+  await page.getByRole('button',{name:'링크에서 제목·썸네일·본문 가져오기',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('.phase-c-link-tools .phase-c-upload-status').textContent.includes('직접 첨부'));
+  await page.waitForTimeout(800);
+  assert.equal(await page.evaluate(()=>photoCalls),callsBefore+1);
+ }
  // A new composer simulates navigating away; late work must never attach there.
  await page.evaluate(()=>TaejangPromotionWorkspaceV2Api.openPromotion('write'));
  await page.evaluate(()=>photoMode='pending');await link.fill('https://blog.naver.com/taejang-official/123');
@@ -91,5 +101,40 @@ try {for(const width of [320,390,1440]) {
  await page.waitForFunction(()=>document.querySelectorAll('.phase-c-photo-card').length===12);const limitedCalls=await page.evaluate(()=>photoCalls);await link.fill('https://blog.naver.com/taejang-official/9999');
  await page.waitForFunction(()=>document.querySelector('.phase-c-link-tools .phase-c-upload-status').textContent.includes('사진 수를 줄여'));
  assert.equal(await page.evaluate(()=>photoCalls),limitedCalls);assert.equal(await page.getByRole('button',{name:'수정본 저장',exact:true}).isEnabled(),true);
+ if(width===390){
+  // Hold Storage even after abort. Neither cancelling nor timing out may attach its late result.
+  await page.evaluate(()=>{TaejangApp.getActualRoles=()=>['promotion_lead'];});
+  await page.evaluate(()=>TaejangPromotionWorkspaceV2Api.openPromotion('write'));
+  await page.evaluate(()=>{
+   const fetchOriginal=window.fetch, timer=window.setTimeout;
+   window.setTimeout=(fn,ms,...args)=>{if(ms===45000)window.expirePhoto=fn;return timer(fn,ms,...args);};
+   window.fetch=async(url,options)=>{
+    if(String(url).includes('/storage/v1/object/promotion-media/') && String(url).includes('official-blog-')){
+     window.storageSignal=options.signal;
+     await new Promise(resolve=>window.releaseStorage=resolve);
+     return Response.json({});
+    }
+    return fetchOriginal(url,options);
+   };
+  });
+  await title.fill('수동 제목');await body.fill('수동 본문');
+  await page.locator('.phase-c-board-form input[type=file]').first().setInputFiles({name:'keep.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+  await page.waitForFunction(()=>document.querySelectorAll('.phase-c-photo-card').length===1);
+  await page.locator('.phase-c-reserve input').fill('2099-01-01');
+  const buttons=[/^임시저장$/, /^(본문 )?바로 공개$/, /^예약 공개$/].map(name=>page.getByRole('button',{name}));
+  for(const cancel of [true,false]){
+   await link.fill('https://blog.naver.com/taejang-official/224446512549');
+   await page.waitForFunction(()=>!!window.releaseStorage);
+   for(const action of buttons)assert.equal(await action.isDisabled(),true);
+   if(cancel)await link.fill('https://example.org/story');
+   else await page.evaluate(()=>expirePhoto());
+   await page.waitForFunction(()=>storageSignal.aborted);
+   for(const action of buttons)assert.equal(await action.isEnabled(),true);
+   if(!cancel)assert.match(await page.locator('.phase-c-link-tools').innerText(),/시간이 초과/);
+   await page.evaluate(()=>{releaseStorage();window.releaseStorage=null;});
+   assert.equal(await page.locator('.phase-c-photo-card').count(),1);
+   assert.equal(await title.inputValue(),'수동 제목');assert.equal(await body.inputValue(),'수동 본문');
+  }
+ }
  assert.deepEqual(errors,[]);console.log(`official photo ${width}: PASS (auto attachment/save/stale/dedup/failure/retry/remove/external)`);await page.close();
 }}finally{await browser.close();server.close();await rm(dir,{recursive:true,force:true});}
