@@ -9,11 +9,6 @@ export const erpUpdates = Object.freeze([
     menu:'payroll.manage', menuLabel:'급여 관리', action:'회신·확정에서 공제 변동과 차이 항목을 확인하고 대조 내용을 저장하세요. 지급액 정정은 회신 파일을 교체해도 유지됩니다. 급여 확정은 별도입니다.'
   },
   {
-    key:'20261228-org-position-sync', date:'2026-12-28', title:'조직도 직책과 외부 구성원 연동', roles:['operations_manager'],
-    summary:'직원 관리에서 저장한 최신 직책이 조직도에 표시됩니다. 외부 강사·고문은 직원 관리에 별도 표시하고 근태·급여 관리에서 제외합니다.',
-    menu:'employee.organization', menuLabel:'조직도', action:'직책을 저장한 뒤 조직도를 다시 여세요. 직원 관리의 외부 구성원에서 근태 제외 인원도 확인할 수 있습니다.'
-  },
-  {
     key:'20261228-parent-lead-representative', date:'2026-12-28', title:'발굴 명단 대표자명과 연락처 표시', roles:['operations_manager'],
     summary:'회사명 아래 대표자명·확인 상태·대표전화·주소를 확인하고 대표자명으로도 검색할 수 있습니다. 공개조사 원문은 보존합니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'발굴 명단의 자세히에서 대표자명을 수정하거나 확인 상태를 바꾸세요. 공개정보는 실제 통화 상대가 아닙니다.'
@@ -57,6 +52,11 @@ export const erpUpdates = Object.freeze([
     key:'20261228-payroll-form', date:'2026-12-28', title:'세무사 급여대장 양식', roles:['operations_manager'],
     summary:'저장 초안과 세무사 검토용 엑셀의 첫 시트에서 근태, 주휴, 지급액과 공제를 함께 확인할 수 있습니다.',
     menu:'payroll.manage', menuLabel:'급여 관리', action:'기존 3줄 회신도 지원합니다. 새 양식은 세무 사번과 공제 내역을 입력하고 계산 후 저장하세요. 무공제는 0을 입력하세요. 이전 초안은 다시 내려받으면 됩니다.'
+  },
+  {
+    key:'20261228-org-position-sync', date:'2026-12-28', title:'조직도 직책과 외부 구성원 연동', roles:['operations_manager'],
+    summary:'직원 관리에서 저장한 최신 직책이 조직도에 표시됩니다. 외부 강사·고문은 직원 관리에 별도 표시하고 근태·급여 관리에서 제외합니다.',
+    menu:'employee.organization', menuLabel:'조직도', action:'직책을 저장한 뒤 조직도를 다시 여세요. 직원 관리의 외부 구성원에서 근태 제외 인원도 확인할 수 있습니다.'
   },
   {
     key:'20261226-payroll-profit', date:'2026-12-26', title:'월 손익 한눈에 보기', roles:['operations_manager'],
