@@ -1,3 +1,4 @@
+import { openMail } from './erp-parent-mail.mjs';
 // 발굴 명단. 아직 접촉하지 않은 기업을 중요도 순으로 보고 영업할 곳만 후보로 넘긴다.
 // 순위·중복·권한 판정은 erp_sales_parent_lead* RPC가 최종 책임진다.
 const won = value => Math.round(value / 10000).toLocaleString('ko-KR') + '만원';
@@ -485,7 +486,7 @@ export function mountLeads(container, state, ui) {
   const saveButton = button('엑셀 받기', openSave, { hidden:true });
   const loadButton = button('명단 올리기', openLoad, { hidden:true });
   results.append(el('p', { role:'status', text:'발굴 명단을 불러오는 중…' }));
-  container.replaceChildren(el('div', { class:'ppl-head has-views' }, ui.tabs, summary, el('div', { class:'ppl-actions' }, saveButton, loadButton)),
+  container.replaceChildren(el('div', { class:'ppl-head has-views' }, ui.tabs, summary, el('div', { class:'ppl-actions' }, button('등기 발송 관리', () => openMail(ui, load)), saveButton, loadButton)),
     el('div', { class:'ppl-search pld-search' }, query, region, more, button('초기화', reset), advanced), results);
   void load();
 }
