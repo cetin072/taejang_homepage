@@ -6,6 +6,16 @@
 .employee-management :is(h2,h3,p,dd,span) { overflow-wrap:anywhere; }
 .employee-management .button,.employee-management summary { min-height:44px; }
 .employee-management :is(button,input,select,summary):focus-visible { outline:3px solid #316c55; outline-offset:3px; }
+.employee-lifecycle { padding:0 14px; margin-bottom:16px; border:1px solid var(--app-border); border-radius:12px; }
+.employee-lifecycle summary { cursor:pointer; padding:12px 0; font-weight:750; }
+.employee-lifecycle .employee-toolbar { justify-content:flex-start; align-items:end; }
+.employee-lifecycle label { display:grid; gap:4px; margin:0; }
+.employee-lifecycle input { width:100%; min-width:0; min-height:44px; padding:8px; border:1px solid var(--app-border); border-radius:8px; font:inherit; }
+.employee-lifecycle p { margin:8px 0; line-height:1.55; word-break:keep-all; }
+.employee-lifecycle span { display:inline-block; max-width:100%; word-break:keep-all; }
+.employee-lifecycle-row strong,.employee-lifecycle-row .employee-protected-note { display:flex; flex-wrap:wrap; gap:4px 14px; }
+.employee-lifecycle-row { padding:12px 0; border-top:1px solid var(--app-border); }
+.employee-lifecycle-row .button { max-width:100%; margin-bottom:6px; white-space:normal; word-break:keep-all; overflow-wrap:anywhere; }
 .employee-departure-alert { margin-bottom:16px; }
 .employee-departure-alert .button { max-width:100%; white-space:normal; overflow-wrap:anywhere; }
 .employee-filters { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:12px; margin-bottom:14px; }

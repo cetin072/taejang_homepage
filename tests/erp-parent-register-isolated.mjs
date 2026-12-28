@@ -300,5 +300,34 @@ try {
     await rejects(db.raw("update public.monthly_client_document_company_defaults set company_key='바꾼 약칭' where company_id='samhyeon'"), 'company_key_check');
     assert.deepEqual([await rowText(-1), await rowText(0)], confirmedBefore);
   });
+
+  await check('새해 전월 복사는 해당 연도 부담기초액을 사용하고, 설정이 없으면 이전 금액을 유지', async () => {
+    const rolloverDb = await createParentDatabase();
+    try {
+      await rolloverDb.raw(readFileSync('supabase/migrations/20261225104500_monthly_documents_2027_levy_base.sql', 'utf8'));
+      const settings = await rolloverDb.rpc('monthly_client_documents_get');
+      assert.equal(settings.baseAmountByYear[2027], 1342000);
+      const companies = settings.defaults.map(({ startMonth, ...company }) => ({ ...company, enabled: true }));
+      const saveDecember = (year, base) => rolloverDb.rpc('monthly_client_documents_save', {
+        p_year: year, p_month: 12, p_expected_revision: 0,
+        p_payload: { companies, common: {
+          year, month: 12, docDate: `${year}-12-10`, perfDate: `${year}-12-14`, perfDates: [`${year}-12-14`],
+          workDescription: '합성 작업', place: '합성 장소', safety: 'outdoor', severe: 20, mildF: 0, mildM: 3,
+          base, rate: 70, note: '', extras: [{ name: '합성 프로그램', description: '합성 설명' }],
+        } },
+      });
+      await saveDecember(2026, 1295000);
+      const january = await rolloverDb.rpc('monthly_client_documents_copy_previous', { p_year: 2027, p_month: 1 });
+      assert.equal(january.payload.common.base, 1342000);
+      assert.deepEqual(january.payload.common.extras, []);
+      assert.deepEqual(january.payload.common.perfDates, ['']);
+      assert.equal(january.payload.common.workDescription, '');
+      await saveDecember(2027, 1370000);
+      const nextJanuary = await rolloverDb.rpc('monthly_client_documents_copy_previous', { p_year: 2028, p_month: 1 });
+      assert.equal(nextJanuary.payload.common.base, 1370000);
+    } finally {
+      await rolloverDb.close();
+    }
+  });
   console.log(`parent register isolated checks: ${count} passed`);
 } finally { await db.close(); }

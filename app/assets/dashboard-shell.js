@@ -487,6 +487,7 @@
   }
 
   function selectView(key, title) {
+    if (!key || el('erp-manual')?.dataset.view !== key) closeManual();
     const search = el('menu-search');
     if (search?.value) {
       search.value = '';
@@ -511,6 +512,7 @@
   }
   function currentAddress() { return location.pathname + location.search + location.hash; }
   async function openView(key, historyMode = 'none', serviceDocument) {
+    closeManual();
     if (!window.TaejangApp?.getRoute?.()) return;
     const address = historyMode === 'push' ? viewUrl(key, serviceDocument) : currentAddress();
     if (openingView) {
@@ -931,6 +933,44 @@
       ? app.can?.('platform.navigation.manage') === true
       : app?.getRoute?.() === 'operations_manager';
   }
+  function manualMenus() {
+    const role = window.TaejangApp.getRoute();
+    const menus = [];
+    for (const item of masterMenuItems()) {
+      const key = item.key;
+      if (key === 'account.approval' && !window.TaejangApp.can?.('employee.onboard')) continue;
+      const fallback = roleAllows(item, role);
+      if (!(window.TaejangMenuAuthority?.allowed(viewMenuKey(key), fallback) ?? fallback)) continue;
+      const entry = window.TaejangPlatformNavigationRegistry?.byKey(key);
+      menus.push({ key, label: entry?.roleLabels?.[role] || entry?.label || item.label });
+    }
+    if (canOpenSettings()) menus.push({ key: 'settings', label: settingsTitle });
+    return menus;
+  }
+  function closeManual() {
+    if (el('erp-manual')?.open) el('erp-manual').close();
+  }
+  async function openManual() {
+    const dialog = el('erp-manual');
+    dialog.dataset.view = activeView || '';
+    const search = el('erp-manual-search');
+    dialog.onclose = () => {
+      if (dialog.open) return;
+      search.oninput = null;
+      search.value = '';
+      el('erp-manual-results').replaceChildren();
+    };
+    search.value = '';
+    el('erp-manual-results').replaceChildren();
+    el('erp-manual-status').textContent = '매뉴얼을 불러오는 중…';
+    dialog.showModal();
+    try {
+      const { showManual } = await import('/app/assets/erp-manual.mjs');
+      if (dialog.open) showManual(dialog, manualMenus(), activeView, key => openView(key, 'push'));
+    } catch {
+      el('erp-manual-status').textContent = '매뉴얼을 불러오지 못했습니다. 닫고 다시 열어 주세요.';
+    }
+  }
   function ensureSettingsAction() {
     const actions = document.querySelector('.app-user-actions');
     if (!actions) return;
@@ -959,6 +999,7 @@
     });
   }
   async function setup(event) {
+    closeManual();
     el('worker-menu-status')?.remove();
     const route = event.detail.route; if (route === worker && !window.TaejangMenuAuthority?.hasDelegatedMenus()) return;
     el('desktop-app-shell').hidden = false;
@@ -976,6 +1017,8 @@
       shell.dataset.ready = 'true';
       const toggle = el('sidebar-toggle'); toggle.addEventListener('click', () => { const open = shell.classList.toggle('sidebar-open'); toggle.setAttribute('aria-expanded', String(open)); toggle.setAttribute('aria-label', open ? '메뉴 닫기' : '메뉴 열기'); });
       bindMenuSearch();
+      el('erp-manual-open')?.addEventListener('click', openManual);
+      window.addEventListener('pagehide', closeManual);
       bindCompactMenu(shell);
       el('sidebar-close')?.addEventListener('click', () => { closeSidebar(); toggle.focus(); });
       el('desktop-logout-button').addEventListener('click', () => el('logout-button').click());
@@ -986,6 +1029,7 @@
     await openView(new URL(location.href).searchParams.get('view') || 'dashboard');
   }
   function refreshNavigation() {
+    closeManual();
     const authority = window.TaejangMenuAuthority;
     const route = window.TaejangApp?.getRoute?.();
     if (!route) return;

@@ -13,7 +13,7 @@ await mkdir(shots, { recursive:true });
 const save = async (name, data) => { const p_id = uuid(); await db.rpc('erp_sales_parent_save', { p_id, p_revision:0, p_data:{ name, ...data } }); return p_id; };
 const detail = p_id => db.rpc('erp_sales_parent_detail', { p_id });
 const cold = [];
-for (let i = 1; i <= 12; i++) cold.push(await save('전화사' + String(i).padStart(2,'0'), { phone:i === 12 ? '' : `(055) 000-${1000 + i}`, employee_count:100 + i,
+for (let i = 1; i <= 12; i++) cold.push(await save('전화사' + String(i).padStart(2,'0'), { phone:i === 12 ? '' : i === 9 ? '010-0000-1009 / 055-0000-2009' : `(055) 000-${1000 + i}`, employee_count:100 + i,
   info_source:'경남경총 회원사 명단', memo:`[1차 등기우편 발송 완료]\n대표: 김가상${i} / 직위: 대표이사 (명단 기재)\n주소: 가상시 가상로 ${i}` }));
 const active = await save('협의사', { phone:'055-000-7777', counterpart:'이가상 부장', employee_count:117, next_action:'견적 회신 확인', next_action_on:'2027-03-02' });
 const topic_id = uuid();
@@ -42,7 +42,7 @@ try {
   await page.goto(url);
   await page.locator('.ppl-table').waitFor();
 
-  await page.locator('[data-group=pending]').click();
+  await page.locator('[data-group=mail]').click();
   const order = await names();
   await choose('전화사02');
   assert.equal(await panel.locator('a.ppl-phone').getAttribute('href'), 'tel:0550001002');
@@ -56,7 +56,25 @@ try {
   for (const name of ['전화 완료','번호 오류']) await inView(box.getByRole('button', { name, exact:true }));
   await line('전화사02').locator('.ppl-pick').click();
   assert.equal(await page.evaluate(() => document.activeElement.name), 'quick-note', '회사를 누르면 바로 메모를 칠 수 있다');
-  console.log('ok - 접촉 전 회사의 첫 화면');
+  // 상단 연락처와 하단 더보기·회사 정보가 함께 열려 있어도 수정 링크의 이름은 구분된다.
+  await panel.locator('.ppl-reach details > summary').click();
+  await panel.locator('.ppl-everything > summary').click();
+  await panel.locator('.ppl-more > summary').click();
+  await panel.locator('[data-tab=info]').click();
+  for (const [name, count] of [['번호 고치기',1],['정보 수정',0],['기본 정보 수정',1]])
+    assert.equal(await panel.getByRole('button', { name, exact:true }).count(), count, name);
+  await press('기본 정보 수정', panel);
+  const companyDialog = page.locator('dialog.ppl-dialog');
+  await companyDialog.getByRole('heading', { name:'전화사02 정보 수정' }).waitFor();
+  assert.deepEqual(await companyDialog.locator('[name=status] option').allTextContents(), ['협의 중','보류','종료']);
+  await companyDialog.getByRole('button', { name:'닫기', exact:true }).click();
+  await companyDialog.waitFor({ state:'detached' });
+  // 원래 접힌 첫 화면에서 이후 전화 흐름을 검사한다.
+  await page.goto(url);
+  await page.locator('[data-group=mail]').click();
+  await choose('전화사02');
+  await line('전화사02').locator('.ppl-pick').click();
+  console.log('ok - 접촉 전 회사의 첫 화면과 수정 링크 구분');
 
   // 메모를 치다 다른 회사를 봐도 남는다.
   await page.keyboard.type('치던 메모');
@@ -87,7 +105,7 @@ try {
   await panel.locator('.ppl-recent').getByText('치던 메모').waitFor();
   assert.deepEqual(await names(), order, '처리한 행이 자리를 지킨다');
   await line('전화사02').getByText('✓ 전화 완료').waitFor();
-  assert.match(await page.locator('.ppl-tally').textContent(), /오늘 1통 · 통화 1 · 부재 0 · 남은 11곳/);
+  assert.match(await page.locator('.ppl-tally').textContent(), /오늘 1통 · 통화 1 · 부재 0 · 남은 10곳/);
   await inView(box.getByRole('button', { name:'다음 회사 →' }));
   await inView(box.getByRole('button', { name:'메모 추가' }));
   // 저장 뒤 메모는 같은 기록에 붙고, 적다 만 메모는 다음 회사를 눌러도 저장된다.
@@ -106,6 +124,8 @@ try {
   assert.deepEqual([state.activities.length, state.activities[0].note, state.prospect.contact_count], [1, '치던 메모\n첫 덧붙임\n둘째 덧붙임', 1]);
   // 저장 뒤 적다가 목록에서 다른 회사를 눌러도 돌아오면 이어진다.
   await press('부재중');
+  // 저장하는 동안에는 화면이 잠겨 사람은 적을 수 없다. 저장이 끝난 뒤에 적는다.
+  await box.getByText(/✓ 부재중 저장됨/).waitFor();
   await memo.fill('두고 간 메모');
   await choose('전화사05');
   await choose('전화사03');
@@ -119,7 +139,12 @@ try {
   await box.getByRole('button', { name:'전화 완료', exact:true }).waitFor();
   assert.equal((await detail(cold[2])).activities.length, 0);
   await panel.getByText('아직 접촉 안 함').waitFor();
+  // 다시 전화는 날짜를 골라야 저장된다. 그 안내와 날짜 버튼이 화면 안에 보인다.
   await press('다시 전화');
+  await box.getByText('아직 저장 전입니다. 다시 전화할 날짜를 골라야 저장됩니다.').waitFor();
+  await inView(box.locator('.ppl-now-dates'), 690);
+  assert.equal((await detail(cold[2])).activities.length, 0);
+  await page.screenshot({ path:path.join(shots, 'later.png') });
   await press('내일');
   await box.getByText(/✓ 다시 전화 저장됨/).waitFor();
   assert.equal((await detail(cold[2])).prospect.next_action, '다시 전화');
@@ -152,9 +177,12 @@ try {
   assert.equal(await page.locator('[data-group=mail] b').textContent(), '11', '전화만 한 회사는 협의 진행으로 넘어가지 않는다');
   await page.getByRole('searchbox', { name:'검색어' }).fill('0550001001');
   assert.deepEqual(await names(), ['전화사01'], '번호로 찾는다');
+  assert.equal(await page.locator('[data-group=mail]').getAttribute('aria-pressed'), 'true', '검색해도 전화 돌리기에 머문다');
+  assert.equal(await page.locator('.ppl-item.ppl-callrow').count(), 1);
   await page.getByRole('button', { name:'초기화' }).click();
   console.log('ok - 되돌리기, 다시 전화, 관심 있음, 다섯 곳 연속 처리와 목록 순서');
 
+  await page.locator('[data-group=active]').click();
   await choose('협의사');
   await inView(box.getByRole('button', { name:'저장', exact:true }));
   assert.equal(await panel.locator('.button:not(.button-quiet):visible').count(), 1);
@@ -175,7 +203,7 @@ try {
   assert.deepEqual([state.prospect.contact_count, state.prospect.next_action, state.activities[0].outcome], [1, '견적 회신 확인', 'notice']);
   await panel.getByRole('button', { name:'이력 자세히 보기' }).click();
   await panel.locator('.ppl-event').getByText('견적 다시 보냄').waitFor();
-  assert.equal(await panel.locator('.ppl-pane-tab').count(), 5, '기존 기능은 자세히 보기에 남는다');
+  assert.equal(await panel.locator('.ppl-pane-tab').count(), 4, '기존 기능은 자세히 보기에 남는다');
   await panel.locator('.ppl-people').waitFor();
   await panel.locator('[data-tab=topics]').click();
   await panel.locator('.ntg-card').waitFor();
@@ -204,17 +232,122 @@ try {
     await server.noOverflow(page, 'call ' + width);
     await inView(box.getByRole('button', { name:'번호 오류' }), height);
     await page.screenshot({ path:path.join(shots, `call-${width}.png`) });
+    await panel.locator('.ppl-reach details > summary').click();
+    await server.noOverflow(page, 'contact detail ' + width);
+    await page.screenshot({ path:path.join(shots, `contact-edit-${width}.png`) });
+    assert.ok(await panel.locator('.ppl-reach .ppl-phone-form').isVisible());
+    await panel.locator('.ppl-everything > summary').click();
+    await panel.locator('[data-tab=info]').click();
+    await press('기본 정보 수정', panel);
+    await page.locator('dialog [name=status]').waitFor({ state:'attached' });
+    await server.noOverflow(page, 'edit company ' + width);
+    await page.screenshot({ path:path.join(shots, `contact-edit-dialog-${width}.png`) });
+    await page.locator('dialog').getByRole('button', { name:'닫기', exact:true }).click();
+    await page.locator('dialog').waitFor({ state:'detached' });
+    await panel.locator('.ppl-reach details > summary').click();
     await press('부재중');
     await box.getByRole('button', { name:'다음 회사 →' }).click();
-    await heading(width === 390 ? '전화사11' : '전화사12');
+    if (width === 390) await heading('전화사11');
+    else assert.notEqual(await panel.locator('.ppl-panel-head h3').textContent(), '전화사12', '번호 없는 회사는 건너뛴다');
     assert.ok(await panel.locator('.ppl-return').isVisible(), '모바일은 상세에 머문다');
   }
+  // 번호가 둘이면 따로 걸고, 목록에서도 겹치지 않는다.
+  for (const [width, height] of [[1258,700],[1024,700],[820,1180],[390,844]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto(url);
+    await page.locator('[data-group=mail]').click();
+    const row = line('전화사09');
+    const cell = await row.locator('.ppl-tel').evaluate(node => [node.scrollWidth - node.clientWidth, node.textContent]);
+    assert.ok(cell[0] <= 0, `목록 번호 ${width}`);
+    assert.equal(cell[1], '010-0000-1009\n055-0000-2009');
+    await page.screenshot({ path:path.join(shots, `two-list-${width}.png`) });
+    await choose('전화사09');
+    assert.deepEqual(await panel.locator('a.ppl-phone').evaluateAll(nodes => nodes.map(node => node.getAttribute('href'))), ['tel:01000001009','tel:05500002009']);
+    if (width === 390) {
+      const [one, two] = await panel.locator('a.ppl-phone').evaluateAll(nodes => nodes.map(node => { const r = node.getBoundingClientRect(); return [r.top, r.bottom]; }));
+      assert.ok(one[1] - one[0] >= 44 && two[1] - two[0] >= 44 && two[0] - one[1] >= 6, '두 번호를 손가락으로 구분해 누른다');
+    }
+    await server.noOverflow(page, 'two numbers ' + width);
+    await inView(box.getByRole('button', { name:'번호 오류' }), height);
+    await page.screenshot({ path:path.join(shots, `two-${width}.png`) });
+  }
+  await panel.locator('.ppl-return').click();
+  await choose('전화사12');
   await panel.getByText('전화번호 없음').waitFor();
-  await press('번호 넣기', panel);
-  await page.locator('dialog').getByLabel('대표 전화번호').fill('055-000-1012');
-  await page.locator('dialog').getByRole('button', { name:'저장', exact:true }).click();
-  await page.locator('dialog').waitFor({ state:'detached' });
-  assert.equal((await detail(cold[11])).prospect.phone, '055-000-1012');
+  const before = (await detail(cold[11])).prospect;
+  await panel.getByLabel('대표 전화번호').fill('055-000-1012');
+  await press('번호 저장', panel);
+  await panel.locator('a.ppl-phone').waitFor();
+  assert.equal(await page.locator('dialog').count(), 0, '창을 열지 않고 저장한다');
+  const after = (await detail(cold[11])).prospect;
+  assert.equal(after.phone, '055-000-1012');
+  for (const key of ['name','status','memo','counterpart','next_action','next_action_on','info_source'])
+    assert.deepEqual(after[key], before[key], '번호만 바꾼다: ' + key);
+
+  // 적던 번호는 다른 회사에 다녀와도 남고, 번호를 고쳐도 전화 흐름이 끊기지 않는다.
+  await page.setViewportSize({ width:1258, height:700 });
+  await page.goto(url);
+  await page.locator('[data-group=mail]').click();
+  await choose('전화사11');
+  const reach = () => panel.locator('.ppl-reach details > summary').click();
+  await reach();
+  await panel.getByLabel('대표 전화번호').fill('055-111-0000');
+  await choose('전화사12');
+  await choose('전화사11');
+  await reach();
+  assert.equal(await panel.getByLabel('대표 전화번호').inputValue(), '055-111-0000');
+  await press('부재중');
+  await box.getByText(/✓ 부재중 저장됨/).waitFor();
+  await memo.fill('새 번호 받음');
+  await reach();
+  await press('번호 고치기', panel);
+  await page.locator('.ppl-toast').filter({ hasText:'전화번호를 저장했습니다' }).waitFor();
+  assert.equal(await page.locator('[data-group=mail]').getAttribute('aria-pressed'), 'true');
+  const moved = await detail(cold[10]);
+  assert.equal(moved.prospect.phone, '055-111-0000');
+  assert.match(moved.activities[0].note, /새 번호 받음/, '적던 메모는 방금 기록에 붙는다');
+  await press('다음 회사 →');
+  await panel.getByRole('heading', { name:'전화사11', exact:true }).waitFor({ state:'detached' });
+  assert.match(await panel.locator('.ppl-panel-head h3').textContent(), /전화사/);
+
+  // 잠긴 기록: 메모는 칸에 남기고 번호는 저장한다. 저장 중에는 화면이 잠긴다.
+  await page.goto(url);
+  await page.locator('[data-group=mail]').click();
+  await choose('전화사10');
+  await press('부재중');
+  await box.getByText(/✓ 부재중 저장됨/).waitFor();
+  await memo.fill('잠긴 뒤 메모');
+  const changed = (await detail(cold[9])).prospect;
+  // 자정이 지난 것처럼 만들어 기록을 잠근다.
+  await db.raw(`update private.erp_parent_quick_records set recorded_at=recorded_at - interval '1 day' where prospect_id='${cold[9]}'`);
+  await reach();
+  await panel.getByLabel('대표 전화번호').fill('055-222-0000');
+  await press('번호 고치기', panel);
+  await page.locator('.ppl-toast').filter({ hasText:'메모는 칸에 남겨 두었습니다' }).waitFor();
+  assert.equal((await detail(cold[9])).prospect.phone, '055-222-0000');
+  assert.equal((await detail(cold[9])).prospect.memo, changed.memo);
+  assert.equal(await memo.inputValue(), '잠긴 뒤 메모');
+
+  // 1분 제안 계산: 세 칸을 적으면 네 가지가 나오고, 내부 가정은 접혀 있다.
+  await page.goto(url);
+  await press('1분 제안 계산', page);
+  const estimate = page.locator('dialog.ppl-dialog');
+  await estimate.getByLabel('기준 연도').selectOption('2027');
+  await estimate.getByLabel('상시근로자').fill('300');
+  await estimate.getByLabel('현재 장애인 고용(산정)').fill('2');
+  await estimate.getByText('7명 × 939,400원 · VAT 별도').waitFor();
+  await estimate.getByLabel('희망 인원').fill('-1');
+  await estimate.getByRole('alert').waitFor();
+  await estimate.getByLabel('희망 인원').fill('');
+  assert.equal(await estimate.getByLabel('태장 산정 인원').isVisible(), false);
+  await estimate.locator('summary').click();
+  await estimate.getByLabel('태장 산정 인원').fill('40');
+  await estimate.getByLabel('지금 자본금(원)').fill('100000000');
+  await estimate.getByText('지분 17.5%').waitFor();
+  await estimate.getByText('출자금 약 21,213,000원 (증자 기준)').waitFor();
+  await server.noOverflow(page, 'estimate 390');
+  await page.screenshot({ path:path.join(shots, 'estimate-390.png'), fullPage:true });
+  await press('닫기', estimate);
 
   const reader = await context.newPage();
   await reader.route('**/fixture-rpc', async route => {
@@ -227,6 +360,7 @@ try {
   await reader.locator('[data-group=mail]').click();
   await reader.locator('.ppl-reach').waitFor();
   assert.equal(await reader.locator('.ppl-now').count(), 0);
+  assert.equal(await reader.locator('.ppl-phone-form').count(), 0);
   console.log('ok - 충돌 안내, 좁은 화면, 번호 넣기, 조회 전용');
   assert.deepEqual(errors, []);
   console.log('parent quick browser checks passed; screenshots in ' + shots);

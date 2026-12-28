@@ -114,3 +114,11 @@ verify_jwt = false
 # GitHub OIDC signature, repository, workflow, main ref and body digest verified inside.
 [functions.site-report]
 verify_jwt = false
+
+# Scheduled notice push dispatcher authenticates via x-taejang-notification-key.
+[functions.notification-dispatch]
+verify_jwt = false
+
+# Field photo transport authenticates via x-team-photo-key verified against Vault.
+[functions.team-photo-storage]
+verify_jwt = false

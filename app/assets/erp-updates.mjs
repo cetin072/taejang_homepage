@@ -4,6 +4,101 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261226-payroll-profit', date:'2026-12-26', title:'월 손익 한눈에 보기', roles:['operations_manager'],
+    summary:'급여 관리에서 확정 매출과 장려금 결정액, 확정 급여와 팀 구매 지출을 모아 월 손익을 가늠할 수 있습니다.',
+    menu:'payroll.manage', menuLabel:'급여 관리', action:'급여월을 조회하고 ‘월 손익’을 펼치세요. 매출 조회 권한이 필요하며, 팀 구매 전체 조회 권한이 있으면 영수증 보관 위치도 확인할 수 있습니다.'
+  },
+  {
+    key:'20261226-payroll-year', date:'2026-12-26', title:'급여 연도별 기준 대조', roles:['operations_manager'],
+    summary:'급여 관리에서 평일 휴일 차이, 1월 1일 기준 시급, 부담기초액과 월별 보험료율을 한 번에 확인할 수 있습니다.',
+    menu:'payroll.manage', menuLabel:'급여 관리', action:'급여월을 조회한 뒤 ‘연도별 기준 대조’를 펼치세요. 표시된 차이와 미등록 항목은 원본에서 확인하세요.'
+  },
+  {
+    key:'20261226-erp-manual', date:'2026-12-26', title:'화면에서 바로 여는 업무 매뉴얼', roles:updateRoles,
+    summary:'상단 업무 매뉴얼에서 현재 화면의 작업 순서와 완료 확인 방법을 볼 수 있습니다. 메뉴 이름이나 할 일로 검색해 보세요.',
+    menu:'dashboard', menuLabel:'대시보드'
+  },
+  {
+    key:'20261226-payroll-incentive', date:'2026-12-26', title:'고용장려금 대조와 증빙 초안', roles:['operations_manager'],
+    summary:'급여 관리에서 관리월별 신청액·결정액·누적 입금액의 차이를 확인하고 한 달분 확정 급여와 근태 자료를 엑셀로 받을 수 있습니다.',
+    menu:'payroll.manage', menuLabel:'급여 관리', action:'미확인 금액은 비워 두세요. 지급 대상과 장려금액은 직접 확인하세요.'
+  },
+  {
+    key:'20261226-capacity-review', date:'2026-12-26', title:'주주·정원 계산의 채용 인원과 월 손익', roles:['operations_manager'],
+    summary:'같은 달의 지분안을 다시 확정해도 앞서 반영한 채용 인원이 유지됩니다. 회사별 매출과 월 매출 합계의 계산 기준을 맞추고 단시간 근로자의 인건비 계산을 바로잡았습니다. 키보드로 월을 선택하거나 상세 창을 닫아도 작업하던 위치에서 이어갈 수 있습니다.',
+    menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류', action:'기존 계획을 사용하기 전에 월별 채용 인원과 예상 손익을 다시 확인하세요.'
+  },
+  {
+    key:'20261226-sales-print-list', date:'2026-12-26', title:'인쇄용 영업 명단 엑셀', roles:['operations_manager'],
+    summary:'모회사 유치 현황의 발굴 명단에서 ‘엑셀 받기 → 영업 명단 (인쇄용)’을 누르면 경남 영업 대상과 전국 전체 두 탭을 큰 글씨로 받습니다. 발굴 명단에 대표 전화번호도 저장합니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'부담금 납부 기록이 들어 있는 내부 자료입니다. 상대 회사에 보내지 마세요.'
+  },
+  {
+    key:'20261226-document-reconciliation', date:'2026-12-26', title:'월간 용역 서류와 청구 대조', roles:['operations_manager'],
+    summary:'월 확정 후 회사별 발송·수금 현황에서 1차 발송 당시 확정분과 현재 서류의 인원·단가·공급가액 차이, 청구 금액 차이와 입금 잔액을 확인할 수 있습니다. 발송 당시 수치가 없으면 확인 불가로 표시합니다.',
+    menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류'
+  },
+  {
+    key:'20261226-leave-calendar-year', date:'2026-12-26', title:'연차 잔여와 전월 만근 확인', roles:['operations_manager','promotion_lead'],
+    summary:'2027년부터 매년 1월 1일에 전년도 미사용 연차는 이월되지 않습니다. 전월 만근이 확인되면 다음 달 1일 기준으로 연차 1일이 발생합니다. 유급휴가는 출근으로 인정하고, 근태가 미확정이면 부여를 보류합니다.',
+    menu:'leave.manage', menuLabel:'연차 관리', action:'발생이 보류된 직원은 전월 근태를 확인하고 확정 후 연차 이력에서 적용 월과 발생 일수를 확인하세요.'
+  },
+  {
+    key:'20261226-payroll-month-checks', date:'2026-12-26', title:'급여 월 마감 누락 자동 점검', roles:['operations_manager'],
+    summary:'급여월을 조회하면 근태 미확정일, 연차 미등록, 다음 달 연차 발생 확인 대상, 보험 공제 설정 누락을 보여 줍니다.',
+    menu:'payroll.manage', menuLabel:'급여 관리', action:'마감 전에 각 항목을 펼쳐 원본 화면에서 확인하고, 수정 후 ‘다시 점검’을 누르세요.'
+  },
+  {
+    key:'20261226-monthly-billing', date:'2026-12-26', title:'월간 서류 확정액으로 청구 만들기', roles:['operations_manager'],
+    summary:'확정한 월의 ‘회사별 발송·수금 현황’에서 ‘이번 달 청구 만들기’를 누르면, 확인 창에 표시된 거래처·용역 계약·금액으로 매출이 확정 등록됩니다. 이미 등록한 매출은 다시 만들지 않습니다. 4차에서 공휴일을 반영한 세금계산서 발급 기한도 확인할 수 있습니다.',
+    menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류', action:'해당 회사의 4차에서 사업자번호가 있는 거래처를 연결하고 유효한 용역 계약을 등록하세요. 확정 전에 거래처와 금액을 검토하세요. 세금계산서는 홈택스에서 직접 발급하고 4차에서 발급일을 기록하세요.'
+  },
+  {
+    key:'20261226-capacity-merge', date:'2026-12-26', title:'모회사 시뮬레이터를 주주·정원 계산에 통합', roles:['operations_manager'],
+    summary:'‘모회사 시뮬레이터’ 탭을 없애고 ‘주주·정원 계산’ 하나로 합쳤습니다. PDF 보고서를 여기서 저장합니다. 지금 지분과 바꿀 지분안을 나눠 보여 주고, 회사 지분 상한 20%가 기본으로 적용됩니다. PDF는 내부 검토용이므로 후보 회사에 보내지 마세요.',
+    menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류'
+  },
+  {
+    key:'20261226-2027-rollover-p0', date:'2026-12-26', title:'2027년 부담기초액 자동 반영과 확정 해제 확인', roles:['operations_manager'],
+    summary:'2027년 새 월 서류에 2027년 부담기초액(1,342,000원)이 자동으로 적용됩니다. ‘확정 해제’를 누르면 기존 발송 기록과 직인 PDF 열람에 미치는 영향을 안내하는 확인 창이 먼저 뜹니다.',
+    menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류', action:'1월 서류 작성 전에 계약 기준 단가와 2027년 공휴일·최저임금 반영 내역을 확인해 주세요.'
+  },
+  {
+    key:'20261226-parent-capacity', date:'2026-12-26', title:'주주·정원 계산', roles:['operations_manager'],
+    summary:'월간 용역 서류의 ‘주주·정원 계산’에서 달을 고르고 모회사·후보별 필요 인원만 정하면 지분 배분·채용·자본금·월 이익 추정과 2호점 출범 시점이 함께 계산됩니다. 사용법은 ‘설명서’ 탭에 있습니다. 바꾼 값은 사용하는 브라우저에만 저장되는 검토용이며, 계약·신고 전에는 확인이 필요합니다.',
+    menu:'monthly_client_documents.manage', menuLabel:'월간 용역 서류'
+  },
+  {
+    key:'20261225-parent-simplify', date:'2026-12-25', title:'모회사 유치 현황 화면 단순화와 1분 제안 계산', roles:['operations_manager'],
+    summary:'전화 돌리기에서 검색해도 통화 목록이 유지되고, 번호는 회사 화면에서 바로 적습니다. 발굴 명단에서 등록한 회사는 전화 돌리기에 나옵니다. 영업자 현황과 볼 사람 지정은 ‘관리’, 보상 약정은 회사 화면의 ‘더보기’로 옮겼습니다. ‘1분 제안 계산’에서 의무 인원, 부담금 절감, 월 용역비, 출자금을 바로 볼 수 있습니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'
+  },
+  {
+    key:'20261225-payroll-insurance', date:'2026-12-25', title:'2027년 급여 보험료 기준', roles:['operations_manager'],
+    summary:'2027년 1월분부터 장기요양보험료는 건강보험료의 13.90%로 계산합니다. 국민연금 기준소득월액 상·하한은 6월분까지 적용됩니다. 7월분부터 새 기준을 반영하기 전까지 국민연금 공제가 필요한 직원은 ‘공제 확인’으로 표시됩니다.',
+    menu:'payroll.manage', menuLabel:'급여 관리', action:'7월 급여 계산 전에 국민연금 새 기준이 반영됐는지 확인하세요. 건강보험료 상·하한은 최신 공단 고지와 대조하세요.'
+  },
+  {
+    key:'20261225-parent-leads-excel', date:'2026-12-25', title:'발굴 명단 엑셀 받기', roles:['operations_manager'],
+    summary:'모회사 유치 현황의 ‘발굴 명단’에서 ‘엑셀 받기’를 누르면 지금 조건에 맞는 곳이나 전체 명단을 엑셀 파일로 받을 수 있습니다. 부담금 납부 기록이 함께 들어가므로 내부에서만 보세요.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'
+  },
+  {
+    key:'20261225-parent-leads', date:'2026-12-25', title:'모회사 발굴 명단과 중요도', roles:['operations_manager'],
+    summary:'모회사 유치 현황 위쪽의 ‘발굴 명단’에서 아직 접촉하지 않은 기업을 중요도 순으로 볼 수 있습니다. 부담금 근거가 있는 곳, 지역, 부담금 규모 순입니다. 영업할 곳은 ‘후보로 등록’을 누르면 협의 진행으로 넘어갑니다. 이미 의무 고용을 채운 곳은 ‘고용 충족’을 눌러 재확인일까지 빼 두고, 맞지 않는 곳은 ‘제외’하세요. 기존 후보에도 1~3순위가 표시되고 세부 필터에서 중요도로 거를 수 있습니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'처음 한 번은 발굴 명단의 ‘명단 올리기’에서 CSV 파일을 올려 주세요.'
+  },
+  {
+    key:'20261224-parent-call-fixes', date:'2026-12-24', title:'전화 돌리기에서 헷갈리던 세 가지 수정', roles:['operations_manager'],
+    summary:'‘다시 전화’를 누르면 날짜를 골라야 저장된다고 알려 줍니다. 전화번호가 두 개인 회사는 번호마다 따로 눌러 걸 수 있습니다. ‘다음 회사’는 전화번호가 없는 새 회사를 건너뛰고, 그 회사는 목록 뒤쪽에 남아 번호를 넣으면 다시 걸 곳에 들어갑니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'
+  },
+  {
+    key:'20261224-parent-script', date:'2026-12-24', title:'전화하면서 보는 통화 스크립트', roles:['operations_manager'],
+    summary:'모회사 유치 현황에서 회사를 누르고 전화번호 옆의 ‘스크립트 보기’를 누르세요. 창을 띄워 둔 채 메모를 적고 통화 결과를 저장하고 다음 회사로 넘어갈 수 있습니다. 통화 뒤 고칠 말이 있으면 그 항목의 ‘고치기’에서 바꾸고 ‘게시’를 누르세요. 이 메뉴를 보는 모든 사람에게 새 스크립트가 보이고, 이미 띄운 창은 다음 회사로 넘어갈 때 바뀝니다. 지난 판은 남아 있어 다시 되돌릴 수 있습니다. 볼 사람 지정에서 ‘기록까지’로 지정한 직원도 고쳐 게시할 수 있고, ‘보기만’은 읽기만 합니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'처음 한 번은 ‘스크립트 쓰기’를 눌러 내용을 붙여 넣고 게시해 주세요.'
+  },
+  {
     key:'20261224-parent-access', date:'2026-12-24', title:'모회사 유치 현황을 볼 사람 지정', roles:['operations_manager'],
     summary:'모회사 유치 현황 위쪽의 ‘볼 사람 지정’에서 직원을 골라 이 메뉴를 보여 줄 수 있습니다. ‘보기만’은 조회만, ‘기록까지’는 활동·협의·단계·일정·회사 정보·자료 저장까지 할 수 있습니다. 보상 약정, 매출·정산, 월간 용역 서류 등재, 영업자 등록과 연결은 지정해도 열리지 않습니다. 해제하면 바로 볼 수 없습니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황'

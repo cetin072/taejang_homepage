@@ -96,6 +96,54 @@ test('Excel preserves the cutoff and separates planned attendance from unresolve
   assert.deepEqual(attendance.rows[0].slice(2),['확인 필요','예정 근무 (240)']);
 });
 
+function incentiveFixture() {
+  const first = {employee_id:'E1',name:'동명이인',staff:true,gross:123,tax_id:'비공개번호',basis:'내부메모',
+    settlement:{amount:200,reason:'정산사유'},days:[
+      {date:'2026-11-30',label:'확정 근무'},{date:'2026-12-01',label:'확정 근무'},
+      {date:'2026-12-02',label:'근무 기록'},{date:'2026-12-03',label:'확인 필요'},
+      {date:'2026-12-30',label:'예정 근무'},{date:'2026-12-31',label:'예정 연차'}
+    ]};
+  const latest = {id:'a',revision:3,payroll_month:'2026-12-01',confirmed_at:'2027-01-04',
+    draft:{cutoff:'2026-12-25',rows:[first,{employee_id:'E2',name:first.name,staff:true,days:[]},
+      {employee_id:'E3',name:'임원검수',staff:false,days:[]}]},
+    review:{attendance:{differences:[{employee_id:'E1',date:'2026-12-02',before:'민감정보'}]}}};
+  const publication = {id:'a',revision:3,slips:[
+    {employee_id:'E2',name:first.name,gross:0},
+    {employee_id:'E1',name:first.name,gross:1250000,deductions:[{label:'세부공제'}]}]};
+  return {latest,publication};
+}
+
+test('장려금 검토 초안은 사번별 확정 급여와 해당 월 근태를 구분하고 신청 판단은 비워 둔다',()=>{
+  const {latest,publication}=incentiveFixture();
+  const [sheet]=core.incentiveWorkbook('2026-12',latest,publication,{buildTableWorkbookXlsx:s=>s});
+  assert.equal(sheet.rows.length,2);
+  const row=sheet.rows.find(r=>r[0]==='E1');
+  assert.deepEqual(row.slice(0,7),['E1','동명이인',1250000,1,1,2,1]);
+  assert.deepEqual(row.slice(-2),[null,null]);
+  assert.match(row.join(' '),/근태 변경/);
+  assert.match(row.join(' '),/전월 정산/);
+  const empty=sheet.rows.find(r=>r[0]==='E2');
+  assert.equal(empty[2],0);
+  assert.match(empty.join(' '),/근태 자료 없음/);
+  assert.match(sheet.note,/2026-12-25/);
+  const bytes=core.incentiveWorkbook('2026-12',latest,publication,require('../app/assets/attendance-monthly-xlsx.js'));
+  assert.equal(Buffer.from(bytes).subarray(0,2).toString(),'PK');
+  assert.doesNotMatch(Buffer.from(bytes).toString(),/비공개번호|내부메모|정산사유|민감정보|세부공제|임원검수|2026-11-30/);
+});
+
+test('장려금 초안은 재정산 중이거나 급여월, 사번, 인원, 금액, 날짜가 맞지 않으면 내보내지 않는다',()=>{
+  for(const change of [
+    l=>l.confirmed_at=null, l=>l.payroll_month='2026-11-01', (l,p)=>p.id='b',
+    (l,p)=>p.slips.pop(), (l,p)=>p.slips[0].employee_id='E1',
+    (l,p)=>p.slips[0].gross=null, (l,p)=>p.slips[0].name='다른 직원',
+    l=>l.draft.rows[0].days.push(l.draft.rows[0].days[1])
+  ]){
+    const {latest,publication}=incentiveFixture();
+    change(latest,publication);
+    assert.throws(()=>core.incentiveWorkbook('2026-12',latest,publication,{buildTableWorkbookXlsx:s=>s}),/확정|사번|근태/);
+  }
+});
+
 test('payroll board separates bank confirmation, staff issuance and draft revisions',()=>{
  const row={employee_id:'one',name:'가상',tax_id:'1',days:[],gross:12,deduction:2};
  const publication={id:'a',revision:1,issued:{one:'issued',other:'ignored'},slips:[row,{employee_id:'two'}]};
