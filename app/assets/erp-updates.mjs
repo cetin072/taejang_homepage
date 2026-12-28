@@ -69,6 +69,11 @@ export const erpUpdates = Object.freeze([
     menu:'payroll.manage', menuLabel:'급여 관리', action:'기존 3줄 회신도 지원합니다. 새 양식은 세무 사번과 공제 내역을 입력하고 계산 후 저장하세요. 무공제는 0을 입력하세요. 이전 초안은 다시 내려받으면 됩니다.'
   },
   {
+    key:'20261228-org-roster-clean', date:'2026-12-28', title:'조직도 직책 표시 정리', roles:['operations_manager'],
+    summary:'조직도에서 중복 부서 역할 태그를 제외하고 직책과 겸직·근로지원인·재택·외부 강사 표시만 유지합니다.',
+    menu:'employee.organization', menuLabel:'조직도', action:'직책은 직원 관리에서 확인하세요. 기존 배치와 근태는 변경되지 않습니다.'
+  },
+  {
     key:'20261228-org-position-sync', date:'2026-12-28', title:'조직도 직책과 외부 구성원 연동', roles:['operations_manager'],
     summary:'직원 관리에서 저장한 최신 직책이 조직도에 표시됩니다. 외부 강사·고문은 직원 관리에 별도 표시하고 근태·급여 관리에서 제외합니다.',
     menu:'employee.organization', menuLabel:'조직도', action:'직책을 저장한 뒤 조직도를 다시 여세요. 직원 관리의 외부 구성원에서 근태 제외 인원도 확인할 수 있습니다.'
