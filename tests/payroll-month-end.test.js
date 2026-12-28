@@ -577,3 +577,28 @@ test('지급 정정은 회신 교체 후에도 보존하며 수정 회신이 도
   assert.deepEqual(core.retainedCorrections(rows,after),{E:change});
   assert.equal(core.compare(core.reviewRows(rows,after),after.reply)[0].status,'일치');
 });
+
+test('농협 대조표는 해당 월 확정본의 지급 대상만 초안 순서로 담는다',()=>{
+  const get=latest=>core.transferWorkbook('2026-12',latest,{buildTableWorkbookXlsx:([s])=>s});
+  const row={tax_id:'001',name:'가상',gross:120,deduction:20,net:100};
+  const saved={confirmed_at:'2026-12-29',revision:3,payroll_month:'2026-12-01',draft:{rows:[{tax_id:2},{tax_id:1}]},
+    review:{reply:[row,{...row,tax_id:'002',name:'임원'}]}};
+  assert.deepEqual(get(saved).rows,[[1,'002','임원',100],[2,'001','가상',100]]);
+  assert.throws(()=>get({...saved,confirmed_at:null}));
+  assert.throws(()=>get({...saved,payroll_month:'2026-11-01'}));
+  assert.throws(()=>get({...saved,review:{reply:[row,row]}}));
+  assert.throws(()=>get({...saved,review:{reply:[row,{...row,tax_id:2,net:101}]}}));
+});
+
+test('직원별 A4 시트와 수식 격리, 중복과 금액 오류 차단',()=>{
+  const build=require('../app/assets/attendance-monthly-xlsx.js').buildPayslipWorkbookXlsx;
+  const slip={employee_id:'S1',name:'가상/직원',gross:10000,deduction:0,net:10000,earnings:[{label:'기본급',amount:10000}],deductions:[],basis:'=SUM(3) <>&',bank_account:'secret-account'};
+  const data={revision:2,slips:[slip,{...slip,employee_id:'S2'}]};
+  const xml=new TextDecoder().decode(build('2026-12',data));
+  assert.equal(xml.match(/fitToWidth="1" fitToHeight="1"/g).length,2);
+  assert.match(xml,/02 가상_직원/);
+  assert.match(xml,/=SUM\(3\) &lt;&gt;&amp;/);
+  assert.doesNotMatch(xml,/<f>|secret-account/);
+  for(const bad of [{employee_id:'S1'},{net:1},{gross:1},{deduction:1},{basis:''}])
+    assert.throws(()=>build('2026-12',{revision:2,slips:[slip,{...slip,employee_id:'S2',...bad}]}));
+});

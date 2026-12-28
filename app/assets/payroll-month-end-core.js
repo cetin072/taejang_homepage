@@ -379,6 +379,28 @@
     return reply.slice().sort((a,b)=>rank(a)-rank(b));
   }
 
+  function transferWorkbook(month, latest, exporter) {
+    if (!latest?.confirmed_at || latest.payroll_month !== month+'-01' || !latest.review?.reply?.length)
+      throw Error('선택한 급여월의 확정본을 확인하세요.');
+    const rows = inDraftOrder(latest.draft.rows,latest.review.reply);
+    const ids = new Set();
+    for (const r of rows) {
+      const key=taxId(r.tax_id);
+      if (!key || ids.has(key) || !r.name || !Number.isSafeInteger(r.net) || r.net < 0 || r.gross-r.deduction!==r.net)
+        throw Error('확정본의 지급 명단과 실지급액을 확인하세요.');
+      ids.add(key);
+    }
+    if (ids.size!==latest.draft.rows.length || latest.draft.rows.some(r=>!ids.has(taxId(r.tax_id))))
+      throw Error('확정 명단과 이체 대상을 확인하세요.');
+    const total=rows.reduce((sum,r)=>sum+r.net,0);
+    return exporter.buildTableWorkbookXlsx([{
+      name:'농협 이체 대조',title:month+' 급여 이체 대조표 · 확정 v'+latest.revision,
+      note:'은행 업로드 불가 · '+rows.length+'명 · 실지급 합계 '+total.toLocaleString('ko-KR')+'원 · 농협 예약 내역과 대조하세요.',
+      headers:['순번','세무 사번','성명','실지급액(원)'], widths:[14,22,26,32],
+      rows:rows.map((r,i)=>[i+1,String(r.tax_id),r.name,r.net])
+    }]);
+  }
+
   function compare(rows, reply) {
     const taxRows = new Map(reply.map(row => [taxId(row.tax_id), row]));
     const result = rows.map(expected => {
@@ -967,7 +989,7 @@
     ];
   }
 
-  const api = { applyReplyDeductions, retainedCorrections, reviewRows, draftPayload, pendingTax, progressRows, restoreProgress, settlementBasis, forecast, inputIssues, decide, previewPriorLedger, inDraftOrder, payTotals, payChanges, payrollProgress, parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
+  const api = { transferWorkbook, applyReplyDeductions, retainedCorrections, reviewRows, draftPayload, pendingTax, progressRows, restoreProgress, settlementBasis, forecast, inputIssues, decide, previewPriorLedger, inDraftOrder, payTotals, payChanges, payrollProgress, parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
     draftFields, attendanceSummary, previousMonth, compare, monthEnd, won, compact, taxId, draftWorkbook, adviserWorkbook, incentiveWorkbook };
   root.TaejangMonthEndPayrollCore = api;
   if (typeof module !== 'undefined') module.exports = api;

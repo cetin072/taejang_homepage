@@ -51,7 +51,7 @@ export async function verifyNewHireReply({rpc,admin,worker,lead,monthXlsx}) {
       assert.equal(name,'payroll_month_end'); assert.equal(args.p_month,period);
       return call(args.p_action,args.p_data);
     });
-    for (const asset of ['payroll-attendance-xlsx','payroll-month-end-core','payroll-month-end'])
+    for (const asset of ['attendance-monthly-xlsx','payroll-attendance-xlsx','payroll-month-end-core','payroll-month-end'])
       await page.addScriptTag({path:'app/assets/'+asset+'.js'});
     const click=name=>page.getByRole('button',{name,exact:typeof name==='string'}).click();
     const open=async()=>{
@@ -85,6 +85,19 @@ export async function verifyNewHireReply({rpc,admin,worker,lead,monthXlsx}) {
     page.once('dialog',d=>d.accept());
     await finish.click();
     await page.getByText('확정했습니다. 직원 명세서를 교부할 수 있습니다.').waitFor();
+    const getFile=async name=>{
+      const pending=page.waitForEvent('download');
+      await click(name);
+      return (await pending).suggestedFilename();
+    };
+    assert.match(await getFile('농협 이체 대조표 엑셀'),/이체대조용/);
+    await click('명세서 교부로 이동');
+    assert.match(await getFile('전체 명세서 엑셀'),/직원급여명세서_전체/);
+    await click('전체 인쇄 · PDF 저장');
+    await page.locator('dialog[open]').waitFor();
+    assert.equal(await page.locator('dialog .pme-slip').count(),2);
+    await click('닫기');
+    assert.deepEqual((await call('read')).publication.issued,{});
     const result=await call('read');
     assert.ok(result.latest.confirmed_at);
     assert.equal(result.publication.slips.length,2);
