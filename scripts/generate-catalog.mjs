@@ -3,7 +3,7 @@ import path from 'node:path';
 import catalog from '../assets/js/resources-catalog.js';
 import { ORIGIN } from './public-search.mjs';
 
-const { products, productPath, src, classes } = catalog;
+const { products, productPath, src, classes, applyPanel, applyLabel, phoneLinks } = catalog;
 const esc = value => String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;')
   .replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const schema = node => '<script type="application/ld+json">' +
@@ -32,6 +32,7 @@ const picture = value => new URL(src(value), ORIGIN).pathname;
 const link = ([href, text], className = 'class-link') => `<a class="${className}" href="${href}">${esc(text)} →</a>`;
 const bullets = values => '<ul>' + values.map(value => '<li>' + esc(value) + '</li>').join('') + '</ul>';
 const priceText = x => x.price ? x.price.toLocaleString('ko-KR') + '원' : x.cat === '클래스' ? '수강료 문의' : '견적 문의';
+const short = x => x.cat === '클래스' ? '신청하기' : applyLabel(x);
 const money = x => priceText(x) + (x.price ? ' <small>/ ' + esc(x.unit) + '</small>' : '');
 
 const section = (id, title, body) => `<section aria-labelledby="class-${id}"><h2 id="class-${id}">${esc(title)}</h2>${body}</section>`;
@@ -49,23 +50,24 @@ const rowList = rows => '<dl>' + rows.map(([k, v]) => '<dt>' + esc(k) + '</dt><d
 const fullPrice = x => priceText(x) + (x.price ? ' / ' + x.unit : '');
 
 // One page frame for classes and products: photos, a buying panel, the story, then what else to look at.
-function frame(x, name, inquiry, { crumb, tag, rust, result, photos, facts, action, short, note, body, more, closing }) {
-  const apply = (text, className = 'solid') => `<a class="${className}" href="${inquiry}" data-inquiry="${x.id}">${text}</a>`;
+function frame(x, name, { crumb, tag, rust, result, photos, evenPhotos, facts, action, note, body, more, closing }) {
+  const apply = (text, className = 'solid') => `<a class="${className}" href="#apply" data-inquiry="${x.id}">${text}</a>`;
   const figures = photos.map(([file, caption, alt], i) =>
     `<figure><img src="${picture(file)}" alt="${esc(alt)}"${i ? '' : ' fetchpriority="high"'}><figcaption>${esc(caption)}</figcaption></figure>`).join('');
   return `<main id="main-content" class="resources-page class-detail">
   <div class="container">
     <nav class="class-crumbs" aria-label="현재 위치"><a href="/resources">서비스·상품</a><span aria-hidden="true">›</span><a href="/resources#${crumb[0]}">${crumb[1]}</a><span aria-hidden="true">›</span><span aria-current="page">${esc(x.name)}</span></nav>
     <div class="catalog class-page">
-      <div class="class-photos">${figures}</div>
+      <div class="class-photos${evenPhotos ? ' is-even' : ''}">${figures}</div>
       <div class="class-side"><div class="class-booking">
         <span class="class-tag${rust ? ' rust' : ''}">${tag}</span>
         <h1>${esc(name)}</h1>
         <p class="class-result">${esc(result)}</p>
         <strong class="money">${money(x)}</strong>
         ${rowList(facts)}
-        <div class="actions">${apply(action)}<a class="ghost" href="mailto:taejang2025@naver.com?subject=${encodeURIComponent(name + ' 문의')}">이메일로 질문하기</a></div>
+        <div class="actions">${apply(action)}</div>
         <p class="class-note">${esc(note)}</p>
+        <div class="class-phone"><strong>전화로 신청하기</strong><div class="actions">${phoneLinks}</div></div>
       </div></div>
       <div class="class-body">${body.join('\n')}</div>
     </div>
@@ -73,43 +75,46 @@ function frame(x, name, inquiry, { crumb, tag, rust, result, photos, facts, acti
       <div class="class-closing"><div><h2>${esc(closing[0])}</h2><p>${esc(closing[1])}</p></div>${apply(action)}</div>
     </div>
   </div>
-  <div class="catalog class-bar"><div><span>${esc(x.name)}</span><strong>${money(x)}</strong></div>${apply(short)}</div>
-${dialog}
+  <div class="catalog class-bar"><div><span>${esc(x.name)}</span><strong>${money(x)}</strong></div>${apply(short(x))}</div>
+${dialog(x)}
 </main>`;
 }
 
 // The class page answers what, how, who, where and how much before asking for a date.
-function classMain(x, name, inquiry) {
+function classMain(x, name) {
   const g = x.guide;
   const regular = ['art', 'series'].includes(x.id);
   const choice = x.id === 'art' ? '희망 반과 인원' : '희망일과 인원';
   const body = [
     section('finish', '이 수업에서 완성하는 것', lead(...g.finish)),
     section('steps', g.stepsTitle || '수업은 이렇게 진행돼요', stepList(g.steps, g.stepUnit)),
+    section('scene', '수업 모습', '<p>태장 작업장에서 태장 직원들이 만드는 모습입니다.</p><div class="class-scenes">' + g.scenes.map(([file, alt, width, height]) =>
+      `<img src="${picture(file)}" alt="${esc(alt)}" width="${width}" height="${height}" loading="lazy" decoding="async">`).join('') +
+      '</div><a class="class-link" href="https://blog.naver.com/taejang-official" target="_blank" rel="noopener noreferrer">태장 공식 블로그에서 더 보기 ↗</a>'),
     section('included', '포함 사항과 안내', boxes([[g.includedTitle || '수강료에 포함돼요', g.included], ['신청 후 안내해 드려요', g.ask]])),
     section('teacher', '함께하는 ' + (g.teacher.name.endsWith('작가') ? '작가' : '강사'), lead(g.teacher.name, g.teacher.text) +
       `<div class="class-works">${g.teacher.works.map(([file, title]) => `<figure><img src="${picture(file)}" alt="${esc(title)}" loading="lazy"><figcaption>${esc(title)} · ${esc(g.teacher.credit)}</figcaption></figure>`).join('')}</div>` + link(g.teacher.link)),
-    section('apply', '신청 방법', flowList([[choice + ' 고르기', '신청 버튼을 눌러 내용을 적고 메일로 보내 주세요.'],
-      ['태장의 회신 받기', (x.price ? '가능한 일정을' : '가능한 일정과 장소, 수강료를') + ' 확인해 알려 드립니다.'],
+    section('apply', '신청 방법', flowList([[choice + ' 고르기', '신청 버튼을 눌러 신청서를 보내거나 전화로 신청해 주세요.'],
+      ['태장의 전화 받기', (x.price ? '가능한 일정을' : '가능한 일정과 수강료를') + ' 확인해 알려 드립니다.'],
       ['일정 확정하기', '안내를 확인하고 협의를 마치면 예약이 확정됩니다.']])),
     section('place', '수업 장소', lead(g.place.name, g.place.text) + (g.place.link ? link(g.place.link) : '')),
     faqList(g.faq),
   ];
-  const rows = item => rowList([['완성작', item.guide.take], ['시간', item.guide.time], ['수강료', fullPrice(item)]]);
+  const rows = item => rowList([['완성작', item.guide.take], ['시간', item.guide.time], ['수강료', item.price ? fullPrice(item) : '문의']]);
   const more = section('compare', '다른 클래스와 비교해 보세요', '<div class="class-compare">' + [x, ...classes.filter(item => item !== x)].map(item =>
     item === x ? `<div class="is-current"><img src="${picture(x.pic)}" alt="" loading="lazy"><h3>${esc(x.name)}</h3>${rows(x)}<b>지금 보는 수업</b></div>`
       : compareCard(item, rows(item), '수업 내용 보기')).join('') + '</div>');
-  return frame(x, name, inquiry, {
+  return frame(x, name, {
     crumb: ['classes', '클래스'], tag: regular ? '정규 클래스' : '원데이 클래스', rust: regular, result: x.result, photos: g.photos, facts: g.facts,
-    action: x.id === 'art' ? '희망 반 고르고 신청하기' : '희망일 고르고 신청하기', short: '신청하기',
-    note: '지금 결제하지 않습니다. 태장이 회신한 뒤 협의를 거쳐 일정이 확정됩니다.', body, more,
-    closing: [x.result + ', 함께해 보세요', choice + '을 알려 주시면 가능한 일정을 회신해 드립니다.'],
+    action: x.id === 'art' ? '희망 반 고르고 신청하기' : '희망일 고르고 신청하기',
+    note: '지금 결제하지 않습니다. 태장 직원이 전화드려 일정을 확인한 뒤 예약이 확정됩니다.', body, more,
+    closing: [x.result + ', 함께해 보세요', choice + '을 알려 주시면 가능한 일정을 안내해 드립니다.'],
   });
 }
 
 const crumbs = { 완성품: ['terrarium', '작품 구매'], DIY: ['gifts', '선물·소품'], 선물: ['gifts', '선물·소품'], 단체: ['teams', '기업·기관 상담'] };
 const tags = { 완성품: '주문 제작 작품', DIY: 'DIY 키트', 선물: '맞춤 제작', 단체: '단체 출강' };
-function productMain(x, name, inquiry) {
+function productMain(x, name) {
   const s = x.story;
   const body = s.sections.map(item => section(item.id, item.title, lead(item.lead, item.text) +
     (item.list ? '<ul class="class-points">' + item.list.map(text => '<li>' + esc(text) + '</li>').join('') + '</ul>' : '') +
@@ -117,9 +122,9 @@ function productMain(x, name, inquiry) {
     (item.boxes ? boxes(item.boxes) : '') + (item.link ? link(item.link) : '')));
   const related = s.related.map(id => products.find(item => item.id === id));
   const more = section('related', '함께 살펴보세요', '<div class="class-compare">' + related.map(item => compareCard(item,
-    rowList([['특징', (item.guide || item.story).take], [item.cat === '클래스' ? '수강료' : '가격', fullPrice(item)]]), '자세히 보기')).join('') + '</div>');
-  return frame(x, name, inquiry, { crumb: crumbs[x.cat], tag: tags[x.cat], result: s.result || s.take, photos: s.photos, facts: s.facts,
-    action: s.action, short: x.cat === '단체' ? '견적 문의' : '주문 문의', note: s.note, body: [...body, faqList(s.faq)], more, closing: s.closing });
+    rowList([['특징', (item.guide || item.story).take], [item.cat === '클래스' ? '수강료' : '가격', item.price ? fullPrice(item) : item.cat === '클래스' ? '문의' : '견적 후 안내']]), '자세히 보기')).join('') + '</div>');
+  return frame(x, name, { crumb: crumbs[x.cat], tag: tags[x.cat], result: s.result || s.take, photos: s.photos, evenPhotos: s.evenPhotos, facts: s.facts,
+    action: s.action, note: s.note, body: [...body, faqList(s.faq)], more, closing: s.closing });
 }
 
 // The home page shows the classes from the same data, so times and prices never drift.
@@ -133,9 +138,10 @@ const homeClasses = () => `<section class="section home-classes" aria-labelledby
     </div>
   </section>`;
 
-const dialog = `<div class="catalog"><dialog aria-labelledby="catalog-title">
+// Open in the source so the application also works, and is registered by Netlify, without JS.
+const dialog = x => `<div class="catalog"><dialog id="apply" aria-labelledby="catalog-title" open>
   <button class="close" type="button" aria-label="닫기">×</button>
-  <div id="detail"></div>
+  <div id="detail">${applyPanel(x)}</div>
 </dialog></div>`;
 
 function detail(template, x) {
@@ -145,7 +151,6 @@ function detail(template, x) {
   const service = ['클래스', '단체'].includes(x.cat);
   const title = (service ? '창원 ' : '') + name + ' | ' + (x.story ? x.story.tail : x.meta) + ' | 태장';
   const description = x.guide ? x.summary : x.story.summary;
-  const inquiry = '/resources#' + (x.cat === '단체' ? 'teams/' : '') + x.id;
   const entity = {
     '@type': service || !x.price ? 'Service' : 'Product', name, url, image, description,
     ...(service || !x.price ? { provider: { '@id': ORIGIN + '/#organization' } } : {}),
@@ -154,7 +159,7 @@ function detail(template, x) {
   const trail = { '@type': 'BreadcrumbList', itemListElement:
     [['홈', ORIGIN + '/'], ['서비스·상품', ORIGIN + '/resources'], [name, url]]
       .map(([name, item], i) => ({ '@type': 'ListItem', position: i + 1, name, item })) };
-  const main = (x.guide ? classMain : productMain)(x, name, inquiry);
+  const main = (x.guide ? classMain : productMain)(x, name);
   return template.replace(/<main\b[\s\S]*?<\/main>/, () => main)
     .replace(/<title>.*?<\/title>/, () => '<title>' + esc(title) + '</title>')
     .replace(/<meta name="description"[^>]*>/, () => '<meta name="description" content="' + esc(description) + '">')
@@ -182,7 +187,7 @@ export async function generateCatalog(root) {
   const list = { '@type': 'ItemList', itemListElement: products.map((x, i) => ({
     '@type': 'ListItem', position: i + 1, name: label(x), url: ORIGIN + productPath(x),
   })) };
-  const index = `<details class="catalog-index"><summary>수업·키트·작품 상세 안내 (${files.length})</summary>
+  const index = `<details class="catalog-index"><summary>모든 수업·상품 목록 보기</summary>
     <nav aria-label="상품별 상세 안내">${links.join('\n')}</nav></details>`;
   const title = template.match(/<title>(.*?)<\/title>/)[1];
   const description = template.match(/<meta name="description" content="([^"]+)"/)[1];

@@ -317,7 +317,7 @@
 .catalog .leaflet { justify-content:space-between; margin:24px 0 36px; border-bottom:1px solid #d9dfd4; }
 .catalog .leaflet h2 { font-size:21px; margin-bottom:5px; }
 .catalog dialog { background:#fcfbf7; border:0; color:inherit; width:min(580px,94%); max-height:90dvh; padding:0; margin:auto; border-radius:16px; overscroll-behavior:contain; }
-body:has(.catalog dialog[open]) { overflow:hidden; }
+body:has(.catalog dialog:modal) { overflow:hidden; }
 .catalog dialog::backdrop { background:#091b16a6; }
 .catalog .close { position:sticky; top:12px; z-index:2; float:right; margin:0 12px -44px 0; background:white; border:none; box-shadow:0 2px 12px #0002; font-size:26px; width:44px; height:44px; border-radius:50%; }
 .catalog dialog img { display:block; width:100%; height:min(24dvh,235px); object-fit:contain; background:#eeece3; }
@@ -479,7 +479,7 @@ p + .class-included { margin-top:14px; }
   .class-bar strong { font-size:18px; color:#154936; }
   .class-bar small { font-size:13px; font-weight:400; }
   .catalog.class-bar .solid { min-width:132px; min-height:48px; font-size:16px; }
-  body:has(.catalog dialog[open]) .class-bar { visibility:hidden; }
+  body:has(.catalog dialog:modal) .class-bar { visibility:hidden; }
 }
 @media (max-width:720px) {
   .catalog .course-card dl { display:block; font-size:13px; }
@@ -493,4 +493,35 @@ p + .class-included { margin-top:14px; }
   .class-compare img { grid-row:1/4; aspect-ratio:1; }
   .class-compare h3 { margin:0 0 4px; }
   .class-compare b { margin-top:6px; }
+}
+
+/* Application form. Without JS the generated page shows it in place of a popup. */
+.js-nav-ready .catalog dialog:not(:modal) { display:none; }
+.catalog dialog:not(:modal) { position:static; width:min(580px,94%); max-height:none; margin:0 auto 32px; border:1px solid var(--resource-line); }
+.catalog dialog:not(:modal) .close { display:none; }
+.catalog #apply { scroll-margin-top:100px; }
+.catalog .apply-honeypot { position:absolute; left:-10000px; }
+.catalog .pair--even { grid-template-columns:1fr 1fr; }
+.catalog label b { color:#994431; }
+.catalog .total:not(:empty) { margin:0 0 14px; }
+.catalog article form .solid { width:100%; min-height:52px; font-size:17px; }
+.catalog .apply-consent { display:flex; align-items:flex-start; gap:10px; padding:6px 0; font-weight:400; line-height:1.6; cursor:pointer; }
+.catalog .apply-consent input { flex:none; width:22px; height:22px; margin:1px 0 0; padding:0; accent-color:#1c4b3c; }
+.catalog .apply-consent a { display:inline; }
+.catalog .apply-privacy { display:block; margin:4px 0 14px; font-size:13px; line-height:1.6; }
+.catalog [aria-invalid="true"] { border-color:#a1332a; outline:2px solid #a1332a; outline-offset:0; }
+.catalog #msg:not(:empty) { margin:0 0 12px; padding:10px 14px; border-radius:8px; background:#f8ece7; color:#8a2b22; font-size:15px; font-weight:600; }
+.catalog article .apply-next { margin:12px 0 0; font-size:15px; }
+.apply-phone, .class-phone { margin-top:18px; padding-top:16px; border-top:1px solid #d9dfd4; }
+.catalog .apply-phone .actions, .catalog .class-booking .class-phone .actions { margin:8px 0; flex-wrap:nowrap; }
+.catalog .class-booking .class-phone .actions { margin-bottom:0; }
+.catalog :is(.apply-phone,.class-phone) .actions a { flex:1 1 0; padding-inline:6px; text-decoration:none; white-space:nowrap; }
+.class-scenes { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:16px; }
+.class-scenes img { display:block; width:100%; height:auto; aspect-ratio:4/3; object-fit:cover; border-radius:10px; }
+@media (max-width:520px) { .catalog .pair--even { grid-template-columns:1fr; gap:0; } }
+/* Work-sized photos stay side by side so none is enlarged. */
+@media (min-width:521px) {
+  .class-page .class-photos.is-even { grid-template-columns:1fr 1fr; }
+  .class-photos.is-even figure:first-child, .class-photos.is-even figure:first-child:nth-last-child(4) ~ figure { grid-column:auto; }
+  .class-photos.is-even figure:first-child img { aspect-ratio:3/2; }
 }
