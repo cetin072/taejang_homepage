@@ -83,7 +83,7 @@ export function reportHtml(vm) {
   </style><body>${sheets}</body></html>`;
 }
 
-export function showReport(root, vm, allowed) {
+export function showReport(root, vm, allowed, html = reportHtml(vm), filename = '태장_주주정원_계획') {
   const dialog = document.createElement('dialog');
   dialog.className = 'pc-report';
   dialog.setAttribute('aria-label', '주주·정원 계획 보고서');
@@ -98,7 +98,7 @@ export function showReport(root, vm, allowed) {
     if (!allowed() || !dialog.isConnected) return;
     const page = frame.contentDocument.body;
     page.style.zoom = '1';
-    try { printErpPdf('태장_주주정원_계획', vm.month, fit, frame.contentWindow); }
+    try { printErpPdf(filename, vm.month, fit, frame.contentWindow); }
     catch { dialog.querySelector('p').textContent = '인쇄창을 열지 못했습니다. 브라우저 설정을 확인하고 다시 시도하세요.'; fit(); }
   };
   close.onclick = () => dialog.close();
@@ -110,7 +110,7 @@ export function showReport(root, vm, allowed) {
     fit();
     run.disabled = false;
   };
-  frame.srcdoc = reportHtml(vm);
+  frame.srcdoc = html;
   root.append(dialog);
   dialog.showModal();
 }

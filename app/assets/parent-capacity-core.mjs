@@ -1,7 +1,7 @@
 // 주주 지분·산입 인원·자본금·월별 계획 계산. 화면과 무관한 순수 계산만 둔다.
 // 산입 인원 = 태장 산정 인원 × 지분율, 소수점 버림(장애인고용촉진 및 직업재활법 제22조).
 // 한 곳이 50%를 넘으면 나머지 모회사 몫을 뺀 인원이 그 지배사업주 몫이다(같은 조 단서).
-// 지분 비교는 반올림 오차가 없도록 모두 정수 곱셈으로 한다. 지분 %는 0.01% 단위다.
+// 지분 비교는 반올림 오차가 없도록 모두 정수 곱셈으로 한다. 상한·최소는 0.01%, 직접 지정은 0.001% 단위다.
 
 export const PAR = 1000;
 const MAX_CREDIT = 2000;
@@ -123,10 +123,12 @@ export function allocate(holders, {credit, total, mode = 'keep', personMin = 10,
     if (has(h.cap) && has(h.need) && h.need > h.cap) capReasons.push(`${h.name}: 계약 상한 ${h.cap}명을 ${h.need}명 이상으로 올려야 합니다`);
     const need = h.need > 0 ? (credit > 0 ? ceilDiv(h.need * total, credit) : Infinity) : 0;
     const held = (mode === 'keep' || !has(h.need)) && before ? ceilDiv(h.shares * total, before) : 0;
-    const value = Math.max(need, held, total > before ? h.shares : 0);
+    // 직접 지정은 자동 인수량보다 우선한다. 필요한 인원과 계약 상한은 별도로 검증한다.
+    const value = has(h.targetPct) ? ceilDiv(total * Math.round(h.targetPct * 1000), 100000)
+      : Math.max(need, held, total > before ? h.shares : 0);
     const limit = has(h.limit) ? h.limit : ceiling || null;
     const holding = before ? ceilDiv(h.shares * total, before) : 0;
-    const kept = !has(h.limit) && value <= Math.max(holding, h.shares);
+    const kept = !has(h.targetPct) && !has(h.limit) && value <= Math.max(holding, h.shares);
     if (has(limit) && value * 10000 > total * bp(limit) && !kept) shareReasons.push(`${h.name}: 지분 상한 ${limit}% 초과`);
     return value;
   });
@@ -329,7 +331,8 @@ export function propose(state, {mode = 'min', margin = 0, total, personMin = 10,
     && people.every(h => h.shares * 10000 >= issued * bp(h.min ?? 0))
     && sum(people.map(h => h.shares)) * 10000 >= issued * bp(personMin);
   let required = null, design = credit, target = credit, hires = 0, plan, byCeiling = false;
-  if (keepNow && met) {
+  const sameTargets = parents.every(h => !has(h.targetPct) || h.shares === ceilDiv(issued * Math.round(h.targetPct * 1000), 100000));
+  if (keepNow && met && sameTargets) {
     plan = {feasible: true, reasons: [], shareReasons: [], capReasons: [], total: issued, issue: 0, transfer: 0,
       rows: now.map(h => ({...h, planned: h.shares, delta: 0}))};
     options.total = issued;
@@ -361,7 +364,7 @@ export function propose(state, {mode = 'min', margin = 0, total, personMin = 10,
     contracts: parents.filter(h => has(h.cap) && h.need > h.cap),
     // 산정 인원을 직접 적은 달은 인원 구성과의 차이도 사람 수로 바꿔 더한다.
     heads: headsOf(staff) + Math.ceil(Math.max(0, credit - creditOf(staff)) / 2) + hires,
-    companies: parents.filter(h => h.need > 0 || h.shares > 0).length,
+    companies: parents.filter(h => h.need > 0 || h.shares > 0 || h.targetPct > 0).length,
     changed: plan.rows.some(r => r.delta !== 0),
     ours: {now: ours(now), plan: ours(plan.rows)},
   };
