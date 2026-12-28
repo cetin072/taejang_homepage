@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261228-parent-lead-call-workflow', date:'2026-12-28', title:'발굴 명단에서 전화 영업 바로 이어가기', roles:['operations_manager'],
+    summary:'의무고용·고용산입·미고용 인원과 공표 기준일을 확인하고, 후보 등록 후 전화 기록 화면으로 이동합니다. 조사 전화와 확인 상태를 분리하고 인쇄 명단은 고용정보 중심으로 정리합니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'전화 전 현재 고용 상황과 인사·총무 담당자를 확인하세요. 공표·과거 납부 이력은 내부 자료입니다.'
+  },
+  {
     key:'20261228-payroll-reply-deductions', date:'2026-12-28', title:'세무사 회신 공제액 자동 반영', roles:['operations_manager'],
     summary:'사번·성명·지급합계와 세부 합계가 맞으면 회신 공제액을 검토본에 적용합니다. 초안 공제액은 비교할 수 있고 지급액이 다르면 수정 회신을 기다립니다.',
     menu:'payroll.manage', menuLabel:'급여 관리', action:'회신·확정에서 공제 변동과 차이 항목을 확인하고 대조 내용을 저장하세요. 지급액 정정은 회신 파일을 교체해도 유지됩니다. 급여 확정은 별도입니다.'

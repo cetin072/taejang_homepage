@@ -1,5 +1,6 @@
 // 발굴 명단. 아직 접촉하지 않은 기업을 중요도 순으로 보고 영업할 곳만 후보로 넘긴다.
 // 순위·중복·권한 판정은 erp_sales_parent_lead* RPC가 최종 책임진다.
+import { phoneLinks, telNumber } from './erp-parent-quick.mjs';
 const won = value => Math.round(value / 10000).toLocaleString('ko-KR') + '만원';
 export const money = value => value >= 100000000 ? (Math.floor(value / 10000000) / 10).toLocaleString('ko-KR') + '억원' : won(value);
 const people = value => value.toLocaleString('ko-KR') + '명';
@@ -10,13 +11,25 @@ const REGIONS = new Set(Object.values(SHORT));
 export const GRADES = { 1:['1순위','부담금 · 경남'], 2:['2순위','부담금 · 부산·울산'], 3:['3순위','부담금 · 그 외 지역'], 4:['4순위','부담금 근거 없음'] };
 const STATUS = { active:'협의 진행', hold:'보류', closed:'종료' };
 export const REPRESENTATIVE_STATUS = Object.freeze({ unknown:'미확인', public:'공개자료', review:'재확인 필요', confirmed:'직접 확인' });
+export const PHONE_KIND = Object.freeze({ unknown:'번호 종류 미확인', main:'대표전화', site:'사업장 전화', department:'담당 부서 전화', direct:'담당자 직통', fax:'팩스' });
+const phoneStatus = lead => REPRESENTATIVE_STATUS[lead.phone_status || 'unknown'] || '미확인';
+const phoneKind = lead => PHONE_KIND[lead.phone_kind || 'unknown'] || PHONE_KIND.unknown;
+const dialable = lead => lead.phone_kind !== 'fax' && Boolean(telNumber(lead.phone,lead.phone_kind));
+export const periodLabel = period => period === '2025-AVG' ? '2025년 월평균' : /^\d{4}-\d{2}$/.test(period || '') ? period.replace('-', '년 ') + '월' : '기준일 미확인';
+export function sourceLabel(lead) {
+  const labels = [];
+  if (lead.publication_date) labels.push('명단공표 · ' + periodLabel(lead.employment_basis_period) + ' 기준');
+  if (lead.levy_paid > 0) labels.push('과거 부담금 납부 · 귀속연도 미확인');
+  return labels.join(' / ') || '자료 기준일 미확인';
+}
+const amount = n => n == null ? '미확인' : people(n);
 const representativeStatus = lead => REPRESENTATIVE_STATUS[lead.representative_name ? lead.representative_status : 'unknown'] || '재확인 필요';
 
 // 0명과 자료 없음을 구분해 쓴다.
 export function jobText(lead) {
-  if (lead.disabled_count == null) return '고용 현황 모름';
-  if (lead.shortage > 0) return lead.disabled_count === 0 ? `장애인 고용 0명 · ${lead.shortage}명 부족` : `${lead.shortage}명 부족 · 고용률 ${lead.rate}%`;
-  return `의무 고용 충족 · ${lead.disabled_count}명`;
+  if (lead.disabled_count == null || lead.duty_count == null || lead.shortage == null) return '고용 현황 미확인';
+  if (lead.shortage > 0) return lead.disabled_count === 0 ? `장애인 고용 0명 · ${lead.shortage}명 부족` : `${lead.shortage}명 부족${lead.rate == null ? '' : ' · 고용률 ' + lead.rate + '%'}`;
+  return `자료 기준 의무 고용 충족 · ${lead.disabled_count}명`;
 }
 // 실제로 낸 기록과 부족 인원으로 셈한 값을 섞어 보이지 않게 나눈다.
 export function levyText(lead) {
@@ -33,13 +46,14 @@ export function leadFacts(lead) {
   return [['대표자명', lead.representative_name || '미확인'], ['대표자 확인', representativeStatus(lead)], ['중요도', lead.grade > 0 && `${gradeLabel(lead)} · ${GRADES[lead.grade][1]}`], ['부담금', levyText(lead)],
     ['추정 기준', lead.estimate > 0 && `부족 ${lead.shortage}명 × 월 1,295,000원 × 12개월. 실제 부과액과 다를 수 있습니다.`],
     ['정리한 내용', lead.disposition && [PLACES[lead.disposition], lead.disposition_note, lead.recheck_on && lead.recheck_on + ' 재확인'].filter(Boolean).join(' · ')],
-    ['구분', lead.public_body && '공공·학교·병원 · 출자 어려움'], ['장애인 고용', jobText(lead)],
+    ['구분', lead.public_body && '공공·학교·병원 · 출자 어려움'], ['자료 구분', sourceLabel(lead)], ['공표일', lead.publication_date],
+    ['의무고용인원 (자료 기준)', amount(lead.duty_count)], ['장애인 고용산입 (자료 기준)', amount(lead.disabled_count)], ['미고용인원 (자료 기준)', amount(lead.shortage)], ['장애인 고용', jobText(lead)],
     ['연속 공표', lead.repeat_years && `${lead.repeat_years}년 이상`], ['직원 수', countText(lead)],
-    ['업종', [...new Set([lead.industry, lead.industry_detail])].filter(Boolean).join(' · ')], ['주소', lead.address], ['전화번호', lead.phone], ['명단·조사 출처 (원문)', lead.source]].filter(([, value]) => value);
+    ['업종', [...new Set([lead.industry, lead.industry_detail])].filter(Boolean).join(' · ')], ['주소', lead.address], ['전화번호', lead.phone], ['번호 종류', phoneKind(lead)], ['번호 확인', phoneStatus(lead)], ['번호 확인일', lead.phone_checked_on], ['전화 확인 근거', lead.phone_source], ['명단·조사 출처 (원문)', lead.source]].filter(([, value]) => value);
 }
 
-// 주소의 첫 낱말로 지역을 정한다. 주소를 모르는 후보는 경남 회원사 명단에서 온 곳으로 본다.
-export const regionOf = address => { const head = address.split(' ')[0]; return SHORT[head] || (REGIONS.has(head) ? head : '경남'); };
+// 주소의 첫 낱말로 지역을 정한다. 주소 미확인은 경남으로 가정하지 않는다.
+export const regionOf = address => { const head = (address || '').trim().split(/\s+/)[0]; return SHORT[head] || (REGIONS.has(head) ? head : '미확인'); };
 
 const COLUMNS = { 회사명:'name', 지역:'region', 시군구:'city', 업종:'industry', 세부업종:'industry_detail', 주소:'address', 전화번호:'phone', 대표자명:'representative_name', 대표자:'representative_name', 대표자확인:'representative_status', 직원수:'employee_count',
   인원기준:'employee_basis', 의무인원:'duty_count', 장애인근로자:'disabled_count', 연속공표:'repeat_years', 부담금납부액:'levy_paid', 구분:'public_body',
@@ -213,7 +227,7 @@ export function mountLeads(container, state, ui) {
     saveButton.hidden = !data.can_write || !data.stored;
     summary.replaceChildren(...(data.stored ? [el('details', {}, el('summary', { text:`명단 ${data.stored.toLocaleString('ko-KR')}곳${data.levy_hidden ? '' : ' · 납부 기록은 상대에게 말하지 마세요'}` }),
       el('p', { text:'지난 기준일 자료라 지금은 고용을 채운 곳이 있을 수 있습니다. ' + (data.levy_hidden
-        ? '보기 권한에서는 공개된 고용 현황만으로 순위를 매깁니다. 직원 수는 상시근로자와 국민연금 가입자 기준이 섞여 있습니다. ' : '납부 기록은 언제 낸 것인지 확인되지 않은 내부 참고 자료입니다. ') + '추정은 부족 인원 × 월 1,295,000원 × 12개월로 셈한 최소액입니다.' }))] : []));
+        ? '보기 권한에서는 공개된 고용 현황만으로 순위를 매깁니다. 직원 수는 상시근로자와 국민연금 가입자 기준이 섞여 있습니다. ' : '공표 자료는 표시된 고용 기준일의 자료입니다. 과거 납부 기록은 귀속연도가 미확인된 내부 참고 자료입니다. ') + '실제 현재 미고용 여부는 통화로 확인하며, 미확인 수치는 추정하지 않습니다.' }))] : []));
     if (!data.stored) return results.replaceChildren(el('div', { class:'ppl-empty' }, el('p', { text:'아직 올린 명단이 없습니다.' }),
       el('p', { class:'ppl-hint', text:data.can_import ? '‘명단 올리기’에서 CSV 파일을 고르세요.' : '운영총괄이 명단을 올리면 여기에 보입니다.' })));
     const pages = Math.max(1, Math.ceil(data.total / data.page_size));
@@ -243,25 +257,33 @@ export function mountLeads(container, state, ui) {
     const state = linked ? linked.existing ? '기존 모회사' : `후보 · ${place === 'fulfilled' ? '고용 충족' : STATUS[linked.status]}`
       : place === 'fulfilled' ? ['고용 충족', lead.recheck_on && lead.recheck_on + ' 재확인'].filter(Boolean).join(' · ')
         : place === 'excluded' ? '제외' : due ? '고용 재확인할 때' : '';
+    const newCall = lead.call_eligible ?? (!linked && place === 'open' && !lead.public_body);
+    const { numbers, copy } = phoneLinks(lead.phone, {el,button,kind:lead.phone_kind,callable:data.can_write && newCall && dialable(lead)});
+    copy?.classList.add('pld-copy');
+    const metric = (label, value, cls = '') => el('div', {class:'pld-metric ' + cls}, el('small', {text:label}), el('b', {text:amount(value)}));
     return el('li', { class:'pld-line', 'data-lead':lead.id },
       el('div', { class:'pld-name' }, lead.grade > 0 && el('span', { class:'pld-mark is-' + lead.grade, text:gradeLabel(lead) }),
         el('div', {}, el('strong', { text:lead.name }),
           el('small', { class:'pld-representative', text:lead.representative_name ? `대표자명: ${lead.representative_name} · ${representativeStatus(lead)}` : '대표자명 미확인' }),
-          el('small', { class:'pld-phone', text:lead.phone ? '대표전화: ' + lead.phone : '대표전화 미확인' }),
+          el('div', {class:'pld-contact'}, lead.phone ? el('div', {class:'pld-contact-number'}, numbers) : el('small', {text:'전화번호 미확인'}), copy),
+          lead.phone && el('small', {class:'pld-contact-status', text:[phoneKind(lead),phoneStatus(lead),lead.phone_checked_on].filter(Boolean).join(' · ')}),
           el('small', { text:[lead.region, lead.city, lead.industry].filter(Boolean).join(' · ') }),
           lead.address && el('small', { class:'pld-address', text:lead.address }),
           lead.public_body && el('span', { class:'ppl-badge', text:'출자 어려움' }), state && el('span', { class:'ppl-badge' + (due ? ' is-warn' : ''), text:state }),
-          lead.disposition_note && el('small', { text:lead.disposition_note }))),
-      el('div', { class:'pld-fact' }, el('b', { text:levyText(lead) }), el('small', { text:jobText(lead) + (lead.repeat_years ? ` · ${lead.repeat_years}년 이상 공표` : '') })),
+          lead.disposition_note && el('small', { text:lead.disposition_note }), !newCall && !state && !lead.public_body && lead.call_block_reason && el('small', {text:lead.call_block_reason}))),
+      el('div', { class:'pld-fact' },
+        el('div', {class:'pld-metrics'}, metric('의무고용',lead.duty_count), metric('고용산입',lead.disabled_count), metric('미고용',lead.shortage, lead.shortage > 0 ? 'is-short' : '')),
+        el('small', {class:'pld-source',text:sourceLabel(lead)}),
+        el('small', { text:'현재 고용 현황은 통화로 확인' + (lead.repeat_years ? ` · ${lead.repeat_years}년 이상 공표` : '') })),
       el('div', { class:'pld-size', text:countText(lead) }),
       el('div', { class:'pld-act' },
         linked ? button('후보 보기', () => openCompany(linked.id), { class:'ppl-log', 'aria-label':lead.name + ' 후보 보기' })
-          : data.can_write && place !== 'excluded' && button('후보로 등록', () => void openRegister(lead), { kind:'button', class:'ppl-log', 'aria-label':lead.name + ' 후보로 등록' }),
-        ...(!data.can_write || linked?.existing ? [] : linked ? [button('연결 해제', event => void unlink(lead, event.currentTarget), { class:'ppl-log', 'aria-label':lead.name + ' 연결 해제' })] : ['fulfilled','excluded'].includes(place)
+          : data.can_write && newCall && button(ui.quick && dialable(lead) ? '후보 등록 후 전화' : '후보로 등록', () => void openRegister(lead), { kind:'button', class:'ppl-log pld-primary', 'aria-label':lead.name + (ui.quick && dialable(lead) ? ' 후보 등록 후 전화' : ' 후보로 등록') }),
+        ...(!data.can_write || linked?.existing ? [] : linked ? [button('연결 해제', event => void unlink(lead, event.currentTarget), { class:'ppl-log', 'aria-label':lead.name + ' 연결 해제' })] : (['fulfilled','excluded'].includes(place) || due)
           ? [button('다시 볼 곳으로', event => void reopen(lead, event.currentTarget), { class:'ppl-log', 'aria-label':lead.name + ' 다시 볼 곳으로' })]
           : [button('고용 충족', () => openSettle(lead, 'fulfilled'), { class:'ppl-log', 'aria-label':lead.name + ' 고용 충족' }),
             button('제외', () => openSettle(lead, 'excluded'), { class:'ppl-log', 'aria-label':lead.name + ' 제외' })]),
-        !linked && place === 'open' && el('a', { class:'button button-quiet ppl-log', href:phoneSearch(lead), target:'_blank', rel:'noopener noreferrer', text:'번호 찾기', 'aria-label':lead.name + ' 전화번호 찾기 (새 창)' }),
+        data.can_write && newCall && !dialable(lead) && el('a', { class:'button button-quiet ppl-log', href:phoneSearch(lead), target:'_blank', rel:'noopener noreferrer', text:'번호 찾기', 'aria-label':lead.name + ' 전화번호 찾기 (새 창)' }),
         button('자세히', () => openFacts(lead), { class:'ppl-log', 'aria-label':lead.name + ' 자세히' })));
   }
   const facts = (lead, editing = false) => el('dl', { class:'ppl-facts' }, ...leadFacts(lead).filter(([term]) => !editing || !['대표자명','대표자 확인'].includes(term)).flatMap(([term, value]) => [el('dt', { text:term }), el('dd', { text:value })]));
@@ -286,7 +308,38 @@ export function mountLeads(container, state, ui) {
       failure, el('div', { class:'ppl-form-actions' }, el('button', { type:'submit', class:'button', text:'대표자명 저장' })));
     form.addEventListener('input', () => hold(true, false));
     form.addEventListener('change', () => hold(true, false));
-    openDialog(lead.name, form, facts(lead, true));
+    openDialog(lead.name, form, Object.hasOwn(lead, 'phone_status') && button('전화번호·확인 정보 수정', () => {
+      if (form.querySelector('[name=representative_name]').value.trim() !== (lead.representative_name || '') || status.value !== lead.representative_status) {
+        if (!window.confirm('저장하지 않은 대표자명 변경을 취소하고 전화번호를 수정할까요?')) return;
+      }
+      hold(false, false); closeDialog(true); openPhone(lead);
+    }, {class:'ppl-log'}), facts(lead, true));
+  }
+  function openPhone(lead) {
+    const number = input({name:'lead_phone',type:'tel',maxlength:100,value:lead.phone || ''});
+    const kind = select('phone_kind',Object.entries(PHONE_KIND),lead.phone_kind || 'unknown');
+    const status = select('phone_status',Object.entries(REPRESENTATIVE_STATUS),lead.phone_status || 'unknown');
+    const checked = input({name:'phone_checked_on',type:'date',value:lead.phone_checked_on || '',max:data.today});
+    const source = input({name:'phone_source',maxlength:300,value:lead.phone_source || '',placeholder:'예: 회사 홈페이지 / 인사팀 직접 확인'});
+    const failure = alertLine();
+    const form = el('form',{class:'ppl-form',onsubmit:event => {
+      event.preventDefault();
+      const value = number.value.trim();
+      if (!value) { kind.value='unknown'; status.value='unknown'; checked.value=''; source.value=''; }
+      if (value && status.value === 'unknown') status.value = 'review';
+      if (value && ['confirmed','public'].includes(status.value) && (!checked.value || !source.value.trim())) {
+        failure.textContent=status.value === 'confirmed' ? '직접 확인은 확인일과 근거를 입력해 주세요.' : '공개자료 확인은 조사일과 출처를 입력해 주세요.'; failure.hidden=false; return;
+      }
+      void send(form,failure,()=>rpc('erp_sales_parent_lead_set_phone',{
+        p_id:lead.id,p_phone:value,p_status:status.value,p_kind:kind.value,p_checked_on:checked.value || null,p_source:source.value.trim(),
+        p_expected_phone:lead.phone || '',p_expected_status:lead.phone_status,p_expected_kind:lead.phone_kind,p_expected_checked_on:lead.phone_checked_on || null,p_expected_source:lead.phone_source || ''
+      }),()=>toast(lead.name+' · 전화번호 및 확인 정보를 저장했습니다'));
+    }}, field('전화번호',number,true), field('번호 종류',kind),field('번호 확인',status),field('확인일',checked),field('확인 근거',source,true),
+        el('p',{class:'ppl-hint is-wide',text:'발굴 명단의 조사 번호를 수정합니다. 이미 연결된 후보의 연락처와 실제 통화 상대는 별도로 관리합니다.'}),failure,
+        el('div',{class:'ppl-form-actions'},el('button',{type:'submit',class:'button',text:'전화번호 저장'})));
+    number.addEventListener('input',()=>{if(number.value.trim()!==(lead.phone||'')){status.value=number.value.trim()?'review':'unknown'; checked.value=''; source.value='';kind.value='unknown';}});
+    form.addEventListener('input',()=>hold(true,false));form.addEventListener('change',()=>hold(true,false));
+    openDialog(lead.name+' · 전화번호 수정',form);
   }
   // 저장이 끝날 때까지 창과 입력을 그대로 두고, 닫거나 다른 화면으로 넘어가지 못하게 한다.
   async function send(body, failure, work, done) {
@@ -320,7 +373,7 @@ export function mountLeads(container, state, ui) {
     if (!body.isConnected) return;
     const id = crypto.randomUUID();
     const failure = alertLine();
-    const phone = ui.quick && input({ name:'phone', type:'tel', maxlength:100, autocomplete:'off', placeholder:'알고 있으면 적어 주세요', value:lead.phone || '' });
+    const phone = ui.quick && input({ name:'phone', type:'tel', maxlength:100, autocomplete:'off', placeholder:'알고 있으면 적어 주세요', value:dialable(lead) ? lead.phone : '' });
     if (phone) phone.addEventListener('input', () => hold(true, false));
     const list = ui.quick ? '전화 돌리기' : '우편 후속';
     // 등록이 먼저다. 번호 저장이 실패해도 등록은 남기고 적은 번호를 알려 준다.
@@ -335,37 +388,40 @@ export function mountLeads(container, state, ui) {
         return { row, lost:'' };
       } catch { return { row, lost:number }; }
     };
-    const go = link => send(body, failure, () => register(link), ({ row, lost }) => {
+    const go = (link, call = false) => send(body, failure, () => register(link), ({ row, lost }) => {
       // 저장하지 못한 번호는 후보의 번호 칸에 남겨 둔다.
       if (lost) ui.keepPhone(row.id, lost);
       toast((link ? `${row.name} 후보에 연결했습니다` : `${row.name} · ${list}에 등록했습니다`) + (lost ? ` · 번호 ${lost}는 저장하지 않았으니 후보에서 확인해 주세요` : ''),
         button('후보 보기', () => openCompany(row.id), { kind:'ppl-link' }));
+      if (call && !lost) void openCompany(row.id, {call:true});
     });
     body.replaceChildren(facts(lead),
       similar.length ? el('section', { class:'pld-similar' }, el('h4', { text:'이름이 비슷한 후보가 있습니다' }),
         el('ul', { class:'ppl-list' }, ...similar.map(item => el('li', {}, el('span', { text:[item.name, STATUS[item.status], item.employee_count != null && people(item.employee_count)].filter(Boolean).join(' · ') }),
-          button('이 후보에 연결', () => void go(item.id), { class:'ppl-log', 'aria-label':item.name + ' 후보에 연결' }))))) : '',
+          button('이 후보에 연결', () => void go(item.id), { class:'ppl-log', 'aria-label':item.name + ' 후보에 연결' }),
+          ui.quick && item.status === 'active' && button('연결 후 전화', () => void go(item.id,true), {class:'ppl-log','aria-label':item.name + ' 연결 후 전화'}))))) : '',
       phone ? el('div', { class:'ppl-form' }, field('대표 전화번호 (선택)', phone, true),
-        el('a', { class:'ppl-link is-wide', href:phoneSearch(lead), target:'_blank', rel:'noopener noreferrer', text:'번호 찾기 (새 창)' })) : '',
+        !dialable(lead) && el('a', { class:'ppl-link is-wide', href:phoneSearch(lead), target:'_blank', rel:'noopener noreferrer', text:'번호 찾기 (새 창)' })) : '',
       el('p', { class:'ppl-hint', text:`등록하면 후보 관리의 ${list}에 보입니다. 지금 고용 현황은 전화로 확인해 주세요.` + (similar.length ? ' 이름이 같은 후보가 있으면 새 후보 이름 뒤에 지역을 붙입니다.' : '') }), failure,
-      el('div', { class:'ppl-form-actions' }, button(similar.length ? '다른 회사로 새로 등록' : '후보로 등록', () => void go(null), { kind:'button' })));
+      el('div', { class:'ppl-form-actions' }, button(similar.length ? '다른 회사로 새로 등록' : '후보로 등록', () => void go(null), { class:'ppl-log' }),
+        ui.quick && button(similar.length ? '새로 등록 후 전화' : '등록 후 전화', () => void go(null,true), {kind:'button'})));
     body.querySelector('.ppl-form-actions .button').focus();
   }
 
   function openSettle(lead, kind) {
     const full = kind === 'fulfilled';
-    const note = input({ name:'note', maxlength:300, required:!full, placeholder:full ? '예: 총무팀 통화, 의무 5명·고용 7명' : '예: 공공기관이라 출자 불가' });
+    const note = input({ name:'note', maxlength:300, required:true, placeholder:full ? '예: 12/28 총무팀 확인, 의무 5명·고용산입 7명' : '예: 공공기관이라 출자 불가' });
     const recheck = full && recheckField({ el, input, field, button }, data.today);
     const failure = alertLine();
     const form = el('form', { class:'ppl-form', onsubmit:event => {
       event.preventDefault();
-      if (!full && !note.value.trim()) { note.setCustomValidity('사유를 입력해 주세요.'); note.reportValidity(); return; }
+      if (!note.value.trim()) { note.setCustomValidity(full ? '확인 근거를 입력해 주세요.' : '사유를 입력해 주세요.'); note.reportValidity(); return; }
       void send(form, failure, () => rpc('erp_sales_parent_lead_settle', { p_id:lead.id, p_kind:kind, p_note:note.value.trim(), p_recheck:full && recheck.date.value || null }),
         () => toast(`${lead.name} · ${full ? '고용 충족으로 정리했습니다' : '제외했습니다'}`, button('되돌리기', event => void reopen(lead, event.currentTarget), { kind:'ppl-link' })));
-    } }, el('p', { class:'ppl-hint is-wide', text:full ? '의무 고용을 채운 회사는 목록에서 빠지고, 재확인일이 되면 다시 올라옵니다.' : '제외한 회사는 제외 목록에 남고 언제든 되돌릴 수 있습니다.' }),
+    } }, el('p', { class:'ppl-hint is-wide', text:full ? '실제 전화로 확인했다면 후보 등록 후 전화 화면에서 통화 기록을 남기세요. 직접 확인 근거를 적으면 목록에서 빠지고 재확인일에 다시 올라옵니다.' : '제외한 회사는 제외 목록에 남고 언제든 되돌릴 수 있습니다.' }),
     !full && el('div', { class:'ppl-quick is-wide' }, ...['공공기관·학교·병원','다른 표준사업장 참여','거리가 멂','직원 수 부족'].map(text =>
       button(text, () => { note.value = text; note.setCustomValidity(''); hold(true, false); }, { class:'ppl-log' }))),
-    field(full ? '확인 내용 (선택)' : '제외 사유', note, true), full && recheck.node, failure,
+    field(full ? '확인 내용 (일자·부서·인원)' : '제외 사유', note, true), full && recheck.node, failure,
     el('div', { class:'ppl-form-actions' }, el('button', { type:'submit', class:'button', text:full ? '고용 충족으로 정리' : '제외' })));
     form.addEventListener('input', () => { note.setCustomValidity(''); hold(true, false); });
     openDialog(`${lead.name} · ${full ? '고용 충족' : '제외'}`, form);

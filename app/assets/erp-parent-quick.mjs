@@ -11,15 +11,16 @@ export const callOnly = item => item.calls?.count > 0 && !item.engaged_count;
 // 오늘 이어서 걸 곳: 번호가 있고 아직 안 한 곳, 지난날 부재중, 다시 전화할 날이 된 곳.
 // 대표번호가 없어도 이미 통화했거나 약속한 날이 된 곳은 다른 번호로 걸 수 있으므로 남긴다.
 export function needsCall(item, today) {
-  if (item.status !== 'active' || calledToday(item)) return false;
+  if (item.status !== 'active' || item.employment_status === 'fulfilled' || calledToday(item)) return false;
   const last = item.calls?.last?.result;
+  if (ENDED.includes(last) && !(last === 'wrong_number' && item.next_action === '다시 전화' && item.next_action_on && telNumber(item.phone))) return false;
   if (item.next_action_on) return item.next_action_on <= today;
   return last ? last === 'absent' : Boolean(telNumber(item.phone));
 }
 
 export function callRank(item, today) {
   const last = item.calls?.last?.result;
-  if (ENDED.includes(last)) return last === 'refused' ? 4 : 5;
+  if (ENDED.includes(last) && !needsCall(item, today)) return last === 'refused' ? 4 : 5;
   if (!needsCall(item, today)) return 3;
   return item.next_action_on ? 0 : last ? 2 : 1;
 }
@@ -46,13 +47,29 @@ export function rosterFacts(memo = '') {
 
 const NUMBER = /\+?\d{1,3}\)?[-). ]*\d{3,4}[-. ]*\d{4}|1\d{3}[-. ]?\d{4}/g;
 // 적힌 글에서 첫 번호만 읽는다. 내선은 걸지 않는다.
-export function telNumber(phone) {
-  return (phone?.match(NUMBER)?.[0] || '').replace(/[^\d+]/g,'');
+export function telNumber(phone, kind) {
+  return phoneParts(phone, kind).find(part => part.tel)?.tel || '';
 }
 
 // 번호가 둘 이상이면 번호마다 따로 걸 수 있게 나눈다. 하나뿐이면 적힌 글을 그대로 둔다.
-export function phoneParts(phone) {
-  if ((phone?.match(NUMBER) || []).length < 2) return [{ text:phone || '', tel:telNumber(phone) }];
+export function phoneParts(phone, kind = 'unknown') {
+  const labelKind = label => /(?:팩스|fax|facsimile)/i.test(label) ? 'fax' : /(?:내선|ext\.?|extension)/i.test(label) ? 'extension'
+    : /직통|direct/i.test(label) ? 'direct' : /부서|인사|총무|경영지원/i.test(label) ? 'department'
+      : /사업장|공장|지점|site/i.test(label) ? 'site' : /대표|본사|교환|tel/i.test(label) ? 'main' : '';
+  const part = piece => {
+    const text = piece.trim();
+    const match = [...text.matchAll(NUMBER)][0];
+    if (!match) return { text, tel:'', kind:labelKind(text) || kind };
+    const before = text.slice(0, match?.index ?? 0);
+    const after = match && text.slice(match.index + match[0].length);
+    // 번호 뒤 '내선 1234'는 본번호만 걸며 팩스 표기와 내선만 적힌 전화는 링크를 만들지 않는다.
+    const suffix = after && !labelKind(after)?.startsWith('extension') ? labelKind(after) : '';
+    const prefix = labelKind(before);
+    const classified = kind === 'fax' || prefix === 'fax' || suffix === 'fax' ? 'fax' : prefix || suffix || kind;
+    const tel = match && !['fax','extension'].includes(classified) ? match[0].replace(/[^\d+]/g,'') : '';
+    return { text, tel, kind:classified };
+  };
+  if ((phone?.match(NUMBER) || []).length < 2) return [part(phone || '')];
   return phone.split(/[/,;|·\n]/).flatMap(piece => {
     // 번호 앞의 여는 괄호와 ‘팩스’ 같은 말은 뒤 번호에 붙인다. 닫힌 괄호나 내선까지는 앞 번호에 남긴다.
     const found = [...piece.matchAll(NUMBER)];
@@ -61,7 +78,7 @@ export function phoneParts(phone) {
       return end + piece.slice(end, next.index).match(/^.*[\d)]|^/)[0].length;
     });
     return [0, ...cuts].map((from, i) => piece.slice(from, cuts[i]));
-  }).map(piece => ({ text:piece.trim(), tel:telNumber(piece) })).filter(part => part.text);
+  }).map(part).filter(part => part.text);
 }
 
 export function callStatus(item, dateText, kstDay) {
@@ -99,27 +116,41 @@ function phoneForm(item, { el, button, errorText, savePhone, reload, drafts }) {
   } }, control, save, alert, retry);
 }
 
+// 동일한 번호 표시·복사 규칙을 후보 및 발굴 원본에서 공유한다. 팩스 및 내선은 번호 그대로 표시하되 발신·복사 대상에서 뺀다.
+export const PHONE_KINDS = Object.freeze({ unknown:'', main:'대표전화', site:'사업장', department:'부서', direct:'직통', fax:'팩스', extension:'내선' });
+export function phoneLinks(phone, { el, button, kind = 'unknown', callable = true, showKind = false }) {
+  const parts = phoneParts(phone, kind);
+  const phones = parts.map(({ text, tel, kind }) => {
+    const label = PHONE_KINDS[kind];
+    const shown = text || '전화번호 없음';
+    const display = showKind && label && !shown.includes(label) ? shown + ' · ' + label : shown;
+    return callable && tel
+      ? el('a', { class:'ppl-phone', href:'tel:' + tel, text:display, 'aria-label':'전화 걸기 ' + shown + (label ? ' · ' + label : '') })
+      : el('strong', { class:'ppl-phone', text:display });
+  });
+  const valid = parts.filter(part => part.tel).map(part => /^[+\d() .-]+$/.test(part.text) ? part.text : part.tel);
+  const copy = callable && valid.length ? button('복사', async () => {
+    try { await navigator.clipboard.writeText(valid.join('\n')); copy.textContent = '복사됨'; }
+    catch { copy.textContent = '복사 실패'; }
+    setTimeout(() => { copy.textContent = '복사'; }, 2000);
+  }, { class:'ppl-log', 'aria-live':'polite', 'aria-label':'전화번호 복사' }) : null;
+  return { numbers:phones.length > 1 ? el('div', { class:'ppl-phones' }, ...phones) : phones[0], copy, hasDialable:valid.length > 0 };
+}
+
 export function contactLine(item, ui) {
   const { el, button, sizeLabel, canWrite, script } = ui;
   const { person, address } = rosterFacts(item.memo);
-  const phones = phoneParts(item.phone).map(({ text, tel }) => tel
-    ? el('a', { class:'ppl-phone', href:'tel:' + tel, text, 'aria-label':'전화 걸기 ' + text })
-    : el('strong', { class:'ppl-phone', text:text || '전화번호 없음' }));
-  const copy = button('복사', async () => {
-    try { await navigator.clipboard.writeText(item.phone); copy.textContent = '복사됨'; }
-    catch { copy.textContent = '복사 실패'; }
-    setTimeout(() => { copy.textContent = '복사'; }, 2000);
-  }, { class:'ppl-log', 'aria-live':'polite', 'aria-label':'전화번호 복사' });
-  const who = item.counterpart ? '담당 ' + item.counterpart : person ? `대표 ${person} (명단)` : '담당자 모름';
+  const { numbers, copy } = phoneLinks(item.phone, { el, button, kind:ui.phoneKind, callable:ui.callable !== false, showKind:true });
+  const who = item.counterpart ? '통화 담당 ' + item.counterpart : '통화 담당자 미확인';
   return el('section', { class:'ppl-reach', 'aria-label':'연락처' },
     el('div', { class:'ppl-reach-number' },
-      phones.length > 1 ? el('div', { class:'ppl-phones' }, ...phones) : phones[0],
+      numbers,
       item.phone ? copy : canWrite && phoneForm(item, ui),
       button('스크립트 보기', script, { class:'ppl-log ppl-script-open' })),
-    el('details', {}, el('summary', {}, el('span', { text:who + ' · ' + sizeLabel(item) }), el('small', { text:'주소·번호' })),
-      el('dl', { class:'ppl-facts' }, ...[['대표(명단)', person], ['주소', address], ['실무 담당', item.owner], ['소개자', item.referrer]]
+    el('details', {}, el('summary', {}, el('span', { text:[who, person && '대표(명단) ' + person, sizeLabel(item)].filter(Boolean).join(' · ') }), el('small', { text:'주소·번호' })),
+      el('dl', { class:'ppl-facts' }, ...[['대표(명단 · 통화 상대 아님)', person], ['주소', address], ['태장 영업 담당', item.owner], ['소개자', item.referrer]]
         .filter(([, value]) => value).flatMap(([term, value]) => [el('dt', { text:term }), el('dd', { text:value })])),
-      item.phone && canWrite && phoneForm(item, ui)));
+      item.phone && canWrite && phoneForm(item, ui)), ui.callBlocked && el('p', { class:'ppl-hint', text:ui.callBlocked }));
 }
 
 // 저장 전에는 결과·방법 버튼을, 저장 뒤에는 다음 회사와 메모 더하기를 보여 준다.
@@ -188,7 +219,7 @@ export function recordBox(item, draft, { cold, saved, next }, ui) {
     return box;
   }
 
-  const contact = el('input', { name:'quick-contact', maxlength:300, autocomplete:'off', placeholder:'담당자 이름 · 직통번호 (알게 되면)', 'aria-label':'담당자 이름과 직통번호' });
+  const contact = el('input', { name:'quick-contact', maxlength:300, autocomplete:'off', placeholder:'실제 통화 상대 · 부서 · 직통번호 (알게 되면)', 'aria-label':'담당자 이름과 직통번호' });
   contact.value = draft.counterpart;
   contact.addEventListener('input', () => { draft.counterpart = contact.value; draft.edited = true; });
   const on = el('input', { type:'date', name:'quick-on', min:ui.today, 'aria-label':'다시 전화할 날짜' });

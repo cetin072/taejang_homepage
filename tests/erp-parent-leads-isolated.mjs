@@ -1,7 +1,7 @@
 // 발굴 명단의 DB 계약. 합성 자료만 쓰는 격리 PostgreSQL에서 실행한다.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { LEAD_REPRESENTATIVE_MIGRATION } from './helpers/erp-parent-pipeline-db.mjs';
+import { LEAD_REPRESENTATIVE_MIGRATION, LEAD_CALL_QUALITY_MIGRATION } from './helpers/erp-parent-pipeline-db.mjs';
 import { randomUUID as uuid } from 'node:crypto';
 import { nameKey } from '../app/assets/erp-parent-leads.mjs';
 import { createCompensationDatabase, OPS, LEAD, WORKER } from './helpers/erp-parent-compensation-db.mjs';
@@ -20,7 +20,7 @@ try {
     alter table public.profiles add column position_id uuid references public.positions(id);`);
   // 기존 조사 원문을 보존하고, 명확한 연구 태그의 이름만 독립 칸으로 이관한다.
   const research = [
-    {name:'가상 이관 A',region:'경남',source:'2026.12.28 공개자료 조사 | 대표/기관장: 가상대표 (홈페이지 확인) | 전화: 055-000-0011',phone:'055-000-0011'},
+    {name:'가상 이관 A',region:'경남',employee_count:400,duty_count:12,disabled_count:2,public_body:true,source:'고용노동부 2026.12.18 공표(2025.12 기준) | 2026.12.28 공개자료 조사 | 대표/기관장: 가상대표 (홈페이지 확인) | 전화: 확인 필요',phone:'055-000-0011'},
     {name:'가상 이관 B',region:'경남',source:'2026.12.28 공개자료 조사 | 대표/기관장: 가상기관장 (기관장 확인 필요)'},
     {name:'가상 이관 C',region:'경남',source:'2026.12.28 공개자료 조사 | 대표/기관장 미확인'},
     {name:'가상 이관 D',region:'경남',source:'다른 자료 | 대표/기관장: 가상과거 (과거 자료)'}
@@ -32,6 +32,31 @@ try {
   const migrated = await db.query('select name,representative_name,representative_status from private.erp_parent_leads order by name');
   assert.deepEqual(migrated.map(r => [r.representative_name,r.representative_status]),[['가상대표','public'],['가상기관장','review'],['','unknown'],['','unknown']]);
   assert.equal((await list({ search:'가상대표' })).total, 1);
+  await db.raw(readFileSync(LEAD_CALL_QUALITY_MIGRATION, 'utf8'));
+  assert.deepEqual(await db.query('select id,source,phone from private.erp_parent_leads order by id'),snapshot);
+  const migratedQuality = (await list({search:'가상이관A'})).items[0];
+  assert.deepEqual([migratedQuality.employment_basis_period,migratedQuality.publication_date,migratedQuality.phone_status,migratedQuality.phone_kind,migratedQuality.phone_checked_on,migratedQuality.call_eligible],
+    ['2025-12','2026-12-18','review','unknown','2026-12-28',false], '민간 공표 표식의 출자곤란 기관도 민간 기준일만 이관한다');
+  assert.match(migratedQuality.phone_source,/전화: 확인 필요/);
+  const oldPhoneParams = {p_id:migratedQuality.id,p_expected_phone:migratedQuality.phone,p_expected_status:migratedQuality.phone_status,p_expected_kind:migratedQuality.phone_kind,
+    p_expected_checked_on:migratedQuality.phone_checked_on,p_expected_source:migratedQuality.phone_source};
+  const savePhoneParams = {...oldPhoneParams,p_phone:'055-000-0012',p_status:'confirmed',p_kind:'department',p_checked_on:db.today,p_source:'가상 인사팀 직접 통화'};
+  await rejects(db.rpc('erp_sales_parent_lead_set_phone',{...savePhoneParams,p_checked_on:null}), 'ERP_INVALID_INPUT');
+  await rejects(db.rpc('erp_sales_parent_lead_set_phone',{...savePhoneParams,p_source:''}), 'ERP_INVALID_INPUT');
+  await rejects(db.rpc('erp_sales_parent_lead_set_phone',savePhoneParams,lead), 'ERP_FORBIDDEN');
+  assert.equal((await db.rpc('erp_sales_parent_lead_set_phone',savePhoneParams)).phone_kind,'department');
+  await rejects(db.rpc('erp_sales_parent_lead_set_phone',savePhoneParams),'ERP_REVISION_CONFLICT');
+  await load([{name:'가상 이관 A',region:'경남',industry:'가상'}]);
+  const preserved = (await list({search:'가상이관A'})).items[0];
+  assert.deepEqual([preserved.phone_status,preserved.phone_kind,preserved.phone_source,preserved.publication_date],['confirmed','department','가상 인사팀 직접 통화','2026-12-18']);
+  await load([{name:'가상 이관 A',region:'경남',phone:'055-000-0013',duty_count:13}]);
+  const changed = (await list({search:'가상이관A'})).items[0];
+  assert.deepEqual([changed.phone_status,changed.phone_kind,changed.phone_checked_on,changed.phone_source,changed.publication_date],['review','unknown',null,'',null]);
+  await load([{name:'가상 이관 A',region:'경남',phone:''}]);
+  assert.equal((await list({search:'가상이관A'})).items[0].phone_status,'unknown');
+  // 신규 정확 표식도 구조화되며, 없는 공표값·지금 시점의 인원은 채우지 않는다.
+  await load([{name:'가상 신규 공표',region:'경남',employee_count:500,duty_count:15,disabled_count:5,source:'고용노동부 2026.12.18 공표(2025.12 기준)'},{name:'가상 신규 미상',region:'경남',employee_count:500,duty_count:15,source:'고용노동부 2026.12.18 공표(2025.12 기준)'}]);
+  assert.deepEqual((await list({search:'가상신규'})).items.map(i=>i.publication_date).sort(),['2026-12-18',null]);
   await db.raw('delete from private.erp_parent_leads');
   const old = uuid();
   await db.rpc('erp_sales_parent_save', { p_id:old, p_revision:0, p_data:{ name:'㈜가상 기존', memo:'원래 메모' } });
@@ -129,10 +154,13 @@ try {
   await register(kept.id, { p_link:old });
   // 후보가 고용 충족이면 명단에서도 순위를 빼고, 기존 모회사는 따로 알린다.
   const p_state = (id, p_revision, more) => db.rpc('erp_sales_parent_save', { p_id:id, p_revision, p_data:{ name:'가상쌍둥이 (부산 남구)', ...more } });
-  const full = await p_state(third.id, third.revision, { employment_status:'fulfilled' });
+  assert.equal((await list({search:'가상쌍둥이',place:'linked'})).items.find(i=>i.linked?.id===third.id).call_block_reason,'기존 후보');
+  const held = await p_state(third.id,third.revision,{status:'hold',status_note:'가상 보류 사유'});
+  assert.equal((await list({search:'가상쌍둥이',place:'linked'})).items.find(i=>i.linked?.id===third.id).call_block_reason,'보류');
+  const full = await p_state(third.id, held.revision, { employment_status:'fulfilled' });
   assert.deepEqual((await list({ search:'가상쌍둥이', place:'fulfilled' })).items.map(i => i.grade), [0]);
   await p_state(third.id, full.revision, { status:'closed', status_note:'기존 모회사' });
-  assert.deepEqual((await list({ search:'가상쌍둥이', place:'linked' })).items.map(i => [i.grade, i.linked.existing]), [[0, true]]);
+  assert.deepEqual((await list({ search:'가상쌍둥이', place:'linked' })).items.map(i => [i.grade, i.linked.existing,i.call_eligible,i.call_block_reason]), [[0, true,false,'기존 모회사']]);
   const made0 = (await db.query('select count(*)::int n from private.erp_parent_prospects'))[0].n;
 
   // 후보로 등록. 같은 요청은 한 번만 만들고, 고용 상태는 단정하지 않는다.
@@ -165,6 +193,7 @@ try {
   assert.deepEqual((await list({ search:'가상부산' })).places, { open:0, linked:0, fulfilled:1, excluded:0, all:1 });
   await db.raw(`update private.erp_parent_leads set recheck_on='${db.today}' where id='${busan.id}'`);
   assert.equal((await list({ search:'가상부산' })).items[0].place, 'open');
+  assert.deepEqual([(await list({search:'가상부산'})).items[0].call_eligible,(await list({search:'가상부산'})).items[0].call_block_reason],[false,'고용 재확인']);
   await rejects(settle(seoul.id, 'excluded', ' '), 'ERP_PARENT_REASON_REQUIRED');
   await settle(seoul.id, 'excluded', '너무 멂');
   await rejects(register(seoul.id), 'ERP_PARENT_LEAD_EXCLUDED');
@@ -185,6 +214,7 @@ try {
     const seen = await list({}, lead);
     assert.deepEqual([seen.can_write, seen.can_import], [level === 'record', false], level);
     await rejects(load([rows[0]], lead), 'ERP_FORBIDDEN');
+    await rejects(db.rpc('erp_sales_parent_lead_set_phone',savePhoneParams,lead),'ERP_FORBIDDEN');
     // 납부 기록은 기록 권한부터 보인다. 보기만 하는 사람에게는 금액·출처·순위·정렬·거르기 어디에도 드러나지 않는다.
     const paid = (await list({ place:'all', search:'가상경남소' }, lead)).items[0];
     const marks = (await db.rpc('erp_sales_parent_list', {}, lead)).leads[p_prospect_id];
@@ -195,7 +225,7 @@ try {
       // 납부 업체만 다르게 비어 있으면 그것이 곧 표시가 된다.
       assert.equal((await list({ place:'all', search:'가상부산' }, lead)).total, 0, '주소가 빈 줄은 보이지 않는다');
       const every = [...(await list({ place:'all' }, lead)).items, ...Object.values((await db.rpc('erp_sales_parent_list', {}, lead)).leads)];
-      assert.deepEqual([...new Set(every.map(i => JSON.stringify([i.source, i.employee_basis, i.levy_paid])))], ['["",null,null]']);
+      assert.deepEqual([...new Set(every.map(i => JSON.stringify([i.source, i.employee_basis, i.levy_paid,i.publication_date,i.employment_basis_period,i.phone_source])))], ['["",null,null,null,null,""]']);
       assert.deepEqual([...new Set((await db.query("select info_source from private.erp_parent_prospects where info_source like '발굴%'")).map(r => r.info_source))], ['발굴 명단']);
       for (const name of ['erp_sales_parent_leads','erp_sales_parent_list']) assert.doesNotMatch(JSON.stringify(await db.rpc(name, name.endsWith('leads') ? { p_filter:{ place:'all' } } : {}, lead)), /가상 납부|가상 갱신|300000000/, name);
       await rejects(settle(seoul.id, 'excluded', '사유', null, lead), 'ERP_FORBIDDEN');
@@ -206,6 +236,22 @@ try {
   await rejects(list({}, { actor:WORKER }), 'ERP_FORBIDDEN');
   await assert.rejects(list({}, { actor:'', role:'anon' }), /permission denied/);
   await assert.rejects(db.as(OPS, 'authenticated', 'select * from private.erp_parent_leads'), /permission denied/);
+
+  // 통화로 확인한 실제 고용 충족 상태는 원자 저장되고, 재전송은 중복 통화를 만들지 않는다.
+  const fulfillCandidate=uuid(), fulfillRequest=uuid();
+  const contactCandidate=await db.rpc('erp_sales_parent_save',{p_id:fulfillCandidate,p_revision:0,p_data:{name:'가상 충족 전화 후보',phone:'055-000-0014',memo:'원본 메모'}});
+  const fulfillPayload={p_id:fulfillRequest,p_prospect_id:fulfillCandidate,p_revision:contactCandidate.revision,p_data:{counterpart:'가상 인사팀',verified_on:db.today,duty_count:5,disabled_count:5,recheck_on:db.today,note:'가상 통화'}};
+  const fulfillment=()=>db.rpc('erp_sales_parent_quick_fulfilled',fulfillPayload);
+  await rejects(db.rpc('erp_sales_parent_quick_fulfilled',{...fulfillPayload,p_data:{...fulfillPayload.p_data,disabled_count:4}}),'ERP_INVALID_INPUT');
+  await rejects(db.rpc('erp_sales_parent_quick_fulfilled',{...fulfillPayload,p_revision:contactCandidate.revision+1}),'ERP_REVISION_CONFLICT');
+  assert.equal((await db.query('select count(*)::int n from private.erp_parent_quick_records where prospect_id=$1',[fulfillCandidate]))[0].n,0);
+  const fulfilledCall=await fulfillment();
+  assert.deepEqual([fulfilledCall.status,fulfilledCall.employment_status,fulfilledCall.counterpart,fulfilledCall.phone,fulfilledCall.memo,fulfilledCall.verified_on],['hold','fulfilled','가상 인사팀','055-000-0014','원본 메모',db.today]);
+  assert.equal((await fulfillment()).revision,fulfilledCall.revision);
+  assert.equal((await db.query('select count(*)::int n from private.erp_parent_quick_records where prospect_id=$1',[fulfillCandidate]))[0].n,1);
+  await rejects(db.rpc('erp_sales_parent_quick_fulfilled',{...fulfillPayload,p_data:{...fulfillPayload.p_data,note:'다른 요청'}}),'ERP_REQUEST_REUSE');
+  await rejects(db.rpc('erp_sales_parent_quick_fulfilled',{...fulfillPayload,p_id:uuid(),p_revision:fulfilledCall.revision}),'ERP_INVALID_INPUT');
+  await assert.rejects(db.rpc('erp_sales_parent_quick_fulfilled',fulfillPayload,{actor:'',role:'anon'}),/permission denied/);
 
   // 실제 규모에서도 목록이 바로 나온다.
   for (let i = 0; i < 6; i++) await load(Array.from({ length:500 }, (_, n) => ({ name:`가상대량${i}-${n}`, region:'부산', city:'북구', employee_count:80 + n })));
