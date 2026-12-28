@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261228-equity-drafts', date:'2026-12-28', title:'기기 간 주주·지분 계획 이어쓰기', roles:['operations_manager'],
+    summary:'PC와 휴대폰에서 같은 계정으로 미확정 배분안을 이어서 수정할 수 있습니다. 다른 기기에서 먼저 저장한 계획은 덮어쓰지 않습니다.',
+    menu:'strategy.equity', menuLabel:'주주·지분 관리', action:'수정 후 ERP 저장을 누르고 다른 기기에서 메뉴를 다시 여세요. 저장과 확정은 별개입니다.'
+  },
+  {
     key:'20261228-strategy-equity', date:'2026-12-28', title:'주주·지분 관리 메뉴 이동', roles:['operations_manager'],
     summary:'월간 용역 서류에 있던 주주·정원 계산을 전략·경영관리로 옮겼습니다. 기존 계산안은 같은 브라우저에서 이어서 볼 수 있습니다.',
     menu:'strategy.equity', menuLabel:'주주·지분 관리', action:'월을 선택하고 배정 인원과 지분안을 확인하세요.'

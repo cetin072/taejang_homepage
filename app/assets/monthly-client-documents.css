@@ -396,3 +396,7 @@
   .parent-cap .pc-option{padding:10px}.parent-cap .pc-option strong{font-size:19px}.parent-cap .pc-chip{white-space:normal}
   .parent-cap .pc-road b{font-size:16px}
 }
+
+.parent-cap .pc-sync{display:flex;align-items:center;justify-content:flex-end;gap:12px;margin:0 0 8px}
+.parent-cap .pc-sync small{overflow-wrap:anywhere;line-height:1.45}
+.parent-cap .pc-sync button{flex:none;min-height:42px}

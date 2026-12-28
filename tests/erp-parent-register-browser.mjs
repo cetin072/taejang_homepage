@@ -8,7 +8,7 @@ import { chromium } from 'playwright';
 import { PDFDocument } from 'pdf-lib';
 import JSZip from '../app/assets/vendor/jszip-3.10.1.min.js';
 import { prepareMonthlyPdf } from '../scripts/build-monthly-pdf.mjs';
-import { createParentDatabase, OPS } from './helpers/erp-parent-pipeline-db.mjs';
+import { createParentDatabase, OPS, LEAD } from './helpers/erp-parent-pipeline-db.mjs';
 import { startParentServer } from './helpers/erp-parent-browser-server.mjs';
 
 await prepareMonthlyPdf(process.cwd());
@@ -16,6 +16,16 @@ const shots = path.resolve(process.env.PPR_SHOTS || 'admin-ui-qa-artifacts/erp-p
 await mkdir(shots, { recursive:true });
 const db = await createParentDatabase();
 await db.raw(await readFile('supabase/migrations/20261226030000_monthly_document_reconciliation.sql', 'utf8'));
+await db.raw(await readFile('supabase/migrations/20261228025500_parent_capacity_drafts.sql','utf8'));
+const draftGet = 'monthly_client_documents_equity_get';
+const draftSave = 'monthly_client_documents_equity_save';
+const emptyPlan = {added:[],changes:{},settings:{}};
+assert.equal((await db.rpc(draftGet)).revision,0);
+await assert.rejects(db.rpc(draftGet,{}, {actor:LEAD}), /FORBIDDEN/);
+await assert.rejects(db.as(OPS,'authenticated','select * from public.parent_capacity_drafts'), /permission denied/);
+assert.equal((await db.rpc(draftSave,{p_expected_revision:0,p_doc:emptyPlan})).revision,1);
+assert.equal((await db.rpc(draftSave,{p_expected_revision:0,p_doc:{...emptyPlan,settings:{margin:4}}})).conflict,true);
+assert.deepEqual((await db.rpc(draftGet)).doc,emptyPlan);
 const today = new Date().toLocaleDateString('en-CA', { timeZone:'Asia/Seoul' });
 const month = offset => { const d = new Date(`${today.slice(0, 7)}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + offset); return d.toISOString().slice(0, 7); };
 const [y, m] = [0, 1].map(o => month(o)).map(k => k.split('-').map(Number)).map(([a, b]) => ({ p_year:a, p_month:b }));
@@ -200,7 +210,13 @@ try {
     await cap.getByRole('tab', { name:'지분' }).click();
     await cap.locator('[data-act=apply]').click();
   };
-  const savedRegister = () => page.evaluate(key => JSON.parse(localStorage.getItem('taejang.parent-capacity.v1')).changes[key]?.register, month(2));
+  const savedRegister = async () => {
+    const save = cap.getByRole('button',{name:'ERP 저장'});
+    if(await save.isEnabled()) await save.click();
+    await cap.getByText(/내 ERP에 저장됨/).waitFor();
+    const latest = await db.rpc('monthly_client_documents_equity_get');
+    return latest.doc.changes[month(2)]?.register;
+  };
   await addCandidate('가상 후보 갑', 12);
   await cap.locator(`[data-month="${month(2)}"]`).click();
   await cap.locator('.pc-top [data-open=settings]').click();
