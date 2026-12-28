@@ -67,7 +67,7 @@
 
 
   function downloadWorkbook(bytes, filename) {
-    const url = URL.createObjectURL(new Blob([bytes], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    const url = URL.createObjectURL(new Blob([bytes], {type:filename.endsWith('.xls')?'application/vnd.ms-excel':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
     const a = build('a');
     a.href = url;
     a.download = filename;
@@ -97,13 +97,17 @@
     return page;
   }
 
-  async function showSlip(slip, month, revision) {
-    const page = renderSlip(slip, month, revision);
+  function showSlip(slip, month, revision) {
+    const bulk = Array.isArray(slip);
+    const people = bulk ? slip : [slip];
+    const subject = bulk ? '전체_'+people.length+'명' : slip.name;
+    const pages = people.map(person => renderSlip(person, month, revision));
     const dialog = build('dialog', null, 'pme-dialog');
-    dialog.setAttribute('aria-label', slip.name + ' 급여명세서');
+    dialog.setAttribute('aria-label', subject + ' 급여명세서');
     const actions = build('div', null, 'pme-actions pme-dialog-actions');
     const print = button('인쇄 · PDF 저장', async () => {
       const {printErpPdf} = await import('./erp-pdf.mjs');
+      if (!dialog.isConnected || !dialog.open) return;
       const printSize = build('style', '@page { size: A4 portrait; margin: 16mm; }');
       document.head.append(printSize);
       document.body.classList.add('pme-printing');
@@ -112,13 +116,14 @@
         printSize.remove();
       };
       try {
-        printErpPdf(`태장_${month}_급여명세서_${slip.name}`, core.monthEnd(month), cleanup);
+        printErpPdf(`태장_${month}_급여명세서_${subject}`, core.monthEnd(month), cleanup);
       } catch {
         cleanup();
       }
     });
     actions.append(button('닫기', () => dialog.close(), true), print);
-    dialog.append(actions, page);
+    if (bulk) actions.prepend(build('strong','전체 '+people.length+'명 · 단면 인쇄'));
+    dialog.append(actions, ...pages);
     document.body.append(dialog);
     dialog.addEventListener('close', () => dialog.remove(), {once:true});
     dialog.showModal();
@@ -150,7 +155,14 @@
     let parsed;
     try { parsed = await window.TaejangPayrollAttendanceXlsx.parseXlsxFile(file); }
     catch { throw new Error('엑셀을 읽지 못했습니다. 암호를 해제하고 Excel 통합 문서(.xlsx)로 다시 저장해 주세요.'); }
-    return prior ? core.parsePriorTaxLedger(parsed.sheets,month) : core.parseTaxLedger(parsed.sheets,month);
+    if (prior) return core.parsePriorTaxLedger(parsed.sheets,month);
+    try { return core.parseTaxLedger(parsed.sheets,month); }
+    catch (error) {
+      if (parsed.sheets.some(s=>s.sheetName==='급여대장 초안' || s.sheetName==='일자별 근태') || /세무사\s*전달용|초안/.test(file.name)) {
+        throw Error('세무사에게 보낸 초안인지 확인하세요. 사번과 공제 내역이 채워진 회신본을 선택하세요. '+error.message);
+      }
+      throw error;
+    }
   }
 
   function annualCards(year,data) {
@@ -631,6 +643,8 @@
       if (tab === index) return;
       stepIndex = [1,3,5,2,4][index];
       tab = index; message(''); render();
+      // Keep the next task visible even after leaving a long comparison table.
+      nav.scrollIntoView({block:'start'});
     };
     const change = () => {
       dirty = true;
@@ -664,6 +678,10 @@
         stepIndex = 0;
         monthInput.value = month;
         data = response;
+        if (manage && data.latest && !data.progress) {
+          tab = data.latest.confirmed_at ? 4 : 1;
+          stepIndex = tab === 4 ? 4 : 3;
+        }
         cutoff = data.latest?.draft?.cutoff || (today() < core.monthEnd(month) && today().startsWith(month) ? today() : core.monthEnd(month));
         draftRows = savedDraftRows(data.latest?.draft?.rows || []);
         attendanceRows = null;
@@ -733,11 +751,14 @@
         const remaining = slips.filter(s=>!publication.issued?.[s.employee_id]).length;
         hint = '월 마감 확인 · '+(!slips.length ? '교부 대상 확인 필요' : remaining ? '명세서 미교부 '+remaining+'명' : '명세서 교부 완료')+
           ' · 이체 여부는 은행에서 확인하세요.';
-        next = tab === 4 && remaining ? 5 : 4;
+        next = tab === 2 || (tab === 4 && remaining) ? 5 : 4;
+        if (tab === 2 && slips.length) hint = remaining
+          ? '운영팀장에게 교부를 요청하고 전달 후 기록을 확인하세요. 미교부 '+remaining+'명'
+          : '전원 교부 완료 · '+slips.length+'명';
       } else if (!loadedCutoff || stale || (steps[0].tone === 'alert' && (editingDraft || !latest))) {
         next = 0;
         hint = stale ? '근태 기준일이 변경되었습니다. 출근부를 다시 불러오세요.' :
-          !loadedCutoff ? '이전 급여대장을 올리거나 출근부를 불러오세요.' : '근태 '+steps[0].status+' · 근태 열에서 날짜를 확인하세요.';
+          !loadedCutoff ? '근태 기준일을 확인하고 출근부를 불러오세요. 이전 급여대장은 참고용입니다.' : '근태 '+steps[0].status+' · 근태 열에서 날짜를 확인하세요.';
       } else if (!latest || editingDraft || revisionReason !== null) {
         next = 1;
         hint = !rows.length ? '지급할 직원을 선택하세요.' : !missing && pendingTax ? '세무 정보 미정 '+pendingTax+'명 · 초안 저장 가능' : totals.invalid ? '금액 확인 '+totals.invalid+'명 · 합계 계산 보류' :
@@ -751,7 +772,18 @@
       }
       if (!confirmed && latest && !editingDraft && steps[0].tone === 'alert') hint += ' · 근태 '+steps[0].status;
       const action = build('div',null,'pme-actions');
-      action.append(build('span',hint),button((next+1)+' '+steps[next].label+' 보기',()=>nav.children[next].click()));
+      if (next === 3 && tab === 1) {
+        hint = selectedFile ? '선택한 회신 엑셀을 대조하세요.' : !review?.reply ? '세무사에게 받은 최종 급여대장을 선택하세요.' :
+          steps[3].tone === 'alert' ? hint : !attendanceReview ? '금액이 일치합니다. 발송 이후 근태를 대조하세요.' :
+          !reviewedDetails ? '지급·공제 내역과 근태를 검토하고 확인란에 체크하세요.' : '확정하면 명세서가 생성됩니다. 이체와 교부는 별도입니다.';
+      }
+      action.append(build('span',hint));
+      if (next !== stepIndex) action.append(button((next+1)+' '+steps[next].label+' 보기',()=>nav.children[next].click()));
+      else if (next===3 && !review && !selectedFile) {
+        action.append(button('세무사 회신 엑셀 선택',()=>body.querySelector('.pme-upload input[type=file]')?.click()));
+      } else if (next===3 && selectedFile) {
+        action.append(button('선택한 파일 대조하기',()=>body.querySelector('.pme-upload button')?.click()));
+      }
       overview.replaceChildren(title,...(loadedCutoff || latest ? [metrics] : []),action);
       if (!rows.length || stale || month <= '2020-01') return;
       const details = build('details');
@@ -874,6 +906,65 @@
         button('세무 회신 대조로 이동',() => openTab(1)));
     }
 
+    function transferPanel(saved) {
+      const panel=build('section',null,'pme-review-task');
+      const file=input('file');
+      file.accept='.xlsx';
+      const result=build('div',null,'pme-bank-result');
+      panel.append(build('strong','농협 급여 대량이체'),
+        build('p','계좌표는 이 화면에서만 읽습니다. 지급구분이 별도 지급인 직원은 제외하며, 계좌 누락이나 중복이 있으면 이체 파일을 만들 수 없습니다.','pme-help'),
+        field('직원 계좌표 선택 (.xlsx)',file),result);
+      const current=()=>panel.isConnected && activeRoot===root && monthInput.value===month && data.latest===saved;
+      file.onchange=()=>{
+        const chosen=file.files[0];
+        result.replaceChildren();
+        if (!chosen) return;
+        update(async()=>{
+          monthChanged();
+          if (!/\.xlsx$/i.test(chosen.name) || !chosen.size || chosen.size>4194304) throw Error('계좌표는 4MB 이하의 XLSX 파일을 선택하세요.');
+          let parsed;
+          try { parsed=await window.TaejangPayrollAttendanceXlsx.parseXlsxFile(chosen); }
+          catch { throw Error('계좌표를 읽을 수 없습니다. 엑셀 파일을 확인하세요.'); }
+          if (!current()) return;
+          const plan=core.bankPlan(month,saved,parsed.sheets);
+          const list=table(['성명','실지급액','지급 방법'],plan.plan.map(r=>[r.name,money(r.net),
+            r.problem || (r.separate ? '별도 지급' : r.code+' · 끝 '+r.account.slice(-4))]),'농협 지급구분 대조');
+          const detail=build('details');
+          detail.append(build('summary','전체 계좌 대조 · 끝 4자리'),list);
+          if(plan.errors.length || !plan.lines.length) {
+            result.append(build('p',plan.errors.length ? '생성 보류 · '+plan.errors.map(r=>r.name+' ('+r.problem+')').join(', ') : '농협 이체 대상이 없습니다.','pme-alert'),detail);
+            message('계좌표를 정정한 뒤 다시 선택하세요.',true);
+            return;
+          }
+          const info='농협 이체 '+plan.lines.length+'명 · '+money(plan.transfer);
+          const other='별도 지급 '+plan.separate.length+'명 · '+money(plan.other);
+          result.append(build('strong',info),build('p',other+' '+plan.separate.map(r=>r.name).join(', ')),detail);
+          const ok=input('checkbox');
+          const download=button('농협 대량이체 XLS 받기',()=>{
+            if(!ok.checked || !current() || !window.confirm(info+' / '+other+'\n농협 이체 파일을 내려받을까요? 실제 송금은 진행되지 않습니다.')) return;
+            update(async()=>{
+              const latest=(await request('read')).latest;
+              if (!current()) return;
+              if (latest?.id!==saved.id || !latest.confirmed_at || latest.updated_at!==saved.updated_at) throw Error('PAYROLL_MONTH_END_STALE');
+              const writer=await window.TaejangPayrollAttendanceXlsx.legacyXlsParser();
+              if(!current()) return;
+              const bytes=writer.buildTransferXls(plan.lines);
+              const readback=writer.parseXlsArrayBuffer(bytes.buffer).sheets.find(s=>s.sheetName==='Sheet1')?.matrix;
+              if (JSON.stringify(readback?.slice(1))!==JSON.stringify(plan.lines)) throw Error('농협 파일 대조에 실패했습니다. 다시 확인하세요.');
+              downloadWorkbook(bytes,'태장_'+month+'_급여대량이체_농협.xls');
+              message('농협에서 예금주·인원·금액을 확인하고 예약하세요. 별도 지급 대상은 따로 확인하세요.');
+            });
+          });
+          download.disabled=true;
+          ok.onchange=()=>{download.disabled=!ok.checked;};
+          result.append(field('은행과 계좌, 이체 대상과 별도 지급 금액을 확인했습니다.',ok),download);
+          message('계좌표 대조를 완료했습니다. 실제 예금주는 농협에서 확인하세요.');
+          result.scrollIntoView({block:'nearest'});
+        });
+      };
+      return panel;
+    }
+
     function renderPayment() {
       const saved = data.latest;
       body.append(build('h2','급여 이체 대조'));
@@ -884,10 +975,20 @@
       }
       const rows = core.inDraftOrder(saved.draft.rows, saved.review.reply);
       const total = rows.reduce((sum,row) => sum+Number(row.net),0);
+      const exportBank = button('농협 이체 대조표 엑셀', () => {
+        if (!root.isConnected || activeRoot!==root || monthInput.value!==month || data.latest!==saved) return;
+        try {
+          const bytes = core.transferWorkbook(month,saved,window.TaejangAttendanceMonthlyXlsx);
+          downloadWorkbook(bytes,'태장_'+month+'_v'+saved.revision+'_농협_이체대조용.xlsx');
+          message('대조표를 받았습니다. 농협에서 수취인과 금액을 확인한 뒤 별도로 이체하세요.');
+        } catch(error) { message(friendly(error),true); }
+      });
+      const actions = build('div',null,'pme-actions');
+      actions.append(exportBank,button('명세서 교부로 이동',() => openTab(2),true),
+        build('span','6단계에서 전체 명세서를 받고 운영팀장에게 보낼 요청문을 복사하세요.','pme-help'));
       body.append(build('p',monthText(month)+' · 확정 v'+saved.revision+' · 지급 대상 '+rows.length+'명 · 실지급 합계 '+money(total),'pme-result'),
-        build('p','확정된 세무 회신 기준입니다. 실제 이체 여부는 은행 거래 내역에서 확인하세요. 직원 명세서 교부 대상과 지급 대상은 다를 수 있습니다.','pme-help'),
-        table(['세무 사번','성명','실지급액'],rows.map(row => [row.tax_id,row.name,money(row.net)]),'확정 급여 이체 대조표'),
-        button('명세서 교부로 이동',() => openTab(2)));
+        build('p','은행 업로드에는 대량이체 XLS를 사용하세요. 대조표는 전체 지급액 확인용입니다. 예약과 이체 결과는 농협에서 확인하세요.','pme-help'), transferPanel(saved), actions,
+        table(['세무 사번','성명','실지급액'],rows.map(row => [row.tax_id,row.name,money(row.net)]),'확정 급여 이체 대조표'));
     }
 
     async function loadRoster(date=cutoff) {
@@ -1275,7 +1376,7 @@
     }
 
     function renderReview() {
-      body.append(build('h2','세무 회신과 대조'));
+      body.append(build('h2',review ? '세무 회신과 대조' : '세무사 회신 엑셀 등록'));
       const saved = data.latest;
       if (!saved) {
         body.append(build('p','급여대장 초안을 저장하면 회신 파일을 대조할 수 있습니다.','pme-empty'));
@@ -1293,7 +1394,7 @@
       body.append(build('p',`초안 v${saved.revision} · 근태 기준일 ${saved.draft.cutoff} · 지급일 ${core.monthEnd(month)}`,'pme-help'));
       const formats=build('details');
       formats.append(build('summary','회신 엑셀 작성 방법'),build('p','기존 세무사 3줄 양식 또는 새 급여대장 첫 시트를 사용하세요. 새 양식은 세무 사번과 공제 내역을 채우고 무공제는 0원으로 입력한 뒤 계산하여 저장하세요.','pme-help'));
-      body.append(formats);
+
       const waiting = saved.draft.rows.filter(core.pendingTax);
       if (waiting.length && !review?.auto_tax) {
         body.append(build('p',waiting.map(row=>row.name).join(', ')+' · 회신 엑셀을 대조하면 미정 세무 사번과 공제액을 자동으로 채웁니다.','pme-help'));
@@ -1322,6 +1423,10 @@
         message('');
         change();
         updatePending();
+        if (selectedFile) {
+          loadReply.focus({preventScroll:true});
+          source.scrollIntoView({block:'center'});
+        }
       });
       const loadReply = button('회신 엑셀 대조',() => update(async () => {
         monthChanged();
@@ -1358,12 +1463,15 @@
         editComparison = false;
         change();
         render();
+        body.querySelector('.pme-review-task')?.scrollIntoView({block:'center'});
         message(waiting.length ? '회신에서 '+waiting.length+'명의 미정 항목을 자동 입력했습니다. 대조 내용을 저장하거나 검토 후 확정하세요.'
           : '회신 파일을 읽었습니다. 직원과 차이 항목을 확인해 주세요.');
       }));
       const source = build('div', null, 'pme-actions pme-import');
       source.append(field(review ? '회신 파일 교체' : '세무사 회신 엑셀',file),loadReply,build('span','당월 · XLSX / XLS · 최대 4MB','pme-help'));
-      body.append(source,pending);
+      source.classList.add('pme-upload');
+      body.append(source,pending,formats);
+      if (!review) body.append(build('p','아직 세무사에게 보내기 전이라면 3 세무사 전달에서 급여대장을 내려받으세요.','pme-help'));
       updatePending();
       if (!review) return;
       const expected = core.reviewRows(saved.draft.rows,review);
@@ -1387,7 +1495,7 @@
         return [label,rows.length+'명',money(gross),money(deduction),money(gross-deduction)];
       };
       const totalsPanel=build('details');
-      totalsPanel.open=!unresolved.length;
+      totalsPanel.open=Boolean(unresolved.length);
       totalsPanel.append(build('summary','월 급여 합계 대조'),table(['월 합계','대상','지급','공제','실지급'],[
         summarize('ERP 검토본',expected),summarize('세무 회신',review.reply)
       ],'월 급여 합계 대조'));
@@ -1446,10 +1554,12 @@
           attendanceReview.differences.map(item => [item.name,item.date,item.before || '기록 없음',item.after || '기록 없음']),
           '발송 이후 근태 차이'));
       }
-      body.append(changesPanel);
+      const reviewTask = build('section',null,'pme-review-task');
+      body.querySelector('.pme-filter').before(reviewTask);
+      reviewTask.append(changesPanel);
       const approval = input('checkbox');
       approval.checked = reviewedDetails;
-      body.append(field('회신의 지급·공제 항목, 산출 근거 및 근태 변경을 확인했습니다.',approval));
+      reviewTask.append(field('회신의 지급·공제 항목, 산출 근거 및 근태 변경을 확인했습니다.',approval));
       const actions = build('div',null,'pme-actions');
       actions.append(button(editComparison ? 'ERP 검토본 접기' : 'ERP 검토본 정정', () => {
         editComparison = !editComparison; render();
@@ -1457,9 +1567,12 @@
       const storeReview = button('대조 내용 저장',() => saveReview(false),true);
       actions.append(storeReview);
       const finalize = button('회신 확정 및 직원 명세서 생성', () => {
-        if (window.confirm(monthText(month) + ' 세무 회신을 확정하고 직원 명세서를 생성할까요?')) saveReview(true);
+        if (window.confirm(monthText(month)+' 지급 '+expected.length+'명 · 실지급 '+money(netTotal)+'을 확정하고 직원 명세서 '+previewCount+'건을 생성할까요? 은행 이체와 교부는 별도로 진행합니다.')) saveReview(true);
       });
       const reason=build('p',null,'pme-help');
+      const previewCount = expected.filter(r=>r.staff).length;
+      const netTotal = review.reply.reduce((sum,row)=>sum+row.net,0);
+      reviewTask.prepend(build('strong','지급 '+expected.length+'명 · 실지급 '+money(netTotal)+' · 직원 명세서 '+previewCount+'명'));
       syncButtons = () => {
         reason.textContent=selectedFile ? '선택한 회신 파일을 먼저 대조하세요.' :
           editComparison ? '정정 내용을 반영하거나 편집을 닫아 주세요.' :
@@ -1472,8 +1585,9 @@
       approval.addEventListener('change',() => { reviewedDetails = approval.checked; change(); syncButtons(); });
       syncButtons();
       if (editComparison) showReviewEditor(expected,flagged);
-      actions.classList.add('pme-dock');
-      body.append(actions,reason,finalize);
+      actions.append(finalize);
+      reviewTask.append(actions,reason);
+      if (editComparison) body.append(reviewTask);
       if (editComparison) body.querySelector('.pme-corrections').previousElementSibling.scrollIntoView({block:'start'});
     }
 
@@ -1546,9 +1660,48 @@
         attendanceReview = review?.attendance || null;
         dirty = false;
         if (confirm) openTab(4);
-        render();
+        else render();
         message(confirm ? '확정했습니다. 직원 명세서를 교부할 수 있습니다.' : '회신 파일과 대조 내용을 저장했습니다.');
       });
+    }
+
+    function handoffNote(publication,done) {
+      const total = publication.slips.length;
+      const left = total-done;
+      const requestDelivery = manage && left>0;
+      const subject = monthText(month)+' 급여명세서 v'+publication.revision;
+      const status = '교부 대상 '+total+'명 · 완료 '+done+'명 · 미교부 '+left+'명';
+      const note = requestDelivery ? [
+        '운영팀장님, '+subject+' 교부를 부탁드립니다.', status,
+        'ERP 인사·근태관리 → 급여명세서에서 '+monthText(month)+'을 조회해 주세요.',
+        done ? '미교부만 보기에서 남은 직원의 명세서만 인쇄해 주세요.' :
+          '전체 인쇄를 선택해 단면으로 인쇄해 주세요. 엑셀로 인쇄할 때는 첫 시트인 교부 목록을 따로 보관해 주세요.',
+        '각 직원에게 본인 명세서만 전달하고 ERP에서 직원별 교부 완료를 기록한 뒤 결과를 알려 주세요.'
+      ] : [subject+' 교부 '+(left?'현황을':'완료를')+' 보고드립니다.',status];
+      const label=requestDelivery?'운영팀장 교부 요청문':'교부 결과 보고문';
+      const area=build('div',null,'pme-handoff');
+      const text=build('textarea');
+      text.readOnly=true;
+      text.value=note.join('\n');
+      text.rows=requestDelivery?6:2;
+      text.setAttribute('aria-label',label);
+      text.hidden=true;
+      const feedback=build('span','복사 후 사내 메신저에 붙여 넣어 전달하세요.','pme-help');
+      feedback.setAttribute('aria-live','polite');
+      area.append(button(label+' 복사',async()=>{
+        if (monthInput.value!==month || !area.isConnected) return;
+        try {
+          await navigator.clipboard.writeText(text.value);
+          feedback.textContent='복사했습니다. 사내 메신저에서 직접 전송하세요.';
+          text.hidden=true;
+        } catch {
+          feedback.textContent='아래 문구를 직접 복사해 전달하세요.';
+          text.hidden=false;
+          text.focus();
+          text.select();
+        }
+      },true),feedback,text);
+      return area;
     }
 
     function renderIssue() {
@@ -1561,7 +1714,56 @@
         body.append(build('p','이 달에 확정된 직원 명세서가 없습니다.','pme-empty'));
         return;
       }
-      body.append(build('p',`${monthText(month)} · v${publication.revision} · 직원 ${publication.slips.length}명`,'pme-help'));
+      const done = publication.slips.filter(s=>publication.issued?.[s.employee_id]).length;
+      const complete = done===publication.slips.length;
+      const summary = build('section',null,'pme-review-task');
+      const bulk = build('div',null,'pme-actions');
+      const period = month;
+      // Verify access and the current publication again before exporting an entire payroll.
+      const batch = excel => update(async () => {
+        monthChanged();
+        const fresh = (await request('read')).publication;
+        if (!root.isConnected || activeRoot!==root || period!==month || monthInput.value!==period) return;
+        if (!fresh?.confirmed_at || fresh.id!==publication.id || !fresh.slips?.length) throw Error('PAYROLL_MONTH_END_STALE');
+        if (excel) {
+          const bytes = window.TaejangAttendanceMonthlyXlsx.buildPayslipWorkbookXlsx(period,fresh);
+          downloadWorkbook(bytes,'태장_'+period+'_v'+fresh.revision+'_직원급여명세서_전체.xlsx');
+        } else showSlip(fresh.slips,period,fresh.revision);
+        message('출력만으로 교부 처리되지 않습니다. 직원에게 전달한 뒤 교부를 기록하세요.');
+      });
+      bulk.append(button('전체 명세서 엑셀',()=>batch(true)),button('전체 인쇄 · PDF 저장',()=>batch(false),true));
+      summary.append(build('strong',monthText(month)+' · v'+publication.revision+' · 직원 '+publication.slips.length+'명 · 교부 완료 '+done+'명 · 미교부 '+(publication.slips.length-done)+'명'),
+        build('p',complete ? '전원 교부 완료 · 아래에서 교부 결과를 복사할 수 있습니다.' :
+          manage ? '운영팀장은 인사·근태관리 → 급여명세서에서 같은 확정본을 직접 인쇄할 수 있습니다.' :
+          '직원별로 한 부씩 전달한 뒤 아래 명단에서 교부 완료를 기록하세요.'),
+        bulk,build('p','엑셀 첫 장은 교부 확인 목록입니다. 직원별 명세서는 두 번째 시트부터 단면 인쇄하세요. 전체 파일은 담당자만 보관하고 직원에게는 본인 명세서만 전달하세요.','pme-help'));
+      if (!manage || (revisionReason===null && data.latest?.id===publication.id)) {
+        summary.append(handoffNote(publication,done));
+      }
+      const filter = build('div',null,'pme-filter');
+      const search = input('search');
+      search.placeholder='이름 또는 사번';
+      search.setAttribute('aria-label','교부 직원 검색');
+      const remaining = button('미교부만 보기',()=>{
+        remaining.setAttribute('aria-pressed',String(remaining.getAttribute('aria-pressed')!=='true'));
+        filterRows();
+      },true);
+      remaining.setAttribute('aria-pressed','false');
+      const count=build('span',null,'pme-help');
+      function filterRows() {
+        const query=search.value.trim().toLowerCase();
+        let visible=0;
+        publication.slips.forEach((s,i)=>{
+          const hide = (remaining.getAttribute('aria-pressed')==='true' && Boolean(publication.issued?.[s.employee_id])) ||
+            ![s.name,s.employee_id].some(v=>String(v).toLowerCase().includes(query));
+          list.children[i].hidden = hide;
+          if (!hide) visible++;
+        });
+        count.textContent=visible ? visible+'명 표시' : complete && remaining.getAttribute('aria-pressed')==='true' ? '미교부 직원 없음' : '해당 직원 없음';
+      }
+      search.addEventListener('input',filterRows);
+      filter.append(search,remaining,count);
+      body.append(summary,filter);
       const list = build('ul',null,'pme-issue-list');
       publication.slips.forEach(slip => {
         const issued = publication.issued?.[slip.employee_id];
@@ -1579,10 +1781,20 @@
           const mark = button('교부 완료 처리',() => {
             if (monthInput.value !== month || !window.confirm(slip.name + ' 직원에게 인쇄한 명세서를 전달했나요?')) return;
             update(async () => {
+              const pendingOnly = remaining.getAttribute('aria-pressed')==='true';
               data.publication = await request('mark_issued',{version:publication.id,employee_id:slip.employee_id});
               if (!root.isConnected) return;
               render();
-              body.querySelector(`[data-preview-employee="${CSS.escape(slip.employee_id)}"]`)?.focus();
+              const nextSearch = body.querySelector('.pme-filter input');
+              if (nextSearch) {
+                nextSearch.value = search.value;
+                nextSearch.dispatchEvent(new Event('input'));
+                if (pendingOnly) body.querySelector('.pme-filter button').click();
+                if (pendingOnly || search.value) {
+                  nextSearch.focus();
+                  nextSearch.select();
+                } else body.querySelector(`[data-preview-employee="${CSS.escape(slip.employee_id)}"]`)?.focus();
+              }
               message(slip.name + ' 직원의 교부를 기록했습니다.');
             });
           },true);
@@ -1593,6 +1805,7 @@
         list.append(row);
       });
       body.append(list);
+      filterRows();
     }
 
     load();

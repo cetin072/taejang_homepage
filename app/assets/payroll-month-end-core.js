@@ -379,6 +379,109 @@
     return reply.slice().sort((a,b)=>rank(a)-rank(b));
   }
 
+  // The account sheet is parsed in memory, never included in a payroll revision.
+  const banks = {
+    '011':'농협', '012':'지역농협', '034':'광주', '039':'경남', '004':'국민', '003':'기업', '031':'아이엠',
+    '032':'부산','002':'산업','007':'수협','088':'신한','089':'케이뱅크','071':'우체국','037':'전북',
+    '023':'SC제일','035':'제주','020':'우리','081':'하나','027':'한국씨티','054':'홍콩','045':'새마을금고',
+    '048':'신협','055':'도이치','050':'저축','060':'뱅크오브아메리카','061':'BNP파리바','057':'JP모간',
+    '090':'카카오뱅크','092':'토스뱅크','062':'중국공상','064':'산림조합','067':'중국건설','063':'중국'
+  };
+  function bankCode(input) {
+    const text=compact(input).replace(/은행$/,'');
+    if (/^\d{1,3}$/.test(text)) {
+      const code=text.padStart(3,'0');
+      return Object.hasOwn(banks,code) || code==='030' ? code : '';
+    }
+    const alias={NH농협:'농협',KB국민:'국민',IBK기업:'기업',대구:'아이엠',K뱅크:'케이뱅크'};
+    return Object.keys(banks).find(k=>banks[k]===(alias[text]||text)) || '';
+  }
+
+  function bankPlan(month, latest, sheets) {
+    const rows = transferRows(month,latest);
+    const roster = new Map();
+    let source=false;
+    for(const {sheetName,matrix} of sheets) {
+      if(!['근로자','급여계좌'].includes(compact(sheetName))) continue;
+      const index=matrix.findIndex(row=>row?.some(v=>compact(v)==='성명') && row.some(v=>compact(v)==='급여계좌'));
+      if(index<0) continue;
+      source=true;
+      const header=matrix[index].map(compact);
+      if (['성명','급여계좌','지급구분','은행코드','세무사번','급여월'].some(key=>header.filter(h=>h===key).length>1))
+        throw Error('계좌표에 중복된 열이 있습니다.');
+      const get=(row,k)=>row[header.indexOf(k)];
+      for(const row of matrix.slice(index+1)) {
+        if(!row) continue;
+        const name=compact(get(row,'성명'));
+        if(!name) continue;
+        const value=String(get(row,'급여계좌')??'').trim();
+        const split=value.match(/^([^\d]+?)\s*([\d -]+)$/);
+        const explicit=header.includes('은행코드');
+        const code=bankCode(explicit ? get(row,'은행코드') : split?.[1]);
+        const account=(explicit && typeof get(row,'급여계좌')==='string' ? value : !explicit ? split?.[2]||'' : '').replace(/[ -]/g,'');
+        const method=header.includes('지급구분') ? compact(get(row,'지급구분')) : '이체';
+        const id=taxId(get(row,'세무사번'));
+        if(header.includes('급여월') && compact(get(row,'급여월'))!==month) throw Error('계좌표 급여월을 확인하세요.');
+        if(!roster.has(name)) roster.set(name,[]);
+        roster.get(name).push({id,missingId:header.includes('세무사번')&&!id,code,account,method,hasAccount:Boolean(value||compact(get(row,'은행코드')))});
+      }
+    }
+    if (!source) throw Error('급여계좌 또는 근로자 시트에 성명과 급여계좌가 있는 계좌표를 선택하세요.');
+    const plan=rows.map(row=>{
+      const name=compact(row.name);
+      const entries=roster.get(name)||[];
+      const entry=entries[0];
+      const problem = !entry ? '계좌표에 없음' :
+        entries.length!==1 || rows.filter(r=>compact(r.name)===name).length!==1 ? '동명이인·중복 확인' :
+        entry.missingId || (entry.id && entry.id!==taxId(row.tax_id)) ? '세무 사번 불일치' :
+        entry.method==='별도지급' ? (entry.hasAccount ? '별도 지급 계좌 확인' : '') :
+        entry.method!=='이체' ? '지급구분 확인' :
+        !entry.code || !/^\d{8,16}$/.test(entry.account) || /^0+$/.test(entry.account) ? '은행·계좌 확인' :
+        row.net<=0 ? '이체 금액 확인' : '';
+      return {name:row.name,net:row.net,code:entry?.code,account:entry?.account,separate:entry?.method==='별도지급',problem};
+    });
+    const seen=new Map();
+    for (const r of plan) {
+      if(!r.account || !r.code) continue;
+      const key=r.code+'-'+r.account;
+      if(seen.has(key)) r.problem=seen.get(key).problem='중복 계좌';
+      seen.set(key,r);
+    }
+    const separate=plan.filter(r=>r.separate && !r.problem);
+    const targets=plan.filter(r=>!r.separate && !r.problem);
+    const total=group=>group.reduce((n,r)=>n+r.net,0);
+    const errors=plan.filter(r=>r.problem);
+    return {plan,errors,separate,total:total(plan),transfer:total(targets),other:total(separate),
+      lines:errors.length ? [] : targets.map(r=>[r.code,r.account,r.net,'태장'+Number(month.slice(5))+'월급여',r.name])};
+  }
+
+  function transferRows(month, latest) {
+    if (!latest?.confirmed_at || latest.payroll_month !== month+'-01' || !latest.review?.reply?.length)
+      throw Error('선택한 급여월의 확정본을 확인하세요.');
+    const rows = inDraftOrder(latest.draft.rows,latest.review.reply);
+    const ids = new Set();
+    for (const r of rows) {
+      const key=taxId(r.tax_id);
+      if (!key || ids.has(key) || !r.name || !Number.isSafeInteger(r.net) || r.net < 0 || r.gross-r.deduction!==r.net)
+        throw Error('확정본의 지급 명단과 실지급액을 확인하세요.');
+      ids.add(key);
+    }
+    if (ids.size!==latest.draft.rows.length || latest.draft.rows.some(r=>!ids.has(taxId(r.tax_id))))
+      throw Error('확정 명단과 이체 대상을 확인하세요.');
+    return rows;
+  }
+
+  function transferWorkbook(month, latest, exporter) {
+    const rows=transferRows(month,latest);
+    const total=rows.reduce((sum,r)=>sum+r.net,0);
+    return exporter.buildTableWorkbookXlsx([{
+      name:'농협 이체 대조',title:month+' 급여 이체 대조표 · 확정 v'+latest.revision,
+      note:'은행 업로드 불가 · '+rows.length+'명 · 실지급 합계 '+total.toLocaleString('ko-KR')+'원 · 농협 예약 내역과 대조하세요.',
+      headers:['순번','세무 사번','성명','실지급액(원)'], widths:[14,22,26,32],
+      rows:rows.map((r,i)=>[i+1,String(r.tax_id),r.name,r.net])
+    }]);
+  }
+
   function compare(rows, reply) {
     const taxRows = new Map(reply.map(row => [taxId(row.tax_id), row]));
     const result = rows.map(expected => {
@@ -967,7 +1070,7 @@
     ];
   }
 
-  const api = { applyReplyDeductions, retainedCorrections, reviewRows, draftPayload, pendingTax, progressRows, restoreProgress, settlementBasis, forecast, inputIssues, decide, previewPriorLedger, inDraftOrder, payTotals, payChanges, payrollProgress, parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
+  const api = { bankPlan, transferWorkbook, applyReplyDeductions, retainedCorrections, reviewRows, draftPayload, pendingTax, progressRows, restoreProgress, settlementBasis, forecast, inputIssues, decide, previewPriorLedger, inDraftOrder, payTotals, payChanges, payrollProgress, parseTaxLedger, parsePriorTaxLedger, confirmedReference, prepareDraftRows, isReviewAccount,
     draftFields, attendanceSummary, previousMonth, compare, monthEnd, won, compact, taxId, draftWorkbook, adviserWorkbook, incentiveWorkbook };
   root.TaejangMonthEndPayrollCore = api;
   if (typeof module !== 'undefined') module.exports = api;

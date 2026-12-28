@@ -381,7 +381,112 @@
     return `${year}-${month}-${day}T${hour}:${minute}:${second}+09:00`;
   }
 
+  // CFB v3, one Workbook stream. Pad short streams to the ordinary sector cutoff
+  // so the five-column bank file needs neither a mini-stream nor external libraries.
+  function transferContainer(workbook) {
+    const sectors = Math.max(8, Math.ceil(workbook.length / 512));
+    const fats = Math.ceil((sectors + 1) / 127);
+    if (fats > 109) throw Error('이체 파일 크기를 확인해 주세요.');
+    const out = new Uint8Array((2 + sectors + fats) * 512);
+    const view = new DataView(out.buffer);
+    const u16 = (p,n) => view.setUint16(p,n,true);
+    const u32 = (p,n) => view.setUint32(p,n,true);
+    out.set([0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1]);
+    u16(24,0x3e); u16(26,3); u16(28,0xfffe); u16(30,9); u16(32,6);
+    u32(44,fats); u32(48,0); u32(56,4096); u32(60,ENDOFCHAIN); u32(68,ENDOFCHAIN);
+    out.fill(255,76,512);
+    // Sector 0 holds the directory, sectors 1..N the workbook, then FAT sectors.
+    function directory(p,name,type,child,start,size) {
+      for (let i=0; i<name.length; i++) u16(p+i*2,name.charCodeAt(i));
+      u16(p+64,2*(name.length+1)); out[p+66]=type; out[p+67]=1;
+      u32(p+68,FREESECT); u32(p+72,FREESECT); u32(p+76,child);
+      u32(p+116,start); u32(p+120,size);
+    }
+    directory(512,'Root Entry',5,1,ENDOFCHAIN,0);
+    directory(640,'Workbook',2,FREESECT,1,sectors*512);
+    out.set(workbook,1024);
+    const fatStart = 1024 + sectors*512;
+    out.fill(255,fatStart);
+    u32(fatStart,ENDOFCHAIN);
+    for (let i=1; i<=sectors; i++) u32(fatStart+i*4,i===sectors ? ENDOFCHAIN : i+1);
+    for (let i=0; i<fats; i++) {
+      const id = sectors+1+i;
+      u32(76+i*4,id);
+      u32(fatStart+id*4,FATSECT);
+    }
+    return out;
+  }
+
+  function buildTransferXls(rows) {
+    if (!Array.isArray(rows) || !rows.length || rows.length > 65535) throw Error('이체 대상을 확인해 주세요.');
+    const header = ['은행코드/은행명','계좌번호','금액','입금기록사항','메모'];
+    const text = value => typeof value==='string' && value.length<=255 && !/[\x00-\x1f]/.test(value);
+    for (const row of rows) {
+      if (!Array.isArray(row) || row.length!==5 || !text(row[0]) || !/^\d{3}$/.test(row[0]) ||
+          !text(row[1]) || !/^\d+$/.test(row[1]) || !Number.isSafeInteger(row[2]) || row[2]<=0 ||
+          !text(row[3]) || !text(row[4])) throw Error('이체 은행코드·계좌번호·금액·기록사항을 확인해 주세요.');
+    }
+    // BIFF8 strings are shared text cells, never formulas. Only the amount is numeric.
+    const word = n => [n&255,(n>>>8)&255];
+    const dword = n => [...word(n),...word(n>>>16)];
+    const record = (id,...fields) => {
+      const data = fields.flat();
+      return [...word(id),...word(data.length),...data];
+    };
+    const begin = type => record(0x0809,word(0x600),word(type),word(0x0dbb),word(1997),dword(0x41),dword(6));
+    const end = record(0x000a);
+    const strings = new Map();
+    let uses = 0;
+    function sheet(data) {
+      const bytes = begin(0x10);
+      if (data.length) bytes.push(...record(0x007d,word(0),word(4),word(22*256),word(15),dword(0)));
+      bytes.push(...record(0x0200,dword(0),dword(data.length),word(0),word(data.length?5:0),word(0)));
+      data.forEach((row,r) => row.forEach((v,c) => {
+        const cell = [...word(r),...word(c),...word(15)];
+        if (typeof v === 'number') {
+          const amount = new DataView(new ArrayBuffer(8));
+          amount.setFloat64(0,v,true);
+          bytes.push(...record(0x0203,cell,[...new Uint8Array(amount.buffer)]));
+        } else {
+          if (!strings.has(v)) strings.set(v,strings.size);
+          uses++;
+          bytes.push(...record(0x00fd,cell,dword(strings.get(v))));
+        }
+      }));
+      bytes.push(...record(0x023e,word(data.length?0x6b6:0xb6),dword(0),dword(64),dword(0),dword(0)),...end);
+      return bytes;
+    }
+    const sheets = [sheet([header,...rows]),sheet([]),sheet([])];
+    const globals = begin(5);
+    globals.push(...record(0x0042,word(1200)),...record(0x003d,[0,0,16000,9000,0x38,0,0,1,600].flatMap(word)));
+    globals.push(...record(0x0031,word(200),word(0),word(0x7fff),word(400),word(0),0,0,0,0,5,0,65,114,105,97,108));
+    for (let i=0; i<=15; i++) globals.push(...record(0x00e0,dword(0),word(i===15?1:0xfff5),0x20,0,0,0,dword(0),dword(0),word(0x20c0)));
+    globals.push(...record(0x0293,word(0x8000),0,255));
+    const offsets = sheets.map((_,i) => {
+      const offset = globals.length+4;
+      globals.push(...record(0x0085,dword(0),word(0),6,0,83,104,101,101,116,49+i));
+      return offset;
+    });
+    // Split the SST only between complete strings, never inside a UTF-16 value.
+    let kind = 0x00fc, chunk = [...dword(uses),...dword(strings.size)];
+    for (const value of strings.keys()) {
+      if (chunk.length+3+value.length*2>8224) {
+        globals.push(...record(kind,chunk));
+        kind = 0x003c; chunk = [];
+      }
+      chunk.push(...word(value.length),1);
+      for (let j=0; j<value.length; j++) chunk.push(...word(value.charCodeAt(j)));
+    }
+    globals.push(...record(kind,chunk),...end);
+    sheets.forEach((bytes,i) => {
+      globals.splice(offsets[i],4,...dword(globals.length));
+      for (const byte of bytes) globals.push(byte);
+    });
+    return transferContainer(globals);
+  }
+
   return Object.freeze({
+    buildTransferXls,
     parseXlsArrayBuffer,
     parseXlsFile,
     downloadTimestampFromFileName,
