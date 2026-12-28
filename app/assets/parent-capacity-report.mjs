@@ -24,7 +24,7 @@ export function reportHtml(vm) {
   const credit = main.credit + main.hires * main.perHire;
   const change = (name, a, b, cost) => [name, num(cost ? -a : a), num(cost ? -b : b), signed(cost ? a - b : b - a)];
   const notes = [...vm.warnings.map(w => w.text),
-    ...(prior.met < main.demand ? [`${record ? '확정 전' : '지금'} 지분으로 인정되는 인원은 ${prior.met}명, 필요 인원은 ${main.demand}명`] : []),
+    ...(prior.met < main.demand ? [`${record ? '확정 전' : '지금'} 지분으로 인정되는 인원은 ${num(prior.met)}명, 필요 인원은 ${num(main.demand)}명`] : []),
     ...main.contracts.map(c => `${c.name}: 계약 상한 ${c.cap}명 → ${c.need}명 변경 필요`),
     ...(plan.transfer ? [`기존 주주 양도 ${num(plan.transfer)}주 동의 필요`] : [])];
   const bought = rows.reduce((a, r) => a + Math.max(0, r.delta), 0);
@@ -43,7 +43,7 @@ export function reportHtml(vm) {
     ${table(['구분', who + '(지분 인정 기준)', then, '증감'], [change('용역 매출', before.sales, after.sales), change('고용장려금', before.grant, after.grant),
       change('인건비·1인 운영비', before.labor, after.labor, true), change('월 운영비', before.running, after.running, true), change('세전이익', before.profit, after.profit)])}
     <h2>인원</h2>
-    ${table(['구분', who, then], [['장애인 근로자', `${prior.heads}명`, `${main.heads}명`], ['산정 인원', `${prior.credit}명`, `${credit}명`], ['모회사 배정', `${prior.met}명`, `${main.billable}명`]])}
+    ${table(['구분', who, then], [['장애인 근로자', `${num(prior.heads)}명`, `${num(main.heads)}명`], ['산정 인원', `${num(prior.credit)}명`, `${num(credit)}명`], ['모회사 배정', `${num(prior.met)}명`, `${main.billable}명`]])}
     <aside>${assumptions.join('<br>')}<br>장려금·보험료·퇴직급여는 예산 추정이며 확정 수입이 아닙니다.
     ${after.running ? '' : '<br><b>월 운영비(비장애 급여·임차료 등)가 0원이라 이익에서 빠지지 않았습니다.</b>'}</aside>`;
 

@@ -9,6 +9,11 @@ export const erpUpdates = Object.freeze([
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'전화 돌리기에서 오늘 걸 곳, 재전화 예정, 전화 중단을 선택하세요. 거절은 전화 중단에 포함되며 고용 충족은 별도로 확인합니다.'
   },
   {
+    key:'20261228-equity-person', date:'2026-12-28', title:'배정 화면에서 개인 주주 지분 조정', roles:['operations_manager'],
+    summary:'개인별 보유 주식과 계획 지분을 나란히 확인합니다. 비율을 입력하거나 증감하면 해당 월에 고정되며, 고정을 풀어 잔여 배분에 참여할 수 있습니다.',
+    menu:'strategy.equity', menuLabel:'주주·지분 관리', action:'잔여 인수자와 합계 100%를 확인한 뒤 ERP 저장을 누르세요. 확정은 별도입니다.'
+  },
+  {
     key:'20261228-parent-mail', date:'2026-12-28', title:'발굴 명단에서 등기 발송 이력 관리', roles:['operations_manager'],
     summary:'등기 발송 관리에서 1차 완료, 2차 예정, 2차 완료 명단을 따로 확인할 수 있습니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'실제 발송한 회사만 선택하고 발송일과 명단을 확인한 뒤 완료를 기록하세요.'
@@ -72,6 +77,11 @@ export const erpUpdates = Object.freeze([
     key:'20261228-payroll-form', date:'2026-12-28', title:'세무사 급여대장 양식', roles:['operations_manager'],
     summary:'저장 초안과 세무사 검토용 엑셀의 첫 시트에서 근태, 주휴, 지급액과 공제를 함께 확인할 수 있습니다.',
     menu:'payroll.manage', menuLabel:'급여 관리', action:'기존 3줄 회신도 지원합니다. 새 양식은 세무 사번과 공제 내역을 입력하고 계산 후 저장하세요. 무공제는 0을 입력하세요. 이전 초안은 다시 내려받으면 됩니다.'
+  },
+  {
+    key:'20261228-org-roster-clean', date:'2026-12-28', title:'조직도 직책 표시 정리', roles:['operations_manager'],
+    summary:'조직도에서 중복 부서 역할 태그를 제외하고 직책과 겸직·근로지원인·재택·외부 강사 표시만 유지합니다.',
+    menu:'employee.organization', menuLabel:'조직도', action:'직책은 직원 관리에서 확인하세요. 기존 배치와 근태는 변경되지 않습니다.'
   },
   {
     key:'20261228-org-position-sync', date:'2026-12-28', title:'조직도 직책과 외부 구성원 연동', roles:['operations_manager'],

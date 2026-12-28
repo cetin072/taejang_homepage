@@ -240,7 +240,7 @@ try {
   await issuedField.press('Backspace');
   await issuedField.press('2');
   await issuedField.press('Tab');
-  assert.equal(await issuedField.inputValue(), '10000');
+  assert.equal(await issuedField.inputValue(), '10,000');
   await cap.locator('[data-k=others]').fill('3');
   await cap.locator('[data-act=close]').click();
   assert.deepEqual(await savedRegister(), revised, '거절한 총 발행주식 입력은 뒤 달 확정을 지우지 않는다');

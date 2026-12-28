@@ -872,7 +872,7 @@ function situation(item, showHistory) {
     item.status !== 'active' && el('p', {}, el('strong', { text:STATUSES[item.status] }), item.status_note ? ' · ' + item.status_note : ''),
     cold ? el('p', { class:'ppl-cold' }, el('strong', { text:count ? `전화 ${count}회 · 아직 협의 전` : '아직 접촉 안 함' }), mailed && el('span', { text:mailed }))
       : stepRow(item),
-    cold && !item.recent && data.can_write && el('p', { class:'ppl-guide', text:'담당자 연결부터 · 권장 시간 오전 10:00~11:30' }),
+    cold && !item.recent && data.can_write && el('p', { class:'ppl-guide', text:'담당자 연결부터' }),
     !cold && el('button', { type:'button', class:'ppl-turns', onclick:() => openNegotiation(item.id) },
       turns.length ? el('span', {}, ...turns.map(([key,label]) => el('b', { class:'is-' + key, text:`${label} ${item.topics[key]}` }))) : el('span', { text:'협의 내용' }),
       el('span', { text:'보기 ›' })),
@@ -961,8 +961,7 @@ function followUp(item, stop) {
       el('p', { class:'is-wide', text:scheduled ? '기존 재전화 예약도 해제합니다.' : other ? '기존 업무는 유지합니다. '+[next_action_on,next_action].filter(Boolean).join(' · ') : '재전화 예약으로 다시 시작할 수 있습니다.' }));
   } else {
     if (callStopped(item)) fields.push(el('strong', { class:'is-wide', text:'거절 또는 전화 중단 이력이 있습니다. 재연락이 가능한지 확인한 뒤 예약하세요.' }));
-    fields.push(field('다시 전화할 날짜', date),quickDates(date),
-      el('p', { class:'is-wide ppl-hint', text:'권장 통화 시간은 오전 10:00~11:30입니다. 상대와 정한 시간이 있으면 그 시간을 우선하세요.' }));
+    fields.push(field('다시 전화할 날짜', date),quickDates(date));
   }
   openDialog(name+' · '+title, form(stop ? '전화 중단 적용' : '재전화 날짜 저장', fields, async values => {
     await rpc('erp_sales_parent_save', { p_id:item.id, p_revision:item.revision,

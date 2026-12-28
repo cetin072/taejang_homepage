@@ -164,12 +164,11 @@
       for (const m of members) {
         const li = node('li',null,'org-person');
         const identity = node('div',null,'org-identity');
-        const role = teamRole(m,placements.get(m.person_id).length);
-        identity.append(node('strong',m.full_name),node('span',displayTitle(m),'org-role'));
-        if (role) identity.append(node('span','부서 역할: '+role,'org-tag'));
+        const title = displayTitle(m);
+        identity.append(node('strong',m.full_name),node('span',title,'org-role'));
         if (m.automatic) identity.append(node('span','자동','org-tag'));
         if (m.external_instructor) identity.append(node('span','외부 강사','org-tag'));
-        if (m.concurrent_work_assistant && !displayTitle(m).includes('근로지원인') && !role.includes('근로지원인')) identity.append(node('span','근로지원인','org-tag'));
+        if (m.concurrent_work_assistant && !title.includes('근로지원인')) identity.append(node('span','근로지원인','org-tag'));
         if (m.remote_work) identity.append(node('span','재택','org-tag'));
         if (placements.get(m.person_id).length>1) identity.append(node('span','겸직','org-tag'));
         if (!site && (chart.sites.length>1 || !m.site_id)) identity.append(node('small',siteNames.get(m.site_id) || '근무지 미지정'));
