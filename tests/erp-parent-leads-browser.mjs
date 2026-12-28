@@ -18,6 +18,7 @@ for (const [text, message] of [['이름\n가', /회사명과 지역/], ['회사�
 
 const db = await createCompensationDatabase();
 await db.raw(await readFile('supabase/migrations/20261228091400_erp_parent_address_search.sql', 'utf8'));
+await db.raw(await readFile('supabase/migrations/20261228104500_erp_parent_lead_sources.sql', 'utf8'));
 const shots = path.resolve(process.env.PPL_SHOTS || 'admin-ui-qa-artifacts/erp-parent-leads');
 await mkdir(shots, { recursive:true });
 await db.raw(`create table public.positions(id uuid primary key default gen_random_uuid(),name text);
@@ -96,6 +97,13 @@ try {
   await addressSearch.fill('');
   await page.getByText('새로 볼 곳 · 124곳').waitFor();
   await press(page, '세부 필터');
+  await db.raw("update private.erp_parent_leads set source_tags=array['경총','국민연금'] where name='가상 바다중공업'");
+  const origin = page.locator('select[name=origin]');
+  await origin.selectOption('경총');
+  await page.getByText('자료 출처: 경총 · 국민연금').waitFor();
+  assert.deepEqual(await names(), ['가상 바다중공업']);
+  await origin.selectOption('');
+  await page.getByText('새로 볼 곳 · 124곳').waitFor();
   await page.locator('select[name=job]').selectOption('zero');
   await page.getByText('새로 볼 곳 · 1곳').waitFor();
   // 엑셀 받기: 지금 조건과 전체(여러 쪽)를 실제 파일로 받는다.
