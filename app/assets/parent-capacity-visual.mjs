@@ -22,8 +22,8 @@ function room(vm) {
   const shares = Math.min(available, cap ? Math.floor(total * Math.round(cap * 100) / 10000) : total);
   const credit = main.design;
   if (shares * 2 > total) return ['별도 검토', '신규사 과반 지분 가능성이 있어 지분 상한을 먼저 정하세요.'];
-  return [Math.floor(credit * shares / total) + '명',
-    `개인 최소 지분과 보유주식을 지키고 신규 1곳에 최대 ${num(shares)}주 배정 시 · 산정 ${credit}명 × 지분율, 회사별 소수점 버림`];
+  return [num(Math.floor(credit * shares / total)) + '명',
+    `개인 최소 지분과 보유주식을 지키고 신규 1곳에 최대 ${num(shares)}주 배정 시 · 산정 ${num(credit)}명 × 지분율, 회사별 소수점 버림`];
 }
 
 export const ownerColor = i => ['#167449','#8856ae','#087e86','#b54568','#735124'][i] || 'hsl(' + (i*137%360) + ' 52% 39%)';

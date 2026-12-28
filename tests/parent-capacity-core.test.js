@@ -468,7 +468,8 @@ test('직원관리 경고는 45명 유지와 43명 배분을 구분하고 저장
 });
 
 test('합산 보유분은 다음 달 기초 명부와 일치할 때만 분리하고 개인 고정과 잔여 지정은 해당 월에만 적용한다',async()=>{
-  const {stateAt,setValue}=await load(); const {computePlan}=await import('../app/assets/parent-capacity.mjs');
+  const {stateAt,setValue}=await load();
+  const {computePlan,readDoc}=await import('../app/assets/parent-capacity.mjs');
   const base=baseOf([holderOf('가',1800,8)]);
   base.holders[0].id='persons';
   const jan={holders:{persons:{shares:7700,name:'갑'},b:{shares:500,name:'을'}}};
@@ -481,6 +482,9 @@ test('합산 보유분은 다음 달 기초 명부와 일치할 때만 분리하
   const before=stateAt(base,doc,'2027-01');
   doc=setValue(base,doc,dec,{group:'holders',id:'b',key:'fixedPct',value:1});
   doc=setValue(base,doc,dec,{group:'common',key:'monthTaker',value:'persons'});
+  doc=readDoc(JSON.stringify(doc),base.holders);
+  assert.equal(stateAt(base,doc,dec).common.taker,'persons');
+  assert.equal(owners(doc)[1].fixedPct,1);
   const plan=computePlan(base,doc,dec,dec).main.plan;
   assert.equal(planned(plan).b,plan.total/100);
   assert.equal(plan.rows.reduce((n,r)=>n+r.planned,0),plan.total);

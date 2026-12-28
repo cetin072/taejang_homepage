@@ -76,19 +76,19 @@ export function reserveStatus(snapshot, vm) {
   const tone = credit < BASIS ? 'danger' : credit === BASIS ? 'urgent' : gap || unchecked ? 'watch' : 'good';
   const action = credit < BASIS ? '배정 위험 · 긴급 충원' : credit === BASIS ? '예비 소진 · 즉시 충원'
     : gap ? '예비 부족 · 충원 준비' : unchecked ? '자료 확인 필요' : '유지 목표 충족';
-  const title = '직원관리 추정 ' + credit + '명 · ' + action;
-  const notes = [asOf + ' 기준', credit < BASIS ? '배분 기준보다 ' + (BASIS-credit) + '명 부족' : '예비 ' + (credit-BASIS) + '명',
+  const title = '직원관리 추정 ' + num(credit) + '명 · ' + action;
+  const notes = [asOf + ' 기준', credit < BASIS ? '배분 기준보다 ' + (BASIS-credit) + '명 부족' : '예비 ' + num(credit-BASIS) + '명',
     gap ? '유지 목표까지 산정 ' + gap + '명 부족' : '유지 목표 이상'];
-  if (unchecked) notes.push('미확인 자료 ' + unchecked + '건 · 보수적 추정');
+  if (unchecked) notes.push('미확인 자료 ' + num(unchecked) + '건 · 보수적 추정');
   const plan = vm.main.plan;
-  if (vm.main.design !== BASIS) notes.push('선택한 달 계산 기준 ' + vm.main.design + '명');
+  if (vm.main.design !== BASIS) notes.push('선택한 달 계산 기준 ' + num(vm.main.design) + '명');
   let detail = '';
   if (plan.feasible && !vm.broken && !vm.duplicates.length) {
     const counts = countedOf(credit, plan.rows.map(r=>r.planned), plan.total, plan.rows.map(r=>r.parent));
     const losses = plan.rows.flatMap((r,i)=>r.parent && r.need>counts[i] ? [r.name+' −'+(r.need-counts[i])+'명'] : []);
     if (losses.length) {
       const gapCount = plan.rows.reduce((sum,r,i)=>sum+(r.parent ? Math.max(0,(r.need||0)-counts[i]) : 0),0);
-      notes.push(label(vm.month)+' 계획 지분 적용 시 '+losses.length+'개사 총 '+gapCount+'명 미달 예상');
+      notes.push(label(vm.month)+' 계획 지분 적용 시 '+losses.length+'개사 총 '+num(gapCount)+'명 미달 예상');
       detail = losses.join(' · ');
     }
   }
@@ -353,7 +353,7 @@ const people = n => `<span class="pc-people" aria-hidden="true">${'<i></i>'.repe
 function kpis(vm) {
   const {selected: r, first, second} = vm, base = first && first.month !== r.month ? first : null;
   const move = (value, unit) => base ? `<em>${label(base.month)}보다 ${unit(value)}</em>` : '<em>&nbsp;</em>';
-  const people2 = n => (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n) + '명';
+  const people2 = n => (n > 0 ? '+' : n < 0 ? '−' : '±') + num(Math.abs(n)) + '명';
   const known = second.limits.capacity || second.limits.maxCompanies;
   const siteText = second.over ? label(second.open) : !known ? '한도 입력' : second.blocked ? '판단 불가' : '여유';
   return [['assign', 'people', '배정 인원', num(r.demand) + '명', move(r.demand - (base?.demand ?? 0), people2)],
@@ -394,10 +394,12 @@ function banner(vm) {
     const history = old.sort().map(m=>{
       const change = vm.doc.changes[m], c = change.common;
       const parts = [change.register ? '계산상 확정 · '+num(change.register.issued)+'주' : '확정 기록 없음'];
-      if (c?.credit != null) parts.push(c.credit?'산정 '+c.credit+'명':'산정 자동');
-      if (c?.taker) parts.push('잔여 인수 '+(names.get(c.taker)||c.taker));
+      if (c?.credit != null) parts.push(c.credit?'산정 '+num(c.credit)+'명':'산정 자동');
+      const taker = c?.monthTaker ?? c?.taker;
+      if (taker) parts.push('잔여 인수 '+(names.get(taker)||taker));
+      else if (c?.monthTaker === '') parts.push('미고정 주주 비례 배분');
       for (const [id,h] of Object.entries(change.holders||{})) {
-        const info = [h.gone?'제외':'',h.need!=null?h.need+'명':'',h.shares!=null?num(h.shares)+'주':'',h.min!=null?'최소 '+h.min+'%':''].filter(Boolean);
+        const info = [h.gone?'제외':'',h.need!=null?h.need+'명':'',h.shares!=null?num(h.shares)+'주':'',h.min!=null?'최소 '+h.min+'%':'',h.fixedPct!=null?'고정 '+h.fixedPct+'%':''].filter(Boolean);
         if (info.length) parts.push((h.name||names.get(id)||id)+' '+info.join(' '));
       }
       return `<p><b>${label(m)}</b> · ${esc(parts.join(' · '))}</p>`;
@@ -524,7 +526,7 @@ function profitPanel(vm) {
       <p class="pc-total"><span>월 이익 추정</span><strong class="${pl.profit < 0 ? 'pc-bad-t' : ''}">${pl.profit < 0 ? '−' : ''}${man(Math.abs(pl.profit))}원</strong></p>
       <label class="pc-toggle"><input type="checkbox" data-g="settings" data-k="grant"${s.grant ? ' checked' : ''}>장려금 포함</label></section>
     <section class="mcd-panel"><h4>${icon('building')}회사별 월 매출</h4><div class="pc-lines">${parents.map(h => `<div><span>${esc(h.name)}</span>
-      <div class="pc-meter"><i class="pc-k-${vm.kindOf(h)}" style="width:${h.billable * 100 / most}%"></i></div><b>${man(h.billable * vm.price)}</b><em>${h.billable}명</em></div>`).join('')}</div>
+      <div class="pc-meter"><i class="pc-k-${vm.kindOf(h)}" style="width:${h.billable * 100 / most}%"></i></div><b>${man(h.billable * vm.price)}</b><em>${num(h.billable)}명</em></div>`).join('')}</div>
       <p class="pc-total"><span>1명당</span><strong>${won(vm.price)}</strong></p></section></div>
     <section class="mcd-panel"><h4>${icon('up')}월별 매출</h4><div class="pc-cols">${vm.rows.map(x => `<button type="button" data-month="${x.month}" aria-pressed="${x.month === vm.month}" title="${label(x.month)} 매출 ${won(x.pl.sales)} · 이익 ${man(x.pl.profit)}원">
       <b>${man(x.pl.sales)}</b><i style="height:${Math.round(x.pl.sales * 110 / top)}px"></i><small>${Number(x.month.slice(5))}월</small></button>`).join('')}</div></section>`;
@@ -734,8 +736,8 @@ export function mountCapacity(root, base, options = {}) {
       const flags = main.plan.rows.map(r => r.parent);
       const block = (title, shares, total) => {
         const cases = list.map(c => countedOf(c, shares, total, flags));
-        return `<h4>${title}</h4><div class="pc-scroll"><table><thead><tr><th>산정 인원</th>${list.map(c => `<th>${c}명</th>`).join('')}</tr></thead><tbody>${parents.map(([r, i]) =>
-          `<tr><th>${esc(r.name)}</th>${cases.map(c => `<td${c[i] < (r.need || 0) ? ' class="pc-bad-t"' : ''}>${c[i]}명</td>`).join('')}</tr>`).join('')}
+        return `<h4>${title}</h4><div class="pc-scroll"><table><thead><tr><th>산정 인원</th>${list.map(c => `<th>${num(c)}명</th>`).join('')}</tr></thead><tbody>${parents.map(([r, i]) =>
+          `<tr><th>${esc(r.name)}</th>${cases.map(c => `<td${c[i] < (r.need || 0) ? ' class="pc-bad-t"' : ''}>${num(c[i])}명</td>`).join('')}</tr>`).join('')}
           <tr><th>월 매출 가능</th>${cases.map(c => `<td>${man(sum(parents.map(([r, i]) => Math.min(c[i], r.need || 0))) * vm.price)}</td>`).join('')}</tr></tbody></table></div>`;
       };
       return frame('인원별 비교', block('지금 지분', main.now.map(r => r.shares), main.issued) + (main.plan.feasible ? block('지분안', main.plan.rows.map(r => r.planned), main.plan.total) : ''));
@@ -746,11 +748,11 @@ export function mountCapacity(root, base, options = {}) {
     if (dialogView.name === 'company') {
       const h = vm.state.holders.find(x => x.id === dialogView.id);
       const now = vm.main.now.find(x => x.id === h.id), rows = [['지금 지분', pct(now.pct)]];
-      if (h.parent) rows.push(['지금 인정', now.counted + '명'], ['유지되는 산정 인원', now.keepAt ? now.keepAt + '명 이상' : '–']);
+      if (h.parent) rows.push(['지금 인정', num(now.counted) + '명'], ['유지되는 산정 인원', now.keepAt ? num(now.keepAt) + '명 이상' : '–']);
       if (h.parent) {
         const plan = vm.main.plan, row = plan.rows.find(r => r.id === h.id);
         const counts = countedOf(vm.main.credit, plan.rows.map(r=>r.planned), plan.total, plan.rows.map(r=>r.parent));
-        if (plan.feasible) rows.push(['계획 지분', pct(row.pct)], [num(vm.main.credit) + '명 기준 산입', counts[plan.rows.indexOf(row)] + '명'],
+        if (plan.feasible) rows.push(['계획 지분', pct(row.pct)], [num(vm.main.credit) + '명 기준 산입', num(counts[plan.rows.indexOf(row)]) + '명'],
           [row.delta < 0 ? '양도' : '추가 매입', row.delta < 0 ? num(-row.delta) + '주' : won(row.delta * (positive(vm.settings.issuePrice) || PAR))]);
         else rows.push(['배분 불가', esc(plan.reasons[0])]);
       }
@@ -1027,7 +1029,7 @@ export function mountCapacity(root, base, options = {}) {
       if (!vm.pending || vm.broken) return;
       const after = Object.keys(doc.changes).filter(m => m > month && doc.changes[m].register);
       const details = [label(month)+'부터 계산상 확정 · 배정 '+vm.main.demand+'명 · '+num(plan.total)+'주',
-        hires ? '추가 채용 '+hires+'명 포함' : '',
+        hires ? '추가 채용 '+num(hires)+'명 포함' : '',
         ...vm.main.contracts.map(c=>c.name+' 계약 상한 '+c.cap+'명 → '+c.need+'명 협의 필요'),
         after.length ? after.map(label).join(' · ')+'의 후속 확정이 지워집니다.' : '',
         '다른 기기에 반영하려면 이후 ERP 저장을 눌러야 합니다. 계속할까요?'];
