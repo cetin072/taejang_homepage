@@ -267,6 +267,23 @@
     function employeeList(context) {
       const section = el('section', null, 'dashboard-section');
       const employees = arr(context.employees), reviewIds = connectionReviewIds(employees);
+      const externalMembers = Array.isArray(context.external_members) ? context.external_members : arr(context.external_instructors);
+      const externalGroup = el('details', null, 'employee-protected-note');
+      const externalSummary = el('summary');
+      externalGroup.open = Array.isArray(context.external_members);
+      externalGroup.append(externalSummary);
+      const renderExternal = () => {
+        const query = String(listState.search || '').trim().toLowerCase();
+        const members = externalMembers.filter(person => !query || [
+          person.full_name,person.department,person.assignment
+        ].filter(Boolean).join(' ').toLowerCase().includes(query));
+        externalGroup.hidden = !members.length;
+        externalSummary.textContent = (Array.isArray(context.external_members) ? '외부 구성원' : '외부 강사')
+          + ' · ' + members.length + '명';
+        externalGroup.replaceChildren(externalSummary,
+          el('p','근태·급여 관리 제외 · 조직도와 연결된 인원','help'),
+          meta(members.map(person => [person.full_name,[person.department,person.assignment,'근태 제외'].filter(Boolean).join(' · ')])));
+      };
       const count = el('h2');
       const filters = el('div', null, 'employee-filters');
       const search = input('search', listState.search); search.placeholder = '이름, 직원번호 또는 부서';
@@ -308,6 +325,7 @@
           tabs[i].setAttribute('aria-pressed',String(label===active));
         });
         count.textContent = `직원 목록 · ${filtered.length}명 / 전체 ${employees.length}명`;
+        if (externalMembers.length) renderExternal();
         list.replaceChildren();
         if (!filtered.length) list.append(el('p', '조건에 맞는 직원이 없습니다.', 'empty'));
         let rows = null;
@@ -368,13 +386,7 @@
         }
       }
       if (context.access_level === 'operations_manager' && canCheckLifecycle?.()) section.append(lifecyclePanel(employees, reviewIds));
-      const instructors = arr(context.external_instructors);
-      if (instructors.length) {
-        const group = el('details', null, 'employee-protected-note');
-        group.append(el('summary', '외부 강사 · ' + instructors.length + '명'));
-        group.append(meta(instructors.map(person => [person.full_name, person.assignment])));
-        section.append(group);
-      }
+      if (externalMembers.length) section.append(externalGroup);
       render(); section.append(count, checks, filters, head, list); return section;
     }
 
