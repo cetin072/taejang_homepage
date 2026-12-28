@@ -96,6 +96,23 @@ export async function checkOrgRoster(browser) {
   await page.getByText('외부 강사 · 2명').click();
   assert.match(await page.locator('body').innerText(),/테라리움 강사/);
   assert.equal(await page.locator('[data-employee-id]').count(),0);
+  await page.evaluate(() => {
+    const el = (name,text) => Object.assign(document.createElement(name),{textContent:text || ''});
+    const views = window.TaejangEmployeeViews.create({el,input:()=>el('input'),select:()=>el('select'),
+      field:(_,control)=>control,listState:{search:''}});
+    document.body.replaceChildren(views.employeeList({employees:[],external_members:[
+      {person_id:'x',full_name:'가상 고문',department:'이사·고문',assignment:'고문'},
+      {person_id:'y',full_name:'가상 민화 강사',department:'민화팀',assignment:'민화 강사'},
+      {person_id:'z',full_name:'가상 테라리움 강사',department:'테라리움팀',assignment:'테라리움 강사'}]}));
+  });
+  await page.getByText('외부 구성원 · 3명',{exact:true}).waitFor();
+  assert.equal(await page.locator('details').isVisible(),true);
+  assert.match(await page.locator('details').innerText(),/가상 고문/);
+  assert.match(await page.locator('details').innerText(),/근태 제외/);
+  assert.equal(await page.locator('[data-employee-id]').count(),0);
+  await page.locator('input').fill('고문');
+  assert.match(await page.locator('details').innerText(),/외부 구성원 · 1명/);
+  assert.doesNotMatch(await page.locator('details').innerText(),/가상 민화 강사/);
   const alerts = await page.evaluate(() => {
     const check = (department_name,org_units,employment_status='active') =>
       window.TaejangEmployeeViews.departmentIssue({department_name,org_units,employment_status});
