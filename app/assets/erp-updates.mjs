@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261228-payroll-workspace', date:'2026-12-28', title:'급여 입력과 회신 차이 확인', roles:['operations_manager'],
+    summary:'이름이나 사번으로 직원을 찾고, 급여 입력 중 Enter로 같은 열의 다음 직원에게 이동할 수 있습니다. 회신에 차이가 있으면 해당 직원을 먼저 표시합니다.',
+    menu:'payroll.manage', menuLabel:'급여 관리', action:'전체를 누르면 모든 직원이 표시됩니다. 월 마감 점검과 부가 자료는 급여월 옆 버튼으로 이동하세요.'
+  },
+  {
     key:'20261228-payroll-reply-deductions', date:'2026-12-28', title:'세무사 회신 공제액 자동 반영', roles:['operations_manager'],
     summary:'사번·성명·지급합계와 세부 합계가 맞으면 회신 공제액을 검토본에 적용합니다. 초안 공제액은 비교할 수 있고 지급액이 다르면 수정 회신을 기다립니다.',
     menu:'payroll.manage', menuLabel:'급여 관리', action:'회신·확정에서 공제 변동과 차이 항목을 확인하고 대조 내용을 저장하세요. 지급액 정정은 회신 파일을 교체해도 유지됩니다. 급여 확정은 별도입니다.'

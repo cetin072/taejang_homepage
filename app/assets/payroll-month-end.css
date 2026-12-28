@@ -172,3 +172,73 @@
   .payroll-month-end .pme-heading .pme-month { margin-top:0; }
   .payroll-month-end .pme-import { padding:10px; }
 }
+
+/* Monthly payroll workspace */
+.payroll-month-end { grid-template-columns:minmax(0,1fr);gap:12px; }
+.pme-heading,.pme-body { padding:16px; }
+.pme-body,.pme-extras { display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0; }
+.pme-overview:not([hidden]) { padding:14px 16px;gap:8px; }
+.pme-overview summary { padding-block:3px; }
+.pme-steps>.button { min-height:64px;background:white;border-radius:8px; }
+.pme-steps>.button[data-tone]:not([aria-current]) { background:#fff;border-color:var(--pme-border); }
+.pme-steps>.button[aria-current] { background:var(--erp-accent-soft,#e9f5ef);color:var(--pme-green);outline:none;box-shadow:inset 0 -3px var(--app-brand,#1e6146); }
+.pme-steps>.button:focus-visible { outline:2px solid #215994; }
+.pme-filter,.pme-dock { display:flex;align-items:center;flex-wrap:wrap;gap:8px; }
+.pme-filter .button,.pme-dock .button,.payroll-month-end .pme-filter input { min-height:44px; }
+.pme-filter .button[aria-pressed=true] { background:var(--pme-green);color:white; }
+.pme-filter input { max-width:100%;font:inherit; }
+.pme-filter .pme-help:last-child,.pme-dock .pme-help { margin:0 auto 0 0; }
+.pme-dock { position:sticky;bottom:0;z-index:2;background:white;border-top:1px solid var(--pme-border);padding:10px 0 max(10px,env(safe-area-inset-bottom)); }
+.pme-body :is(input,textarea,summary,button) { scroll-margin-block:84px 136px; }
+.pme-body summary { cursor:pointer;color:var(--pme-green);font-weight:600; }
+.pme-body .pme-alert { color:#932d22; }
+.pme-table-box tbody tr:focus-within { background:#f0f8f4; }
+.pme-table-box input[inputmode=numeric] { text-align:right;font-variant-numeric:tabular-nums; }
+.pme-draft,.pme-comparison,.pme-corrections { max-height:62vh; }
+:is(.pme-draft,.pme-comparison,.pme-corrections) th { position:sticky;top:0;z-index:1; }
+.pme-comparison td strong { display:block;color:#9b2829; }
+.pme-comparison .pme-difference { margin:4px 0; }
+@media(min-width:761px){
+ .pme-draft td,.pme-corrections td { padding:7px;vertical-align:middle; }
+ .pme-draft td summary { min-width:96px; }
+ .pme-draft textarea { field-sizing:fixed;height:54px; }
+ .pme-draft textarea:focus { height:9rem; }
+ .pme-draft td:nth-child(2) { position:sticky;left:0;background:#fff;min-width:100px; }
+ .pme-draft td:nth-child(4) { width:10%; }
+ .pme-draft td:nth-child(5),.pme-draft td:nth-child(6) { width:14%; }
+}
+@media(max-width:760px){
+ .pme-heading { grid-template-columns:minmax(0,1fr); }
+ .pme-heading .pme-month { grid-column:auto;grid-row:auto; }
+ .pme-filter input { width:100%; }
+ .pme-filter .pme-help+.pme-help { display:none; }
+ .pme-dock .pme-help { width:100%;font-size:.88rem; }
+ .pme-dock .button { flex:auto;padding-inline:7px; }
+ .pme-steps { grid-template-columns:repeat(3,minmax(0,1fr));gap:5px; }
+ .pme-steps>.button { min-height:62px;padding:6px 2px; }
+ .pme-steps :is(span,strong) { font-size:.84rem; }
+ .pme-comparison :is(table,tbody),.pme-corrections :is(table,tbody) { display:block; }
+ :is(.pme-comparison,.pme-corrections) thead { position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden; }
+ :is(.pme-comparison,.pme-corrections) tr { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;border-bottom:1px solid var(--pme-border);padding:12px; }
+ :is(.pme-comparison,.pme-corrections) td { padding:0;border:0;min-width:0;overflow-wrap:anywhere; }
+ :is(.pme-comparison,.pme-corrections) td:nth-child(n+3),.pme-corrections td { grid-column:1/-1; }
+ .pme-comparison td:nth-child(3)::before { content:'ERP 검토본'; }
+ .pme-comparison td:nth-child(4)::before { content:'세무 회신'; }
+ .pme-comparison td:nth-child(5)::before { content:'직원 명세서 · '; }
+ .pme-corrections td[data-label]::before { content:attr(data-label);display:block; }
+ .pme-corrections td input[type=text] { min-width:0; }
+}
+.pme-body>details { min-width:0; }
+.pme-body>details[open]>summary { margin-bottom:10px; }
+.pme-body .pme-result { overflow-wrap:anywhere; }
+@media(min-width:980px) {
+ .pme-overview:not([hidden]) { grid-template-columns:1fr auto;align-items:center; }
+ .pme-overview>.pme-metrics,.pme-overview>.pme-actions { grid-column:1/-1; }
+ .pme-overview>details:not([open]) { grid-row:1;grid-column:2; }
+ .pme-overview>details[open] { grid-column:1/-1; }
+}
+@media(max-width:760px) {
+ .pme-month .button:last-child { border:0;min-height:36px;text-decoration:underline;padding:0; }
+ .pme-filter input,.pme-draft input,.pme-corrections input { font-size:16px; }
+ .pme-dock { position:static; }
+}

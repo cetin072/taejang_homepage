@@ -64,6 +64,13 @@ export async function verifyNewHireReply({rpc,admin,worker,lead,monthXlsx}) {
       mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     await click('회신 엑셀 대조');
     await page.getByText(/일치 2명 · 확인 필요 0명/).waitFor();
+    const search=page.getByRole('searchbox',{name:'회신 직원 검색'});
+    const visibleRows=page.locator('.pme-comparison tbody tr:visible');
+    await search.fill(reply[0].tax_id);
+    assert.equal(await visibleRows.count(),1);
+    assert.ok((await visibleRows.innerText()).includes(reply[0].name));
+    await page.locator('.pme-filter button').first().click();
+    assert.equal(await visibleRows.count(),2);
     await click('대조 내용 저장');
     await page.getByText('회신 파일과 대조 내용을 저장했습니다.').waitFor();
     assert.deepEqual((await call('read')).latest.review.auto_tax,matched);
