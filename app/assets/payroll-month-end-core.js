@@ -449,7 +449,7 @@
   <font><sz val="10"/><color rgb="FF303030"/><name val="맑은 고딕"/><family val="3"/><charset val="129"/></font>
   <font><sz val="8"/><name val="맑은 고딕"/><family val="3"/><charset val="129"/><scheme val="minor"/></font>
 </fonts>
-<fills count="9">
+<fills count="11">
   <fill><patternFill patternType="none"/></fill>
   <fill><patternFill patternType="gray125"/></fill>
   <fill><patternFill patternType="solid"><fgColor rgb="FF003D3B"/></patternFill></fill>
@@ -459,6 +459,8 @@
   <fill><patternFill patternType="solid"><fgColor rgb="FFE3F2FD"/></patternFill></fill>
   <fill><patternFill patternType="solid"><fgColor rgb="FF00A67E"/></patternFill></fill>
   <fill><patternFill patternType="solid"><fgColor rgb="FFFFD8B0"/></patternFill></fill>
+  <fill><patternFill patternType="solid"><fgColor rgb="FFE2F0D9"/></patternFill></fill>
+  <fill><patternFill patternType="solid"><fgColor rgb="FFFFC7CE"/></patternFill></fill>
 </fills>
 <borders count="2">
   <border><left/><right/><top/><bottom/><diagonal/></border>
@@ -467,7 +469,7 @@
 <cellStyleXfs count="1">
   <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
 </cellStyleXfs>
-<cellXfs count="49">
+<cellXfs count="51">
   <xf numFmtId="3" fontId="3" fillId="7" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" wrapText="1"/></xf>
   <xf numFmtId="180" fontId="4" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
   <xf numFmtId="0" fontId="8" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right"/></xf>
@@ -517,6 +519,8 @@
   <xf numFmtId="180" fontId="4" fillId="6" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
   <xf numFmtId="180" fontId="4" fillId="8" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
   <xf numFmtId="180" fontId="4" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="180" fontId="4" fillId="9" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="180" fontId="4" fillId="10" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
 </cellXfs>
 <cellStyles count="1">
   <cellStyle name="Normal" xfId="0" builtinId="0"/>
@@ -647,7 +651,7 @@
     const footer=[[],[],
       ['■ 표기'],
       ['· 숫자는 급여 산정 시간입니다. 결근은 0, 근무 대상이 아닌 날은 빈칸입니다. 노란색은 입력란입니다.'],
-      ['· 파란색은 예정 근무와 유급 연차·휴일입니다. 주황색은 확인이 필요한 날입니다. 날짜별 원기록은 일자별 근태 시트를 참조하세요.'],
+      ['· 흰색은 정상·예정 근무, 파란색은 연차·예정 연차, 연두색은 유급휴일, 빨간색은 결근, 주황색은 확인 필요입니다. 원기록은 일자별 근태 시트를 참조하세요.'],
       ['· 취득월, 보험 가입과 경감 여부는 Y 또는 N을 입력하세요. 연금·건보·고용 공제 여부도 직접 입력할 수 있습니다.'],
       ['■ 이번 달 반영사항'],
       ['1) '+month+' 급여 초안 · '+cutoff+' 기준 · 예정 근무는 월말까지 정상 출근으로 가정합니다. 실제 근태는 변경되지 않습니다.'],
@@ -676,8 +680,10 @@
           if(c<13) return 5+(staff?[19,20,20,21,21,19,10,19,10,10,11,11,11]:[7,8,8,9,9,7,10,7,10,10,11,11,11])[c];
           if(c<hoursCol){
             const label=time.labels[c-13];
-            if(label==='확인 필요'||label==='결근') return 5+42;
-            if(['예정 근무','예정 연차','연차','유급휴일'].includes(label)) return 5+41;
+            if(label==='확인 필요') return 5+42;
+            if(label==='결근') return 50;
+            if(label==='유급휴일') return 49;
+            if(['예정 연차','연차'].includes(label)) return 5+41;
           }
           if(k< -1) return 5+(staff?22:12);
           if(k===-1||k===10||k===16||k===18||(!time.scheduled&&k===0)||(!staff&&k===4)) return 5+13;
