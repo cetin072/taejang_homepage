@@ -4,14 +4,14 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
-    key:'20261228-org-position-sync', date:'2026-12-28', title:'직원 관리 직책을 조직도에 자동 반영', roles:['operations_manager'],
-    summary:'직원 관리에서 저장한 최신 직책을 조직도에서 자동 표시합니다. 부서별 역할·겸직과 외부 구성원 배치는 유지합니다.',
-    menu:'employee.organization', menuLabel:'조직도', action:'직원 관리에서 직책을 저장한 뒤 조직도를 다시 여세요. 배치 직책을 별도로 맞출 필요가 없습니다.'
-  },
-  {
     key:'20261228-payroll-reply-deductions', date:'2026-12-28', title:'세무사 회신 공제액 자동 반영', roles:['operations_manager'],
     summary:'사번·성명·지급합계와 세부 합계가 맞으면 회신 공제액을 검토본에 적용합니다. 초안 공제액은 비교할 수 있고 지급액이 다르면 수정 회신을 기다립니다.',
     menu:'payroll.manage', menuLabel:'급여 관리', action:'회신·확정에서 공제 변동과 차이 항목을 확인하고 대조 내용을 저장하세요. 지급액 정정은 회신 파일을 교체해도 유지됩니다. 급여 확정은 별도입니다.'
+  },
+  {
+    key:'20261228-org-position-sync', date:'2026-12-28', title:'조직도 직책과 외부 구성원 연동', roles:['operations_manager'],
+    summary:'직원 관리에서 저장한 최신 직책이 조직도에 표시됩니다. 외부 강사·고문은 직원 관리에 별도 표시하고 근태·급여 관리에서 제외합니다.',
+    menu:'employee.organization', menuLabel:'조직도', action:'직책을 저장한 뒤 조직도를 다시 여세요. 직원 관리의 외부 구성원에서 근태 제외 인원도 확인할 수 있습니다.'
   },
   {
     key:'20261228-parent-lead-representative', date:'2026-12-28', title:'발굴 명단 대표자명과 연락처 표시', roles:['operations_manager'],
