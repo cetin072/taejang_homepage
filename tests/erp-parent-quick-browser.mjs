@@ -351,6 +351,51 @@ try {
   await server.noOverflow(page, 'estimate 390');
   await page.screenshot({ path:path.join(shots, 'estimate-390.png'), fullPage:true });
   await press('닫기', estimate);
+  // 이미 저장한 통화에 후속 방침을 지정해도 횟수와 메모는 그대로다.
+  await page.setViewportSize({ width:1258, height:800 });
+  await page.goto(url);
+  await page.locator('[data-group=mail]').click();
+  await choose('전화사05');
+  const longNote = '담당자 연결을 요청함. '.repeat(27) + '\n마지막 문장까지 확인';
+  await memo.fill(longNote);
+  await press('전화 완료');
+  await box.getByText(/✓ 전화 완료 저장됨/).waitFor();
+  const recent = panel.locator('.ppl-recent p');
+  await recent.getByText(/마지막 문장까지 확인/).waitFor();
+  assert.ok(await recent.evaluate(p => p.scrollHeight <= p.clientHeight + 1 && parseFloat(getComputedStyle(p).fontSize) >= 16));
+  await page.screenshot({path:path.join(shots,'follow-memo.png')});
+  const beforeFollow = await detail(cold[4]);
+  await press('재전화 예약', panel);
+  const follow = page.locator('dialog.ppl-dialog');
+  await press('내일', follow);
+  const retryOn = await follow.locator('input[type=date]').inputValue();
+  await press('재전화 날짜 저장', follow);
+  await page.locator('[data-call=planned]').click();
+  await choose('전화사05');
+  assert.equal((await detail(cold[4])).prospect.next_action_on, retryOn);
+  await press('전화 중단', panel);
+  await press('전화 중단 적용', follow);
+  await page.locator('[data-call=stopped]').click();
+  assert.ok((await names()).includes('전화사06'));
+  await choose('전화사05');
+  await panel.getByText(/전화 중단 ·/).waitFor();
+  assert.equal(await panel.locator('a.ppl-phone').count(),0);
+  const stopped = await detail(cold[4]);
+  assert.equal(stopped.prospect.next_action_on,null);
+  assert.equal(stopped.prospect.status,beforeFollow.prospect.status);
+  assert.deepEqual(stopped.activities,beforeFollow.activities);
+  await page.setViewportSize({ width:390, height:844 });
+  await choose('전화사05');
+  await server.noOverflow(page,'mobile follow-up');
+  await page.screenshot({path:path.join(shots,'follow-mobile.png')});
+  await press('재전화 재개', panel);
+  await press('내일', follow);
+  await press('재전화 날짜 저장', follow);
+  await follow.waitFor({state:'hidden'});
+  assert.deepEqual((await detail(cold[4])).activities,beforeFollow.activities);
+  assert.equal((await detail(cold[4])).prospect.next_action_on,retryOn);
+  console.log('ok - 최근 메모 전문, 재전화 예약, 중단과 재개, 활동 이력 보존');
+
 
   const reader = await context.newPage();
   await reader.route('**/fixture-rpc', async route => {

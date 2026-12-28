@@ -128,7 +128,7 @@
 .ppl-group b{font-size:1.35rem}
 .ppl-group[aria-pressed=true],.ppl-group:hover,.ppl-item.ppl-line:hover,.ppl-line.is-selected{background:var(--ppl-soft);color:var(--ppl-selected);border-color:var(--ppl-line)}
 .ppl-group[aria-pressed=true],.ppl .ppl-period[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--ppl-line);background:var(--ppl-soft);color:var(--ppl-selected);border-color:var(--ppl-line)}
-.ppl-desk{grid-template-columns:minmax(0,1fr) min(37%,400px);align-items:start}
+.ppl-desk{grid-template-columns:minmax(0,1fr) min(41%,500px);align-items:start}
 .ppl-left{min-width:0}
 .ppl-bar,.ppl-panel-head{flex-wrap:wrap}
 .ppl-bar .ppl-group{padding:6px 10px;font-size:.82rem}
@@ -478,13 +478,16 @@ button.agt-row:hover{background:var(--ppl-soft);border-color:var(--ppl-line)}
 .ppl-turns:hover{background:var(--ppl-soft)}
 .ppl-turns b{margin-right:10px}
 .ppl-turns .is-ours{color:var(--ppl-warn)}
-.ppl-recent{display:flex;align-items:flex-end;gap:8px}
-.ppl-recent p{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.4}
-.ppl .ppl-recent .ppl-link{flex:none;font-size:.78rem;font-weight:600;min-height:24px}
+.ppl-recent{display:flex;align-items:flex-start;gap:8px;min-width:0;background:var(--ppl-soft);padding:4px 6px;border-radius:8px}
+.ppl-recent p{flex:1;min-width:0}
+.ppl-recent.is-long{display:block}
+.ppl-now:has(.ppl-saved) textarea{min-height:48px}
+.ppl-recent p,.ppl-event p{font-size:1rem;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.ppl .ppl-recent .ppl-link{flex:none;font-size:.88rem;font-weight:600;min-height:26px}
 .ppl-state .ppl-todo{margin:0}
-.ppl-now{display:grid;gap:6px}
+.ppl-now{display:grid;gap:4px}
 .ppl-now :is(textarea,input){box-sizing:border-box;width:100%;min-width:0;margin:0;padding:6px 10px;font:inherit;font-size:16px;border:1px solid var(--authoring-stroke,#bac8d9);border-radius:8px;background:white}
-.ppl-now textarea{resize:vertical;min-height:54px}
+.ppl-now textarea{resize:vertical;min-height:62px;line-height:1.45;field-sizing:content;max-height:14rem}
 .ppl-now>input{min-height:36px}
 .ppl-now .ppl-hint{margin:0;font-size:.79rem}
 .ppl .ppl-now>.ppl-main{width:100%;min-height:48px;font-size:1.08rem;font-weight:800}
@@ -504,6 +507,12 @@ button.agt-row:hover{background:var(--ppl-soft);border-color:var(--ppl-line)}
 .ppl-everything>summary{padding:8px 0 4px;cursor:pointer;font-weight:700;color:var(--ppl-selected)}
 /* 전화 목록 */
 .ppl-tally{margin-left:auto;font-size:.86rem;font-variant-numeric:tabular-nums}
+.ppl-follow-filter{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:8px}
+.ppl .ppl-follow-filter .ppl-period{min-height:40px;padding:4px;font-size:.9rem;font-weight:700}
+.ppl-follow{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:8px;border-top:var(--rule);padding-top:8px}
+.ppl-follow span{font-weight:700;margin-right:auto}
+.ppl .ppl-follow .button{min-height:40px;font-size:.9rem}
+.ppl-stop,.ppl .ppl-follow-filter [data-call=stopped]{color:#923a29}
 .ppl-call-filter{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:9px 0}
 .ppl .ppl-call-filter .ppl-period{min-height:34px;padding:3px 2px;font-size:.78rem}
 .ppl-line.ppl-callrow{grid-template-columns:minmax(0,1.5fr) minmax(0,1.1fr) minmax(0,1fr) minmax(0,.8fr);text-align:left;min-height:52px}

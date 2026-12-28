@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261228-parent-follow-up', date:'2026-12-28', title:'통화 메모 전문과 재전화 관리', roles:['operations_manager'],
+    summary:'최근 메모와 활동 이력을 펼치지 않고 읽을 수 있습니다. 통화 기록을 저장한 뒤 횟수를 늘리지 않고 재전화를 예약하거나 전화를 중단할 수 있습니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'전화 돌리기에서 오늘 걸 곳, 재전화 예정, 전화 중단을 선택하세요. 거절은 전화 중단에 포함되며 고용 충족은 별도로 확인합니다.'
+  },
+  {
     key:'20261228-equity-person', date:'2026-12-28', title:'배정 화면에서 개인 주주 지분 조정', roles:['operations_manager'],
     summary:'개인별 보유 주식과 계획 지분을 나란히 확인합니다. 비율을 입력하거나 증감하면 해당 월에 고정되며, 고정을 풀어 잔여 배분에 참여할 수 있습니다.',
     menu:'strategy.equity', menuLabel:'주주·지분 관리', action:'잔여 인수자와 합계 100%를 확인한 뒤 ERP 저장을 누르세요. 확정은 별도입니다.'
