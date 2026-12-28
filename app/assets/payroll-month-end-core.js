@@ -425,6 +425,178 @@
     '국민연금','건강보험','장기요양보험','고용보험','소득세','지방소득세','공제계','실지급액',
     '급여계좌','비고','세무 사번','공제 참고액','기타 조정','확인'];
 
+  // Formatting only. Slots 0–4 retain the plain export conventions for supporting sheets.
+  const ledgerStyles = `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="5">
+  <numFmt numFmtId="176" formatCode="yyyy\-mm\-dd"/>
+  <numFmt numFmtId="177" formatCode="0.000%"/>
+  <numFmt numFmtId="178" formatCode="m/d"/>
+  <numFmt numFmtId="179" formatCode="yy\.mm\.dd"/>
+  <numFmt numFmtId="180" formatCode="0.0"/>
+</numFmts>
+<fonts count="13">
+  <font><sz val="11"/><color rgb="FF000000"/><name val="맑은 고딕"/><family val="2"/><scheme val="minor"/></font>
+  <font><b/><sz val="14"/><color rgb="FF003D3B"/><name val="맑은 고딕"/><family val="3"/><charset val="129"/></font>
+  <font><sz val="10"/><color rgb="FF606060"/><name val="맑은 고딕"/><family val="3"/><charset val="129"/></font>
+  <font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="맑은 고딕"/><family val="3"/><charset val="129"/></font>
+  <font><sz val="10"/><color rgb="FF000000"/><name val="맑은 고딕"/><family val="3"/><charset val="129"/></font>
+  <font><b/><sz val="10"/><color rgb="FF000000"/><name val="맑은 고딕"/><family val="3"/><charset val="129"/></font>
+  <font><sz val="9"/><color rgb="FF000000"/><name val="맑은 고딕"/><family val="3"/><charset val="129"/></font>
+  <font><sz val="9"/><color rgb="FF606060"/><name val="맑은 고딕"/><family val="3"/><charset val="129"/></font>
+  <font><sz val="8"/><color rgb="FF909090"/><name val="맑은 고딕"/><family val="3"/><charset val="129"/></font>
+  <font><sz val="9"/><name val="맑은 고딕"/><family val="3"/><charset val="129"/></font>
+  <font><b/><sz val="10"/><color rgb="FF003D3B"/><name val="맑은 고딕"/><family val="3"/><charset val="129"/></font>
+  <font><sz val="10"/><color rgb="FF303030"/><name val="맑은 고딕"/><family val="3"/><charset val="129"/></font>
+  <font><sz val="8"/><name val="맑은 고딕"/><family val="3"/><charset val="129"/><scheme val="minor"/></font>
+</fonts>
+<fills count="9">
+  <fill><patternFill patternType="none"/></fill>
+  <fill><patternFill patternType="gray125"/></fill>
+  <fill><patternFill patternType="solid"><fgColor rgb="FF003D3B"/></patternFill></fill>
+  <fill><patternFill patternType="solid"><fgColor rgb="FFFFF6CC"/></patternFill></fill>
+  <fill><patternFill patternType="solid"><fgColor rgb="FF8E4A1E"/></patternFill></fill>
+  <fill><patternFill patternType="solid"><fgColor rgb="FFEDE7F6"/></patternFill></fill>
+  <fill><patternFill patternType="solid"><fgColor rgb="FFE3F2FD"/></patternFill></fill>
+  <fill><patternFill patternType="solid"><fgColor rgb="FF00A67E"/></patternFill></fill>
+  <fill><patternFill patternType="solid"><fgColor rgb="FFFFD8B0"/></patternFill></fill>
+</fills>
+<borders count="2">
+  <border><left/><right/><top/><bottom/><diagonal/></border>
+  <border><left style="thin"><color rgb="FFBFBFBF"/></left><right style="thin"><color rgb="FFBFBFBF"/></right><top style="thin"><color rgb="FFBFBFBF"/></top><bottom style="thin"><color rgb="FFBFBFBF"/></bottom><diagonal/></border>
+</borders>
+<cellStyleXfs count="1">
+  <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
+</cellStyleXfs>
+<cellXfs count="49">
+  <xf numFmtId="3" fontId="3" fillId="7" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="180" fontId="4" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="0" fontId="8" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right"/></xf>
+  <xf numFmtId="180" fontId="4" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+  <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+  <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+  <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+  <xf numFmtId="0" fontId="8" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right"/></xf>
+  <xf numFmtId="178" fontId="8" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+  <xf numFmtId="0" fontId="3" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="0" fontId="3" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="0" fontId="4" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="0" fontId="4" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="179" fontId="4" fillId="5" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="0" fontId="4" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="0" fontId="4" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="180" fontId="4" fillId="5" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="3" fontId="4" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="3" fontId="4" fillId="5" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="3" fontId="4" fillId="8" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="3" fontId="3" fillId="7" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="3" fontId="4" fillId="5" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="3" fontId="9" fillId="5" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="0" fontId="4" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="0" fontId="4" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="179" fontId="4" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="180" fontId="4" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="3" fontId="4" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="3" fontId="4" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="3" fontId="9" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="0" fontId="4" fillId="8" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="179" fontId="4" fillId="8" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="0" fontId="4" fillId="8" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="3" fontId="3" fillId="2" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="3" fontId="5" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="0" fontId="6" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="177" fontId="5" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="9" fontId="5" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="176" fontId="5" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="0" fontId="7" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+  <xf numFmtId="0" fontId="10" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+  <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+  <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+  <xf numFmtId="0" fontId="11" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+  <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+  <xf numFmtId="180" fontId="4" fillId="6" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="180" fontId="4" fillId="8" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+  <xf numFmtId="180" fontId="4" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+</cellXfs>
+<cellStyles count="1">
+  <cellStyle name="Normal" xfId="0" builtinId="0"/>
+</cellStyles>
+</styleSheet>`;
+  // Keep the saved amount unless the dated inputs reproduce it. Partial weeks
+  // use prior-month weekdays only for qualification, never for base pay.
+  const excelDate = iso => iso && Number.isFinite(Date.parse(iso)) ? Date.parse(iso)/86400000+25569 : null;
+  function ledgerHours(r,days,dates,sundays,scheduled,expectedHours,holiday) {
+    const paid=['근무 기록','확정 근무','정상 근무 보정','예정 근무','예정 연차','연차','유급휴일'];
+    const time=(day,estimate=false)=>{
+      if(!day || day.label==='휴무') return null;
+      if(day.label==='결근') return 0;
+      if(paid.includes(day.label)) return scheduled || (day.minutes>0 ? Math.round(day.minutes/0.6)/100 : day.label);
+      return estimate && day.label==='확인 필요' ? scheduled : '확인';
+    };
+    const daily=dates.map(d=>time(days.get(d)));
+    const sumHours=()=>daily.reduce((a,v)=>a+(typeof v==='number'?v:0),0);
+    const pending=daily.filter(v=>v==='확인').length;
+    // Only carry a provisional day already included in the saved estimate.
+    if(scheduled && pending && sumHours()+pending*scheduled===expectedHours)
+      daily.forEach((v,i)=>{if(v==='확인') daily[i]=scheduled;});
+    const byDate=new Map(dates.map((d,i)=>[d,daily[i]]));
+    const weeks=sundays.map(sun=>{
+      let prior=0,priorHours=0,count=0,total=0;
+      const columns=[];
+      for(let offset=6;offset>=2;offset--){
+        const date=new Date(Date.parse(sun)-offset*86400000).toISOString().slice(0,10);
+        const current=byDate.has(date),value=current?byDate.get(date):time(days.get(date));
+        if(current) columns.push(13+dates.indexOf(date));
+        if(typeof value==='number' && value>0){
+          count++;total+=value;
+          if(!current){ prior++;priorHours+=value; }
+        }
+      }
+      const end=excelDate(sun);
+      const active=r.hired_on && excelDate(r.hired_on)<=end-6 && (!r.departed_on || excelDate(r.departed_on)>=end);
+      return {end,prior,priorHours,columns,hours:active && count===5 && total>=15 ? total/5 : 0};
+    });
+    const live=!!scheduled && !!r.hired_on && r.fixed_week!==false && !daily.includes('확인') &&
+      sumHours()===expectedHours && weeks.reduce((a,w)=>a+w.hours,0)===holiday;
+    return {daily,weeks,live,scheduled,labels:dates.map(d=>days.get(d)?.label)};
+  }
+
+  function ledgerSettings(month,wages,rates) {
+    const rows=[
+      ['시급(원)',wages.size===1?[...wages][0]:null,wages.size>1?'여러 시급이 있어 직원별 산출 시급을 사용합니다.':'시급제 기본급과 주휴수당에 적용합니다.'],
+      ...['national_pension','health_insurance','long_term_care','employment_insurance'].map((code,i)=>{
+        const rate=rates?.find(r=>r.code===code)?.months?.[Number(month.slice(5))-1];
+        return [['국민연금 요율(근로자)','건강보험 요율(근로자)','장기요양 요율','고용보험 요율(근로자)'][i],
+          rate>0&&rate<=1?Number(rate):null,i===2?'건강보험료 대비 비율':'해당 월 ERP 기준입니다. 공란은 요율을 확인하세요.'];
+      }),
+      ['장기요양 경감률',0.3,'기존 양식 참고값입니다. 경감 여부를 확인한 뒤 적용하세요.'],
+      ['만나이 기준일',excelDate(month+'-01'),'해당 월 1일 기준입니다.'],
+      [],
+      ['※ 보험료는 공단 고지액과 세무사 확인액을 우선합니다.']
+    ];
+    return {name:'설정',headers:['항목','값','비고'],rows,widths:[28,14,70],
+      layout:{top:[['농업회사법인 태장(주) · 급여 설정 ('+month+' 요율)'],['노란칸은 입력값입니다. '+month+' 시트가 이 값을 참조합니다.'],[]],
+        freeze:0,mergedRows:[],height:i=>i===0?20.25:16.5,formula:()=>null,
+        style:(i,c)=>5+(i<4?[1,2,0,5][i]:i===12?35:c===0?20:c===2?31:i===4?30:i===9?33:i===10?34:32)}};
+  }
+
+  // Eligibility and contribution formulas mirror the supplied workbook. Leave
+  // unknowns blank; never derive identifiers or import last month's amounts.
+  function insuranceFormula(c,n,k,ref) {
+    const birth='DATE(IF(VALUE(MID(C'+n+',8,1))>=3,2000,1900)+VALUE(LEFT(C'+n+',2)),VALUE(MID(C'+n+',3,2)),VALUE(MID(C'+n+',5,2)))';
+    const age=date=>'IFERROR(DATEDIF('+birth+','+date+',"Y"),"")';
+    if(c===7) return 'IF(LEN(C'+n+')<8,"",'+age('설정!$B$11')+')';
+    if(c===10) return 'IF(G'+n+'="Y","N",IF(AND(G'+n+'="N",COUNT(H'+n+')),IF(H'+n+'>=60,"N","Y"),""))';
+    if(c===11) return 'IF(OR(G'+n+'="Y",I'+n+'="N"),"N",IF(AND(G'+n+'="N",I'+n+'="Y"),"Y",""))';
+    if(c===12) return 'IF(F'+n+'="임원","N",IF(OR(LEN(C'+n+')<8,D'+n+'=""),"",IFERROR(IF(DATEDIF('+birth+',D'+n+',"Y")>=65,"N","Y"),"")))';
+    if(k===11) return 'IF(COUNT('+ref(10)+'),ROUNDDOWN('+ref(10)+'*0.1,-1),"")';
+    if(k<6||k>9) return;
+    const flag=['K','L','L','M'][k-6]+n, basis=k===9?ref(3):ref(-1);
+    const rate='설정!$B$'+k;
+    const factor=k===8?'*설정!$B$7*IF(J'+n+'="Y",1-설정!$B$10,1)':'';
+    const extra=k===8?',설정!$B$7>0,OR(J'+n+'="N",AND(J'+n+'="Y",COUNT(설정!$B$10)))':'';
+    return 'IF('+flag+'="N","",IF(AND('+flag+'="Y",COUNT('+basis+'),'+rate+'>0'+extra+'),ROUNDDOWN('+basis+'*'+rate+factor+','+(k===9?0:-1)+'),""))';
+  }
   function formWorkbook(month,rows,cutoff,exporter,sheets,rates) {
     const dates=[], sundays=[];
     for(let day=1;day<=Number(monthEnd(month).slice(-2));day++){
@@ -433,11 +605,11 @@
       else if (weekday!==6) dates.push(date);
     }
     const label=date=>Number(month.slice(5))+'/'+Number(date.slice(-2));
-    const headers=['순번','성명','주민등록번호','입사일','퇴사일\n(최종근무)','반','취득월','만 나이','건보 가입','요양 경감',
+    const headers=['순번','성명','주민등록번호','입사일','퇴사일\n(인사)','반','취득월','만 나이','건보 가입','요양 경감',
       '연금 공제','건보 공제','고용 공제',...dates.map(d=>label(d)+'\n'+'일월화수목금토'[new Date(d).getUTCDay()]),
       '유급 시간\n(주휴 제외)','결근 일수',...sundays.map((d,i)=>'주휴 W'+(i+1)+'\n'+label(d)),'주휴 시간','보수월액',...details];
     const start=headers.length-details.length;
-    const wages=new Set();
+    const wages=new Set(), schedules=[];
     const values=rows.map((r,i)=>{
       const basis=settlementBasis(r), days=new Map((r.days||[]).map(d=>[d.date,d]));
       const hourly=basis.match(/^예상 기본급 · 근무·연차 (\d+)일 \+ 유급휴일 (\d+)일 × 일 (\d+(?:\.\d+)?)시간 \/ 주휴 (\d+(?:\.\d+)?)시간 \/ 시급 (\d+)원/);
@@ -450,60 +622,95 @@
       const gross=blank(r.gross)?null:won(r.gross), deduction=blank(r.deduction)?null:won(r.deduction);
       const adjustment=base===null||gross===null?null:gross-base-bonus-meal;
       const warnings=dates.filter(d=>days.get(d)?.label==='확인 필요').map(d=>label(d)+' 확인');
-      const weeks=[];
-      if (hourly && r.days?.length && r.hired_on && root.TaejangPayrollEngine && root.TaejangPayrollWeeklyHolidayPolicy) {
-        const current=forecast({...r,gross:null,salary:null,hourly:rate,daily_hours:+hourly[3]},cutoff,weeks);
-        if (!current || current.gross!==base+bonus || weeks.includes(null) || weeks.reduce((a,b)=>a+b,0)!==holiday) {
-          weeks.length=0;
-          warnings.push('주휴 검토');
-        }
-      }
-      if (hourly && !weeks.length && !warnings.includes('주휴 검토')) warnings.push('주휴 검토');
-      if (r.departed_on && hourly && !weeks.length) warnings.push('퇴사일 확인');
+      const schedule=ledgerHours(r,days,dates,sundays,hourly?Number(hourly[3]):null,hours,holiday);
+      schedule.rate=rate;
+      schedules.push(schedule);
+      if (hourly && !schedule.live) warnings.push('저장 시간 유지 · 근태 대조');
       if (base===null || adjustment) warnings.push('지급 내역 확인');
-      const daily=dates.map(date=>{
-        const d=days.get(date);
-        if (!d || d.label==='휴무') return null;
-        if (['근무 기록','확정 근무','정상 근무 보정'].includes(d.label)) return hourly?+hourly[3]:'근무';
-        return ({'예정 근무':'예정','예정 연차':'예정휴','유급휴일':'유급','확인 필요':'확인'})[d.label]||d.label;
-      });
-      return [i+1,r.name,null,r.hired_on,r.departed_on,r.staff?r.shift:'임원',...Array(7).fill(null),...daily,
-        hours,daily.filter(v=>v==='결근').length,...sundays.map((_,j)=>weeks[j]??null),holiday,null,
+      const acquired=r.hired_on?(r.hired_on.slice(0,7)===month && r.hired_on!==month+'-01'?'Y':'N'):null;
+      const workHours=hourly?hours:schedule.daily.some(Number.isFinite)?schedule.daily.reduce((a,v)=>a+(Number(v)||0),0):null;
+      return [i+1,r.name,null,excelDate(r.hired_on),excelDate(r.departed_on),r.staff?r.shift:'임원',acquired,
+        null,null,null,acquired==='Y'?'N':null,acquired==='Y'?'N':null,r.staff?null:'N',...schedule.daily,
+        workHours,schedule.daily.filter(v=>v===0).length,...schedule.weeks.map(w=>schedule.live?w.hours:null),holiday,null,
         base,bonus,null,base===null||gross===null?null:gross-meal,meal,gross,...Array(6).fill(null),deduction,
         deduction===null||gross===null?null:gross-deduction,null,basis,r.tax_id,deduction,adjustment||null,warnings.join(' · ')];
     });
     const totals=Array(headers.length).fill(null);
     totals[1]='합계';
-    for (const k of [0,1,2,3,4,5,6,7,8,9,10,11,12,13,18]) {
-      const col=values.map(v=>v[start+k]);
-      if (col.some(v=>v!=null)) totals[start+k]=col.reduce((a,b)=>a+b,0);
+    totals[2]=values.length+'명 (임원 포함)';
+    const hoursCol=13+dates.length;
+    const totalColumn=c=>c>=hoursCol && c!==start-1 && (c<=start+13 || c===start+18);
+    for(let c=hoursCol;c<headers.length;c++) {
+      const numbers=values.map(v=>v[c]).filter(Number.isFinite);
+      if(totalColumn(c) && numbers.length) totals[c]=numbers.reduce((a,b)=>a+b,0);
     }
+    const footer=[[],[],
+      ['■ 표기'],
+      ['· 숫자는 급여 산정 시간입니다. 결근은 0, 근무 대상이 아닌 날은 빈칸입니다. 노란색은 입력란입니다.'],
+      ['· 파란색은 예정 근무와 유급 연차·휴일입니다. 주황색은 확인이 필요한 날입니다. 날짜별 원기록은 일자별 근태 시트를 참조하세요.'],
+      ['· 취득월, 보험 가입과 경감 여부는 Y 또는 N을 입력하세요. 연금·건보·고용 공제 여부도 직접 입력할 수 있습니다.'],
+      ['■ 이번 달 반영사항'],
+      ['1) '+month+' 급여 초안 · '+cutoff+' 기준 · 예정 근무는 월말까지 정상 출근으로 가정합니다. 실제 근태는 변경되지 않습니다.'],
+      ['2) 월초 주휴는 전월 평일을 포함하고 해당 월 일요일에 귀속합니다. 월급제는 근태 입력과 무관하게 계약 금액을 유지합니다.'],
+      ['3) 확인 필요 일자는 저장된 산출 내역에 포함된 경우만 예상 시간으로 표시합니다. 저장 시간 유지 표시는 재산출 전 근태를 대조하세요.'],
+      ['4) 주휴수당은 회신 시 기본급과 합산하고 비과세는 식대, 기타 조정은 기타수당으로 반영합니다.'],
+      ['■ 세무사무실 확인 요청'],
+      ['· 세무 사번과 모든 공제 내역을 확인하세요. 세부 공제를 입력하면 참고액을 대체합니다. 공제가 없으면 공제란에 숫자 0을 입력하세요.'],
+      ['· 보험료와 세금은 고지액을 우선합니다. 계산 후 저장해 회신하세요. 주민번호와 급여계좌는 입력하지 마세요.']];
+    const totalIndex=4+values.length;
     const cover={name:month,headers,rows:[...values,totals],
-      widths:[6,11,16,13,13,8,...Array(7).fill(7),...dates.map(()=>8),11,8,...sundays.map(()=>10),8,13,
-        ...Array(14).fill(14),20,74,18,14,14,25],
+      widths:[5,8,15,9,9,5,7,6,...Array(5).fill(5),...dates.map(()=>4.875),
+        ...Array(3+sundays.length).fill(6.5),...Array(15).fill(10.5),27,60,18,14,14,29],
       layout:{
         top:[['농업회사법인 태장(주) · '+formTitle(month)],
-          ['지급일 '+monthEnd(month)+' · 근태 기준일 '+cutoff+' · 미확정 · 이체용 사용 금지 · 공제계는 세부 공제 입력 전까지 참고액입니다. 합계는 입력분만 집계합니다.'],
-          ['','','일별 소정시간','','예정은 미확정','','','','','','','','일자',...dates.map(d=>label(d))]],
-        height:i=>[28,24,22,42][i]||48,
+          ['지급일 '+monthEnd(month)+' · 근태 기준일 '+cutoff+' · 월말까지 예정 근무는 만근 가정 · 공제는 입력분만 합산 · 미확정 · 이체용 사용 금지'],
+          [...Array(12).fill(null),'기준일→',...dates.map(excelDate)]],
+        freeze:11,footer,mergedRows:[1,2,...footer.flatMap((v,i)=>v.length?[totalIndex+2+i]:[])],
+        height:i=>i===0?20.25:i===3?51.95:i===totalIndex?27:16.5,
         style(i,c){
-          if(i<4) return [1,4,9,2][i];
-          const k=c-start;
-          if(i===values.length+4) return k>=0&&k<=13?7:9;
-          if(k===16||(k===19 && values[i-4][c])||values[i-4][c]==='확인') return 8;
-          if(k>=6&&k<=11) return 6;
-          if([5,12,13].includes(k)) return 7;
-          return k>=0&&k!==14&&k!==15?3:k===15?0:5;
+          // Five initial style slots belong to the common table writer.
+          if(i<4) return 5+[38,40,c<13?3:4,5][i];
+          if(i===totalIndex) return 5+(totalColumn(c)?29:5);
+          if(i>totalIndex) return 5+(String(footer[i-totalIndex-1][0]).startsWith('■')?36:39);
+          const k=c-start, row=rows[i-4], staff=row.staff, time=schedules[i-4];
+          if(c<13) return 5+(staff?[19,20,20,21,21,19,10,19,10,10,11,11,11]:[7,8,8,9,9,7,10,7,10,10,11,11,11])[c];
+          if(c<hoursCol){
+            const label=time.labels[c-13];
+            if(label==='확인 필요'||label==='결근') return 5+42;
+            if(['예정 근무','예정 연차','연차','유급휴일'].includes(label)) return 5+41;
+          }
+          if(k< -1) return 5+(staff?22:12);
+          if(k===-1||k===10||k===16||k===18||(!time.scheduled&&k===0)||(!staff&&k===4)) return 5+13;
+          if(k===13) return 5+16;
+          if(k===14) return 5+(staff?24:17);
+          if(k===15||k===19) return 5+(staff?25:18);
+          return 5+(staff?23:14);
         },
         formula(i,c,col){
-          if(i<4) return;
+          if(i<4||i>totalIndex) return;
           const k=c-start,n=i+1,ref=j=>col(start+j)+n;
-          if(i===values.length+4){
-            if(k>=0&&(k<=13||k===18)){
+          if(i===totalIndex){
+            if(c===2) return 'COUNTA(B5:B'+i+')&"명 (임원 포함)"';
+            if(totalColumn(c)){
               const range=col(c)+'5:'+col(c)+i;
               return 'IF(COUNT('+range+'),SUM('+range+'),"")';
             }
             return;
+          }
+          const {live,weeks,scheduled}=schedules[i-4],range='N'+n+':'+col(hoursCol-1)+n;
+          if(c===hoursCol+1) return 'COUNTIF('+range+',0)';
+          if(c===hoursCol && (live||(!scheduled && values[i-4][c]!=null))) return 'SUM('+range+')';
+          if(live && c>=hoursCol+2 && c<start-2){
+            const {columns,prior,priorHours,end}=weeks[c-hoursCol-2];
+            const span=columns.length?col(columns[0])+n+':'+col(columns.at(-1))+n:null;
+            const count=span?'COUNTIF('+span+',">0")+'+prior:String(prior);
+            const hours=span?'(SUM('+span+')+'+priorHours+')':String(priorHours);
+            return 'IF(AND(COUNT(D'+n+'),D'+n+'<='+(end-6)+',OR(E'+n+'="",E'+n+'>='+end+'),'+count+'=5,'+hours+'>=15),'+hours+'/5,0)';
+          }
+          if(live && k===-2) return 'SUM('+col(hoursCol+2)+n+':'+ref(-3)+')';
+          if(live && (k===0||k===1)){
+            const hourly=wages.size===1?'설정!$B$5':String(schedules[i-4].rate);
+            return 'ROUND('+(k===0?col(hoursCol)+n:ref(-2))+'*'+hourly+',0)';
           }
           if(k===3) return 'IF(COUNT('+ref(0)+'),SUM('+ref(0)+':'+ref(2)+','+ref(18)+'),"")';
           if(k===5 && values[i-4][c]!=null && values[i-4][start]!=null)
@@ -513,22 +720,10 @@
             return 'IF(COUNT('+range+'),SUM('+range+'),IF(COUNT('+ref(17)+'),'+ref(17)+',""))';
           }
           if(k===13) return 'IF(COUNT('+ref(5)+','+ref(12)+')=2,'+ref(5)+'-'+ref(12)+',"")';
+          return insuranceFormula(c,n,k,ref);
         }
       }};
-    const settings={name:'설정',title:month+' 급여 설정',note:'해당 월 참고 기준입니다. 공제는 세무사 회신으로 검토합니다.',
-      headers:['항목','기준','적용'],widths:[32,26,66],rows:[
-        ['시급(원)',[...wages].join(', ')||'확인 필요','산출 근거에 기재된 시급'],
-        ...['national_pension','health_insurance','long_term_care','employment_insurance'].map((code,i)=>{
-          const rate=rates?.find(r=>r.code===code)?.months?.[Number(month.slice(5))-1];
-          return [['국민연금','건강보험','장기요양','고용보험'][i],rate>0&&rate<=1?Number((100*rate).toFixed(6))+'%':'확인 필요',
-            i===2?'건강보험료 대비':'근로자 기준'];
-        }),
-        ['세무사 회신','세무 사번과 공제 입력','공제가 없으면 공제 항목에 0을 입력하세요. 계산 후 저장하세요.'],
-        ['근태','예정휴 = 예정 연차','일별 분 단위 기록은 근태 자료에서 확인하세요. 주휴는 해당 월 일요일 기준입니다.'],
-        ['지급 항목','기본급에 주휴 합산','회신을 ERP에 올리면 주휴수당은 기본급, 비과세는 식대, 기타 조정은 기타수당으로 반영합니다.'],
-        ['개인정보','미제공 칸은 공란','주민번호와 급여계좌는 기재하지 마세요.']
-      ]};
-    return exporter.buildTableWorkbookXlsx([...sheets,settings],{cover,accent:true});
+    return exporter.buildTableWorkbookXlsx(sheets,{cover,settings:ledgerSettings(month,wages,rates),styles:ledgerStyles});
   }
 
   function parseForm(matrix,month) {
@@ -538,6 +733,7 @@
     if(start<1||header[1]!=='성명'||!details.every((h,i)=>header[start+i]===h)) throw Error('회신 열 순서를 확인해 주세요.');
     const result=[],seen=new Set();
     for(const [index,row] of matrix.slice(4).entries()){
+      if(row && /^(■ |· |[1-4]\) )/.test(String(row[0])) && !row.slice(1).some(v=>!blank(v))) continue;
       if(!row?.some(v=>!blank(v)) || (blank(row[0]) && row[1]==='합계')) continue;
       const name=String(row[1]??'').trim(), at=k=>row[start+k], tax_id=taxId(at(16));
       const fail=msg=>{throw Error('세무사 회신 '+(index+5)+'행 · '+msg);};
