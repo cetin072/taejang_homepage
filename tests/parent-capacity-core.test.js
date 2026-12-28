@@ -466,3 +466,25 @@ test('직원관리 경고는 45명 유지와 43명 배분을 구분하고 저장
   assert.equal(reserveStatus(null,vm).tone,'unknown');
   assert.equal(JSON.stringify(doc),before);
 });
+
+test('합산 보유분은 다음 달 기초 명부와 일치할 때만 분리하고 개인 고정과 잔여 지정은 해당 월에만 적용한다',async()=>{
+  const {stateAt,setValue}=await load(); const {computePlan}=await import('../app/assets/parent-capacity.mjs');
+  const base=baseOf([holderOf('가',1800,8)]);
+  base.holders[0].id='persons';
+  const jan={holders:{persons:{shares:7700,name:'갑'},b:{shares:500,name:'을'}}};
+  let doc={added:[person('b',0,5)],changes:{'2027-01':jan},settings:{}};
+  const dec='2026-12', owners=d=>stateAt(base,d,dec).holders.filter(h=>!h.parent);
+  assert.deepEqual(owners(doc).map(h=>h.shares),[7700,500]);
+  const mismatch=structuredClone(doc);
+  mismatch.changes['2027-01'].holders.b.shares++;
+  assert.deepEqual(owners(mismatch).map(h=>h.shares),[8200,0]);
+  const before=stateAt(base,doc,'2027-01');
+  doc=setValue(base,doc,dec,{group:'holders',id:'b',key:'fixedPct',value:1});
+  doc=setValue(base,doc,dec,{group:'common',key:'monthTaker',value:'persons'});
+  const plan=computePlan(base,doc,dec,dec).main.plan;
+  assert.equal(planned(plan).b,plan.total/100);
+  assert.equal(plan.rows.reduce((n,r)=>n+r.planned,0),plan.total);
+  assert.deepEqual(stateAt(base,doc,'2027-01'),before);
+  assert.deepEqual(doc.changes['2027-01'],jan);
+  assert.equal(base.holders[0].shares,8200);
+});

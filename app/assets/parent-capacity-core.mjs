@@ -66,7 +66,17 @@ export function current(holders, credit, issued) {
 
 // total 주 안에서 개인 주주의 몫을 정한다. 지금 주식과 최소 % 중 큰 쪽을 지키고, 남는 주식은 지금 비율대로
 // (taker를 정하면 그 사람에게), 모자라면 최소 %를 넘는 개인들이 그 초과분에 비례해 양도한다. 행 순서와 무관하다.
+// 개인이 고정한 몫은 잔여 배분과 부족분 차감 양쪽에서 제외한다.
+const fixedShares = (p, total) => ceilDiv(total * Math.round(p.fixedPct * 1000), 100000);
 function splitPersons(persons, available, total, taker) {
+  const free = persons.filter(p => !has(p.fixedPct));
+  if (free.length !== persons.length) {
+    const shares = persons.map(p => has(p.fixedPct) ? fixedShares(p,total) : 0);
+    const rest = splitPersons(free,available - sum(shares),total,taker);
+    let next = 0;
+    persons.forEach((p,i) => { if (!has(p.fixedPct)) shares[i] = rest.shares[next++]; });
+    return {shares, left:rest.left};
+  }
   const floor = persons.map(p => pctShares(total, p.min ?? 0));
   const shares = persons.map((p, i) => Math.max(p.shares, floor[i]));
   let gap = available - sum(shares);
@@ -232,6 +242,20 @@ export function stateAt(base, doc, month) {
     common: {...base.common},
     holders: [...base.holders, ...doc.added].map(h => ({...h})),
   };
+  // 12월 합산 명부는 바로 다음 달에 기록된 증자 전 보유 주식이 정확히 맞을 때만 분리한다.
+  if (month === '2026-12' && base.month === month && !doc.changes[month]?.register) {
+    const opening = doc.changes['2027-01']?.holders;
+    const pool = state.holders.find(h => h.id === 'persons' && !h.parent);
+    const owners = state.holders.filter(h => !h.parent && opening?.[h.id]?.shares > 0);
+    if (pool && owners.includes(pool) && owners.length > 1 &&
+        owners.every(h => (h === pool || h.shares === 0) && opening[h.id].name?.trim() && Number.isSafeInteger(opening[h.id].shares)) &&
+        sum(owners.map(h => opening[h.id].shares)) === pool.shares) {
+      for (const h of owners) {
+        h.shares = opening[h.id].shares;
+        h.name = opening[h.id].name;
+      }
+    }
+  }
   for (const key of Object.keys(doc.changes).sort()) {
     if (key > month) break;
     const change = doc.changes[key];
@@ -250,6 +274,18 @@ export function stateAt(base, doc, month) {
     }
   }
   state.holders = state.holders.filter(h => !h.gone);
+  // 고정 비율과 잔여 인수자 변경은 선택한 달만 적용한다. 기존 인수자 설정은 기본값으로 보존한다.
+  const selected = doc.changes[month];
+  for (const h of state.holders) {
+    if (h.parent || !has(selected?.holders?.[h.id]?.fixedPct)) delete h.fixedPct;
+  }
+  delete state.common.monthTaker;
+  if (selected?.common?.monthTaker !== undefined) {
+    state.common.monthTaker = selected.common.monthTaker;
+    state.common.taker = state.common.monthTaker;
+  }
+  if (state.common.taker && !state.holders.some(h => !h.parent && h.id === state.common.taker && !has(h.fixedPct)))
+    state.common.taker = '';
   return state;
 }
 
@@ -328,7 +364,7 @@ export function propose(state, {mode = 'min', margin = 0, total, personMin = 10,
   const people = holders.filter(h => !h.parent);
   const met = now.every((h, i) => !h.parent || spare[i] >= (h.need || 0))
     && holders.every(h => !h.parent || !has(h.limit) || h.shares * 10000 <= issued * bp(h.limit))
-    && people.every(h => h.shares * 10000 >= issued * bp(h.min ?? 0))
+    && people.every(h => has(h.fixedPct) ? h.shares === fixedShares(h,issued) : h.shares * 10000 >= issued * bp(h.min ?? 0))
     && sum(people.map(h => h.shares)) * 10000 >= issued * bp(personMin);
   let required = null, design = credit, target = credit, hires = 0, plan, byCeiling = false;
   const sameTargets = parents.every(h => !has(h.targetPct) || h.shares === ceilDiv(issued * Math.round(h.targetPct * 1000), 100000));

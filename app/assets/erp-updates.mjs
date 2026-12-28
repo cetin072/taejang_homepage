@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261228-equity-person', date:'2026-12-28', title:'배정 화면에서 개인 주주 지분 조정', roles:['operations_manager'],
+    summary:'개인별 보유 주식과 계획 지분을 나란히 확인합니다. 비율을 입력하거나 증감하면 해당 월에 고정되며, 고정을 풀어 잔여 배분에 참여할 수 있습니다.',
+    menu:'strategy.equity', menuLabel:'주주·지분 관리', action:'잔여 인수자와 합계 100%를 확인한 뒤 ERP 저장을 누르세요. 확정은 별도입니다.'
+  },
+  {
     key:'20261228-parent-mail', date:'2026-12-28', title:'발굴 명단에서 등기 발송 이력 관리', roles:['operations_manager'],
     summary:'등기 발송 관리에서 1차 완료, 2차 예정, 2차 완료 명단을 따로 확인할 수 있습니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'실제 발송한 회사만 선택하고 발송일과 명단을 확인한 뒤 완료를 기록하세요.'

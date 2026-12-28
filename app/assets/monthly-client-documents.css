@@ -444,3 +444,20 @@
 .parent-cap .pc-reserve[data-tone=watch]{--reserve-color:#896300;background:#fffbed}
 .parent-cap .pc-reserve[data-tone=urgent]{--reserve-color:#a44300;background:#fff5eb}
 .parent-cap .pc-reserve[data-tone=danger]{--reserve-color:#ac2530;background:#fff2f2}
+
+.parent-cap .pc-owners{display:grid;gap:10px;min-width:0}
+.parent-cap .pc-owners :is(.pc-owner-top,.pc-owner-bottom,header,.pc-owner-actions,.pc-rate,.pc-rate label){display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.parent-cap .pc-owner-top h4{margin:0 auto 0 0}
+.parent-cap .pc-owner-top select{min-height:38px;border:1px solid var(--pc-line);border-radius:8px;background:white}
+.parent-cap .pc-owner-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:12px}
+.parent-cap .pc-owner{padding:14px 16px;background:white;border:1px solid var(--pc-line);border-top:4px solid var(--owner);border-radius:12px;min-width:0}
+.parent-cap .pc-owner header button{padding:0;border:0;color:var(--owner);font-size:17px;font-weight:700;overflow-wrap:anywhere;white-space:normal}
+.parent-cap .pc-owner header small,.parent-cap .pc-owner-bottom button{margin-left:auto}
+.parent-cap .pc-owner p{font-size:14px;color:var(--pc-sub);margin:8px 0}
+.parent-cap .pc-rate label{flex:1;min-width:0;flex-wrap:nowrap;justify-content:center;font-weight:700}
+.parent-cap .pc-rate input{font-size:22px;color:var(--owner);max-width:135px;min-width:0;text-align:center;font-weight:700;border:1px solid var(--pc-line);border-radius:8px;padding:6px}
+.parent-cap .pc-rate button{font-size:20px;width:44px;height:44px}
+.parent-cap .pc-owner-actions button{flex:auto}
+.parent-cap .pc-owners button[aria-pressed=true]{background:#e5f5ed;border-color:#27805a;color:#125e3f;font-weight:700}
+.parent-cap .pc-owners small{color:#50625c;line-height:1.5}
+.parent-cap .pc-legend li{overflow-wrap:anywhere}

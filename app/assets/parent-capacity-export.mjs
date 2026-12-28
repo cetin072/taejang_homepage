@@ -26,7 +26,7 @@ function allocation(vm) {
   const status = record && !vm.pending ? '확정' : '미확정';
   const title = month.slice(0, 4) + '년 ' + Number(month.slice(5)) + '월　' + (issue ? '유상증자 전후 주주별 배분안' : '주주별 지분 배분안');
   const credit = main.credit + main.hires * main.perHire;
-  const summary = '산정 ' + credit + '명　·　배정 목표 ' + main.demand + '명　·　액면가 ' + num(PAR) + '원　·　' +
+  const summary = '산정 ' + num(credit) + '명　·　배정 목표 ' + num(main.demand) + '명　·　액면가 ' + num(PAR) + '원　·　' +
     (transfer ? '거래 단가 ' : '신주 발행가 ') + num(price) + '원';
   const notes = vm.warnings.map(w => w.text);
   for (const c of main.contracts) notes.push(c.name + ' 계약 상한 ' + c.cap + '명 → ' + c.need + '명 변경 협의 필요');
@@ -43,7 +43,7 @@ function allocation(vm) {
 export function executiveReport(vm) {
   const {title, status, summary, columns, old, total, issue, price, rows, notes, paid} = allocation(vm);
   const line = (name, need, held, planned, amount) => '<tr>' +
-    [name, need ?? '–', num(held), pct(held / old), num(planned), pct(planned / total), num(planned - held), num(amount)]
+    [name, need == null ? '–' : num(need), num(held), pct(held / old), num(planned), pct(planned / total), num(planned - held), num(amount)]
       .map(v => '<td>' + v + '</td>').join('') + '</tr>';
   const groups = [['기존사', '#295880'], ['후보', '#ad5406'], ['개인·기타', '#007961']];
   const bar = (label, key, count) => {
