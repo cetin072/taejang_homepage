@@ -137,5 +137,28 @@ select is(pg_temp.save_employment('TJ-984002','active')->>'ok','true','HR correc
 select is((select account_status::text from public.profiles where id='98400000-0000-0000-0000-000000000002'),'departed','HR correction does not restore system access implicitly');
 select is(public.change_account_status('98400000-0000-0000-0000-000000000002','active','격리 복직 계정') ->> 'ok','true','separate authorized reactivation succeeds');
 
+-- Already recognized non-employees belong to one external roster, not the payroll roster.
+insert into public.people(id,full_name) values
+ ('98410000-0000-0000-0000-000000000010','가상 고문'),
+ ('98410000-0000-0000-0000-000000000011','가상 외부 강사');
+insert into private.org_chart_members(person_id) values
+ ('98410000-0000-0000-0000-000000000010'),('98410000-0000-0000-0000-000000000011');
+insert into private.org_chart_placements(unit_id,person_id,site_id,title)
+ select u.id,p.id,s.id,case when p.id='98410000-0000-0000-0000-000000000010' then '고문' else '민화 강사' end
+ from public.people p cross join private.org_chart_units u cross join private.org_chart_sites s
+ where replace(s.name,' ','')='창원본사' and (
+   (p.id='98410000-0000-0000-0000-000000000010' and u.name='이사·고문')
+   or (p.id='98410000-0000-0000-0000-000000000011' and u.name in ('민화팀','테라리움팀'))
+ );
+select is((select count(*) from jsonb_array_elements(public.get_employee_management_context()->'external_members') item
+ where item->>'person_id' in ('98410000-0000-0000-0000-000000000010','98410000-0000-0000-0000-000000000011')),
+ 2::bigint,'external advisor and instructor appear once, using existing person IDs');
+select is((select item->>'assignment' from jsonb_array_elements(public.get_employee_management_context()->'external_members') item
+ where item->>'person_id'='98410000-0000-0000-0000-000000000010'),'고문','advisor role is preserved');
+select is((select count(*) from public.employees where person_id in ('98410000-0000-0000-0000-000000000010','98410000-0000-0000-0000-000000000011')),
+ 0::bigint,'external registry does not create employment, attendance or payroll records');
+select is((select count(*) from jsonb_array_elements(public.get_employee_management_context()->'external_instructors') item
+ where item->>'full_name' in ('가상 고문','가상 외부 강사')),1::bigint,'legacy instructor list stays compatible');
+
 select * from finish();
 rollback;
