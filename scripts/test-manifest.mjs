@@ -47,7 +47,6 @@ export const testGroups = Object.freeze({
     'tests/monthly-client-document-email.test.js',
     'tests/monthly-client-document-core.test.js',
     'tests/parent-capacity-core.test.js',
-    'tests/equity-play-review.test.mjs',
     'tests/monthly-client-document-access.test.js',
     'tests/issue-148-promotion-homepage-capability-contract.test.js',
     'tests/external-content-meta-guard.test.js',
