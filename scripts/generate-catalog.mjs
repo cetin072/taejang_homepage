@@ -122,13 +122,13 @@ function productMain(x, name, inquiry) {
     action: s.action, short: x.cat === '단체' ? '견적 문의' : '주문 문의', note: s.note, body: [...body, faqList(s.faq)], more, closing: s.closing });
 }
 
-// The home page shows the classes from the same data, so times and prices never drift.
+// The home page shows the classes from the same data, so times never drift. Prices stay on the class pages.
 const homeClasses = () => `<section class="section home-classes" aria-labelledby="home-classes-title">
     <div class="container">
       <div class="section-head section-head--simple"><div><h2 class="title" id="home-classes-title">창원에서 배우는 테라리움·민화 클래스</h2></div><a class="text-link page-link" href="/resources">서비스·상품 전체 보기 <span class="page-link-arrow" aria-hidden="true">→</span></a></div>
       <ul class="home-class-grid">${classes.map(x => `
         <li><a href="${productPath(x)}"><img src="${picture(x.pic)}" alt="" width="960" height="640" loading="lazy" decoding="async">
-          <span class="home-class-type">${['art', 'series'].includes(x.id) ? '정규 클래스' : '원데이 클래스'}</span><h3>${esc(x.name)}</h3><p>${esc(x.guide.take)}</p><p class="home-class-time">${esc(x.guide.time)}</p><strong>${money(x)}</strong></a></li>`).join('')}
+          <span class="home-class-type">${['art', 'series'].includes(x.id) ? '정규 클래스' : '원데이 클래스'}</span><h3>${esc(x.name)}</h3><p>${esc(x.guide.take)}</p><p class="home-class-time">${esc(x.guide.time)}</p></a></li>`).join('')}
       </ul>
     </div>
   </section>`;
