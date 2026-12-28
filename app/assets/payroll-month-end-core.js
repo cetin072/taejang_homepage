@@ -43,6 +43,11 @@
   }
 
   function parseTaxLedger(sheets, month, pending = []) {
+    const forms=sheets.filter(s=>String(s.matrix[0]?.[0]).includes('급여대장(임금대장) · 세무 검토용'));
+    if(forms.length){
+      if(forms.length!==1||sheets.some(s=>s.matrix.some(row=>row?.some(v=>compact(v)==='사원번호')))) throw Error('회신 파일에 여러 양식이 있습니다.');
+      return parseForm(forms[0].matrix,month);
+    }
     const {matrix, titles, periods} = taxLedger(sheets);
     const dates = new Set(titles.map(text => text.match(/지급일\s*[:：]\s*(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일/))
       .filter(Boolean).map(m => m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0')));
@@ -121,6 +126,14 @@
   }
 
   function parsePriorTaxLedger(sheets, targetMonth) {
+    const form=sheets.find(s=>String(s.matrix[0]?.[0]).includes('급여대장(임금대장) · 세무 검토용'));
+    if(form){
+      const month=String(form.matrix[0][0]).match(/(\d{4}-\d{2}) 급여대장/)?.[1];
+      if(!month||month>=targetMonth) throw Error('이전 달의 급여대장을 선택해 주세요.');
+      const start=form.matrix[3]?.indexOf('기본급');
+      if(start>0 && form.matrix.slice(4).some(row=>row && !blank(row[0]) && row.slice(start+6,start+12).some(v=>!blank(v))))
+        return {month,rows:parseTaxLedger(sheets,month)};
+    }
     const drafts = sheets.filter(s => compact(s.matrix[0]?.[0]).endsWith('급여대장초안'));
     if (drafts.length) {
       if (drafts.length !== 1 || sheets.some(s => s.matrix.some(row => row?.some(v => compact(v)==='사원번호')))) {
@@ -173,7 +186,7 @@
   }
 
   // Forecast only. The accountant's return remains the source of final amounts.
-  function forecast(row, cutoff) {
+  function forecast(row, cutoff, weeks) {
     if (row.gross != null || !cutoff) return null;
     if (row.salary > 0) return {gross:Number(row.salary)+Number(row.meal||0),
       note:'계약 월급 '+row.salary+'원'+(row.meal?' + 식대 '+row.meal+'원':'')+' · 변동분 확인'};
@@ -208,7 +221,9 @@
       const week=policy.calculateWeeklyHoliday(engine,{employee,weekStart,terms,holidays:[],attendanceRecords,cutoffDate:end});
       const workedWeek=attendanceRecords.some(d=>d.date>=engine.dateKey(weekStart) && d.date<engine.dateKey(sun)
         && d.autoDecision==='complete');
-      if (week.payableHours==null || (week.payableHours>0 && !workedWeek)) pending++;
+      const uncertain=week.payableHours==null || (week.payableHours>0 && !workedWeek);
+      weeks?.push(uncertain?null:week.payableHours);
+      if (uncertain) pending++;
       else hours+=week.payableHours;
     }
     return {gross:Math.round(((regular+paid)*row.daily_hours+hours)*row.hourly),
@@ -405,7 +420,146 @@
       return {employee_id:row.employee_id,tax_id:taxId(row.tax_id)||null,gross,deduction,basis:settlementBasis(row)};
     });
   }
-  function adviserWorkbook(month, rows, cutoff, exporter) {
+  const formTitle = month => month+' 급여대장(임금대장) · 세무 검토용';
+  const details = ['기본급','주휴수당','월차수당','과세급여','비과세','총지급액',
+    '국민연금','건강보험','장기요양보험','고용보험','소득세','지방소득세','공제계','실지급액',
+    '급여계좌','비고','세무 사번','공제 참고액','기타 조정','확인'];
+
+  function formWorkbook(month,rows,cutoff,exporter,sheets,rates) {
+    const dates=[], sundays=[];
+    for(let day=1;day<=Number(monthEnd(month).slice(-2));day++){
+      const date=month+'-'+String(day).padStart(2,'0'), weekday=new Date(date).getUTCDay();
+      if (!weekday) sundays.push(date);
+      else if (weekday!==6) dates.push(date);
+    }
+    const label=date=>Number(month.slice(5))+'/'+Number(date.slice(-2));
+    const headers=['순번','성명','주민등록번호','입사일','퇴사일\n(최종근무)','반','취득월','만 나이','건보 가입','요양 경감',
+      '연금 공제','건보 공제','고용 공제',...dates.map(d=>label(d)+'\n'+'일월화수목금토'[new Date(d).getUTCDay()]),
+      '유급 시간\n(주휴 제외)','결근 일수',...sundays.map((d,i)=>'주휴 W'+(i+1)+'\n'+label(d)),'주휴 시간','보수월액',...details];
+    const start=headers.length-details.length;
+    const wages=new Set();
+    const values=rows.map((r,i)=>{
+      const basis=settlementBasis(r), days=new Map((r.days||[]).map(d=>[d.date,d]));
+      const hourly=basis.match(/^예상 기본급 · 근무·연차 (\d+)일 \+ 유급휴일 (\d+)일 × 일 (\d+(?:\.\d+)?)시간 \/ 주휴 (\d+(?:\.\d+)?)시간 \/ 시급 (\d+)원/);
+      const salary=basis.match(/^계약 월급 (\d+)원(?: \+ 식대 (\d+)원)? ·/);
+      const hours=hourly?(+hourly[1]+ +hourly[2])*Number(hourly[3]):null;
+      const holiday=hourly?Number(hourly[4]):null, rate=hourly?Number(hourly[5]):null;
+      if (rate) wages.add(rate);
+      const base=hourly?Math.round(hours*rate):salary?Number(salary[1]):null;
+      const bonus=hourly?Math.round(holiday*rate):null, meal=salary?Number(salary[2]||0):null;
+      const gross=blank(r.gross)?null:won(r.gross), deduction=blank(r.deduction)?null:won(r.deduction);
+      const adjustment=base===null||gross===null?null:gross-base-bonus-meal;
+      const warnings=dates.filter(d=>days.get(d)?.label==='확인 필요').map(d=>label(d)+' 확인');
+      const weeks=[];
+      if (hourly && r.days?.length && r.hired_on && root.TaejangPayrollEngine && root.TaejangPayrollWeeklyHolidayPolicy) {
+        const current=forecast({...r,gross:null,salary:null,hourly:rate,daily_hours:+hourly[3]},cutoff,weeks);
+        if (!current || current.gross!==base+bonus || weeks.includes(null) || weeks.reduce((a,b)=>a+b,0)!==holiday) {
+          weeks.length=0;
+          warnings.push('주휴 검토');
+        }
+      }
+      if (hourly && !weeks.length && !warnings.includes('주휴 검토')) warnings.push('주휴 검토');
+      if (r.departed_on && hourly && !weeks.length) warnings.push('퇴사일 확인');
+      if (base===null || adjustment) warnings.push('지급 내역 확인');
+      const daily=dates.map(date=>{
+        const d=days.get(date);
+        if (!d || d.label==='휴무') return null;
+        if (['근무 기록','확정 근무','정상 근무 보정'].includes(d.label)) return hourly?+hourly[3]:'근무';
+        return ({'예정 근무':'예정','예정 연차':'예정휴','유급휴일':'유급','확인 필요':'확인'})[d.label]||d.label;
+      });
+      return [i+1,r.name,null,r.hired_on,r.departed_on,r.staff?r.shift:'임원',...Array(7).fill(null),...daily,
+        hours,daily.filter(v=>v==='결근').length,...sundays.map((_,j)=>weeks[j]??null),holiday,null,
+        base,bonus,null,base===null||gross===null?null:gross-meal,meal,gross,...Array(6).fill(null),deduction,
+        deduction===null||gross===null?null:gross-deduction,null,basis,r.tax_id,deduction,adjustment||null,warnings.join(' · ')];
+    });
+    const totals=Array(headers.length).fill(null);
+    totals[1]='합계';
+    for (const k of [0,1,2,3,4,5,6,7,8,9,10,11,12,13,18]) {
+      const col=values.map(v=>v[start+k]);
+      if (col.some(v=>v!=null)) totals[start+k]=col.reduce((a,b)=>a+b,0);
+    }
+    const cover={name:month,headers,rows:[...values,totals],
+      widths:[6,11,16,13,13,8,...Array(7).fill(7),...dates.map(()=>8),11,8,...sundays.map(()=>10),8,13,
+        ...Array(14).fill(14),20,74,18,14,14,25],
+      layout:{
+        top:[['농업회사법인 태장(주) · '+formTitle(month)],
+          ['지급일 '+monthEnd(month)+' · 근태 기준일 '+cutoff+' · 미확정 · 이체용 사용 금지 · 공제계는 세부 공제 입력 전까지 참고액입니다. 합계는 입력분만 집계합니다.'],
+          ['','','일별 소정시간','','예정은 미확정','','','','','','','','일자',...dates.map(d=>label(d))]],
+        height:i=>[28,24,22,42][i]||48,
+        style(i,c){
+          if(i<4) return [1,4,9,2][i];
+          const k=c-start;
+          if(i===values.length+4) return k>=0&&k<=13?7:9;
+          if(k===16||(k===19 && values[i-4][c])||values[i-4][c]==='확인') return 8;
+          if(k>=6&&k<=11) return 6;
+          if([5,12,13].includes(k)) return 7;
+          return k>=0&&k!==14&&k!==15?3:k===15?0:5;
+        },
+        formula(i,c,col){
+          if(i<4) return;
+          const k=c-start,n=i+1,ref=j=>col(start+j)+n;
+          if(i===values.length+4){
+            if(k>=0&&(k<=13||k===18)){
+              const range=col(c)+'5:'+col(c)+i;
+              return 'IF(COUNT('+range+'),SUM('+range+'),"")';
+            }
+            return;
+          }
+          if(k===3) return 'IF(COUNT('+ref(0)+'),SUM('+ref(0)+':'+ref(2)+','+ref(18)+'),"")';
+          if(k===5 && values[i-4][c]!=null && values[i-4][start]!=null)
+            return 'IF(COUNT('+ref(3)+'),SUM('+ref(3)+':'+ref(4)+'),"")';
+          if(k===12) {
+            const range=ref(6)+':'+ref(11);
+            return 'IF(COUNT('+range+'),SUM('+range+'),IF(COUNT('+ref(17)+'),'+ref(17)+',""))';
+          }
+          if(k===13) return 'IF(COUNT('+ref(5)+','+ref(12)+')=2,'+ref(5)+'-'+ref(12)+',"")';
+        }
+      }};
+    const settings={name:'설정',title:month+' 급여 설정',note:'해당 월 참고 기준입니다. 공제는 세무사 회신으로 검토합니다.',
+      headers:['항목','기준','적용'],widths:[32,26,66],rows:[
+        ['시급(원)',[...wages].join(', ')||'확인 필요','산출 근거에 기재된 시급'],
+        ...['national_pension','health_insurance','long_term_care','employment_insurance'].map((code,i)=>{
+          const rate=rates?.find(r=>r.code===code)?.months?.[Number(month.slice(5))-1];
+          return [['국민연금','건강보험','장기요양','고용보험'][i],rate>0&&rate<=1?Number((100*rate).toFixed(6))+'%':'확인 필요',
+            i===2?'건강보험료 대비':'근로자 기준'];
+        }),
+        ['세무사 회신','세무 사번과 공제 입력','공제가 없으면 공제 항목에 0을 입력하세요. 계산 후 저장하세요.'],
+        ['근태','예정휴 = 예정 연차','일별 분 단위 기록은 근태 자료에서 확인하세요. 주휴는 해당 월 일요일 기준입니다.'],
+        ['지급 항목','기본급에 주휴 합산','회신을 ERP에 올리면 주휴수당은 기본급, 비과세는 식대, 기타 조정은 기타수당으로 반영합니다.'],
+        ['개인정보','미제공 칸은 공란','주민번호와 급여계좌는 기재하지 마세요.']
+      ]};
+    return exporter.buildTableWorkbookXlsx([...sheets,settings],{cover,accent:true});
+  }
+
+  function parseForm(matrix,month) {
+    if(matrix[0]?.[0]!=='농업회사법인 태장(주) · '+formTitle(month) ||
+      !String(matrix[1]?.[0]).startsWith('지급일 '+monthEnd(month)+' ·')) throw Error('회신 급여월과 지급일을 확인해 주세요.');
+    const header=matrix[3]||[], start=header.indexOf('기본급');
+    if(start<1||header[1]!=='성명'||!details.every((h,i)=>header[start+i]===h)) throw Error('회신 열 순서를 확인해 주세요.');
+    const result=[],seen=new Set();
+    for(const [index,row] of matrix.slice(4).entries()){
+      if(!row?.some(v=>!blank(v)) || (blank(row[0]) && row[1]==='합계')) continue;
+      const name=String(row[1]??'').trim(), at=k=>row[start+k], tax_id=taxId(at(16));
+      const fail=msg=>{throw Error('세무사 회신 '+(index+5)+'행 · '+msg);};
+      if(!name||!/^\d{1,16}$/.test(compact(at(16)))||seen.has(tax_id)) fail('성명·세무 사번 및 중복 확인');
+      seen.add(tax_id);
+      if([6,7,8,9,10,11].every(k=>blank(at(k)))) fail('공제 내역이 비어 있습니다. 무공제는 0원을 입력하세요.');
+      const amount=k=>won(at(k),true);
+      const gross=won(at(5)), deduction=won(at(12)), net=won(at(13));
+      if(blank(at(0))||blank(at(3))||amount(0)+amount(1)+amount(2)+amount(18)!==won(at(3))||
+         amount(3)+amount(4)!==gross||gross-deduction!==net) fail('지급 항목과 계산 결과 확인');
+      // The existing tax reply schema includes weekly pay in basic pay.
+      const earnings=[['기본급',amount(0)+amount(1)],['월차수당',amount(2)],['식대',amount(4)],['기타수당',amount(18)]]
+        .map(([label,amount])=>({label,amount})).filter(v=>v.amount);
+      const deductions=details.slice(6,12).map((label,j)=>({label,amount:amount(6+j)})).filter(v=>v.amount);
+      if(deduction!==sum(deductions)||gross!==sum(earnings)) fail('공제 내역과 합계 확인');
+      result.push({tax_id,name,gross,deduction,net,earnings,deductions});
+    }
+    if(!result.length) throw Error('세무사 회신에 직원이 없습니다.');
+    return result;
+  }
+
+  function adviserWorkbook(month, rows, cutoff, exporter, rates) {
     if (!rows.length || cutoff?.slice(0,7)!==month) throw Error('지급 대상과 근태 기준일을 확인해 주세요.');
     const issues = inputIssues(rows, month);
     if (issues.length) throw Error('입력 필요 · '+issues.join(', '));
@@ -418,16 +572,16 @@
         deduction===null?null:gross-deduction,settlementBasis(r),r.hired_on,
         pending.length?pending.join('·')+' 요청':''];
     });
-    return exporter.buildTableWorkbookXlsx([{
+    return formWorkbook(month,rows,cutoff,exporter,[{
       name:'세무사 검토용',title:month+' 급여대장 · 세무사 검토용 (미확정)',
       note:'근태 기준일 '+cutoff+' · 월말 예상액 · 공제 및 실지급액은 참고용 · 빈칸은 미정 · 이체용 사용 금지',
       headers:[...draftHeaders,'입사일','세무사 확인'],rows:values,widths:[16,12,13,10,15,15,15,72,15,20]
-    }]);
+    }],rates);
   }
 
-  function draftWorkbook(month, draft, version, exporter) {
+  function draftWorkbook(month, draft, version, exporter, rates) {
     const workDates = [...new Set(draft.rows.flatMap(row => row.days.map(day => day.date)))].sort();
-    return exporter.buildTableWorkbookXlsx([
+    return formWorkbook(month,draft.rows,draft.cutoff,exporter,[
       { name: '급여대장 초안', title: month + ' 급여대장 초안', note: `지급일 ${monthEnd(month)} · 근태 기준일 ${draft.cutoff} · 버전 ${version}`+(draft.rows.some(pendingTax)?' · 미정 항목은 빈칸 · 이체용 사용 금지':''),
         headers: draftHeaders,
         rows: draft.rows.map(row => [row.employee_id,row.tax_id,row.name,row.staff ? '직원' : '임원',row.gross,row.deduction,blank(row.deduction)?null:row.gross-row.deduction,settlementBasis(row)]),
@@ -441,7 +595,7 @@
             return day ? day.label + (day.minutes == null ? '' : ` (${day.minutes})`) : '';
           })];
         }), widths: [17,15,...workDates.map(() => 19)] },
-    ]);
+    ],rates);
   }
 
   function incentiveWorkbook(month, latest, publication, exporter) {

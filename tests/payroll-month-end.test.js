@@ -428,3 +428,38 @@ test('회신 공제액 공란은 신규 직원의 0원으로 자동 확정하지
   m[6][15]=0;
   assert.equal(core.parseTaxLedger(sheets,'2026-10',pending)[0].deduction,0);
 });
+
+test('월별 세무사 양식은 빈 공제와 0을 구분하고 상세 합계와 사번을 검증한다',()=>{
+  const row={employee_id:'X',tax_id:'003',name:'가상',gross:120000,deduction:1000,
+    basis:'계약 월급 100000원 + 식대 20000원 · 변동분 확인',days:[],staff:true};
+  const capture={buildTableWorkbookXlsx:(sheets,{cover})=>({matrix:[...cover.layout.top,cover.headers,...cover.rows]})};
+  const sheet=core.draftWorkbook('2027-01',{cutoff:'2027-01-22',rows:[row]},1,capture);
+  const header=sheet.matrix[3], r=sheet.matrix[4];
+  assert.equal(header.filter(h=>h.startsWith('주휴 W')).length,5);
+  assert.ok(header.includes('1/1\n금')&&!header.includes('1/2\n토'));
+  const read=()=>core.parseTaxLedger([sheet],'2027-01');
+  assert.throws(read,/공제 내역/);
+  r[header.indexOf('건강보험')]=1000;
+  assert.deepEqual(read()[0],{tax_id:'3',name:'가상',gross:120000,deduction:1000,net:119000,
+    earnings:[{label:'기본급',amount:100000},{label:'식대',amount:20000}],deductions:[{label:'건강보험',amount:1000}]});
+  assert.throws(()=>core.parseTaxLedger([sheet],'2027-02'),/급여월/);
+  r[header.indexOf('건강보험')]=0;
+  assert.throws(read,/합계/);
+  r[header.indexOf('공제계')]=0;
+  r[header.indexOf('실지급액')]=120000;
+  assert.equal(read()[0].deduction,0);
+  assert.deepEqual(core.parsePriorTaxLedger([sheet],'2027-02').rows,read());
+  sheet.matrix.splice(5,0,r);
+  assert.throws(read,/중복/);
+});
+
+test('실제 XLSX 첫 시트는 월별 세무사 양식이고 원본 근태와 설정을 보존한다',()=>{
+  const exporter=require('../app/assets/attendance-monthly-xlsx.js');
+  const row={employee_id:'E',name:'가상',tax_id:'1',gross:100,deduction:0,staff:true,days:[],
+    basis:'계약 월급 100원 · 변동분 확인',hired_on:'2026-01-01'};
+  const xml=Buffer.from(core.draftWorkbook('2026-12',{cutoff:'2026-12-25',rows:[row]},2,exporter)).toString();
+  assert.match(xml,/name="2026-12" sheetId="1".*급여대장 초안.*일자별 근태.*설정/);
+  assert.match(xml,/주휴 W4/);
+  assert.doesNotMatch(xml,/주휴 W5/);
+  assert.match(xml,/<f>IF\(COUNT\(AY5:BD5\)/);
+});

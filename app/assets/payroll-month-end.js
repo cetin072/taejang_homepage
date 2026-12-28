@@ -64,10 +64,7 @@
     return box;
   }
 
-  function downloadDraft(month, draft, revision) {
-    const bytes = core.draftWorkbook(month, draft, revision, window.TaejangAttendanceMonthlyXlsx);
-    downloadWorkbook(bytes,`태장_급여대장_${month}_초안_v${revision}.xlsx`);
-  }
+
 
   function downloadWorkbook(bytes, filename) {
     const url = URL.createObjectURL(new Blob([bytes], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
@@ -252,6 +249,17 @@
   }
 
   function mount(root, {rpc, manage, month = today().slice(0,7)}) {
+    async function exportRates(period) {
+      try { return (await rpc('payroll_annual_reference_review',{p_year:Number(period.slice(0,4))})).rates; }
+      catch { return []; } // An unavailable reference must not block a saved draft.
+    }
+    function downloadDraft(period,draft,revision) {
+      return exportRates(period).then(rates => {
+        if (!root.isConnected || period!==monthInput.value || period!==month) return;
+        const bytes = core.draftWorkbook(period,draft,revision,window.TaejangAttendanceMonthlyXlsx,rates);
+        downloadWorkbook(bytes,`태장_급여대장_${period}_초안_v${revision}.xlsx`);
+      }).catch(error=>message(friendly(error),true));
+    }
     activeRoot = root;
     dirty = false;
     incentiveDirty = false;
@@ -951,7 +959,11 @@
         const adviser = button('세무사 검토용 엑셀', () => update(async () => {
           monthChanged();
           if (!cutoff || cutoff!==loadedCutoff) throw Error('출근부를 다시 불러와 주세요.');
-          const bytes = core.adviserWorkbook(month,draftRows.filter(selectedDraftRow),cutoff,window.TaejangAttendanceMonthlyXlsx);
+          const period=month;
+          const rates = await exportRates(period);
+          if (!root.isConnected || month!==period) return;
+          monthChanged();
+          const bytes = core.adviserWorkbook(month,draftRows.filter(selectedDraftRow),cutoff,window.TaejangAttendanceMonthlyXlsx,rates);
           downloadWorkbook(bytes,`태장_급여대장_${month}_세무사검토용.xlsx`);
           message('검토용 엑셀을 내려받았습니다. 신규 입사자의 미정 항목은 빈칸입니다. 초안 저장과 발송은 별도입니다.');
         }),true);
@@ -1156,6 +1168,7 @@
         return;
       }
       body.append(build('p',`초안 v${saved.revision} · 근태 기준일 ${saved.draft.cutoff} · 지급일 ${core.monthEnd(month)}`,'pme-help'));
+      body.append(build('p','기존 세무사 3줄 양식 또는 새 급여대장 첫 시트를 사용하세요. 새 양식은 세무 사번과 공제 내역을 채우고 무공제는 0원으로 입력한 뒤 계산하여 저장하세요.','pme-help'));
       const waiting = saved.draft.rows.filter(core.pendingTax);
       if (waiting.length && !review?.auto_tax) {
         body.append(build('p',waiting.map(row=>row.name).join(', ')+' · 회신 엑셀을 대조하면 미정 세무 사번과 공제액을 자동으로 채웁니다.','pme-help'));
