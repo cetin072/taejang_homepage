@@ -35,7 +35,7 @@ export function reportHtml(vm) {
     '신주 중 모회사에 배정하고 남는 몫은 개인·기타 주주가 인수한다고 가정',
     `1인 월 용역비 ${num(vm.price)}원 · 시급 ${num(after.wage)}원${after.wageAssumed ? '(2027년 값으로 추정)' : ''} · 신규 직원 하루 ${esc(s.hours)}시간, 주 ${esc(s.days)}일, 1인 월 비용 ${num(after.unit)}원`,
     ...(staffAsOf ? [`시작 직원 구성(중증 여성 인원 포함)은 ${esc(staffAsOf)} 집계를 바탕으로 한 가정`] : [])];
-  const who = record ? '확정 전' : '지금', then = record ? '확정' : '계획';
+  const who = record ? '확정 전' : '지금', then = record && !vm.pending ? '확정' : '계획';
 
   const summary = `
     ${cards([['월 세전이익 추정', num(after.profit)], [who + ' 대비', signed(after.profit - before.profit)], ['연간 증감 (×12)', signed((after.profit - before.profit) * 12)]])}
@@ -63,7 +63,7 @@ export function reportHtml(vm) {
   if (chunks[chunks.length - 1].length + persons.length + notes.length <= PER) bodies[bodies.length - 1][1] += tail;
   else bodies.push(['개인·기타 주주', tail]);
   const sheets = bodies.map(([heading, body], i) => `<section>
-    <header><b>태장 주식회사</b><span>내부 검토용　/　${title} ${then}</span></header>
+    <header><b>태장 주식회사</b><span>내부 검토용　/　${title} ${then}${vm.saveState ? " · "+esc(vm.saveState) : ""}</span></header>
     <h1>${heading}</h1><p>부가세 제외　·　금액 단위 원</p>${body}
     <footer><span>주주·정원 계산　/　추정치</span><b>${i + 1} / ${bodies.length}</b></footer></section>`).join('');
   return `<!doctype html><html lang="ko"><meta charset="utf-8"><link rel="stylesheet" href="/app/assets/taejang-ui.css"><style>

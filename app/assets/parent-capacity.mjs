@@ -69,7 +69,7 @@ const NUMERIC = ['severe', 'severeShort', 'mildF', 'mildM', 'others', 'credit', 
   'shares', 'need', 'cap', 'limit', 'min', 'staffTotal', 'staffAdded', 'employed'];
 function clean(values) {
   return Object.fromEntries(Object.entries(values || {}).flatMap(([key, v]) => {
-    if (key === 'name' || key === 'id') return [[key, String(v).slice(0, 40)]];
+    if (key === 'name' || key === 'id' || key === 'taker') return [[key, String(v).slice(0, 40)]];
     if (key === 'parent' || key === 'farmer' || key === 'gone') return [[key, v === true]];
     if (!NUMERIC.includes(key)) return [];
     return [[key, v === null ? null : Math.max(0, Number(v) || 0)]];
@@ -239,7 +239,13 @@ export function computePlan(base, doc, month, today) {
   const result = {base, doc, month, today, settings: s, state, main, total: main.plan.total, alternatives, rows, selected, first, unchanged, second,
     confirmed, pending, record, kindOf: h => !h.parent ? 'ours' : base.holders.some(b => b.id === h.id && b.shares > 0) ? 'old' : 'new', price};
   result.broken = sum(state.holders.map(h => h.shares)) !== main.issued;
+  // 법인 표기 차이는 검토 대상으로만 표시한다. 자동으로 두 회사를 합치지 않는다.
+  const canonical = name => name.normalize('NFKC').replace(/주식회사|\(주\)|\s/g,'').toLowerCase();
+  const official = new Set(base.holders.filter(h=>h.parent).map(h=>canonical(h.name)));
+  result.duplicates = state.holders.filter(h=>h.parent && h.need>0 && doc.added.some(a=>a.id===h.id) && official.has(canonical(h.name)));
   result.warnings = warnings(result);
+  for (const h of result.duplicates) result.warnings.push({tone:'bad',icon:'alert',
+    text:`${h.name} · 기존사와 후보가 중복될 수 있습니다. 같은 회사면 후보 배정을 0명으로, 별개면 후보 이름을 구분하세요. 확인 전 합계는 중복될 수 있습니다.`});
   return result;
 }
 
@@ -318,7 +324,23 @@ function companyCard(vm, h) {
 function banner(vm) {
   const out = vm.warnings.map(w => chip(w.tone, w.icon, esc(w.text)));
   const old = Object.keys(vm.doc.changes).filter(m => m < vm.base.month);
-  if (old.length) out.push(`${chip('bad', 'alert', `${old.map(label).join(' · ')}에 바꾼 값이 새 월 자료보다 먼저 적용 중`)}<button type="button" data-act="clear-old">지난 달 변경 지우기</button>`);
+  if (old.length) {
+    const names = new Map([...vm.base.holders,...vm.doc.added].map(h=>[h.id,h.name]));
+    const history = old.sort().map(m=>{
+      const change = vm.doc.changes[m], c = change.common;
+      const parts = [change.register ? '계산상 확정 · '+num(change.register.issued)+'주' : '확정 기록 없음'];
+      if (c?.credit != null) parts.push(c.credit?'산정 '+c.credit+'명':'산정 자동');
+      if (c?.taker) parts.push('잔여 인수 '+(names.get(c.taker)||c.taker));
+      for (const [id,h] of Object.entries(change.holders||{})) {
+        const info = [h.gone?'제외':'',h.need!=null?h.need+'명':'',h.shares!=null?num(h.shares)+'주':'',h.min!=null?'최소 '+h.min+'%':''].filter(Boolean);
+        if (info.length) parts.push((h.name||names.get(id)||id)+' '+info.join(' '));
+      }
+      return `<p><b>${label(m)}</b> · ${esc(parts.join(' · '))}</p>`;
+    }).join('');
+    out.push(`<details><summary>이전 월 변경 내역 ${old.length}건 · 현재 계산에 반영 중</summary>
+      <small>월별 주요 변경값입니다. 당시 전체 주주명부는 포함하지 않습니다.</small>${history}
+      <button type="button" data-act="clear-old">이전 월 변경 모두 지우기</button></details>`);
+  }
   return out.length ? `<div class="pc-chips pc-banner">${out.join('')}</div>` : '';
 }
 
@@ -352,7 +374,14 @@ function sharePanel(vm) {
   }).join('');
   const custom = !['auto', 'min', '100000000'].includes(String(s.capital));
   const changed = vm.pending, price = positive(s.issuePrice) || PAR, ceiling = positive(s.ceiling);
+  const people = vm.state.holders.filter(h => !h.parent);
+  const taker = vm.state.common.taker;
   return `<div class="pc-options">${cards}</div>
+    ${people.length < 2 ? '' : `<div class="pc-residual"><label>잔여 주식 인수자
+      <select data-taker><option value="">현재 보유 비율로 배분</option>${people.map(h=>`<option value="${esc(h.id)}"${h.id===taker?' selected':''}>${esc(h.name)}</option>`).join('')}</select></label>
+      <small>${label(vm.month)}부터 적용 · 개인별 최소 지분과 기존 주식을 먼저 보장합니다. 최소 지분은 고정 비율이 아닙니다.</small></div>`}
+    ${main.contracts.map(c=>chip('todo','contract',esc(c.name)+' · 계약 상한 '+c.cap+'명 → 목표 '+c.need+'명 협의 필요')).join('')}
+    <small>퇴사 대비·지분 상한·자본금은 모든 달에 적용됩니다.</small>
     <div class="pc-choices"><span>퇴사 대비</span><div class="pc-seg">${option('margin', 0, '없음')}${option('margin', 2, '1명')}${option('margin', 4, '2명')}</div>
       <span>지분 상한</span><div class="pc-seg">${option('ceiling', 20, '20%')}${ceiling && ceiling !== 20 ? option('ceiling', ceiling, ceiling + '%') : ''}${option('ceiling', 0, '없음')}</div>
       <span>자본금</span><div class="pc-seg">${option('capital', 'auto', '자동')}${option('capital', 'min', '최소')}${option('capital', 100000000, '1억')}${custom ? option('capital', s.capital, man(s.capital)) : ''}<button type="button" data-open="settings">직접</button></div>
@@ -361,7 +390,7 @@ function sharePanel(vm) {
       if (later(vm, r)) return '';
       const kind = vm.kindOf(r), now = main.now[i].pct, max = Math.max(...plan.rows.map(x => x.pct), ...main.now.map(x => x.pct));
       return `<tr><th><button type="button" class="pc-name" data-open="company" data-id="${esc(r.id)}"><i class="pc-k-${kind}"></i>${esc(r.name)}</button></th><td data-label="지금">${pct(now)}</td>
-        <td class="pc-wide"><div><div class="pc-bar2" title="지금 ${pct(now)} → ${pct(r.pct)}"><i class="pc-k-${kind}" style="width:${r.pct * 100 / max}%"></i><u style="left:${now * 100 / max}%"></u></div><b>${pct(r.pct)}</b></div></td>
+        <td class="pc-wide"><div><div class="pc-bar2" title="지금 ${pct(now)} → ${pct(r.pct)}"><i class="pc-k-${kind}" style="width:${r.pct * 100 / max}%"></i><u style="left:${now * 100 / max}%"></u></div><b>${pct(r.pct)}</b></div><small>${num(r.shares)}주 → ${num(r.planned)}주</small></td>
         <td data-label="필요">${r.parent ? (r.need || 0) + '명' : '–'}</td><td data-label="주식">${r.delta < 0 ? `<b class="pc-bad-t">양도 ${num(-r.delta)}</b>` : r.delta ? '+' + num(r.delta) : '–'}</td>
         <td data-label="납입">${r.delta > 0 ? won(r.delta * price) : '–'}</td></tr>`;
     }).join('')}</tbody></table></div>
@@ -458,25 +487,39 @@ export function mountCapacity(root, base, options = {}) {
 
   const view = document.createElement('div');
   view.className = 'parent-cap';
-  view.innerHTML = `<div class="pc-sync"><small role="status"></small><button type="button" class="pc-main" data-act="persist">ERP 저장</button></div><div class="pc-top"><div class="pc-months" aria-label="달 선택"></div><button type="button" class="pc-plain" data-open="settings" aria-label="기본값">${icon('gear')}<span>기본값</span></button></div>
+  view.innerHTML = `<div class="pc-sync"><b class="pc-phase"></b><small role="status"></small><button type="button" data-act="export" hidden>수정본 내보내기</button><button type="button" data-act="reload" hidden>최신본 열기</button><button type="button" class="pc-main" data-act="persist">ERP 저장</button></div><div class="pc-top"><div class="pc-months" aria-label="달 선택"></div><button type="button" class="pc-plain" data-open="settings" aria-label="기본값">${icon('gear')}<span>기본값</span></button></div>
     <div class="pc-kpis" aria-live="polite"></div>
     <div class="pc-tabs" role="tablist">${TABS.map(([id, name, i]) => `<button type="button" role="tab" id="pc-tab-${id}" aria-controls="pc-panel" data-tab="${id}">${icon(i)}${name}</button>`).join('')}</div>
     <div class="pc-alert" aria-live="polite"></div><div id="pc-panel" class="pc-panel" role="tabpanel"></div>
     <dialog class="pc-dialog" aria-labelledby="pc-dialog-title"></dialog>`;
   root.replaceChildren(view);
   const $ = q => view.querySelector(q), dialog = $('.pc-dialog');
-  const status = $('.pc-sync small'), submit = $('.pc-sync button');
+  const status = $('.pc-sync small'), submit = $('[data-act=persist]');
   function display(message) {
     status.textContent = message;
+    for (const el of view.querySelectorAll('.pc-sync [data-act=export],.pc-sync [data-act=reload]')) el.hidden = !conflict;
+    if (conflict) lockActions();
     submit.disabled = saving || conflict || !dirty;
   }
   const current = () => revision ? '내 ERP에 저장됨 · v' + revision : '내 계정 · 저장된 계획 없음';
-  const stale = '다른 기기에서 먼저 저장했습니다. 기본값에서 파일로 내보낸 뒤 메뉴를 다시 여세요.';
+  const stale = '다른 기기에서 먼저 저장했습니다. 내 수정본은 미저장 상태입니다.';
   display(current());
   function save() {
     dirty = true;
     notice = '';
     display(conflict ? stale : '저장 전 · 모든 달의 계획');
+  }
+  async function reloadLatest() {
+    view.inert = true;
+    try {
+      const latest = await options.loadLatest();
+      if (!allowed() || !Number.isSafeInteger(latest?.revision) || latest.revision<=revision) throw new Error('STALE');
+      const next = readDoc(JSON.stringify(latest.doc),base.holders);
+      computePlan(base,next,month,today);
+      doc = next; revision = latest.revision; dirty = conflict = false; notice = '';
+      display(current()); render();
+    } catch { display('최신본을 열지 못했습니다. 현재 수정본을 유지합니다.'); }
+    finally { view.inert = false; }
   }
   async function writePlan() {
     if (!dirty || saving || conflict || !allowed()) return;
@@ -587,12 +630,24 @@ export function mountCapacity(root, base, options = {}) {
     }
   }
 
+  function lockActions() {
+    if (conflict || vm.duplicates.length) {
+      for (const button of view.querySelectorAll('[data-act=apply],[data-act=unapply],[data-act=report]')) button.disabled = true;
+    }
+  }
   function render() {
     vm = computePlan(base, doc, month, today);
+    $('.pc-phase').textContent = label(month) + (vm.confirmed ? (vm.pending ? ' · 확정 후 변경안' : ' · 계산상 확정') : ' · 미확정');
     // 입력 중인 칸은 다시 그린 뒤 그대로 돌려놓아 글자와 커서를 지킨다.
     const active = $('.pc-panel').contains(document.activeElement) && document.activeElement.matches('input') ? document.activeElement : null;
     const strip = $('.pc-months'), scroll = strip.scrollLeft;
+    const previousMonth = strip.querySelector('[aria-pressed=true]')?.dataset.month;
     strip.innerHTML = monthsHtml(vm); strip.scrollLeft = scroll;
+    const selected = strip.querySelector('[aria-pressed=true]');
+    if (selected && previousMonth !== month) {
+      const rect = selected.getBoundingClientRect(), band = strip.getBoundingClientRect();
+      if (rect.left < band.left || rect.right > band.right) strip.scrollLeft += rect.left-band.left-(band.width-rect.width)/2;
+    }
     $('.pc-kpis').innerHTML = kpis(vm);
     for (const button of view.querySelectorAll('.pc-tabs [role=tab]')) {
       const on = button.dataset.tab === tab;
@@ -601,6 +656,7 @@ export function mountCapacity(root, base, options = {}) {
     $('.pc-panel').setAttribute('aria-labelledby', 'pc-tab-' + tab);
     $('.pc-alert').innerHTML = (tab === 'guide' ? '' : banner(vm)) + (notice ? chip('bad', 'alert', esc(notice)) : '');
     $('.pc-panel').innerHTML = {assign: assignPanel, share: sharePanel, profit: profitPanel, second: secondPanel, guide: () => guidePanel(today)}[tab](vm);
+    lockActions();
     if (active) {
       const {g, k, id} = active.dataset;
       const twin = [...$('.pc-panel').querySelectorAll('input')].find(x => x.dataset.g === g && x.dataset.k === k && x.dataset.id === id);
@@ -678,6 +734,10 @@ export function mountCapacity(root, base, options = {}) {
     (replacement || $('#pc-tab-' + tab)).focus();
   });
   view.addEventListener('change', event => {
+    if (event.target.matches('[data-taker]')) {
+      update({group:'common',key:'taker',value:event.target.value});
+      save(); render(); $('[data-taker]')?.focus(); return;
+    }
     const {g, k} = event.target.dataset;
     if (g === 'common' && k === 'issued') {
       const held = sum(vm.state.holders.map(h => h.shares)), value = Number(event.target.value);
@@ -715,10 +775,15 @@ export function mountCapacity(root, base, options = {}) {
     if (!target || target.closest('form')) return;
     const {tab: chosen, month: at, open: name, id, bump, set, value, act} = target.dataset;
     if (act === 'persist') return writePlan();
+    if (act === 'reload' && conflict) {
+      if (!window.confirm('현재 수정본을 버리고 최신 저장본을 여시겠습니까? 보관하려면 취소 후 수정본을 내보내세요.')) return;
+      return reloadLatest();
+    }
+    if ((conflict || vm.duplicates.length) && ['apply','unapply','report'].includes(act)) return;
     if (name) return open(name, id);
     if (act === 'close') return dialog.close();
     if (act === 'report') {
-      if (allowed() && vm.main.plan.feasible && !vm.broken) showReport(view, vm, allowed);
+      if (allowed() && vm.main.plan.feasible && !vm.broken) showReport(view, {...vm, saveState:dirty?'ERP 미저장':current()}, allowed);
       return;
     }
     if (chosen) { tab = chosen; notice = ''; }
@@ -734,7 +799,12 @@ export function mountCapacity(root, base, options = {}) {
       const {plan, hires, perHire, credit} = vm.main;
       if (!vm.pending || vm.broken) return;
       const after = Object.keys(doc.changes).filter(m => m > month && doc.changes[m].register);
-      if (after.length && !window.confirm(`${after.map(label).join(' · ')}에 확정한 지분은 지워집니다. 계속할까요?`)) return;
+      const details = [label(month)+'부터 계산상 확정 · 배정 '+vm.main.demand+'명 · '+num(plan.total)+'주',
+        hires ? '추가 채용 '+hires+'명 포함' : '',
+        ...vm.main.contracts.map(c=>c.name+' 계약 상한 '+c.cap+'명 → '+c.need+'명 협의 필요'),
+        after.length ? after.map(label).join(' · ')+'의 후속 확정이 지워집니다.' : '',
+        '다른 기기에 반영하려면 이후 ERP 저장을 눌러야 합니다. 계속할까요?'];
+      if (!window.confirm(details.filter(Boolean).join('\n'))) return;
       const dropped = dropLater();
       // 같은 달에 다시 확정할 때 hires는 앞서 반영한 채용 외에 더 필요한 인원이다.
       const previous = doc.changes[month]?.register;
@@ -748,6 +818,7 @@ export function mountCapacity(root, base, options = {}) {
       doc.changes[month] = {...doc.changes[month], register};
       save(); if (dropped) notice = dropped;
     } else if (act === 'unapply') {
+      if (!window.confirm(label(month)+'의 계산상 확정을 취소할까요? 다음 달 이후 계산이 달라질 수 있습니다. ERP 저장은 별도입니다.')) return;
       delete doc.changes[month]?.register;
       if (doc.changes[month] && !Object.keys(doc.changes[month]).length) delete doc.changes[month];
       save();
@@ -767,9 +838,14 @@ export function mountCapacity(root, base, options = {}) {
       update({group: 'holders', id, key: 'shares', value: 0});
       update({group: 'holders', id, key: 'gone', value: true});
       save(); if (dropped) notice = dropped; dialog.close();
-    } else if (act === 'clear') { delete doc.changes[month]; save(); dialog.close(); }
+    } else if (act === 'clear') {
+      if (!window.confirm(label(month)+'의 변경값과 계산상 확정을 삭제할까요? 이후 월에도 영향을 줍니다.')) return;
+      delete doc.changes[month]; save(); dialog.close(); }
     else if (act === 'clear-old') {
-      for (const m of Object.keys(doc.changes)) if (m < base.month) delete doc.changes[m];
+      const past = Object.keys(doc.changes).filter(m=>m<base.month).sort();
+      const list = past.map(m=>label(m)+(doc.changes[m].register?' (확정 포함)':'')).join(' · ');
+      if (!window.confirm(list+'의 변경을 모두 지울까요? 이후 월의 인원과 지분도 달라질 수 있습니다.')) return;
+      for (const m of past) delete doc.changes[m];
       save();
     }
     else if (act === 'reset') {

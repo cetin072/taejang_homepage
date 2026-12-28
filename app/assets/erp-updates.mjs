@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261228-equity-review', date:'2026-12-28', title:'배분안 검토와 기기 간 충돌 확인', roles:['operations_manager'],
+    summary:'지분 표에서 변경 전후 주식 수와 계약 상한을 확인하고 잔여 주식 인수자를 선택할 수 있습니다. 후보가 기존사와 중복될 때는 확정을 보류합니다.',
+    menu:'strategy.equity', menuLabel:'주주·지분 관리', action:'미확정과 ERP 저장 상태를 따로 확인하세요. 기기 간 충돌이 발생하면 내 수정본을 먼저 내보내세요.'
+  },
+  {
     key:'20261228-equity-drafts', date:'2026-12-28', title:'기기 간 주주·지분 계획 이어쓰기', roles:['operations_manager'],
     summary:'PC와 휴대폰에서 같은 계정으로 미확정 배분안을 이어서 수정할 수 있습니다. 다른 기기에서 먼저 저장한 계획은 덮어쓰지 않습니다.',
     menu:'strategy.equity', menuLabel:'주주·지분 관리', action:'수정 후 ERP 저장을 누르고 다른 기기에서 메뉴를 다시 여세요. 저장과 확정은 별개입니다.'
