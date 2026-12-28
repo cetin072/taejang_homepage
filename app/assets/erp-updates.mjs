@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261228-payroll-form', date:'2026-12-28', title:'세무사 급여대장 양식', roles:['operations_manager'],
+    summary:'저장 초안과 세무사 검토용 엑셀의 첫 시트에서 근태, 주휴, 지급액과 공제를 함께 확인할 수 있습니다.',
+    menu:'payroll.manage', menuLabel:'급여 관리', action:'기존 3줄 회신도 지원합니다. 새 양식은 세무 사번과 공제 내역을 입력하고 계산 후 저장하세요. 무공제는 0을 입력하세요. 이전 초안은 다시 내려받으면 됩니다.'
+  },
+  {
     key:'20261226-payroll-profit', date:'2026-12-26', title:'월 손익 한눈에 보기', roles:['operations_manager'],
     summary:'급여 관리에서 확정 매출과 장려금 결정액, 확정 급여와 팀 구매 지출을 모아 월 손익을 가늠할 수 있습니다.',
     menu:'payroll.manage', menuLabel:'급여 관리', action:'급여월을 조회하고 ‘월 손익’을 펼치세요. 매출 조회 권한이 필요하며, 팀 구매 전체 조회 권한이 있으면 영수증 보관 위치도 확인할 수 있습니다.'
