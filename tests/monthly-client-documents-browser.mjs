@@ -117,7 +117,7 @@ try {
  const detailsButton=cap.getByRole('button',{name:'가상후보 상세'});
  await detailsButton.press('Enter');
  const details=cap.getByRole('dialog',{name:'가상후보'});
- const held=details.getByRole('spinbutton',{name:'보유 주식'});
+ const held=details.getByRole('textbox',{name:'보유 주식'});
  await details.locator('summary').click();
  assert.equal(await details.locator('.pc-heir').isVisible(),false);
  await held.fill('500');
@@ -129,6 +129,13 @@ try {
  await cap.locator('.pc-dialog h3').waitFor({state:'detached'});
  assert.ok(await detailsButton.evaluate(b=>b===document.activeElement));
  await cap.locator('.pc-top [data-open=settings]').click();
+ const capitalField=cap.locator('.pc-dialog [data-k=capital]');
+ await capitalField.fill('100000000');
+ assert.equal(await capitalField.inputValue(),'100,000,000');
+ await capitalField.fill('100,000,000');
+ assert.equal(await capitalField.inputValue(),'100,000,000');
+ assert.match(await cap.locator('.pc-dialog [data-k=base]').inputValue(),/^\d{1,3}(,\d{3})+$/);
+
  if(width===390){
    await page.setViewportSize({width:320,height:900});
    await cap.locator('.pc-dialog [data-k=base]').fill('6549000');
