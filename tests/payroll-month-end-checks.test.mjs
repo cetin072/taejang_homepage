@@ -193,3 +193,60 @@ test('confirmed monthly attendance and manager-only close review across January 
   await db.exec('create or replace function private_menu_denied(text) returns boolean language sql as $$select false$$; create or replace function private_payroll_operator_allowed() returns boolean language sql as $$select false$$');
   await assert.rejects(check(),{code:'42501'});
 });
+
+test('adviser export requires both permissions and the latest saved roster, including only in-month departures', async t => {
+  const db=new PGlite();
+  t.after(()=>db.close());
+  await db.exec(`
+    create role anon; create role authenticated;
+    create schema auth; create schema private; create schema vault;
+    create function auth.uid() returns uuid language sql as $$select '${actor}'::uuid$$;
+    create table role_simulation_modes(profile_id uuid,expires_at timestamptz);
+    create table access_flags(payroll boolean,hr boolean);
+    insert into access_flags values(true,true);
+    create function private_payroll_operator_allowed() returns boolean language sql as $$select payroll from public.access_flags$$;
+    create function private_menu_denied(text) returns boolean language sql as $$select false$$;
+    create function private_menu_operations(text) returns boolean language sql as $$select true$$;
+    create function private_actor_can(text) returns boolean language sql as $$select hr from public.access_flags$$;
+    create function private_assert_employee_menu() returns void language plpgsql as $$begin return; end$$;
+    create table employees(id uuid,employee_id text,person_id uuid,hired_on date,departed_on date,employment_status text,archived_at timestamptz);
+    insert into employees values('${employee}','E','${employee}','2026-06-01','2026-12-14','departed',null);
+    create table people as select person_id id,'Example'::text full_name from employees;
+    create function private_can_manage_employee_resident_number(uuid) returns boolean language sql as
+      $$select employment_status='active' from public.employees where id=$1$$;
+    create function private.employee_work_shift(uuid,uuid,date) returns text language sql as
+      $$select case when $3='2026-12-14' then '오전반' else '오후반' end$$;
+    create table payroll_month_end_revisions(id uuid,payroll_month date,revision int,draft jsonb);
+    insert into payroll_month_end_revisions select '${actor}','2026-12-01',2,
+      jsonb_build_object('rows',jsonb_build_array(jsonb_build_object('employee_id',employee_id,
+      'name','Example','hired_on',hired_on,'departed_on',departed_on))) from employees;
+    create table private.employee_sensitive_identity as select id employee_uuid,id resident_secret_id from employees;
+    create table vault.decrypted_secrets as select id,repeat('0',13) decrypted_secret from employees;
+    create table audit(meta jsonb);
+    create function private_append_audit(uuid,text,text,text,text,text,jsonb) returns void language sql as
+      $$insert into public.audit values($7)$$;
+  `);
+  await db.exec(sql('20261228031000_payroll_adviser_export'));
+  const run=async (id=actor)=>(await db.query("select payroll_adviser_export('2026-12-01',$1) result",[id])).rows[0].result;
+  assert.equal((await run()).E.shift,'오전반');
+  await assert.rejects(run(employee),/STALE/);
+  for(const [setup,error] of [
+    ["update access_flags set payroll=false",/FORBIDDEN/],
+    ["update access_flags set hr=false",/FORBIDDEN/],
+    ["insert into role_simulation_modes select auth.uid(),'infinity'",/FORBIDDEN/],
+    ["update employees set departed_on='2026-11-30'",/ROSTER/],
+    ["update employees set departed_on='2027-01-01'",/ROSTER/],
+    ["update employees set archived_at=now()",/ROSTER/],
+    ["update people set full_name='Other'",/ROSTER/],
+    ["delete from vault.decrypted_secrets",/MISSING/],
+  ]) {
+    await db.exec('begin;'+setup);
+    await assert.rejects(run(),error);
+    await db.exec('rollback');
+  }
+  await db.exec("update employees set employment_status='active',departed_on=null");
+  assert.equal((await run()).E.shift,'오후반');
+  const logs=(await db.query('select * from audit')).rows;
+  assert.equal(logs.length,2);
+  assert.ok(!JSON.stringify(logs).includes('0'.repeat(6)));
+});
