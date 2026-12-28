@@ -325,9 +325,7 @@
     const profit = build('details',null,'pme-profit');
     profit.hidden = true;
     root.replaceChildren(heading,...(manage ? [overview] : []),nav,notice,body);
-    const more = build('details',null,'pme-more');
     const jump=button('월 마감 점검 · 부가 자료',()=>{
-      more.open=true;
       checks.tabIndex=-1;
       checks.focus({preventScroll:true});
       checks.scrollIntoView({block:'start'});
@@ -336,8 +334,7 @@
       const extras=build('section',null,'pme-extras');
       extras.append(incentive,profit,annual);
       controls.append(jump);
-      more.append(build('summary','월 마감 점검 · 장려금 · 손익 · 연도별 기준'),checks,extras);
-      root.append(more);
+      root.append(checks,extras);
     }
     monthInput.addEventListener('input', () => {
       const requiresLoad = monthInput.value !== month;

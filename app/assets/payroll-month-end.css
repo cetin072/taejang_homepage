@@ -247,14 +247,13 @@
 .pme-upload .pme-field { flex:1 1 260px;min-width:0; }
 .pme-upload .pme-field input { width:100%;max-width:100%;box-sizing:border-box; }
 .pme-upload input::file-selector-button { padding:10px 14px;background:white;border:1px solid var(--pme-border);border-radius:7px;color:var(--pme-green);margin-right:10px;font:inherit;cursor:pointer; }
-.pme-review-task,.pme-more[open] { display:grid;grid-template-columns:minmax(0,1fr);gap:12px; }
+.pme-review-task { display:grid;grid-template-columns:minmax(0,1fr);gap:12px; }
 .pme-review-task :is(p,h3) { margin:0; }
 .pme-review-task>strong { color:var(--pme-green);font-size:1.05rem; }
 .pme-review-task .pme-attendance-review { display:flex;align-items:center;flex-wrap:wrap;gap:10px; }
 .pme-review-task .pme-attendance-review .pme-table-box { flex-basis:100%; }
 .pme-review-task .pme-actions { align-items:center; }
 .pme-review-task .pme-help:empty,.pme-issue-row[hidden] { display:none; }
-.pme-more>summary { padding:14px 4px;color:var(--pme-green);cursor:pointer;font-weight:600; }
 .pme-review-task .button,.pme-upload .button { min-height:44px;white-space:normal; }
 .pme-dialog-actions strong { margin-right:auto; }
 @media(max-width:600px) {
