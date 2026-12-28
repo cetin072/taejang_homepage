@@ -33,6 +33,59 @@ export async function checkOrgRoster(browser) {
       await page.keyboard.press('Escape');
     }
   }
+  // A direct placement preserves its original title in storage, but the chart
+  // must follow the current HR position on every fresh open, even for readers.
+  await page.addStyleTag({path:'app/assets/employee-management.css'});
+  for (const width of [1440,390,320]) {
+    await page.setViewportSize({width,height:900});
+    for (const canEdit of [true,false]) {
+      await page.evaluate(async canEdit => {
+        const root = document.querySelector('main');
+        const a={person_id:'a',full_name:'가상 인턴',title:'일반 근로자',unit_id:'u',site_id:'s',id:'p1',revision:1};
+        const b={person_id:'b',full_name:'가상 인턴',title:'일반 근로자',unit_id:'u',site_id:'s',id:'p2',revision:1};
+        const c={person_id:'c',full_name:'가상 겸직',title:'운영팀장',unit_id:'u',site_id:'s',position_name:'팀장',placement_role:'운영팀장'};
+        const d={...c,title:'홍보팀장',unit_id:'v',placement_role:'홍보팀장'};
+        const e={person_id:'e',full_name:'가상 강사',title:'민화 강사',unit_id:'u',site_id:'s',external_instructor:true};
+        const g={person_id:'g',full_name:'가상 반장',title:'민화 직원',unit_id:'u',site_id:'s',position_name:'업무 반장',placement_role:'민화 직원'};
+        window.hrPositions={a:'일반 근로자',b:'일반 근로자'};
+        window.TaejangApp={rpc:async name=>{
+          if(name!=='get_employee_org_chart') throw Error('unexpected write: '+name);
+          return {can_edit:canEdit,sites:[{id:'s',name:'본사'}],units:[{id:'u',kind:'team',name:'민화팀'},{id:'v',kind:'team',name:'홍보팀'}],
+            people:canEdit?[a,b,c,e,g].map(m=>({id:m.person_id,name:m.full_name,position_name:hrPositions[m.person_id] || m.position_name,worksite_id:'s'})):[],
+            placements:[{...a,position_name:hrPositions.a},{...b,position_name:hrPositions.b},c,d,e,g],
+            automatic:[]};
+        }};
+        await window.TaejangEmployeeOrganization.open(root,()=>{});
+      },canEdit);
+      const roster=page.locator('main .org-members');
+      assert.equal(await roster.getByText('일반 근로자',{exact:true}).count(),2);
+      await page.evaluate(async ()=>{
+        window.hrPositions.a='인턴';
+        await window.TaejangEmployeeOrganization.open(document.querySelector('main'),()=>{});
+      });
+      assert.equal(await roster.getByText('인턴',{exact:true}).count(),1);
+      assert.equal(await roster.getByText('일반 근로자',{exact:true}).count(),1);
+      await page.evaluate(async ()=>{
+        window.hrPositions.b='인턴';
+        await window.TaejangEmployeeOrganization.open(document.querySelector('main'),()=>{});
+      });
+      assert.equal(await roster.getByText('인턴',{exact:true}).count(),2);
+      assert.equal(await roster.getByText('일반 근로자',{exact:true}).count(),0);
+      assert.equal(await roster.getByText('부서 역할: 운영팀장',{exact:true}).count(),1);
+      assert.equal(await roster.getByText('부서 역할: 홍보팀장',{exact:true}).count(),1);
+      assert.equal(await roster.getByText('겸직',{exact:true}).count(),2);
+      assert.equal(await roster.getByText('민화 강사',{exact:true}).count(),1);
+      assert.equal(await roster.getByText('업무 반장',{exact:true}).count(),1);
+      assert.equal(await roster.getByText('부서 역할: 민화 직원',{exact:true}).count(),1);
+      assert.equal(await page.getByText(/전체 근무지 배치 확인/).count(),0);
+      if(canEdit){
+        await page.getByText('조직도 편집',{exact:true}).click();
+        await roster.getByRole('button',{name:'수정',exact:true}).first().click();
+        assert.equal(await page.getByLabel('직책',{exact:true}).inputValue(),'인턴');
+        await page.getByRole('button',{name:'취소',exact:true}).click();
+      }
+    }
+  }
   await page.evaluate(() => {
     const el = (name,text) => Object.assign(document.createElement(name),{textContent:text || ''});
     const views = window.TaejangEmployeeViews.create({el,input:()=>el('input'),select:()=>el('select'),
