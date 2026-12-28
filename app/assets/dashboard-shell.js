@@ -217,6 +217,11 @@
         await import('/app/assets/logistics.js');
         return window.TaejangLogistics.open();
       } },
+      { key:'logistics.sales', label:'바로물류 영업', run:async () => {
+        const sellers = await import('/app/assets/erp-baro-sellers.mjs');
+        window.TaejangBaroSellers = sellers;
+        return sellers.mountBaroSellers(el('dashboard-main'));
+      } },
       { key: 'dashboard', label: '대시보드', run: goDashboard, current: true },
       { key:'erp.updates', label:'ERP 업데이트', run:async () => {
         const updates = await import('/app/assets/erp-update-center.mjs');
@@ -451,6 +456,7 @@
     if(activeView === 'monthly_client_documents.manage')return window.MonthlyClientDocuments?.hasUnsavedChanges?.() ?? hasFieldChanges();
     if(activeView === 'payroll.manage')return window.TaejangMonthEndPayroll?.hasUnsavedChanges?.() ?? hasFieldChanges();
     if(activeView === 'crm.parent_pipeline')return window.TaejangParentPipeline?.hasUnsavedChanges?.() ?? false;
+    if(activeView === 'logistics.sales')return window.TaejangBaroSellers?.hasUnsavedChanges?.() ?? false;
     if(activeView === 'daily_work.manage')return window.TaejangDailyWork?.dailyWorkDirty?.() ?? hasFieldChanges();
     if(activeView === 'daily_briefing.manage')return window.TaejangDailyBriefing?.briefingDirty?.() ?? hasFieldChanges();
     if(activeView === 'strategy.reports')return window.TaejangStrategyReports?.strategyReportsDirty?.() ?? hasFieldChanges();

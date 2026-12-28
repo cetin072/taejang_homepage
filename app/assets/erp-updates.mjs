@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261228-baro-sellers', date:'2026-12-28', title:'바로물류 영업 화면', roles:['operations_manager','logistics_lead'],
+    summary:'매출·정산관리의 바로물류 영업에서 제안할 스마트스토어를 관리하세요. 오늘 연락할 곳·답장 온 곳·새로 찾은 곳을 누르면 목록이 걸러지고, 표의 동그라미나 스토어 창의 진행 단계를 누르면 단계를 바로 바꿀 수 있습니다. 후보는 시트에서 복사해 한 번에 가져오며 이미 있는 스토어는 덮어쓰지 않습니다. 이 화면은 메시지를 보내지 않으니 연락 전에 상대의 사전 동의를 확인하세요. 운영총괄과 물류팀장만 사용할 수 있습니다.',
+    menu:'logistics.sales', menuLabel:'바로물류 영업'
+  },
+  {
     key:'20261226-payroll-profit', date:'2026-12-26', title:'월 손익 한눈에 보기', roles:['operations_manager'],
     summary:'급여 관리에서 확정 매출과 장려금 결정액, 확정 급여와 팀 구매 지출을 모아 월 손익을 가늠할 수 있습니다.',
     menu:'payroll.manage', menuLabel:'급여 관리', action:'급여월을 조회하고 ‘월 손익’을 펼치세요. 매출 조회 권한이 필요하며, 팀 구매 전체 조회 권한이 있으면 영수증 보관 위치도 확인할 수 있습니다.'

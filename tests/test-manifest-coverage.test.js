@@ -19,6 +19,7 @@ const IMPORTED_HELPERS = new Map([
   ['tests/helpers/erp-sales-isolated-db.mjs', 'tests/erp-sales-isolated.mjs'],
   ['tests/helpers/erp-sales-browser-server.mjs', 'tests/erp-sales-browser.mjs'],
   ['tests/helpers/erp-parent-pipeline-db.mjs', 'tests/erp-parent-pipeline-isolated.mjs'],
+  ['tests/helpers/erp-baro-sellers-db.mjs', 'tests/erp-baro-sellers-isolated.mjs'],
   ['tests/helpers/erp-parent-compensation-db.mjs', 'tests/erp-parent-compensation-browser.mjs'],
   ['tests/helpers/erp-parent-browser-server.mjs', 'tests/erp-parent-pipeline-browser.mjs'],
   ['tests/helpers/photo-safe-browser.mjs', 'tests/promotion-blog-card-browser.mjs'],
