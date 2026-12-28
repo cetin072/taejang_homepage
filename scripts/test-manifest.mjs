@@ -46,6 +46,7 @@ export const testGroups = Object.freeze({
     'tests/capability-ui-gates.test.js',
     'tests/monthly-client-document-email.test.js',
     'tests/monthly-client-document-core.test.js',
+    'tests/parent-capacity-core.test.js',
     'tests/monthly-client-document-access.test.js',
     'tests/issue-148-promotion-homepage-capability-contract.test.js',
     'tests/external-content-meta-guard.test.js',
@@ -101,7 +102,8 @@ export const testGroups = Object.freeze({
     'tests/support-radar-review.test.js',
     'tests/support-radar-sources.test.js',
     'tests/support-radar-kpi.test.js',
-    'tests/support-radar-lint-fix.test.js'
+    'tests/support-radar-lint-fix.test.js',
+    'tests/erp-2027-rollover-p0.test.mjs'
   ]),
   publicHomepage: Object.freeze([
     'tests/search-settings.test.mjs',
@@ -227,6 +229,9 @@ export const testGroups = Object.freeze({
     'tests/payroll-preview.test.js',
     'tests/payroll-live-staging-mvp.test.js',
     'tests/payroll-month-end.test.js',
+    'tests/payroll-month-end-checks.test.mjs',
+    'tests/payroll-annual-reference-review.test.mjs',
+    'tests/payroll-monthly-profit-review.test.mjs',
     'tests/payroll-attendance-consistency.test.mjs',
     'tests/payroll-current-month-bootstrap.test.js',
     'tests/payroll-september-holidays.test.js',

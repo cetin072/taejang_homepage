@@ -205,7 +205,7 @@ function renderResults(keep = false) {
         list.length ? board : el('p', { class:'ppl-empty', text:data.items.length ? '표시할 스토어가 없습니다.'
           : '아직 등록한 스토어가 없습니다. 스토어를 추가하거나 시트에서 가져오세요.' }),
         el('details', { class:'ppl-help' }, el('summary', { text:'사용법' }),
-          el('p', { text:'동그라미를 누르면 단계를 바로 바꾸고, 보류나 제외·거절도 같은 창에서 정합니다. 오늘 연락할 곳에는 다음 연락일이 오늘이거나 지난 스토어가 나옵니다.' }),
+          el('p', { text:'표의 동그라미나 스토어 창의 진행 단계를 누르면 단계를 바로 바꾸고, 보류나 제외·거절도 같은 창에서 정합니다. 오늘 연락할 곳에는 다음 연락일이 오늘이거나 지난 스토어가 나옵니다.' }),
           el('p', { text:'수신거부·보류·제외 스토어는 오늘 연락할 곳, 답장 온 곳, 새로 찾은 곳에서 빠집니다. 이 화면은 메시지를 보내지 않습니다.' }))),
       (list.length > 0 || dropped) && panel));
   if (dropped) choose(dropped, false);
@@ -230,6 +230,8 @@ function row(item, onselect, onstage) {
     'aria-label':[item.name, info, item.opt_out && '수신거부'].filter(Boolean).join(' · ') },
   el('span', { class:'brs-name' }, el('b', { text:item.name, title:item.name }), item.opt_out && el('span', { class:'ppl-badge is-warn', text:'수신거부' })),
   el('small', { title:info, text:info })),
+  // 좁은 화면에서는 7칸 대신 현재 단계 하나만 보여 준다.
+  el('span', { class:'ppl-stage-now' }, el('span', { class:'ppl-badge', text:STAGES[item.stage] })),
   ...ORDER.map(key => {
     const state = stageState(item, key);
     const title = `${STAGES[key]} · ${item.stage === key ? '현재 단계' : state === 'confirmed' ? '지난 단계' : '남은 단계'}`;
@@ -239,6 +241,13 @@ function row(item, onselect, onstage) {
   el('div', { class:'ppl-when' }, el('b', { class:dueClass(item), text:item.next_on ? dateText(item.next_on) : '—' }),
     el('div', { class:'brs-links' }, link('스토어', item.store_url, item.name, 'brs-link'), link('문의', item.inquiry_url, item.name, 'brs-link'))));
 }
+
+const stepRow = item => el('div', { class:'ppl-steps', role:'group', 'aria-label':'진행 단계' }, ...ORDER.map(key => {
+  const state = stageState(item, key);
+  return el('button', { type:'button', class:'is-' + state, 'data-step':key,
+    'aria-label':`${STAGES[key]} · ${item.stage === key ? '현재 단계' : state === 'confirmed' ? '지난 단계' : '남은 단계'} · 단계 변경`,
+    onclick:() => openStage(item, key) }, marker(state), el('span', { text:STAGES[key] }));
+}));
 
 async function showPanel(panel, selected, returnToList) {
   const back = button('목록으로', returnToList, { class:'ppl-return ppl-log' });
@@ -275,6 +284,7 @@ async function showPanel(panel, selected, returnToList) {
       verifiedText(item) + (item.verified_on ? ` (${item.verified_on})` : '')].join(' · ') }),
     item.opt_out && stop('수신거부한 스토어입니다. 연락하지 마세요.'),
     item.status !== 'active' && el('p', { class:'ppl-hint', text:`${STATUSES[item.status]} 사유 · ${item.status_note}` }),
+    stepRow(item),
     el('section', { class:'ppl-todo' },
       el('details', {}, el('summary', { title:item.pitch }, el('strong', { text:'다음 연락' }),
         el('b', { class:dueClass(item), text:item.next_on ? dateText(item.next_on) : '날짜 미정' }), el('span', { class:'ppl-one', text:item.pitch })),
@@ -355,7 +365,9 @@ function form(label, fields, save, focusAfter) {
       await refresh();
       if (target !== root || !target.isConnected || !data) return;
       toast(text + (root.querySelector('.ppl-dropped') ? ' · 현재 목록에서는 빠졌습니다' : ''));
-      (root.querySelector(`[data-seller="${selectedId}"] ${focusAfter}`) || root.querySelector('.ppl-dropped button'))?.focus({ preventScroll:true });
+      // 휴대폰 상세에서는 목록이 숨겨져 있으므로 보이는 곳으로 돌아간다.
+      [root.querySelector(`[data-seller="${selectedId}"] ${focusAfter}`), root.querySelector('.ppl-dropped button'), root.querySelector('.ppl-panel')]
+        .find(node => node?.checkVisibility())?.focus({ preventScroll:true });
     } catch (error) {
       if (target !== root || !target.isConnected) return;
       saving = false; node.inert = false;

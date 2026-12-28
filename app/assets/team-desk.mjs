@@ -17,6 +17,19 @@ export function priorityTasks(board,pinned){
   board.seat!=='director'||!ordinary(t)||!t.due||t.due<=next||pinned(t.id)
  ));
 }
+const overdue=(t,today)=>!finished(t)&&!isIdea(t)&&!!t.due&&t.due<today;
+export function directorReviewTasks(board){
+ if(board.seat!=='director')return [];
+ const noon=Date.parse(board.today+'T12:00:00+09:00');
+ const midnight=Date.parse(tomorrow(board.today)+'T00:00:00+09:00');
+ return board.tasks.filter(t=>{
+  if(t.stage==='decision'||overdue(t,board.today))return true;
+  if(t.stage!=='issue')return false;
+  // last_event is the latest stage transition, not an edit or a comment.
+  const reported=Date.parse(t.last_event?.at);
+  return reported>=noon&&reported<midnight;
+ });
+}
 function noteHeading(t){
  if(['review','closed'].includes(t.stage))return '제출 결과 · ';
  if(t.stage==='issue')return '보고 내용 · ';
@@ -152,6 +165,7 @@ export async function mountDesk(anchor){
  async function update(){
   const data=await rpc('board');
   if(!valid()||!data){dispose();return}
+  if(board&&board.seat!==data.seat){filter='all';team='all'}
   board=data;
   root.hidden=false;
   root.dataset.ready='true';
@@ -652,7 +666,7 @@ export async function mountDesk(anchor){
   const ideas=board.tasks.filter(t=>t.stage==='idea');
   const done=board.tasks.filter(t=>t.stage==='closed'&&kstDay.format(new Date(t.last_event.at))===board.today);
   done.sort((a,b)=>Date.parse(b.last_event.at)-Date.parse(a.last_event.at));
-  const late=t=>!finished(t)&&!isIdea(t)&&!!t.due&&t.due<board.today;
+  const late=t=>overdue(t,board.today);
   const waiting=t=>['new','decision','issue','review'].includes(t.stage)
    ?(Date.parse(board.today)-Date.parse(kstDay.format(new Date(t.last_event.at))))/86400000:0;
   const stalled=open.filter(t=>waiting(t)>=2);
@@ -661,6 +675,7 @@ export async function mountDesk(anchor){
     :late(t)?0:t.due===board.today?1:t.due===next?2:t.stage==='new'?3:4;
   open.sort((a,b)=>rank(a)-rank(b)||(a.due||'9999').localeCompare(b.due||'9999'));
   const filters=[
+   ...(director?[['attention','확인 목록',directorReviewTasks({...board,tasks:open})]]:[]),
    ['all','진행 업무',open],
    ...(director?[
     ['mine','결정 필요',open.filter(t=>t.stage==='decision')],
@@ -722,6 +737,11 @@ export async function mountDesk(anchor){
   more.title='마감이 남은 업무와 최근 완료 건을 포함한 전체 처리 이력';
   toolbar.append(more);
   rows.setAttribute('aria-live','polite');
+  if(filter==='attention'){
+   const guide=el('p','오늘 낮 12시부터 접수한 문제와 모든 결정 대기·기한 초과 업무입니다. 이전 문제는 ‘문제·지연’에서 확인하세요.','td-review-guide');
+   guide.append(el('small','문제 보고 → 결정 요청 → 결과 검토 → 기타 순으로, 각 그룹은 기한순입니다. 긴급도는 직접 판단하세요.'));
+   rows.append(guide);
+  }
   for(const task of subset.slice(0,5)){
    const row=el('div','','td-row');
    const tag=el('span',stages[task.stage],'td-tag');tag.dataset.stage=task.stage;
@@ -756,6 +776,7 @@ export async function mountDesk(anchor){
   })));
   if(!subset.length){
    const empty={
+    attention:'현재 확인할 업무가 없습니다.',
     all:director?'지금 표시할 업무가 없습니다. 마감이 남은 업무는 전체 이력에서 확인하세요.':'진행 중인 업무가 없습니다.',
     mine:director?'결정할 업무가 없습니다.':'인수할 업무가 없습니다.',
     issue:'보고된 문제나 지연된 업무가 없습니다.',

@@ -224,11 +224,20 @@ try {
     }
     const back = panel.getByRole('button', { name:'목록으로' });
     assert.equal(await back.isVisible(), width < 1280, 'narrow layouts open the detail over the list');
-    if (width < 1280) await back.click();
-    await page.locator(`[data-seller="${ids.today}"] [data-stage=quote]`).click();
+    // Like the parent pipeline, narrow lists show only the current stage and change it from the detail.
+    assert.equal(await page.locator(`[data-seller="${ids.today}"] .ppl-stage-now`).evaluate(node => getComputedStyle(node).display !== 'none'), width < 1280);
+    await panel.locator('[data-step=quote]').click();
     assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth), 'stage fits ' + width);
     await page.screenshot({ path:path.join(shots, `stage-${width}.png`) });
-    await dialog.getByRole('button', { name:'닫기' }).click();
+    if (width === 390) {
+      await dialog.locator('[name=stage][value=quote]').check();
+      await dialog.getByRole('button', { name:'저장', exact:true }).click();
+      await dialog.waitFor({ state:'detached' });
+      await panel.locator('[data-step=quote].is-progress').waitFor();
+      assert.equal(await back.isVisible(), true, 'the phone stays on the store after saving');
+      assert.equal((await db.rpc('baro_seller_detail', { p_id:ids.today })).seller.stage, 'quote');
+    } else await dialog.getByRole('button', { name:'닫기' }).click();
+    if (width < 1280) await back.click();
     await page.getByRole('button', { name:'시트에서 가져오기' }).click();
     await dialog.getByLabel('붙여넣기').fill(good.join('\n') + '\n' + line(4, '오류 상점', 'ftp://example.com'));
     await dialog.getByRole('button', { name:'미리보기' }).click();

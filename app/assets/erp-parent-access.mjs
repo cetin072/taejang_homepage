@@ -80,7 +80,7 @@ export async function openAccess({ el, button, input, segments, openDialog, rpc,
     el('p', { class:'ppl-hint', text:'지정한 사람에게 모회사 유치 현황만 추가로 보입니다. 보상 약정과 매출·정산은 보이지 않습니다.' }),
     status, failure, grants,
     el('section', { class:'pac-add' }, el('h4', { text:'사람 추가' }), query, results, level,
-      el('p', { class:'ppl-hint', text:'보기만은 조회만 합니다. 기록까지는 활동·협의·단계·일정·회사 정보·자료를 저장할 수 있습니다.' }),
+      el('p', { class:'ppl-hint', text:'보기만은 조회만 합니다. 기록까지는 활동·협의·단계·일정·회사 정보·자료를 저장하고 통화 스크립트를 고쳐 게시할 수 있습니다.' }),
       el('div', { class:'ppl-form-actions' }, submit)));
   draw();
 }

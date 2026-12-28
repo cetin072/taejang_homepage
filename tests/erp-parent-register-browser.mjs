@@ -15,6 +15,7 @@ await prepareMonthlyPdf(process.cwd());
 const shots = path.resolve(process.env.PPR_SHOTS || 'admin-ui-qa-artifacts/erp-parent-register');
 await mkdir(shots, { recursive:true });
 const db = await createParentDatabase();
+await db.raw(await readFile('supabase/migrations/20261226030000_monthly_document_reconciliation.sql', 'utf8'));
 const today = new Date().toLocaleDateString('en-CA', { timeZone:'Asia/Seoul' });
 const month = offset => { const d = new Date(`${today.slice(0, 7)}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + offset); return d.toISOString().slice(0, 7); };
 const [y, m] = [0, 1].map(o => month(o)).map(k => k.split('-').map(Number)).map(([a, b]) => ({ p_year:a, p_month:b }));
@@ -40,7 +41,7 @@ for (const [id, data, stages] of [[a, { name:'A사' }, 3], [b, { name:'B사', pa
 const loader = ['vendor/jszip-3.10.1.min.js', 'monthly-client-document-core.js', 'monthly-client-document-docx.js', 'monthly-client-document-email.js', 'monthly-client-documents.js']
   .map(file => `<script src="/app/assets/${file}"></script>`).join('')
   + `<link rel="stylesheet" href="/app/assets/monthly-client-documents.css"><script>window.TaejangMonthlyClientDocumentsLoader=s=>window.MonthlyClientDocuments.open(s);</script>`;
-const stubs = { erp_sales_service_month:{} };
+const stubs = {};
 const server = await startParentServer(db, { caps:['erp_sales.read', 'erp_sales.write', 'monthly_client_documents.manage'], scripts:loader, stubs });
 const browser = await chromium.launch({ executablePath:server.executablePath });
 try {
@@ -142,8 +143,11 @@ try {
   assert.equal('startMonth' in stored[4], false);
   await btn('확정').click();
   await page.getByText('월을 확정했습니다.').waitFor();
-  await page.getByText('계약 확인').first().waitFor();
-  assert.equal(await page.locator('.mcd-dispatch-row', { hasText:'B사' }).getByText('계약 확인').count(), 2, 'billing steps follow the linked party');
+  const linkedRow = page.locator('.mcd-dispatch-row', { hasText:'B사' });
+  for (const step of [4,5]) {
+    await linkedRow.locator('[data-billing$="-'+step+'"]').getByText('계약 확인',{exact:true}).waitFor({state:'attached'});
+  }
+  assert.equal(await linkedRow.locator('[data-billing]').count(), 2, 'both billing steps follow the linked party');
 
   page.on('dialog', d => d.accept());
   const all = await saveFile(() => btn('선택 회사 서류 모음').click(), 'five-companies.docx');
@@ -171,25 +175,77 @@ try {
   await output.getByRole('button', { name:'닫기' }).click();
 
   // Five existing companies in the planner: 6+7+5+7+4 people at the monthly unit price.
-  await btn('모회사 시뮬레이터').click();
-  const sim = page.locator('.parent-sim');
-  await sim.getByText('기존 5개사 현황').waitFor();
-  assert.doesNotMatch(await sim.innerText(), /기존 4개사|NaN|undefined/);
-  assert.match(await sim.locator('#targetBadge').innerText(), /29명 → 29명/);
-  assert.match(await sim.locator('#now').innerText(), /26,288,500원/);
-  await sim.locator('.ps-add').click();
-  await sim.locator('[name=staff0]').fill('330');
-  for (const index of [0, 1, 2]) {
-    const plan = sim.locator('.ps-options button').nth(index);
-    if (await plan.isEnabled()) await plan.click();
-    assert.doesNotMatch(await sim.innerText(), /NaN|undefined/);
-  }
-  assert.equal(await sim.locator('#distribution tbody tr').count(), 6);
+  await btn('주주·정원 계산').click();
+  const cap = page.locator('.parent-capacity');
+  await cap.locator('.pc-co').first().waitFor();
+  assert.equal(await cap.locator('.pc-co').count(), 5);
+  assert.doesNotMatch(await cap.innerText(), /NaN|undefined/);
+  assert.match(await cap.locator('.pc-kpi').nth(0).innerText(), /29명/);
+  assert.match(await cap.locator('.pc-kpi').nth(2).innerText(), /2,629만원/);
   for (const width of [390, 320, 1440]) {
     await page.setViewportSize({ width, height:900 });
-    await server.noOverflow(page, 'simulator ' + width);
+    await server.noOverflow(page, 'capacity ' + width);
   }
-  await shot('simulator-five-1440', { fullPage:true });
+  await shot('capacity-five-1440', { fullPage:true });
+
+  // 이번 달 0주인 후보를 다음 달에 채용과 함께 확정한 뒤 다시 조정한다.
+  const addCandidate = async (name, need) => {
+    await cap.getByRole('tab', { name:'배정' }).click();
+    await cap.locator('[data-open=add]').click();
+    await cap.locator('.pc-add-form [name=name]').fill(name);
+    await cap.locator('.pc-add-form [name=need]').fill(String(need));
+    await cap.locator('.pc-add-form button').click();
+  };
+  const applyPlan = async () => {
+    await cap.getByRole('tab', { name:'지분' }).click();
+    await cap.locator('[data-act=apply]').click();
+  };
+  const savedRegister = () => page.evaluate(key => JSON.parse(localStorage.getItem('taejang.parent-capacity.v1')).changes[key]?.register, month(2));
+  await addCandidate('가상 후보 갑', 12);
+  await cap.locator(`[data-month="${month(2)}"]`).click();
+  await cap.locator('.pc-top [data-open=settings]').click();
+  await cap.locator('[data-k=credit]').fill('41');
+  await cap.locator('[data-act=close]').click();
+  await applyPlan();
+  const hired = await savedRegister();
+  assert.ok(hired.hires > 0 && hired.staff.severe > 20 && hired.credit > 41);
+  await addCandidate('가상 후보 을', 1);
+  await applyPlan();
+  const revised = await savedRegister();
+  assert.equal(revised.hires, hired.hires);
+  assert.deepEqual(revised.staff, hired.staff);
+  assert.equal(revised.credit, hired.credit);
+  assert.doesNotMatch(await cap.locator('.pc-alert').innerText(), /채용 필요/);
+
+  await cap.locator(`[data-month="${month(1)}"]`).click();
+  await cap.locator('.pc-top [data-open=settings]').click();
+  const issuedField = cap.locator('[data-k=issued]');
+  await issuedField.press('Control+a');
+  await issuedField.press('Backspace');
+  await issuedField.press('2');
+  await issuedField.press('Tab');
+  assert.equal(await issuedField.inputValue(), '10000');
+  await cap.locator('[data-k=others]').fill('3');
+  await cap.locator('[data-act=close]').click();
+  assert.deepEqual(await savedRegister(), revised, '거절한 총 발행주식 입력은 뒤 달 확정을 지우지 않는다');
+  await cap.locator('.pc-top [data-open=settings]').click();
+  await cap.locator('input[type=file]').setInputFiles({name:'broken.json', mimeType:'application/json',
+    buffer:Buffer.from(JSON.stringify({added:[{}],changes:{}}))});
+  await cap.getByText('불러올 수 없는 파일입니다').waitFor();
+  assert.deepEqual(await savedRegister(), revised, '잘못된 파일은 저장된 지분 계획을 덮어쓰지 않는다');
+  await cap.getByRole('tab', { name:'배정' }).click();
+  await cap.getByRole('button', { name:'가상 후보 갑 상세' }).click();
+  await cap.locator('.pc-dialog summary').click();
+  await cap.locator('[data-act=remove]').click();
+  assert.equal(await savedRegister(), undefined, '삭제된 후보에게 주식을 준 뒤 달 확정은 해제한다');
+  await cap.locator(`[data-month="${month(2)}"]`).click();
+  assert.doesNotMatch(await cap.locator('.pc-alert').innerText(), /주주 합계/);
+  await cap.locator('.pc-top [data-open=settings]').click();
+  await cap.locator('[data-k=issued]').fill('10001');
+  await cap.locator('[data-act=close]').click();
+  await cap.getByRole('tab', { name:'지분' }).click();
+  assert.match(await cap.locator('.pc-alert').innerText(), /주주 합계/);
+  assert.equal(await cap.locator('[data-act=apply]:enabled').count(), 0);
 
   // The confirmed earlier month never shows the new client, even when its tab was selected.
   await btn('정기 용역').click();

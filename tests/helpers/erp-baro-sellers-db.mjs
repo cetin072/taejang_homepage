@@ -7,7 +7,7 @@ export const OTHER_LEAD = '10000000-0000-4000-8000-000000000012';
 export const STAFF = '10000000-0000-4000-8000-000000000013';
 export const CEO = '10000000-0000-4000-8000-000000000014';
 export { OPS, LEAD };
-export const BARO_MIGRATION = 'supabase/migrations/20261224200000_baro_sellers.sql';
+export const BARO_MIGRATION = 'supabase/migrations/20261228030000_baro_sellers.sql';
 
 // Take reviewed definitions from their migrations instead of copying the authorization rules here.
 const cut = (file, start, end) => {

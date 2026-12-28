@@ -40,6 +40,8 @@ try {
   const dialog = page.locator('dialog.ppl-dialog');
   const panel = page.locator('.ppl-panel');
   const press = (name, scope = page) => scope.getByRole('button', { name, exact:true }).click();
+  // 가끔 쓰는 기능은 ‘관리’ 안에 있다.
+  const agentList = async () => { await page.locator('.ppl-menu > summary').click(); await press('영업자 현황'); };
   const tab = () => panel.locator('.ppl-pane-tab[aria-pressed=true]').textContent();
   const card = title => panel.locator('.ntg-card').filter({ hasText:title });
   const gone = () => dialog.waitFor({ state:'detached' }).catch(async error => {
@@ -149,7 +151,7 @@ try {
   console.log('ok - 차례 직접 지정과 기록 없는 차례 변경, 변경 줄');
   console.log('ok - 새 안건 원자 저장, 실패 시 입력 보존, 차례 전환과 결론');
 
-  await press('활동 기록');
+  await panel.getByRole('button', { name:/지난·다른 사람 활동 기록/ }).click();
   await dialog.locator('[name=channel][value=phone]').check();
   await dialog.getByLabel('한 줄 메모').fill('일반 기록에서 연결');
   await dialog.getByLabel('협의 안건 연결 (선택)').selectOption({ index:1 });
@@ -231,7 +233,7 @@ try {
   page.once('dialog', event => event.accept());
   await press('닫기', dialog);
 
-  await press('영업자 현황');
+  await agentList();
   const row = dialog.locator('.agt-row').filter({ hasText:'가상 영업자 가' });
   assert.match(await row.textContent(), /소개 1곳.*유치 중 1곳.*관리 1곳/);
   // 등록 창의 Esc는 영업자 현황으로 한 단계만 돌아간다.
@@ -266,7 +268,7 @@ try {
   assert.match(await dialog.locator('.ppl-people').innerText(), /가상 영업자 나, 가상 영업자 가 \(거래처 원장\)/);
   await press('닫기', dialog);
   await choose('나 회사');
-  await press('영업자 현황');
+  await agentList();
   await row.click();
   await dialog.locator('.agt-company').filter({ hasText:'가 회사' }).click();
   await gone();
@@ -297,7 +299,7 @@ try {
   const links = (await detail(a)).assignments;
   assert.equal(links.filter(link => link.ends_on).length, 2);
   assert.equal(links.length, 3);
-  await press('영업자 현황');
+  await agentList();
   await press('약정 찾기', dialog);
   await dialog.getByRole('searchbox').waitFor();
   await press('닫기', dialog);
@@ -341,7 +343,7 @@ try {
   await reader.locator('.ntg-head').first().click();
   await reader.locator('.ntg-say').first().waitFor();
   for (const name of ['상대 의견','안건 정리','합의로 정리','+ 새 안건','영업자 연결']) assert.equal(await reader.getByRole('button', { name }).count(), 0, name);
-  assert.equal(await reader.getByRole('button', { name:'영업자 현황' }).count(), 1);
+  assert.equal(await reader.locator('.ppl-menu button', { hasText:'영업자 현황' }).count(), 1);
   console.log('ok - 좁은 화면과 조회 전용 화면');
   assert.deepEqual(errors, []);
   console.log('parent topics browser checks passed; screenshots in ' + shots);

@@ -13,10 +13,14 @@ export const STAGE_MIGRATIONS=['supabase/migrations/20261223053000_erp_parent_ac
   'supabase/migrations/20261224030000_erp_parent_stage_steps.sql'];
 export const TOPIC_MIGRATION='supabase/migrations/20261224120000_erp_parent_topics_agents.sql';
 export const ACCESS_MIGRATION='supabase/migrations/20261224180000_erp_parent_access.sql';
+export const SCRIPT_MIGRATION='supabase/migrations/20261224210000_erp_parent_scripts.sql';
+export const SCRIPT_CONFLICT_MIGRATION='supabase/migrations/20261224220000_erp_parent_script_conflict.sql';
+export const LEADS_MIGRATION='supabase/migrations/20261225030000_erp_parent_leads.sql';
+export const LEAD_PHONE_MIGRATION='supabase/migrations/20261226050000_erp_parent_lead_phone.sql';
 export const QUICK_MIGRATION='supabase/migrations/20261224150000_erp_parent_quick_records.sql';
 // topics:false, quick:false or access:false keeps the previous server so old and new contracts can be compared.
 export async function applyStageSteps(db, { topics = true, quick = topics, access = quick } = {}) {
-  for (const file of [...STAGE_MIGRATIONS, ...(topics ? [TOPIC_MIGRATION] : []), ...(quick ? [QUICK_MIGRATION] : []), ...(access ? [ACCESS_MIGRATION] : [])]) await db.raw(readFileSync(file, 'utf8'));
+  for (const file of [...STAGE_MIGRATIONS, ...(topics ? [TOPIC_MIGRATION] : []), ...(quick ? [QUICK_MIGRATION] : []), ...(access ? [ACCESS_MIGRATION, SCRIPT_MIGRATION, SCRIPT_CONFLICT_MIGRATION, LEADS_MIGRATION, LEAD_PHONE_MIGRATION] : [])]) await db.raw(readFileSync(file, 'utf8'));
 }
 // register:false stops before the monthly-register migration for before/after comparison.
 export async function createParentDatabase({ register = true } = {}) {
@@ -56,7 +60,7 @@ export async function createParentDatabase({ register = true } = {}) {
     finally { await db.exec('reset role'); }
   });
   const rpc = async (name, params={}, {actor=OPS, role='authenticated'}={}) => {
-    if (!/^(erp_sales_(parent_[a-z_]+|bootstrap)|monthly_(client_documents|dispatch)_[a-z_]+)$/.test(name)) throw new Error('fixture RPC outside pipeline');
+    if (!/^(erp_sales_(parent_[a-z_]+|bootstrap)|monthly_(client_documents|dispatch)_[a-z_]+|monthly_document_sales_status)$/.test(name)) throw new Error('fixture RPC outside pipeline');
     const keys = Object.keys(params);
     if (keys.some(k => !/^p_[a-z_]+$/.test(k))) throw new Error('invalid param');
     const args = keys.map((k,i) => `${k} => $${i+1}`).join(',');
