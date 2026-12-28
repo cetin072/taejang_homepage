@@ -44,8 +44,40 @@ const icon = name => `<svg class="pc-i" viewBox="0 0 24 24" aria-hidden="true">$
 const TABS = [['assign', '배정', 'people'], ['share', '지분', 'pie'], ['profit', '수익', 'coin'], ['second', '2호점', 'sprout'], ['guide', '설명서', 'book']];
 const KIND = {ours: '우리', old: '기존 모회사', new: '후보'};
 
+const MAINTAIN = 45, BASIS = 43;
+
+// 직원관리의 오늘 추정치와 선택한 달의 가정을 절대 합치지 않는다.
+export function reserveStatus(snapshot, vm) {
+  const {credit, unchecked, asOf} = snapshot || {};
+  const valid = n => Number.isSafeInteger(n) && n >= 0;
+  if (!valid(credit) || !valid(unchecked) || !/^\d{4}-\d{2}-\d{2}$/.test(asOf || ''))
+    return {tone:'unknown', title:'직원관리 집계 확인 필요', note:'현재 산정 인원을 확인할 수 없습니다. 연결과 조회 권한을 확인하세요.'};
+  const gap = Math.max(0, MAINTAIN-credit);
+  const tone = credit < BASIS ? 'danger' : credit === BASIS ? 'urgent' : gap || unchecked ? 'watch' : 'good';
+  const action = credit < BASIS ? '배정 위험 · 긴급 충원' : credit === BASIS ? '예비 소진 · 즉시 충원'
+    : gap ? '예비 부족 · 충원 준비' : unchecked ? '자료 확인 필요' : '유지 목표 충족';
+  const title = '직원관리 추정 ' + credit + '명 · ' + action;
+  const notes = [asOf + ' 기준', credit < BASIS ? '배분 기준보다 ' + (BASIS-credit) + '명 부족' : '예비 ' + (credit-BASIS) + '명',
+    gap ? '유지 목표까지 산정 ' + gap + '명 부족' : '유지 목표 이상'];
+  if (unchecked) notes.push('미확인 자료 ' + unchecked + '건 · 보수적 추정');
+  const plan = vm.main.plan;
+  if (vm.main.design !== BASIS) notes.push('선택한 달 계산 기준 ' + vm.main.design + '명');
+  let detail = '';
+  if (plan.feasible && !vm.broken && !vm.duplicates.length) {
+    const counts = countedOf(credit, plan.rows.map(r=>r.planned), plan.total, plan.rows.map(r=>r.parent));
+    const losses = plan.rows.flatMap((r,i)=>r.parent && r.need>counts[i] ? [r.name+' −'+(r.need-counts[i])+'명'] : []);
+    if (losses.length) {
+      const gapCount = plan.rows.reduce((sum,r,i)=>sum+(r.parent ? Math.max(0,(r.need||0)-counts[i]) : 0),0);
+      notes.push(label(vm.month)+' 계획 지분 적용 시 '+losses.length+'개사 총 '+gapCount+'명 미달 예상');
+      detail = losses.join(' · ');
+    }
+  }
+  return {tone,title,note:notes.join(' · '),detail};
+}
+
 // 월 자료(모회사 지분·적용 인원)를 시작 상태로 바꾼다. 개인 주주는 합산해 한 줄로 둔다.
 export function fromMonthly(common, companies, project) {
+  const month = `${common.year}-${String(common.month).padStart(2, '0')}`;
   const total = 10000;
   const parents = companies.map(c => {
     const shares = Math.round(Number(c.share) * total / 100);
@@ -58,11 +90,13 @@ export function fromMonthly(common, companies, project) {
   });
   const rest = Math.max(0, total - sum(parents.map(p => p.shares)));
   return {
-    month: `${common.year}-${String(common.month).padStart(2, '0')}`,
+    month,
     staff: {severe: common.severe, severeShort: 0, mildF: common.mildF, mildM: common.mildM, others: 0},
     common: {base: common.base, rate: common.rate, issued: total, credit: 0, keepCredit: 0},
     holders: [{id: 'persons', name: '개인·기타 합계', parent: false, shares: rest, min: 11, farmer: false}, ...parents],
     estimated: true,
+    // 새 계획만 43명으로 시작한다. 목표 45명에서 예비 2명을 이미 뺀 값이다.
+    preset: {settings:{margin:0}, changes:{[month < '2027-01' ? '2027-01' : month]:{common:{credit:BASIS}}}},
   };
 }
 
@@ -502,12 +536,38 @@ export function mountCapacity(root, base, options = {}) {
   const view = document.createElement('div');
   view.className = 'parent-cap';
   view.innerHTML = `<div class="pc-sync"><b class="pc-phase"></b><small role="status"></small><button type="button" data-act="export" hidden>수정본 내보내기</button><button type="button" data-act="reload" hidden>최신본 열기</button><button type="button" class="pc-main" data-act="persist">ERP 저장</button></div><div class="pc-top"><div class="pc-months" aria-label="달 선택"></div><button type="button" class="pc-plain" data-open="settings" aria-label="기본값">${icon('gear')}<span>기본값</span></button></div>
+    <section class="pc-reserve" aria-label="고용 예비 인원">
+      <div><b>유지 목표 ${MAINTAIN}명 · 지분 배분 기준 ${BASIS}명</b>
+      <div role="status" aria-live="polite" aria-atomic="true"></div></div>
+      <button type="button" data-act="refresh-reserve">직원관리 새로고침</button>
+      <details><summary>회사별 영향과 집계 기준</summary><p class="pc-loss"></p><small>오늘 재직자와 근로조건 기준 추정 · 주 5일 가정 · 경증 성별 미확인 시 0.5명, 근로시간·장애 여부 미확인 시 제외합니다. 저장된 배분안은 바뀌지 않습니다.</small></details>
+    </section>
     <div class="pc-kpis" aria-live="polite"></div>
     <div class="pc-tabs" role="tablist">${TABS.map(([id, name, i]) => `<button type="button" role="tab" id="pc-tab-${id}" aria-controls="pc-panel" data-tab="${id}">${icon(i)}${name}</button>`).join('')}</div>
     <div class="pc-alert" aria-live="polite"></div><div id="pc-panel" class="pc-panel" role="tabpanel"></div>
     <dialog class="pc-dialog" aria-labelledby="pc-dialog-title"></dialog>`;
   root.replaceChildren(view);
   const $ = q => view.querySelector(q), dialog = $('.pc-dialog');
+  const reserve = $('.pc-reserve'), refresh = reserve.querySelector('button');
+  let snapshot, loading = false;
+  function drawReserve() {
+    const info = snapshot === undefined ? {tone:'unknown',title:'직원관리 집계 중',note:''} : reserveStatus(snapshot,vm);
+    reserve.dataset.tone = info.tone;
+    reserve.querySelector('.pc-loss').textContent = info.detail || '';
+    reserve.querySelector('summary').textContent = info.detail ? '회사별 영향과 집계 기준' : '집계 기준';
+    reserve.querySelector('[role=status]').innerHTML = `<strong>${esc(info.title)}</strong><span>${esc(info.note)}</span>`;
+  }
+  async function refreshReserve() {
+    if (loading || !allowed() || !view.isConnected) return;
+    loading = refresh.disabled = true;
+    try { snapshot = await options.loadReserve() ?? null; }
+    catch { snapshot = null; }
+    finally {
+      loading = refresh.disabled = false;
+      if (view.isConnected && allowed()) drawReserve();
+      else reserve.replaceChildren();
+    }
+  }
   const status = $('.pc-sync small'), submit = $('[data-act=persist]');
   function display(message) {
     status.textContent = message;
@@ -661,6 +721,7 @@ export function mountCapacity(root, base, options = {}) {
   }
   function render() {
     vm = computePlan(base, doc, month, today);
+    drawReserve();
     $('.pc-phase').textContent = label(month) + (vm.confirmed ? (vm.pending ? ' · 확정 후 변경안' : ' · 계산상 확정') : ' · 미확정');
     // 입력 중인 칸은 다시 그린 뒤 그대로 돌려놓아 글자와 커서를 지킨다.
     const active = $('.pc-panel').contains(document.activeElement) && document.activeElement.matches('input') ? document.activeElement : null;
@@ -806,6 +867,7 @@ export function mountCapacity(root, base, options = {}) {
     const target = event.target.closest('button');
     if (!target || target.closest('form')) return;
     const {tab: chosen, month: at, open: name, id, bump, set, value, act} = target.dataset;
+    if (act === 'refresh-reserve') return refreshReserve();
     if (act === 'persist') return writePlan();
     if (act === 'reload' && conflict) {
       if (!window.confirm('현재 수정본을 버리고 최신 저장본을 여시겠습니까? 보관하려면 취소 후 수정본을 내보내세요.')) return;
@@ -921,5 +983,16 @@ export function mountCapacity(root, base, options = {}) {
     render(); refocus(target);
   });
   render();
+  refreshReserve();
+  // 다른 화면으로 이동하면 타이머와 리스너를 해제한다.
+  const resume = () => {
+    if (!view.isConnected || !allowed()) {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange',resume);
+      reserve.replaceChildren();
+    } else if (!document.hidden) refreshReserve();
+  };
+  const timer = setInterval(resume, 300000);
+  document.addEventListener('visibilitychange',resume);
   return {hasUnsavedChanges:()=>dirty || saving};
 }

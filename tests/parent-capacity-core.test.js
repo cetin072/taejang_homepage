@@ -447,3 +447,22 @@ test('대표 보고와 엑셀은 같은 주식 수로 계산하고 미확정 원
   assert.throws(()=>executiveReport({...vm,broken:true}));
   await assert.rejects(workbook({...vm,duplicates:[{}]}));
 });
+
+test('직원관리 경고는 45명 유지와 43명 배분을 구분하고 저장안을 건드리지 않는다',async()=>{
+  const {reserveStatus,fromMonthly,computePlan}=await import('../app/assets/parent-capacity.mjs');
+  const base=fromMonthly({year:2026,month:12,severe:20,mildM:2,mildF:0,base:1000,rate:70},
+    [{name:'가상사',share:17.5,enabled:true,cap:8}],()=>({appliedHeadcount:8}));
+  const doc={added:[],...base.preset},before=JSON.stringify(doc);
+  const vm=computePlan(base,doc,'2027-01','2026-12');
+  assert.equal(vm.main.credit,43);
+  assert.equal(vm.main.design,43);
+  const check=(credit,unchecked=0)=>reserveStatus({credit,unchecked,asOf:'2026-12-28'},vm);
+  for(const [n,tone] of [[46,'good'],[45,'good'],[44,'watch'],[43,'urgent'],[42,'danger'],[41,'danger'],[0,'danger']])
+    assert.equal(check(n).tone,tone);
+  assert.match(check(41).detail,/가상사 −1명/);
+  assert.doesNotMatch(check(43).note,/목표 미달/);
+  assert.equal(check(45,1).tone,'watch');
+  assert.equal(check(-1).tone,'unknown');
+  assert.equal(reserveStatus(null,vm).tone,'unknown');
+  assert.equal(JSON.stringify(doc),before);
+});
