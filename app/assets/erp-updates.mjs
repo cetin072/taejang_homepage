@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261228-equity-outputs', date:'2026-12-28', title:'목표 지분율 입력과 증자 배분안 출력', roles:['operations_manager'],
+    summary:'회사 이름을 눌러 목표 지분율을 지정하거나 비워 자동 계산합니다. 지분 탭에서 변경 전후 그래프와 추가 납입액을 확인하세요.',
+    menu:'strategy.equity', menuLabel:'주주·지분 관리', action:'미확정 상태에서도 대표이사 보고용 PDF, 실무용 PDF와 엑셀을 받을 수 있습니다.'
+  },
+  {
     key:'20261228-equity-review', date:'2026-12-28', title:'배분안 검토와 기기 간 충돌 확인', roles:['operations_manager'],
     summary:'지분 표에서 변경 전후 주식 수와 계약 상한을 확인하고 잔여 주식 인수자를 선택할 수 있습니다. 후보가 기존사와 중복될 때는 확정을 보류합니다.',
     menu:'strategy.equity', menuLabel:'주주·지분 관리', action:'미확정과 ERP 저장 상태를 따로 확인하세요. 기기 간 충돌이 발생하면 내 수정본을 먼저 내보내세요.'

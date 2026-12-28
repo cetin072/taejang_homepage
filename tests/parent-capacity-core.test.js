@@ -405,3 +405,45 @@ test('후보 회사가 월간 자료에 법인 표기만 다르게 등재되면 
   doc.added[0].need=0;
   assert.equal(run().duplicates.length,0);
 });
+
+test('목표 지분은 월별로 이어지고 자동 복귀, 상한 및 1주 올림을 지킨다', async()=>{
+  const {computePlan,readDoc}=await import('../app/assets/parent-capacity.mjs');
+  const base=baseOf([holderOf('가',1750,8)]);
+  base.common.credit=43;
+  const changes={'2027-01':{holders:{가:{targetPct:19.6}}},'2027-03':{holders:{가:{targetPct:null}}}};
+  const doc=readDoc(JSON.stringify({added:[],settings:{margin:0},changes}),base.holders);
+  const row=m=>computePlan(base,doc,m,'2026-12').main.plan.rows[1];
+  assert.equal(row('2027-02').planned,19600);
+  assert.equal(row('2027-02').counted,8);
+  assert.equal(row('2027-03').planned,18605);
+  assert.equal(row('2026-12').targetPct,undefined);
+  const {allocate}=await load();
+  const plan=t=>allocate([person('p',8250),parent('가',1750,8,{targetPct:t})],{total:10001,credit:43,ceiling:20});
+  assert.equal(plan(18.605).rows[1].planned,1861);
+  assert.equal(plan(21).feasible,false);
+  assert.equal(plan(0).feasible,false);
+  changes['2027-01'].holders.가.targetPct=101;
+  assert.throws(()=>readDoc(JSON.stringify({added:[],changes})));
+});
+
+test('대표 보고와 엑셀은 같은 주식 수로 계산하고 미확정 원본을 변경하지 않는다',async()=>{
+  const {computePlan}=await import('../app/assets/parent-capacity.mjs');
+  const {executiveReport,workbook}=await import('../app/assets/parent-capacity-export.mjs');
+  const base=baseOf([holderOf('=1+1<가>',1750,8,{targetPct:19.6})]);
+  base.common.credit=43;
+  const doc={added:[],settings:{margin:0},changes:{}};
+  const vm=computePlan(base,doc,'2027-01','2026-12');
+  const before=JSON.stringify(doc);
+  const html=executiveReport(vm);
+  assert.match(html,/미확정/);
+  assert.match(html,/17,850,000/);
+  assert.match(html,/&lt;가&gt;/);
+  const zip=await require('../app/assets/vendor/jszip-3.10.1.min.js').loadAsync(await workbook(vm));
+  const xml=await zip.file('xl/worksheets/sheet1.xml').async('string');
+  assert.match(xml,/<t>=1\+1&lt;가&gt;<\/t>/);
+  assert.match(xml,/<v>17850000<\/v>/);
+  assert.match(xml,/<f>SUM\(H5:H6\)<\/f>/);
+  assert.equal(JSON.stringify(doc),before);
+  assert.throws(()=>executiveReport({...vm,broken:true}));
+  await assert.rejects(workbook({...vm,duplicates:[{}]}));
+});

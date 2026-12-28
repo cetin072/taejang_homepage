@@ -6,6 +6,8 @@ import {
   dutyRate, minimumHourly, levy, propose, secondSite,
 } from './parent-capacity-core.mjs';
 import {cohort, operating, initialStaffGroups, obligation} from './parent-capacity-cost.mjs';
+import {visual} from './parent-capacity-visual.mjs';
+import {executiveReport, workbook} from './parent-capacity-export.mjs';
 import {showReport} from './parent-capacity-report.mjs';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -16,7 +18,7 @@ const man = n => {
   return (n < 0 && v ? '−' : '') + (big ? `${num(big)}억${v % 10000 ? ' ' + num(v % 10000) + '만' : ''}` : num(v) + '만');
 };
 const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '±') + man(Math.abs(n));
-const pct = n => n.toFixed(2) + '%';
+const pct = n => n.toFixed(3).replace(/(\.\d\d)0$/, '$1') + '%';
 const sum = xs => xs.reduce((a, b) => a + b, 0);
 const has = v => v !== null && v !== undefined && v !== '';
 const positive = v => Math.max(0, Number(v) || 0);
@@ -71,6 +73,10 @@ function clean(values) {
   return Object.fromEntries(Object.entries(values || {}).flatMap(([key, v]) => {
     if (key === 'name' || key === 'id' || key === 'taker') return [[key, String(v).slice(0, 40)]];
     if (key === 'parent' || key === 'farmer' || key === 'gone') return [[key, v === true]];
+    if (key === 'targetPct') {
+      if (v !== null && (!Number.isFinite(v) || v < 0 || v > 100 || Number(v.toFixed(3)) !== v)) throw new Error('목표 지분율');
+      return [[key, v]];
+    }
     if (!NUMERIC.includes(key)) return [];
     return [[key, v === null ? null : Math.max(0, Number(v) || 0)]];
   }));
@@ -242,10 +248,10 @@ export function computePlan(base, doc, month, today) {
   // 법인 표기 차이는 검토 대상으로만 표시한다. 자동으로 두 회사를 합치지 않는다.
   const canonical = name => name.normalize('NFKC').replace(/주식회사|\(주\)|\s/g,'').toLowerCase();
   const official = new Set(base.holders.filter(h=>h.parent).map(h=>canonical(h.name)));
-  result.duplicates = state.holders.filter(h=>h.parent && h.need>0 && doc.added.some(a=>a.id===h.id) && official.has(canonical(h.name)));
+  result.duplicates = state.holders.filter(h=>h.parent && (h.need>0 || h.targetPct>0) && doc.added.some(a=>a.id===h.id) && official.has(canonical(h.name)));
   result.warnings = warnings(result);
   for (const h of result.duplicates) result.warnings.push({tone:'bad',icon:'alert',
-    text:`${h.name} · 기존사와 후보가 중복될 수 있습니다. 같은 회사면 후보 배정을 0명으로, 별개면 후보 이름을 구분하세요. 확인 전 합계는 중복될 수 있습니다.`});
+    text:`${h.name} · 기존사와 후보가 중복될 수 있습니다. 같은 회사면 후보 목표 지분을 비우고 배정을 0명으로, 별개면 후보 이름을 구분하세요. 확인 전 합계는 중복될 수 있습니다.`});
   return result;
 }
 
@@ -308,6 +314,7 @@ function companyCard(vm, h) {
   const chips = [];
   if (need > 0) chips.push(now.counted < need ? chip('todo', 'pie', '지분 필요')
     : spare < need ? chip('todo', 'alert', `${margin / 2 || 1}명 퇴사 시 부족`) : chip('good', 'check', '지금 지분으로 충분'));
+  if (has(h.targetPct)) chips.push(chip('todo', 'pie', '직접 지정 ' + h.targetPct + '%'));
   if (contract) chips.push(chip('todo', 'contract', `계약 ${h.cap}→${need}명`));
   return `<article class="pc-co pc-co-${kind}${need > 0 ? '' : ' pc-idle'}">
     <header><i class="pc-badge pc-k-${kind}">${icon('building')}</i><b>${esc(h.name)}</b>
@@ -345,7 +352,7 @@ function banner(vm) {
 }
 
 // 고른 달보다 뒤에 처음 값이 생기는 후보는 그 달까지 감춘다.
-const later = (vm, h) => vm.kindOf(h) === 'new' && !h.need && !h.shares
+const later = (vm, h) => vm.kindOf(h) === 'new' && !h.need && !h.targetPct && !h.shares
   && Object.entries(vm.doc.changes).some(([m, c]) => m > vm.month && c.holders?.[h.id]?.need);
 
 function assignPanel(vm) {
@@ -376,7 +383,9 @@ function sharePanel(vm) {
   const changed = vm.pending, price = positive(s.issuePrice) || PAR, ceiling = positive(s.ceiling);
   const people = vm.state.holders.filter(h => !h.parent);
   const taker = vm.state.common.taker;
-  return `<div class="pc-options">${cards}</div>
+  return `${visual(vm)}
+    <p>회사 이름을 눌러 목표 지분율을 지정하세요. 직접 지정한 회사는 두 배분 방식에 같은 목표가 적용됩니다.</p>
+    <div class="pc-options">${cards}</div>
     ${people.length < 2 ? '' : `<div class="pc-residual"><label>잔여 주식 인수자
       <select data-taker><option value="">현재 보유 비율로 배분</option>${people.map(h=>`<option value="${esc(h.id)}"${h.id===taker?' selected':''}>${esc(h.name)}</option>`).join('')}</select></label>
       <small>${label(vm.month)}부터 적용 · 개인별 최소 지분과 기존 주식을 먼저 보장합니다. 최소 지분은 고정 비율이 아닙니다.</small></div>`}
@@ -386,10 +395,11 @@ function sharePanel(vm) {
       <span>지분 상한</span><div class="pc-seg">${option('ceiling', 20, '20%')}${ceiling && ceiling !== 20 ? option('ceiling', ceiling, ceiling + '%') : ''}${option('ceiling', 0, '없음')}</div>
       <span>자본금</span><div class="pc-seg">${option('capital', 'auto', '자동')}${option('capital', 'min', '최소')}${option('capital', 100000000, '1억')}${custom ? option('capital', s.capital, man(s.capital)) : ''}<button type="button" data-open="settings">직접</button></div>
       <button type="button" data-open="credits">${icon('people')}인원별 비교</button></div>
+    ${!plan.feasible ? main.plan.rows.filter(r=>r.parent && has(r.targetPct)).map(r=>`<button type="button" data-open="company" data-id="${esc(r.id)}">${esc(r.name)} · 목표 ${r.targetPct}% 수정</button>`).join('') : ''}
     ${!plan.feasible ? '' : `<section class="mcd-panel"><div class="pc-scroll pc-stakes"><table><thead><tr><th>주주</th><th>지금</th><th class="pc-wide">변경</th><th>필요</th><th>주식 증감</th><th>납입액</th></tr></thead><tbody>${plan.rows.map((r, i) => {
       if (later(vm, r)) return '';
       const kind = vm.kindOf(r), now = main.now[i].pct, max = Math.max(...plan.rows.map(x => x.pct), ...main.now.map(x => x.pct));
-      return `<tr><th><button type="button" class="pc-name" data-open="company" data-id="${esc(r.id)}"><i class="pc-k-${kind}"></i>${esc(r.name)}</button></th><td data-label="지금">${pct(now)}</td>
+      return `<tr><th><button type="button" class="pc-name" data-open="company" data-id="${esc(r.id)}"><i class="pc-k-${kind}"></i>${esc(r.name)}${has(r.targetPct) ? ' · 직접 ' + r.targetPct + '%' : ''}</button></th><td data-label="지금">${pct(now)}</td>
         <td class="pc-wide"><div><div class="pc-bar2" title="지금 ${pct(now)} → ${pct(r.pct)}"><i class="pc-k-${kind}" style="width:${r.pct * 100 / max}%"></i><u style="left:${now * 100 / max}%"></u></div><b>${pct(r.pct)}</b></div><small>${num(r.shares)}주 → ${num(r.planned)}주</small></td>
         <td data-label="필요">${r.parent ? (r.need || 0) + '명' : '–'}</td><td data-label="주식">${r.delta < 0 ? `<b class="pc-bad-t">양도 ${num(-r.delta)}</b>` : r.delta ? '+' + num(r.delta) : '–'}</td>
         <td data-label="납입">${r.delta > 0 ? won(r.delta * price) : '–'}</td></tr>`;
@@ -397,7 +407,11 @@ function sharePanel(vm) {
     <div class="pc-foot"><span>자본금 <b>${man(main.issued * PAR)} → ${man(plan.total * PAR)}원</b></span><span>회사 유입 <b>${man(plan.issue * price)}원</b></span>
       ${plan.transfer ? chip('todo', 'contract', `기존 주주 양도 ${num(plan.transfer)}주 동의 필요`) : ''}
       ${vm.record ? chip('good', 'check', `${label(vm.month)} 확정됨`) : changed ? '' : chip('good', 'check', '바꿀 지분이 없습니다')}
-      <span class="pc-actions"><button type="button" data-act="report"${vm.broken ? ' disabled' : ''}>${icon('print')}PDF</button>
+      <span class="pc-actions">
+        <button type="button" data-act="executive"${vm.broken ? ' disabled' : ''}>${icon('print')}대표이사 보고용 PDF</button>
+        <button type="button" data-act="report"${vm.broken ? ' disabled' : ''}>실무용 PDF</button>
+        <button type="button" data-act="xlsx"${vm.broken ? ' disabled' : ''}>엑셀 다운로드</button>
+      </span><span class="pc-actions">
       ${vm.confirmed ? '<button type="button" data-act="unapply">확정 취소</button>' : ''}
       ${changed ? `<button type="button" class="pc-main" data-act="apply"${vm.broken ? ' disabled' : ''}>${label(vm.month)}부터 확정${main.hires ? ` (중증 ${main.hires}명 채용 포함)` : ''}</button>` : ''}</span></div></section>`}
     <p><button type="button" data-act="add-person">${icon('plus')}개인 주주</button></p>`;
@@ -455,7 +469,7 @@ function guidePanel(today) {
   const [old, , ] = vm.state.holders.filter(h => h.parent), fresh = vm.state.holders.find(h => h.id === '마바물류');
   const step = (n, title, text, body) => `<section class="pc-guide"><div><i>${n}</i><h4>${title}</h4><p>${text}</p></div><div class="pc-mock" inert aria-hidden="true">${body}</div></section>`;
   return step(1, '달을 고릅니다', '바꾼 값은 고른 달부터 이어집니다. 점이 있는 달은 값을 바꾼 달입니다.', `<div class="pc-months">${monthsHtml(vm)}</div>`)
-    + step(2, '회사별 필요 인원만 정합니다', '＋ −를 누르면 지분·채용·매출이 함께 바뀝니다. 새 회사는 ‘후보 추가’로 넣습니다. 계약 상한 같은 세부값은 오른쪽 위 단추로 엽니다.', `<div class="pc-cards">${companyCard(vm, old)}${companyCard(vm, fresh)}</div>`)
+    + step(2, '회사별 필요 인원 또는 목표 지분을 정합니다', '＋ −를 누르면 지분·채용·매출이 함께 바뀝니다. 새 회사는 ‘후보 추가’로 넣습니다. 회사 상세에서 목표 지분율을 직접 입력하면 인원 기준보다 우선합니다. 비우면 자동 계산으로 돌아갑니다.', `<div class="pc-cards">${companyCard(vm, old)}${companyCard(vm, fresh)}</div>`)
     + step(3, '위 숫자를 봅니다', '누르면 해당 탭으로 갑니다.', `<div class="pc-kpis">${kpis(vm)}</div>`)
     + step(4, '지분안을 고르고 확정합니다', '자본금 ‘자동’은 지금 지분으로 충분하면 그대로 두고, 아니면 1억 원(이미 더 크면 그 금액)까지 신주를 발행하며 주식 양도가 필요하면 발행 수를 늘립니다. ‘퇴사 대비’를 고르면 그만큼 줄어도 모자라지 않아야 충분으로 봅니다. 지분 상한(기본 20%)은 새로 늘리는 지분에만 적용합니다. ‘우리 지분 지키기’는 각 회사에 필요한 만큼만 나눕니다. ‘기존사 지분 유지’는 기존 지분율을 지키고 우리 몫에서 나눕니다. 확정하면 그 달부터 새 지분과 함께 적힌 채용 인원까지 반영해 계산합니다. ‘확정 취소’로 되돌립니다. 앞 달을 다시 확정하거나 주식을 고치면 뒤 달의 확정은 지워집니다.', `<div class="pc-options">${sharePanel(vm).split('<div class="pc-choices">')[0].replace('<div class="pc-options">', '').replace(/<\/div>\s*$/, '')}</div>`)
     + step(5, '2호점 시점을 봅니다', '1호점 한도를 넘는 달에서 준비 기간을 거꾸로 셉니다. 새 회사가 들어오는 간격은 가정이라 바꿔 볼 수 있습니다.', secondPanel(vm).split('<div class="pc-choices">')[0] + '</section>')
@@ -568,6 +582,9 @@ export function mountCapacity(root, base, options = {}) {
       const h = vm.state.holders.find(x => x.id === id);
       if (!h) return '';
       return frame(esc(h.name), `<div class="pc-facts"></div>
+        ${h.parent ? `<div class="pc-form">${input('holders','targetPct','목표 지분율 (%)',h.targetPct,'type="number" inputmode="decimal" min="0" max="100" step="0.001" placeholder="인원 기준 자동"',id)}
+          <button type="button" data-act="auto-share" data-id="${esc(id)}">인원 기준으로 복귀</button></div>
+          <small>${label(month)}부터 적용 · 주 단위 올림 · 비우면 자동 계산합니다. 필요 인원은 유지되며 부족하면 추가 채용을 계산합니다.</small>` : ''}
         <div class="pc-form">${input('holders', 'name', '이름', h.name, 'type="text" maxlength="40"', id)}${input('holders', 'shares', '보유 주식', h.shares, n, id)}
         ${h.parent ? input('holders', 'cap', '계약 상한 (명)', h.cap, n + ' placeholder="없음"', id) + input('holders', 'limit', '지분 상한 (%)', h.limit, p + ' placeholder="없음"', id)
           : input('holders', 'min', '최소 지분 (%)', h.min, p, id) + `<label class="pc-toggle"><input type="checkbox" data-g="holders" data-k="farmer" data-id="${esc(id)}"${h.farmer ? ' checked' : ''}>농업인</label>`}</div>
@@ -607,6 +624,13 @@ export function mountCapacity(root, base, options = {}) {
       const h = vm.state.holders.find(x => x.id === dialogView.id);
       const now = vm.main.now.find(x => x.id === h.id), rows = [['지금 지분', pct(now.pct)]];
       if (h.parent) rows.push(['지금 인정', now.counted + '명'], ['유지되는 산정 인원', now.keepAt ? now.keepAt + '명 이상' : '–']);
+      if (h.parent) {
+        const plan = vm.main.plan, row = plan.rows.find(r => r.id === h.id);
+        const counts = countedOf(vm.main.credit, plan.rows.map(r=>r.planned), plan.total, plan.rows.map(r=>r.parent));
+        if (plan.feasible) rows.push(['계획 지분', pct(row.pct)], [vm.main.credit + '명 기준 산입', counts[plan.rows.indexOf(row)] + '명'],
+          [row.delta < 0 ? '양도' : '추가 매입', row.delta < 0 ? num(-row.delta) + '주' : won(row.delta * (positive(vm.settings.issuePrice) || PAR))]);
+        else rows.push(['배분 불가', esc(plan.reasons[0])]);
+      }
       dialog.querySelector('h3').textContent = h.name;
       dialog.querySelector('.pc-facts').innerHTML = rows.map(([a, b]) => `<div><small>${a}</small><b>${b}</b></div>`).join('');
       const heir = dialog.querySelector('details label');
@@ -632,7 +656,7 @@ export function mountCapacity(root, base, options = {}) {
 
   function lockActions() {
     if (conflict || vm.duplicates.length) {
-      for (const button of view.querySelectorAll('[data-act=apply],[data-act=unapply],[data-act=report]')) button.disabled = true;
+      for (const button of view.querySelectorAll('[data-act=apply],[data-act=unapply],[data-act=report],[data-act=executive],[data-act=xlsx]')) button.disabled = true;
     }
   }
   function render() {
@@ -685,14 +709,18 @@ export function mountCapacity(root, base, options = {}) {
     const {g: group, k: name, id} = event.target.dataset;
     // 발행주식은 지우고 다시 쓰는 중간값으로 뒤 달 확정이 풀리지 않도록 change에서 처리한다.
     if (!group || name === 'issued') return;
+    if (name === 'targetPct' && !event.target.validity.valid) {
+      event.target.reportValidity();
+      return;
+    }
     const raw = event.target.type === 'checkbox' ? event.target.checked : event.target.value.trim();
     let dropped = '';
     if (group === 'settings') doc.settings = {...doc.settings, [name]: name === 'capital' && raw === '' ? 'auto' : raw};
     else {
       let value = raw;
       if (name !== 'name' && name !== 'farmer') {
-        value = raw === '' ? (['cap', 'limit', 'need'].includes(name) ? null : 0)
-          : ['rate', 'limit', 'min'].includes(name) ? positive(raw) : Math.floor(positive(raw));
+        value = raw === '' ? (['cap', 'limit', 'need', 'targetPct'].includes(name) ? null : 0)
+          : ['rate', 'limit', 'min', 'targetPct'].includes(name) ? positive(raw) : Math.floor(positive(raw));
         if (value !== null) value = Math.min(value, LIMITS[name] ?? value);
       }
       const holder = group === 'holders' && vm.state.holders.find(h => h.id === id);
@@ -734,6 +762,10 @@ export function mountCapacity(root, base, options = {}) {
     (replacement || $('#pc-tab-' + tab)).focus();
   });
   view.addEventListener('change', event => {
+    if (event.target.dataset.k === 'targetPct' && !event.target.validity.valid) {
+      event.target.value = vm.state.holders.find(h=>h.id===event.target.dataset.id)?.targetPct ?? '';
+      return;
+    }
     if (event.target.matches('[data-taker]')) {
       update({group:'common',key:'taker',value:event.target.value});
       save(); render(); $('[data-taker]')?.focus(); return;
@@ -764,7 +796,7 @@ export function mountCapacity(root, base, options = {}) {
     tab = TABS[(at + (event.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length][0];
     render(); $('#pc-tab-' + tab).focus();
   });
-  view.addEventListener('click', event => {
+  view.addEventListener('click', async event => {
     if (event.target === dialog) {
       // 팝업 안쪽 여백은 닫지 않고 바깥만 닫는다.
       const box = dialog.getBoundingClientRect(), {clientX: x, clientY: y} = event;
@@ -779,9 +811,34 @@ export function mountCapacity(root, base, options = {}) {
       if (!window.confirm('현재 수정본을 버리고 최신 저장본을 여시겠습니까? 보관하려면 취소 후 수정본을 내보내세요.')) return;
       return reloadLatest();
     }
-    if ((conflict || vm.duplicates.length) && ['apply','unapply','report'].includes(act)) return;
+    if ((conflict || vm.duplicates.length) && ['apply','unapply','report','executive','xlsx'].includes(act)) return;
     if (name) return open(name, id);
     if (act === 'close') return dialog.close();
+    if (act === 'auto-share') {
+      const field = dialog.querySelector('[data-k=targetPct]');
+      field.value = '';
+      field.dispatchEvent(new Event('input', {bubbles:true}));
+      return;
+    }
+    if (act === 'executive' || act === 'xlsx') {
+      if (!allowed() || !vm.main.plan.feasible || vm.broken) return;
+      const snapshot = {...vm, saveState:dirty?'ERP 미저장':current()};
+      try {
+        if (act === 'executive') return showReport(view, snapshot, allowed, executiveReport(snapshot), '태장_증자배분안');
+        target.disabled = true;
+        const bytes = await workbook(snapshot);
+        if (!target.isConnected || !allowed() || conflict) return;
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([bytes], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+        link.download = `태장_증자배분안_${snapshot.month}.xlsx`;
+        link.click();
+        setTimeout(()=>URL.revokeObjectURL(link.href), 10000);
+      } catch {
+        notice = '파일을 만들지 못했습니다. 주식 수와 배분 조건을 확인하고 다시 시도하세요.';
+        render();
+      } finally { target.disabled = false; }
+      return;
+    }
     if (act === 'report') {
       if (allowed() && vm.main.plan.feasible && !vm.broken) showReport(view, {...vm, saveState:dirty?'ERP 미저장':current()}, allowed);
       return;
