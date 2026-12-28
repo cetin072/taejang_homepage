@@ -270,6 +270,7 @@ export function mountLeads(container, state, ui) {
     if (!data.can_import || !Object.hasOwn(lead, 'representative_name')) return openDialog(lead.name, facts(lead));
     const name = input({ name:'representative_name', maxlength:200, value:lead.representative_name, placeholder:'대표자명 (기관장 포함)' });
     const status = select('representative_status', Object.entries(REPRESENTATIVE_STATUS), lead.representative_status || 'unknown');
+    status.setAttribute('aria-label', '대표자 확인');
     const failure = alertLine();
     const form = el('form', { class:'ppl-form', onsubmit:event => {
       event.preventDefault();
