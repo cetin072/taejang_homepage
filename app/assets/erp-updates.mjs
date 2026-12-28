@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261228-payroll-colors', date:'2026-12-28', title:'급여대장 근태 색상 구분', roles:['operations_manager'],
+    summary:'정상·예정 근무는 흰색, 연차·예정 연차는 파란색, 유급휴일은 연두색, 결근은 빨간색, 확인이 필요한 날은 주황색으로 표시합니다.',
+    menu:'payroll.manage', menuLabel:'급여 관리', action:'저장한 초안을 다시 내려받으세요. 실제 근무와 예정 근무는 일자별 근태 시트에서 구분할 수 있습니다.'
+  },
+  {
     key:'20261228-payroll-formulas', date:'2026-12-28', title:'급여대장 월말 근무 예상과 자동 계산', roles:['operations_manager'],
     summary:'급여대장에 월말까지 예정 근무를 정상 출근으로 가정한 시간을 표시합니다. 확정된 결근은 0으로 유지하고 실제 근태는 변경하지 않습니다.',
     menu:'payroll.manage', menuLabel:'급여 관리', action:'기존 초안을 다시 내려받으세요. 설정 시트의 시급과 요율, 주황색 확인 항목을 살펴본 뒤 공제 내역을 입력하고 계산하여 저장하세요.'

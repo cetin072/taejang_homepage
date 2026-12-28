@@ -502,3 +502,18 @@ test('검토 대기일은 저장된 급여에 이미 포함된 경우에만 예�
   assert.match(exportRow(2).at(-1),/12\/30 확인/);
   assert.equal(exportRow(2).at(-8),null);
 });
+
+test('급여대장 날짜 색상은 출근과 예정 근무를 통일하고 연차·유급휴일·결근·확인 필요를 구분한다',()=>{
+  const labels=['근무 기록','확정 근무','예정 근무','정상 근무 보정','연차','예정 연차','유급휴일','결근','확인 필요'];
+  const days=labels.map((label,i)=>({date:'2026-12-'+String([1,2,3,4,7,8,9,10,11][i]).padStart(2,'0'),label,minutes:180}));
+  const row={employee_id:'A',name:'가상',staff:true,days,gross:0};
+  const {cover,styles}=core.draftWorkbook('2026-12',{cutoff:'2026-12-10',rows:[row]},1,
+    {buildTableWorkbookXlsx:(_,options)=>options});
+  const fills=styles.split('<fills ')[1].split('</fills>')[0].split('<fill>').slice(1);
+  const formats=styles.split('<cellXfs ')[1].split('</cellXfs>')[0].split('<xf ').slice(1);
+  const colors=labels.map((_,i)=>{
+    const format=formats[cover.layout.style(4,13+i)];
+    return fills[Number(format.match(/fillId="(\d+)"/)[1])].match(/rgb="(\w+)"/)?.[1] || 'none';
+  });
+  assert.deepEqual(colors,['none','none','none','none','FFE3F2FD','FFE3F2FD','FFE2F0D9','FFFFC7CE','FFFFD8B0']);
+});
