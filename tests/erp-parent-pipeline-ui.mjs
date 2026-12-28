@@ -4,7 +4,7 @@ import { companyGroup, sortItems, attention, activityDefaults, unconfirmedLabel,
 import { allAgreed, changeText, recordType, sortTopics, waitingText } from '../app/assets/erp-parent-topics.mjs';
 import { agentCompanies, agentCounts, linkedAgents } from '../app/assets/erp-parent-agents.mjs';
 import { callRows, salesRows } from '../app/assets/erp-parent-leads-xlsx.mjs';
-import { callRank, callTally, needsCall, phoneParts, rosterFacts, telNumber } from '../app/assets/erp-parent-quick.mjs';
+import { callStopped, retryScheduled, stopCondition, callRank, callTally, needsCall, phoneParts, rosterFacts, telNumber } from '../app/assets/erp-parent-quick.mjs';
 import { estimate } from '../app/assets/erp-parent-estimate.mjs';
 
 test('전화만 해 본 회사는 관심이나 다른 실제 접촉이 있을 때만 협의 진행으로 간다', () => {
@@ -350,4 +350,23 @@ test('1분 제안 계산은 의무·부담금·용역비·출자를 같은 식�
   // 100명 미만은 부담금이 없고, 산정 인원보다 많이 원하면 지분을 내지 않는다.
   const small = estimate({ staff:80, employed:0, year:2026, want:5, credit:4 });
   assert.deepEqual([small.required, small.now, small.pct, small.investment], [2, 0, null, null]);
+});
+
+test('실제 통화 결과와 이후 전화 방침은 구분하고 다른 재접촉 조건을 보존한다', () => {
+  const day = '2026-12-28';
+  const item = { status:'active', phone:'055-000-1111', calls:{ last:{ result:'talked' } },
+    recontact_condition:'담당자 확인 후 연락', next_action:'다시 전화', next_action_on:day };
+  const stopped = { ...item, recontact_condition:stopCondition(item,true) };
+  assert.equal(stopCondition(stopped,true), stopped.recontact_condition);
+  assert.equal(stopCondition(stopped,false), item.recontact_condition);
+  assert.equal(callStopped(stopped),true);
+  assert.equal(needsCall(stopped,day),false);
+  assert.equal(needsCall({ ...item, next_action:'견적 회신 확인' },day),false);
+  assert.equal(retryScheduled(stopped),false);
+  assert.equal(needsCall(item,day),true);
+  assert.equal(needsCall({ ...item, employment_status:'fulfilled' },day),false);
+  const refused = { ...item, calls:{ last:{result:'refused'} }, next_action:'자료 확인' };
+  assert.ok(callStopped(refused) && !needsCall(refused,day));
+  assert.equal(retryScheduled({ ...item, status:'hold' }),false);
+  assert.equal(needsCall({ ...item, calls:{...item.calls,today:{talked:1}} },day),false);
 });

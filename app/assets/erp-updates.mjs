@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261228-parent-follow-up', date:'2026-12-28', title:'통화 메모 전문과 재전화 관리', roles:['operations_manager'],
+    summary:'최근 메모와 활동 이력을 펼치지 않고 읽을 수 있습니다. 통화 기록을 저장한 뒤 횟수를 늘리지 않고 재전화를 예약하거나 전화를 중단할 수 있습니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'전화 돌리기에서 오늘 걸 곳, 재전화 예정, 전화 중단을 선택하세요. 거절은 전화 중단에 포함되며 고용 충족은 별도로 확인합니다.'
+  },
+  {
     key:'20261228-parent-mail', date:'2026-12-28', title:'발굴 명단에서 등기 발송 이력 관리', roles:['operations_manager'],
     summary:'등기 발송 관리에서 1차 완료, 2차 예정, 2차 완료 명단을 따로 확인할 수 있습니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'실제 발송한 회사만 선택하고 발송일과 명단을 확인한 뒤 완료를 기록하세요.'

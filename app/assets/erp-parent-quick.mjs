@@ -4,6 +4,18 @@ export const CALLS = Object.freeze({ talked:'전화 완료', absent:'부재중',
 export const METHODS = Object.freeze({ phone:'전화', kakao:'카톡', mail:'메일', meeting:'미팅', visit:'방문' });
 const ENDED = ['refused','wrong_number'];
 
+// 통화 결과는 과거 사실이다. 이후의 연락 방침은 기존 재접촉 조건과 다음 일정에만 기록한다.
+const STOP = '[전화 중단]';
+export const manualStop = item => item.recontact_condition?.startsWith(STOP) || false;
+export const stopCondition = (item, stop) => {
+  const original = item.recontact_condition || '';
+  if (stop === manualStop(item)) return original;
+  return stop ? [STOP, original].filter(Boolean).join(' ') : original.slice(STOP.length).trimStart();
+};
+export const retryScheduled = item => item.status === 'active' && item.employment_status !== 'fulfilled'
+  && item.next_action === '다시 전화' && Boolean(item.next_action_on) && !manualStop(item);
+export const callStopped = item => manualStop(item) || (item.calls?.last?.result === 'refused' && !retryScheduled(item));
+
 export const calledToday = item => Object.keys(item.calls?.today || {}).length > 0;
 // 전화만 걸어 봤고 관심이나 다른 실제 접촉이 없는 회사다.
 export const callOnly = item => item.calls?.count > 0 && !item.engaged_count;
@@ -11,15 +23,17 @@ export const callOnly = item => item.calls?.count > 0 && !item.engaged_count;
 // 오늘 이어서 걸 곳: 번호가 있고 아직 안 한 곳, 지난날 부재중, 다시 전화할 날이 된 곳.
 // 대표번호가 없어도 이미 통화했거나 약속한 날이 된 곳은 다른 번호로 걸 수 있으므로 남긴다.
 export function needsCall(item, today) {
-  if (item.status !== 'active' || calledToday(item)) return false;
+  if (item.status !== 'active' || item.employment_status === 'fulfilled' || callStopped(item) || calledToday(item)) return false;
   const last = item.calls?.last?.result;
-  if (item.next_action_on) return item.next_action_on <= today;
+  if (last === 'wrong_number' && !(retryScheduled(item) && telNumber(item.phone))) return false;
+  if (item.next_action_on) return (!item.next_action || item.next_action === "다시 전화") && item.next_action_on <= today;
   return last ? last === 'absent' : Boolean(telNumber(item.phone));
 }
 
 export function callRank(item, today) {
   const last = item.calls?.last?.result;
-  if (ENDED.includes(last)) return last === 'refused' ? 4 : 5;
+  if (callStopped(item)) return 4;
+  if (ENDED.includes(last) && !retryScheduled(item)) return 5;
   if (!needsCall(item, today)) return 3;
   return item.next_action_on ? 0 : last ? 2 : 1;
 }
@@ -102,7 +116,7 @@ function phoneForm(item, { el, button, errorText, savePhone, reload, drafts }) {
 export function contactLine(item, ui) {
   const { el, button, sizeLabel, canWrite, script } = ui;
   const { person, address } = rosterFacts(item.memo);
-  const phones = phoneParts(item.phone).map(({ text, tel }) => tel
+  const phones = phoneParts(item.phone).map(({ text, tel }) => tel && !callStopped(item)
     ? el('a', { class:'ppl-phone', href:'tel:' + tel, text, 'aria-label':'전화 걸기 ' + text })
     : el('strong', { class:'ppl-phone', text:text || '전화번호 없음' }));
   const copy = button('복사', async () => {
@@ -114,7 +128,7 @@ export function contactLine(item, ui) {
   return el('section', { class:'ppl-reach', 'aria-label':'연락처' },
     el('div', { class:'ppl-reach-number' },
       phones.length > 1 ? el('div', { class:'ppl-phones' }, ...phones) : phones[0],
-      item.phone ? copy : canWrite && phoneForm(item, ui),
+      item.phone ? !callStopped(item) && copy : canWrite && phoneForm(item, ui),
       button('스크립트 보기', script, { class:'ppl-log ppl-script-open' })),
     el('details', {}, el('summary', {}, el('span', { text:who + ' · ' + sizeLabel(item) }), el('small', { text:'주소·번호' })),
       el('dl', { class:'ppl-facts' }, ...[['대표(명단)', person], ['주소', address], ['실무 담당', item.owner], ['소개자', item.referrer]]
