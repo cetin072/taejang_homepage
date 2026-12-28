@@ -1734,6 +1734,7 @@
         if (!Number.isSafeInteger(draft?.revision) || draft.revision<0) throw new Error('DRAFT_UNAVAILABLE');
         if (!allowed()) return;
         equity=mountCapacity(capacity,fromMonthly(state.common,state.companies,window.MonthlyClientDocumentCore.projectCompany),{
+          loadReserve:()=>rpc('monthly_client_documents_equity_reserve'),
           allowed, draft, loadLatest:()=>rpc('monthly_client_documents_equity_get'),
           persist:(revision,doc)=>rpc('monthly_client_documents_equity_save',{p_expected_revision:revision,p_doc:doc})
         });

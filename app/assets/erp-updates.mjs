@@ -9,6 +9,11 @@ export const erpUpdates = Object.freeze([
     menu:'payroll.manage', menuLabel:'급여 관리', action:'회신·확정에서 공제 변동과 차이 항목을 확인하고 대조 내용을 저장하세요. 지급액 정정은 회신 파일을 교체해도 유지됩니다. 급여 확정은 별도입니다.'
   },
   {
+    key:'20261228-equity-reserve', date:'2026-12-28', title:'고용 예비 인원 자동 경고', roles:['operations_manager'],
+    summary:'주주·지분 관리에서 직원관리 기준 추정치와 유지 목표 45명, 지분 배분 기준 43명을 비교합니다. 새 계획은 2027년 1월부터 43명을 기준으로 계산합니다.',
+    menu:'strategy.equity', menuLabel:'주주·지분 관리', action:'자료 미확인과 예비 부족 경고를 확인하세요. 직원관리 새로고침은 저장된 배분안을 변경하지 않습니다.'
+  },
+  {
     key:'20261228-parent-lead-representative', date:'2026-12-28', title:'발굴 명단 대표자명과 연락처 표시', roles:['operations_manager'],
     summary:'회사명 아래 대표자명·확인 상태·대표전화·주소를 확인하고 대표자명으로도 검색할 수 있습니다. 공개조사 원문은 보존합니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'발굴 명단의 자세히에서 대표자명을 수정하거나 확인 상태를 바꾸세요. 공개정보는 실제 통화 상대가 아닙니다.'

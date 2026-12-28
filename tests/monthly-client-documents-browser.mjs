@@ -16,6 +16,7 @@ if(enhanced)record.payload.common.documentOutput={month:year+'-'+String(month).p
   samhyeon:{actual:'2026-10-18'},'cheongwoo-bj':{actual:'2026-10-17',confirmedActual:'2026-10-17'}
 }};
 let equity={revision:0,doc:null};window.TaejangApp={hasCapabilityContract:()=>true,can:()=>true,rpc:async(name,args)=>{calls.push({name,args});
+if(name==='monthly_client_documents_equity_reserve')return {credit:window.reserveCredit??45,unchecked:0,asOf:'2026-10-01'};
 if(name==='monthly_client_documents_equity_get')return structuredClone(equity);
 if(name==='monthly_client_documents_equity_save'){
   if(args.p_expected_revision!==equity.revision)return {conflict:true};
@@ -50,6 +51,15 @@ try {
  const chosen=cap.locator('.pc-months [aria-pressed=true]');
  const demand=async()=>Number.parseInt(await cap.locator('.pc-kpi strong').first().innerText(),10);
  await cap.locator('.pc-co').first().waitFor();
+ const reserve=cap.locator('.pc-reserve');
+ await reserve.getByText(/유지 목표 충족/).waitFor();
+ await page.evaluate(()=>{window.reserveCredit=43;document.dispatchEvent(new Event('visibilitychange'));});
+ await reserve.getByText(/예비 소진/).waitFor();
+ await page.evaluate(()=>{window.reserveCredit=41;});
+ await reserve.getByRole('button').click();
+ await reserve.getByText(/긴급 충원/).waitFor();
+ assert.equal(await page.evaluate(()=>MonthlyClientDocuments.equityDirty()),false);
+ assert.equal(await page.evaluate(()=>calls.some(c=>c.name==='monthly_client_documents_equity_save')),false);
  const simulationCalls=await page.evaluate(()=>calls.length);
  const demandBefore=await demand();
  const startMonth=await chosen.getAttribute('data-month');
