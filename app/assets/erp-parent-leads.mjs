@@ -161,7 +161,7 @@ export function mountLeads(container, state, ui) {
   }
   function set(changes) { Object.assign(filter, { page:1 }, changes); void load(); }
 
-  const query = input({ type:'search', name:'lead-search', value:filter.search || '', placeholder:'회사명·대표자명 검색', 'aria-label':'회사명·대표자명 검색' });
+  const query = input({ type:'search', name:'lead-search', value:filter.search || '', placeholder:'회사명·대표자명·주소 검색', 'aria-label':'회사명·대표자명·주소 검색' });
   const search = () => { clearTimeout(timer); timer = setTimeout(() => { if ((filter.search || '') !== query.value.trim()) set({ search:query.value.trim() }); }, 250); };
   query.addEventListener('input', event => { if (!event.isComposing) search(); });
   query.addEventListener('compositionend', search);

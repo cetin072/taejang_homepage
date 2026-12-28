@@ -17,6 +17,7 @@ for (const [text, message] of [['이름\n가', /회사명과 지역/], ['회사�
   ['회사명,지역,장애인 수\n가,경남,1', /모르는 칸 이름.*장애인 수/], ['회사명,지역\n가,남쪽', /2번째 줄의 지역/]]) assert.throws(() => readLeads(text), message);
 
 const db = await createCompensationDatabase();
+await db.raw(await readFile('supabase/migrations/20261228091400_erp_parent_address_search.sql', 'utf8'));
 const shots = path.resolve(process.env.PPL_SHOTS || 'admin-ui-qa-artifacts/erp-parent-leads');
 await mkdir(shots, { recursive:true });
 await db.raw(`create table public.positions(id uuid primary key default gen_random_uuid(),name text);
@@ -87,6 +88,13 @@ try {
   await page.locator('[data-grade="3"]').click();
   await page.getByText('새로 볼 곳 · 3순위 · 1곳').waitFor();
   await press(page, '초기화');
+  await page.getByText('새로 볼 곳 · 124곳').waitFor();
+  const addressSearch = page.getByRole('searchbox', { name:'회사명·대표자명·주소 검색' });
+  await addressSearch.fill('가상로 1');
+  await page.getByText('새로 볼 곳 · 1곳').waitFor();
+  assert.deepEqual(await names(), ['가상 바다중공업']);
+  await addressSearch.fill('');
+  await page.getByText('새로 볼 곳 · 124곳').waitFor();
   await press(page, '세부 필터');
   await page.locator('select[name=job]').selectOption('zero');
   await page.getByText('새로 볼 곳 · 1곳').waitFor();

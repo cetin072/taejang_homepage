@@ -169,6 +169,23 @@ test('규모·미접촉·갱신 경계와 역할별 검색', () => {
   assert.ok(match({ search:'구매팀' }));
 });
 
+test('통합 검색은 등록 주소의 구·도로명으로 찾고 영업자 검색은 섞지 않는다', () => {
+  const item = { name:'가상 제조사', owner:'김담당', memo:'주소: 경남 창원시 성산구 가상로 12\n다른 지역 진해구 방문 예정' };
+  const find = (search, role, leadAddress, company = item) => matchesCompany(company, today, { search, role }, leadAddress);
+  assert.ok(find('성산구'));
+  assert.ok(find(' 창원시성산구  '));
+  assert.ok(find('가상로 12'));
+  assert.equal(find('진해구'), false, '주소가 아닌 자유 메모는 검색하지 않는다');
+  assert.equal(find('성산구', 'owner'), false);
+  assert.ok(find('김담당', 'owner'));
+  assert.ok(find('의창구', '', '경남 창원시 의창구 가상길 5'));
+  assert.equal(find('성산구', '', '경남 창원시 의창구 가상길 5'), false, '연결된 최신 주소가 우선한다');
+  assert.ok(find('성산구', '', ''));
+  assert.equal(find('성산구', '', undefined, { name:'주소 미확인', memo:null }), false);
+  assert.ok(find('가상 제조사'));
+  assert.ok(find('  '));
+});
+
 test('상대 문자열은 분리하지 않고 회사별 집계 합산, 실제 수행자별 최신순', () => {
   const item = { contact_count:3, contact_people:1, people:['김·박'] };
   assert.deepEqual(totals([item, item]), { companies:2, contacts:6, people:2 });

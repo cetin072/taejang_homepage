@@ -179,6 +179,9 @@ try {
   assert.deepEqual(await names(), ['전화사01'], '번호로 찾는다');
   assert.equal(await page.locator('[data-group=mail]').getAttribute('aria-pressed'), 'true', '검색해도 전화 돌리기에 머문다');
   assert.equal(await page.locator('.ppl-item.ppl-callrow').count(), 1);
+  await page.getByRole('searchbox', { name:'검색어' }).fill('가상로 9');
+  assert.deepEqual(await names(), ['전화사09'], '주소로 찾아도 전화 돌리기가 유지된다');
+  assert.equal(await page.locator('[data-group=mail]').getAttribute('aria-pressed'), 'true');
   await page.getByRole('button', { name:'초기화' }).click();
   console.log('ok - 되돌리기, 다시 전화, 관심 있음, 다섯 곳 연속 처리와 목록 순서');
 

@@ -14,6 +14,11 @@ export const erpUpdates = Object.freeze([
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'실제 발송한 회사만 선택하고 발송일과 명단을 확인한 뒤 완료를 기록하세요.'
   },
   {
+    key:'20261228-parent-address-search', date:'2026-12-28', title:'모회사 유치 현황에서 주소 검색', roles:['operations_manager'],
+    summary:'후보 관리와 발굴 명단 검색창에 성산구 같은 시·군·구나 도로명을 적으면 등록된 주소로 기업을 찾을 수 있습니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'후보 관리에서는 통합 검색을 사용하세요. 지역이나 상태 필터를 적용했다면 해당 범위에서 찾습니다.'
+  },
+  {
     key:'20261228-payroll-workspace', date:'2026-12-28', title:'급여 입력과 회신 차이 확인', roles:['operations_manager'],
     summary:'이름이나 사번으로 직원을 찾고, 급여 입력 중 Enter로 같은 열의 다음 직원에게 이동할 수 있습니다. 회신에 차이가 있으면 해당 직원을 먼저 표시합니다.',
     menu:'payroll.manage', menuLabel:'급여 관리', action:'전체를 누르면 모든 직원이 표시됩니다. 월 마감 점검과 부가 자료는 급여월 옆 버튼으로 이동하세요.'

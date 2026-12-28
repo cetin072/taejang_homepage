@@ -108,7 +108,7 @@ export function schedule(item, today) {
   return { on, due:!on ? 'unknown' : on < today ? 'late' : on === today ? 'today' : 'planned', reminders };
 }
 
-export function matchesCompany(item, today, { size, refresh, search, role, due, untouched, mailing }) {
+export function matchesCompany(item, today, { size, refresh, search, role, due, untouched, mailing }, leadAddress) {
   if (mailing === 'members' && !isMember(item)) return false;
   if (mailing === 'sent' && !sentPost(item)) return false;
   if (mailing === 'pending' && !pendingPost(item)) return false;
@@ -121,7 +121,13 @@ export function matchesCompany(item, today, { size, refresh, search, role, due, 
   const agents = role => (item.agents || []).filter(agent => !role || agent.role === role).map(agent => agent.name);
   const fields = { owner:[item.owner, ...agents()], referrer:[item.referrer, ...agents('referral')], performer:item.salespeople || [] };
   const values = fields[role] || [item.name, item.phone, item.phone?.replace(/\D/g,''), item.info_source, item.counterpart, ...(item.people || []), ...Object.values(fields).flat()];
-  return values.some(value => String(value || '').toLowerCase().includes((search || '').trim().toLowerCase())) || !search?.trim();
+  const term = (search || '').trim().toLowerCase();
+  if (!term || values.some(value => String(value || '').toLowerCase().includes(term))) return true;
+  // 연결된 발굴 주소를 우선하고, 이전 후보는 저장된 명단 메모의 주소만 검색한다.
+  // 영업자 역할을 선택한 경우에는 다른 검색 대상이 섞이지 않는다.
+  const address = leadAddress?.trim() || rosterFacts(item.memo || '').address;
+  const compact = value => value.toLowerCase().replace(/\s+/g, '');
+  return !fields[role] && compact(address).includes(compact(term));
 }
 
 // 같은 사람이 단독 기록과 묶음 기록에 함께 있으면 한 번만 표시한다.
@@ -404,7 +410,7 @@ function filters() {
     });
     return field(label, control);
   };
-  const query = input({ type:'search', name:'search', value:criteria.search || '', placeholder:'회사·영업자·출처 검색' });
+  const query = input({ type:'search', name:'search', value:criteria.search || '', placeholder:'회사·주소·영업자·출처 검색' });
   const search = () => {
     if (criteria.search === query.value) return;
     criteria.search = query.value;
@@ -506,7 +512,7 @@ function renderResults(keep = false) {
   const conditions = { ...criteria, due:'' };
   // 고용을 채웠다고 확인한 후보는 부담금 기록이 있어도 우선순위에 넣지 않는다.
   const graded = i => { const grade = gradeOf(i); return criteria.grade === 'none' ? !(grade < 4) && i.employment_status !== 'fulfilled' : criteria.grade === 'levy' ? grade < 4 : String(grade) === criteria.grade; };
-  const items = sortItems(data.items.filter(i => matchesCompany(i, data.today, conditions) && (!criteria.grade || graded(i))), data.today);
+  const items = sortItems(data.items.filter(i => matchesCompany(i, data.today, conditions, leadOf(i)?.address) && (!criteria.grade || graded(i))), data.today);
   if (crm()) return renderWorkspace(items, keep);
   const groups = {
     active: items.filter(i => i.status === 'active' && !isComplete(i)),
