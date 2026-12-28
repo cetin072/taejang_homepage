@@ -268,3 +268,4 @@
 .pme-bank-result:not(:empty) { display:grid;grid-template-columns:minmax(0,1fr);gap:10px; }
 .pme-bank-result .pme-table-box { margin-top:8px;max-height:42vh; }
 .pme-review-task input[type=file] { width:100%;max-width:100%; }
+.pme-steps { scroll-margin-top:86px; }

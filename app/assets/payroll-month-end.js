@@ -643,6 +643,8 @@
       if (tab === index) return;
       stepIndex = [1,3,5,2,4][index];
       tab = index; message(''); render();
+      // Keep the next task visible even after leaving a long comparison table.
+      nav.scrollIntoView({block:'start'});
     };
     const change = () => {
       dirty = true;
@@ -950,6 +952,7 @@
           ok.onchange=()=>{download.disabled=!ok.checked;};
           result.append(field('은행과 계좌, 이체 대상과 별도 지급 금액을 확인했습니다.',ok),download);
           message('계좌표 대조를 완료했습니다. 실제 예금주는 농협에서 확인하세요.');
+          result.scrollIntoView({block:'nearest'});
         });
       };
       return panel;
@@ -1448,6 +1451,7 @@
         editComparison = false;
         change();
         render();
+        body.querySelector('.pme-review-task')?.scrollIntoView({block:'center'});
         message(waiting.length ? '회신에서 '+waiting.length+'명의 미정 항목을 자동 입력했습니다. 대조 내용을 저장하거나 검토 후 확정하세요.'
           : '회신 파일을 읽었습니다. 직원과 차이 항목을 확인해 주세요.');
       }));
@@ -1538,7 +1542,7 @@
           '발송 이후 근태 차이'));
       }
       const reviewTask = build('section',null,'pme-review-task');
-      comparison.previousElementSibling.before(reviewTask);
+      body.querySelector('.pme-filter').before(reviewTask);
       reviewTask.append(changesPanel);
       const approval = input('checkbox');
       approval.checked = reviewedDetails;
@@ -1643,7 +1647,7 @@
         attendanceReview = review?.attendance || null;
         dirty = false;
         if (confirm) openTab(4);
-        render();
+        else render();
         message(confirm ? '확정했습니다. 직원 명세서를 교부할 수 있습니다.' : '회신 파일과 대조 내용을 저장했습니다.');
       });
     }
