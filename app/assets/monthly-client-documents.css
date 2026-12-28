@@ -400,3 +400,11 @@
 .parent-cap .pc-sync{display:flex;align-items:center;justify-content:flex-end;gap:12px;margin:0 0 8px}
 .parent-cap .pc-sync small{overflow-wrap:anywhere;line-height:1.45}
 .parent-cap .pc-sync button{flex:none;min-height:42px}
+
+.parent-cap .pc-sync{flex-wrap:wrap;position:sticky;top:0;z-index:3;background:#fff;padding:6px 0;gap:6px 10px;border-bottom:1px solid #dde7e1}
+.parent-cap .pc-sync [hidden]{display:none}
+.parent-cap .pc-phase{margin-right:auto;font-size:14px}
+.parent-cap .pc-residual{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:12px 0}
+.parent-cap .pc-residual label{min-width:0;max-width:100%}
+.parent-cap .pc-residual select{max-width:100%;min-height:42px}
+.parent-cap .pc-residual small,.parent-cap .pc-stakes small{color:#435e55}

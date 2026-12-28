@@ -78,6 +78,7 @@ try {
  const report=cap.locator('.pc-report');
  const reportFrame=report.frameLocator('iframe');
  await reportFrame.getByText('모회사 참여 계획과 월 손익').waitFor();
+ await reportFrame.getByText(/ERP 미저장/).first().waitFor();
  assert.equal(await reportFrame.locator('section').count(),2);
  assert.match(await reportFrame.locator('body').innerText(),/가상후보/);
  assert.doesNotMatch(await reportFrame.locator('body').innerText(),/NaN|undefined|Infinity/);
@@ -134,6 +135,15 @@ try {
  await btn('ERP 저장').click();
  await cap.getByText(/내 ERP에 저장됨/).waitFor();
  assert.equal(await page.evaluate(()=>MonthlyClientDocuments.equityDirty()),false);
+ await page.evaluate(()=>{equity.revision++;});
+ await cap.locator('[data-bump="1"]').first().click();
+ await btn('ERP 저장').click();
+ await btn('최신본 열기').waitFor();
+ assert.equal(await cap.locator('[data-act=apply]:enabled').count(),0);
+ page.once('dialog',d=>d.accept());
+ await btn('최신본 열기').click();
+ await cap.getByText(/저장됨 · v2/).waitFor();
+ assert.equal(await demand(),demandBefore);
  await page.evaluate(()=>MonthlyClientDocuments.open());
  await tab('정기 용역').click();
  assert.equal(await btn('수행 내용 수정').isDisabled(),true);

@@ -379,3 +379,29 @@ test('필요 산정 인원은 차례로 찾은 값과 같다',async()=>{
     assert.equal(requiredCredit(holders,options),linear,'round '+round);
   }
 });
+
+test('잔여 인수자는 선택한 달부터 이어지고 재조회 후에도 다른 개인의 최소 주식을 지킨다', async()=>{
+  const {computePlan,readDoc}=await import('../app/assets/parent-capacity.mjs');
+  const base=baseOf([holderOf('가',1000,5),person('소액',300,1)]);
+  const doc=readDoc(JSON.stringify({added:[],settings:{capital:100000000,margin:0},
+    changes:{'2027-01':{common:{taker:'p'}}}}),base.holders);
+  for(const credit of [41,43,45]){
+    base.common.credit=credit;
+    const at=month=>computePlan(base,doc,month,'2026-12').main;
+    assert.equal(at('2026-12').options.taker,undefined);
+    const next=at('2027-02');
+    assert.equal(next.plan.rows.find(r=>r.id==='소액').planned,1000);
+    assert.equal(next.plan.rows.reduce((n,r)=>n+r.planned,0),100000);
+  }
+});
+
+test('후보 회사가 월간 자료에 법인 표기만 다르게 등재되면 중복을 표시한다', async()=>{
+  const {computePlan}=await import('../app/assets/parent-capacity.mjs');
+  const base=baseOf([holderOf('주식회사 가상 회사',1400,3)]);
+  const doc={added:[{...holderOf('후보',0,2),name:'가상회사㈜'}],settings:{},changes:{}};
+  const run=()=>computePlan(base,doc,'2027-01','2026-12');
+  assert.equal(run().duplicates.length,1);
+  assert.match(run().warnings.map(w=>w.text).join(' '),/중복/);
+  doc.added[0].need=0;
+  assert.equal(run().duplicates.length,0);
+});

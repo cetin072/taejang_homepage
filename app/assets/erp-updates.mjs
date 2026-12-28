@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261228-equity-review', date:'2026-12-28', title:'배분안 검토와 기기 간 충돌 확인', roles:['operations_manager'],
+    summary:'지분 표에서 변경 전후 주식 수와 계약 상한을 확인하고 잔여 주식 인수자를 선택할 수 있습니다. 후보가 기존사와 중복될 때는 확정을 보류합니다.',
+    menu:'strategy.equity', menuLabel:'주주·지분 관리', action:'미확정과 ERP 저장 상태를 따로 확인하세요. 기기 간 충돌이 발생하면 내 수정본을 먼저 내보내세요.'
+  },
+  {
     key:'20261228-payroll-adviser-export', date:'2026-12-28', title:'세무사 전달용 급여대장 자동 입력', roles:['operations_manager'],
     summary:'저장된 급여대장의 세무사 전달용 다운로드에서 직원관리의 주민등록번호와 근무반을 채웁니다. 해당 월 퇴사자도 포함되며 직원별 조회 이력이 남습니다.',
     menu:'payroll.manage', menuLabel:'급여 관리', action:'초안을 저장한 후 세무사 전달용 다운로드를 선택하세요. 일반 초안과 검토용 파일에는 주민등록번호가 들어가지 않습니다.'

@@ -318,7 +318,7 @@ export function propose(state, {mode = 'min', margin = 0, total, personMin = 10,
   const {holders, common, staff} = state;
   const credit = creditAt(state), issued = issuedOf(holders, common.issued);
   const free = holders.map(h => ({...h, cap: null}));
-  const options = {mode, personMin, issued, ceiling, total: Math.max(total || 0, issued)};
+  const options = {mode, personMin, issued, ceiling, taker: common.taker, total: Math.max(total || 0, issued)};
   const now = current(holders, credit, common.issued);
   const parents = holders.filter(h => h.parent);
   // 지금 지분으로 모두 인정되면(keepNow) 바꾸는 안을 만들지 않는다.
