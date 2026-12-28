@@ -9,6 +9,11 @@ export const erpUpdates = Object.freeze([
     menu:'strategy.equity', menuLabel:'주주·지분 관리', action:'미확정과 ERP 저장 상태를 따로 확인하세요. 기기 간 충돌이 발생하면 내 수정본을 먼저 내보내세요.'
   },
   {
+    key:'20261228-payroll-adviser-export', date:'2026-12-28', title:'세무사 전달용 급여대장 자동 입력', roles:['operations_manager'],
+    summary:'저장된 급여대장의 세무사 전달용 다운로드에서 직원관리의 주민등록번호와 근무반을 채웁니다. 해당 월 퇴사자도 포함되며 직원별 조회 이력이 남습니다.',
+    menu:'payroll.manage', menuLabel:'급여 관리', action:'초안을 저장한 후 세무사 전달용 다운로드를 선택하세요. 일반 초안과 검토용 파일에는 주민등록번호가 들어가지 않습니다.'
+  },
+  {
     key:'20261228-equity-drafts', date:'2026-12-28', title:'기기 간 주주·지분 계획 이어쓰기', roles:['operations_manager'],
     summary:'PC와 휴대폰에서 같은 계정으로 미확정 배분안을 이어서 수정할 수 있습니다. 다른 기기에서 먼저 저장한 계획은 덮어쓰지 않습니다.',
     menu:'strategy.equity', menuLabel:'주주·지분 관리', action:'수정 후 ERP 저장을 누르고 다른 기기에서 메뉴를 다시 여세요. 저장과 확정은 별개입니다.'

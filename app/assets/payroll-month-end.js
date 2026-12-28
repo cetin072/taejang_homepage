@@ -805,6 +805,35 @@
       else renderIssue();
     }
 
+    function adviserDownload(saved) {
+      const period=month;
+      const current=()=>manage && actor && currentManager(period) && data.latest===saved;
+      return button('세무사 전달용 다운로드 · 주민번호 포함',()=>{
+        if (!current()) return message('운영총괄 권한과 급여월을 확인해 주세요.',true);
+        if (editingDraft || revisionReason!==null) return message('변경한 초안을 먼저 저장해 주세요.',true);
+        update(async()=>{
+          const rates=await exportRates(period);
+          if (!current()) return;
+          try {
+            const identities=await rpc('payroll_adviser_export',{p_month:period+'-01',p_revision:saved.id});
+            if (!current()) return;
+            if (!identities) throw Error('PAYROLL_ADVISER_ROSTER');
+            const bytes=core.draftWorkbook(period,saved.draft,saved.revision,window.TaejangAttendanceMonthlyXlsx,rates,identities);
+            downloadWorkbook(bytes,`태장_급여대장_${period}_v${saved.revision}_세무사전달용_주민번호포함.xlsx`);
+            message('주민등록번호가 포함된 세무사 전달용 파일입니다. 회신본에서는 주민번호를 삭제해 주세요.');
+          } catch(error) {
+            if (!current()) return;
+            const reason={
+              PAYROLL_ADVISER_ROSTER:'직원관리의 사번, 입사·퇴사일, 근무반과 저장 명단을 대조해 주세요.',
+              PAYROLL_ADVISER_MISSING:'직원관리에서 주민등록번호 등록 여부를 확인해 주세요.',
+              PAYROLL_MONTH_END_STALE:'급여월을 다시 조회해 최신 초안을 열어 주세요.',
+            }[error?.message];
+            message(reason || '세무사 전달용 파일을 만들지 못했습니다. 급여와 주민번호 조회 권한을 확인해 주세요.',true);
+          }
+        });
+      });
+    }
+
     function renderHandoff() {
       const saved = data.latest;
       body.append(build('h2','세무사 전달 자료'));
@@ -815,7 +844,8 @@
       }
       body.append(build('p',monthText(month)+' · v'+saved.revision+' · 근태 기준일 '+saved.draft.cutoff+
         ' · 지급 대상 '+saved.draft.rows.length+'명','pme-help'),
-        build('p','저장한 엑셀 파일을 세무사에게 전달하고 보낸 메일에서 발송 여부를 확인하세요. 다운로드만으로 발송이 기록되지는 않습니다.'),
+        build('p','세무사 전달용에는 직원관리의 주민등록번호와 근무반이 포함되며 조회 이력이 남습니다. 일반 초안에는 주민번호가 없습니다. 다운로드만으로 발송이 기록되지는 않습니다.'),
+        adviserDownload(saved),
         button('저장 초안 다운로드 · v'+saved.revision,() => downloadDraft(month,saved.draft,saved.revision),true),
         button('세무 회신 대조로 이동',() => openTab(1)));
     }
@@ -971,12 +1001,12 @@
         controlsDraft.push(adviser);
         tools.append(temp,adviser);
       }
-      if (saved) tools.append(button(`저장 초안 다운로드 · v${saved.revision}`, () =>
+      if (saved) tools.append(adviserDownload(saved),button(`저장 초안 다운로드 · v${saved.revision}`, () =>
         downloadDraft(month,saved.draft,saved.revision), true));
       if (saved?.confirmed_at && revisionReason === null) {
         const reason = input('text');
         reason.maxLength = 250;
-        tools.replaceChildren(button(`저장 초안 다운로드 · v${saved.revision}`,() => downloadDraft(month,saved.draft,saved.revision),true));
+        tools.replaceChildren(adviserDownload(saved),button(`저장 초안 다운로드 · v${saved.revision}`,() => downloadDraft(month,saved.draft,saved.revision),true));
         body.append(tools,build('p',`확정된 급여월입니다. v${saved.revision} 명세서는 교부 화면에서 열 수 있습니다.`,'pme-empty'));
         body.append(field('재정산 시작 사유',reason),button('재정산 시작',() => {
           if (!reason.value.trim()) { message('재정산 사유를 입력해 주세요.',true); return; }

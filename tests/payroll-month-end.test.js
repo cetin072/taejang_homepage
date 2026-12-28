@@ -517,3 +517,25 @@ test('급여대장 날짜 색상은 출근과 예정 근무를 통일하고 연�
   });
   assert.deepEqual(colors,['none','none','none','none','FFE3F2FD','FFE3F2FD','FFE2F0D9','FFFFC7CE','FFFFD8B0']);
 });
+
+test('세무사 전달용만 사번별로 주민번호와 반을 넣고 일반 초안과 회신에 남기지 않는다',()=>{
+  const rows=['B','A','C'].map((employee_id,i)=>({employee_id,name:'가상'+i,staff:i!==2,days:[],
+    tax_id:String(i+1),gross:1000,deduction:0,basis:'계약 월급 1000원 · 확인'}));
+  const draft={rows,cutoff:'2026-12-25'};
+  const original=JSON.stringify(draft);
+  const fake=n=>'0'.repeat(6)+'-'+String(n).padStart(7,'0');
+  const ids={A:{shift:'오전반',resident:fake(1)},B:{shift:'오후반',resident:fake(2)},C:{resident:fake(3)}};
+  const capture={buildTableWorkbookXlsx:(sheets,{cover})=>({sheets,cover})};
+  const create=values=>core.draftWorkbook('2026-12',draft,3,capture,[],values);
+  const {cover,sheets}=create(ids);
+  assert.deepEqual(cover.rows.slice(0,3).map(r=>[r[2],r[5]]),[[fake(2),'오후'],[fake(1),'오전'],[fake(3),'임원']]);
+  assert.equal(JSON.stringify(draft),original);
+  const ordinary=create();
+  const matrix=[...cover.layout.top,cover.headers,...cover.rows];
+  for (const row of cover.rows.slice(0,3)) row[cover.headers.indexOf('기본급')+6]=0;
+  const reply=core.parseTaxLedger([{matrix}],'2026-12');
+  assert.equal(reply.length,3);
+  for(const {resident} of Object.values(ids)) assert.ok(!JSON.stringify([sheets,ordinary,reply]).includes(resident));
+  for(const bad of [{},{...ids,A:ids.C},{...ids,A:{...ids.A,resident:'***'}},{...ids,D:ids.A}])
+    assert.throws(()=>create(bad),/PAYROLL_ADVISER_ROSTER/);
+});
