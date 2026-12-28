@@ -64,6 +64,11 @@ export const erpUpdates = Object.freeze([
     menu:'payroll.manage', menuLabel:'급여 관리', action:'기존 3줄 회신도 지원합니다. 새 양식은 세무 사번과 공제 내역을 입력하고 계산 후 저장하세요. 무공제는 0을 입력하세요. 이전 초안은 다시 내려받으면 됩니다.'
   },
   {
+    key:'20261228-org-position-sync', date:'2026-12-28', title:'조직도 직책과 외부 구성원 연동', roles:['operations_manager'],
+    summary:'직원 관리에서 저장한 최신 직책이 조직도에 표시됩니다. 외부 강사·고문은 직원 관리에 별도 표시하고 근태·급여 관리에서 제외합니다.',
+    menu:'employee.organization', menuLabel:'조직도', action:'직책을 저장한 뒤 조직도를 다시 여세요. 직원 관리의 외부 구성원에서 근태 제외 인원도 확인할 수 있습니다.'
+  },
+  {
     key:'20261226-payroll-profit', date:'2026-12-26', title:'월 손익 한눈에 보기', roles:['operations_manager'],
     summary:'급여 관리에서 확정 매출과 장려금 결정액, 확정 급여와 팀 구매 지출을 모아 월 손익을 가늠할 수 있습니다.',
     menu:'payroll.manage', menuLabel:'급여 관리', action:'급여월을 조회하고 ‘월 손익’을 펼치세요. 매출 조회 권한이 필요하며, 팀 구매 전체 조회 권한이 있으면 영수증 보관 위치도 확인할 수 있습니다.'
