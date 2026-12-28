@@ -72,12 +72,12 @@ test('browser gate exercises a real File object through upload, save and submit'
 
 
 test('lead and operations V2 link importer explains YouTube metadata limits without dropping Blog body support', () => {
-  assert.match(workspace, /fetchExternalMeta\(external\.value\.trim\(\)\)/);
+  assert.match(workspace, /fetchExternalMeta\(requestedUrl, false, metaController\)/);
   assert.match(workspace, /metadata\.site_name === 'YouTube'/);
   assert.match(workspace, /유튜브 영상 제목·썸네일을 가져왔습니다/);
   assert.match(workspace, /영상 본문은 직접 작성해 주세요/);
   assert.match(workspace, /!externalSource && !body\.value\.trim/);
-  assert.match(workspace, /if \(metadata\.title && !title\.value\.trim\(\)\) title\.value = metadata\.title/);
+  assert.match(workspace, /if \(metadata\.title && !title\.value\.trim\(\) && titleRevision === initialTitleRevision\) title\.value = metadata\.title/);
   assert.doesNotMatch(workspace, /state\.heroImage = metadata\.image/);
   assert.match(workspace, /원문 썸네일은 참고용/);
 });
@@ -102,6 +102,7 @@ test('metadata response body can remain pending after the authenticated retry ha
         ? { status: 403, ok: false, json: async () => ({ error: 'FORBIDDEN' }) }
         : { status: 200, ok: true, json: () => delayedBody };
     },
+    AbortController, setTimeout, clearTimeout, autoTimer: null, metaController: null, titleRevision: 0, bodyRevision: 0,
     officialBlogKey: () => '', importGeneration: 0, form: { isConnected: true },
     external: { value: 'https://example.test/article' }, title, body, metaButton,
     linkToolsSource: () => null,

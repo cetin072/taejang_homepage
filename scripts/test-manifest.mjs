@@ -22,6 +22,7 @@ export const testGroups = Object.freeze({
     'tests/frequent-staff-guidance.test.js',
     'tests/promotion-phase-c.test.js',
     'tests/promotion-lead-authoring-upload.test.js',
+    'tests/promotion-source-retry.test.js',
     'tests/pilot-management-ux.test.js',
     'tests/issue-418-signup-approval-role-code.test.js',
     'tests/issue-420-compact-admin-form-layout.test.js',

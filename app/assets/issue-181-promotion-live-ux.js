@@ -158,26 +158,20 @@
       const status = linkTools.querySelector('.phase-c-upload-status');
       const previousTitle = titleInput?.value || '';
       const previousBody = body?.value || '';
-      let settled = false;
-
-      const finish = () => {
-        if (settled) return;
-        settled = true;
+      const stop = () => {
         observer.disconnect();
-        clearTimeout(timeout);
+        urlInput.removeEventListener('input', stop);
+      };
+      const finish = () => {
+        stop();
+        if (!composer.isConnected || !status || status.dataset.metadataResult !== 'success') return;
         refreshAutomaticSourceClassification();
         const finalSourceType = source?.value || suggestSource(urlInput?.value) || 'external';
-        if (titleInput && previousTitle.trim()) titleInput.value = previousTitle;
-        if (body && previousBody.trim()) body.value = previousBody;
-        if (body && finalSourceType === 'external' && !previousBody.trim()) body.value = '';
-        body?.dispatchEvent(new Event('input', { bubbles: true }));
-        if (status) {
-          if (status.dataset.metadataResult !== 'success') return;
-          if (finalSourceType === 'external' && !previousBody.trim()) {
-            status.textContent = '외부 기사·자료는 원문 전체를 복사하지 않습니다. 제목·썸네일을 참고하고 본문에는 태장 측 소개·요약을 직접 작성해 주세요.';
-          } else if (previousTitle.trim() || previousBody.trim()) {
-            status.textContent = '링크 정보를 가져왔습니다. 이미 직접 입력한 제목·본문은 그대로 유지했습니다.';
-          }
+        // The composer fills empty fields. Never restore a snapshot over edits made while waiting.
+        if (finalSourceType === 'external' && !previousBody.trim()) {
+          status.textContent = '외부 기사·자료는 원문 전체를 복사하지 않습니다. 제목·썸네일을 참고하고 본문에는 태장 측 소개·요약을 직접 작성해 주세요.';
+        } else if (previousTitle.trim() || previousBody.trim()) {
+          status.textContent = '링크 정보를 가져왔습니다. 이미 직접 입력한 제목·본문은 그대로 유지했습니다.';
         }
       };
 
@@ -185,7 +179,7 @@
         if (!metaButton.disabled) finish();
       });
       observer.observe(metaButton, { attributes: true, attributeFilter: ['disabled'] });
-      const timeout = setTimeout(finish, 16000);
+      urlInput.addEventListener('input', stop, { once: true });
     }, true);
   }
 
@@ -237,10 +231,18 @@
       const result = await original(name, nextArgs);
       const contentId = nextArgs?.p_content_id || result?.content_id;
       if (contentId && selector) {
-        await original('set_promotion_link_source', {
-          p_content_id: contentId,
-          p_link_source_type: sourceType
-        });
+        try {
+          await original('set_promotion_link_source', {
+            p_content_id: contentId,
+            p_link_source_type: sourceType
+          });
+        } catch (cause) {
+          if (name === 'lead_replace_promotion_revision') throw cause;
+          // The draft already exists. Reject to stop submission, but keep its ID for retry.
+          const error = new Error('PROMOTION_DRAFT_SOURCE_SAVE_FAILED', { cause });
+          error.savedPromotionContentId = contentId;
+          throw error;
+        }
       }
       return result;
     };

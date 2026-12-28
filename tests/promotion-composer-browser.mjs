@@ -91,6 +91,50 @@ try{
   assert.equal(await link.inputValue(),'https://www.sisakoreanews.kr/124037','editor retains the original address after timeout');
   assert.match(await body.inputValue(),/둘째 문단/,'editor preserves the typed introduction after timeout');
   await page.evaluate(()=>state.externalMetadataTimeout=false);
+  if(width===390){
+   const originalTitle=await title.inputValue(),originalBody=await body.inputValue();
+   await page.evaluate(()=>{
+    const previous=window.fetch, schedule=window.setTimeout;
+    window.pendingImports=[];
+    window.fetch=(url,options)=>String(url).includes('/external-content-meta')
+     ?new Promise(resolve=>pendingImports.push({resolve,signal:options.signal})):previous(url,options);
+    window.setTimeout=(fn,ms,...args)=>{
+     if(ms===20000)window.expireImport=fn;
+     if(ms===16000)window.expireLegacyGuard=fn;
+     return schedule(fn,ms,...args);
+    };
+    window.restoreImport=()=>{window.fetch=previous;window.setTimeout=schedule;};
+   });
+   const start=async (url,n)=>{
+    await link.fill(url);await page.locator('[data-issue181-link-source]').selectOption('external');
+    await importLink.press('Enter');await page.waitForFunction(n=>pendingImports.length===n,n);
+   };
+   const article='https://m.sisakoreanews.kr/126201';
+   await body.fill('');await start(article,1);
+   await title.fill('조회 중 수정한 제목');await body.fill('조회 중 입력한 본문');
+   await page.evaluate(()=>window.expireLegacyGuard?.());
+   assert.equal(await body.inputValue(),'조회 중 입력한 본문');
+   await page.evaluate(()=>expireImport());
+   await page.getByText(/원문 응답 시간이 초과되었습니다.*직접 입력/).waitFor();
+   assert.equal(await title.inputValue(),'조회 중 수정한 제목');
+   assert.equal(await body.inputValue(),'조회 중 입력한 본문');
+   assert.equal(await page.evaluate(()=>pendingImports[0].signal.aborted),true);
+   await start(article,2);await body.fill('새 주소 입력 전 작성');
+   await start(article+'?new',3);
+   await page.evaluate(()=>{pendingImports[0].resolve(Response.json({title:'시간 초과'}));pendingImports[1].resolve(Response.json({title:'이전 주소'}));});
+   assert.equal(await importLink.isDisabled(),true);
+   assert.equal(await body.inputValue(),'새 주소 입력 전 작성');
+   await title.fill('');
+   await page.evaluate(()=>pendingImports[2].resolve(Response.json({title:'새 기사',article_text:'기사 본문'})));
+   await page.locator('.phase-c-link-tools [data-metadata-result="success"]').waitFor();
+   assert.equal(await title.inputValue(),'','intentional deletion survives import');
+   assert.equal(await body.inputValue(),'새 주소 입력 전 작성');
+   await body.fill('');await start(article,4);await body.fill('실패 중 새 본문');
+   await page.evaluate(()=>pendingImports[3].resolve(Response.json({error:'FETCH_TIMEOUT'},{status:422})));
+   await page.locator('.phase-c-link-tools [data-metadata-result="error"]').waitFor();
+   assert.equal(await body.inputValue(),'실패 중 새 본문');
+   await page.evaluate(()=>restoreImport());await title.fill(originalTitle);await body.fill(originalBody);
+  }
   await link.fill('javascript:alert(1)');assert.equal(await live.locator('a[href^="javascript:"]').count(),0);
   await link.fill('https://blog.naver.com/example/1');
   await page.locator('.phase-c-composer-options input[type=date]').fill('2026-10-23');

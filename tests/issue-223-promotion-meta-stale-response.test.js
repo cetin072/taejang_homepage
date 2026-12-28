@@ -60,7 +60,7 @@ test('one metadata request remains one network call when URL is unchanged', asyn
   const payload = await response.json();
   assert.equal(payload.url, requestedUrl);
 
-  const activeFetchCalls = (workspaceSource.match(/fetchExternalMeta\(external\.value\.trim\(\)\)/g) || []).length;
+  const activeFetchCalls = (workspaceSource.match(/fetchExternalMeta\(requestedUrl, false, metaController\)/g) || []).length;
   assert.equal(activeFetchCalls, 1, 'active composer should keep exactly one metadata fetch owner');
 });
 
@@ -95,4 +95,22 @@ test('non-metadata requests pass through untouched', async () => {
   const response = await window.fetch('/.netlify/functions/staff-config', { method: 'GET' });
   assert.equal(response.status, 200);
   assert.equal(calls(), 1);
+});
+
+test('aborted metadata cannot change channel classification when the same URL is entered again', async () => {
+  const url = 'https://youtu.be/fixture';
+  const { window } = loadGuard({ currentUrl: url });
+  const controller = new AbortController();
+  window.fetch = async () => Response.json({ channel_url: 'https://youtube.com/@taejangofficial' });
+  const source = fs.readFileSync(path.join(root, 'app/assets/official-channel-config.js'), 'utf8');
+  vm.runInNewContext(source, { window, document: { dispatchEvent() {} }, CustomEvent: class {}, URL });
+  const request = () => window.fetch('/.netlify/functions/external-content-meta', {
+    body: JSON.stringify({ url }), signal: controller.signal
+  });
+  const first = request();
+  controller.abort();
+  await first;
+  assert.equal(window.TaejangOfficialChannels.classifyUrl(url), 'external');
+  await window.fetch('/.netlify/functions/external-content-meta', { body: JSON.stringify({ url }) });
+  assert.equal(window.TaejangOfficialChannels.classifyUrl(url), 'taejang_youtube');
 });
