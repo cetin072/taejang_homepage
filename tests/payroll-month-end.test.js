@@ -539,3 +539,41 @@ test('세무사 전달용만 사번별로 주민번호와 반을 넣고 일반 �
   for(const bad of [{},{...ids,A:ids.C},{...ids,A:{...ids.A,resident:'***'}},{...ids,D:ids.A}])
     assert.throws(()=>create(bad),/PAYROLL_ADVISER_ROSTER/);
 });
+
+test('회신 공제는 사번·이름·지급액·세부 합계 일치 시에만 적용하고 발송본을 보존한다',()=>{
+  const reply=core.parseTaxLedger(payrollReply(),'2026-10');
+  const rows=reply.map((r,i)=>({employee_id:'E'+i,name:r.name,tax_id:r.tax_id,gross:r.gross,deduction:20000,basis:'초안'}));
+  const original=JSON.stringify(rows);
+  const first=core.applyReplyDeductions(rows,{reply:[...reply].reverse(),changes:{}});
+  assert.equal(first.applied.length,2);
+  assert.ok(core.compare(core.reviewRows(rows,first),reply).every(r=>r.status==='일치'));
+  assert.equal(JSON.stringify(rows),original);
+  assert.deepEqual(core.retainedCorrections(rows,first),{});
+  const other=core.applyReplyDeductions(rows,{reply:[{...reply[0],name:'다른 직원'}]});
+  assert.deepEqual(other.changes,{});
+  assert.throws(()=>core.applyReplyDeductions(rows,{reply:[...reply,reply[0]]}),/중복/);
+  for(const error of [{deductions:[]},{net:0},{earnings:[]}]){
+    assert.throws(()=>core.applyReplyDeductions(rows,{reply:[{...reply[0],...error}]}),/실지급액/);
+  }
+  const zero={...reply[0],deductions:[],deduction:0,net:reply[0].gross};
+  assert.equal(core.applyReplyDeductions(rows,{reply:[zero]}).changes.E0.deduction,0);
+  const refund={...zero,deductions:[{label:'국민연금 정산',amount:-100}],deduction:-100,net:zero.gross+100};
+  assert.equal(core.applyReplyDeductions(rows,{reply:[refund]}).changes.E0.deduction,-100);
+  const missing=payrollReply();
+  missing[0].matrix[6][15]=null;
+  assert.throws(()=>core.parseTaxLedger(missing,'2026-10'),/공제합계가 비어/);
+});
+
+test('지급 정정은 회신 교체 후에도 보존하며 수정 회신이 도착한 때에만 공제 반영',()=>{
+  const [item]=core.parseTaxLedger(payrollReply(),'2026-10');
+  const rows=[{employee_id:'E',name:item.name,tax_id:item.tax_id,gross:item.gross,deduction:20000,basis:'초안'}];
+  const change={gross:item.gross+1000,deduction:20000,basis:'정정한 근거',reason:'주휴 복원'};
+  const before=core.applyReplyDeductions(rows,{reply:[item],changes:{E:change}});
+  assert.deepEqual(before.applied,[]);
+  assert.equal(core.compare(core.reviewRows(rows,before),before.reply)[0].status,'금액 차이');
+  const corrected={...item,gross:change.gross,net:item.net+1000,earnings:[{label:'기본급',amount:change.gross}]};
+  const after=core.applyReplyDeductions(rows,{reply:[corrected],changes:core.retainedCorrections(rows,before)});
+  assert.deepEqual(after.changes.E,{...change,deduction:item.deduction});
+  assert.deepEqual(core.retainedCorrections(rows,after),{E:change});
+  assert.equal(core.compare(core.reviewRows(rows,after),after.reply)[0].status,'일치');
+});
