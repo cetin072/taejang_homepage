@@ -53,6 +53,14 @@ insert into private.org_chart_editor(profile_id) values ('98400000-0000-0000-000
  on conflict (singleton) do update set profile_id=excluded.profile_id;
 update public.employees set worksite_id=(select id from private.org_chart_sites where replace(name,' ','')='창원본사' limit 1)
  where employee_id='TJ-984002';
+-- A pre-existing manual placement must not hide a later HR position change.
+insert into private.org_chart_placements(unit_id,person_id,site_id,title)
+ select u.id,e.person_id,e.worksite_id,p.name from private.org_chart_units u cross join public.employees e
+ join public.positions p on p.id=e.position_id
+ where u.name='민화팀' and e.employee_id='TJ-984002';
+select is((select item->>'position_name' from jsonb_array_elements(public.get_employee_org_chart()->'placements') item
+ where item->>'person_id'='98410000-0000-0000-0000-000000000002'),
+ (select name::text from public.positions where code='general_worker'),'placed employee initially shows HR position');
 select is(public.update_employee_basic_with_remote(e.id,jsonb_build_object(
   'full_name',n.full_name,'hired_on',e.hired_on,'department_id',d.id,'position_id',p.id,
   'employment_status','active','attendance_required',true,'concurrent_work_assistant',true
@@ -70,12 +78,26 @@ select is((select array_agg(r.code::text order by r.code) from public.profile_ro
 select is((select count(*) from jsonb_array_elements(public.get_employee_org_chart()->'people') item
  where item->>'id'='98410000-0000-0000-0000-000000000002' and item->>'position_name'='인턴'
  and item->>'worksite_id' is not null),1::bigint,'editor receives HR defaults before assigning a team');
+select is((select item->>'position_name' from jsonb_array_elements(public.get_employee_org_chart()->'placements') item
+ where item->>'person_id'='98410000-0000-0000-0000-000000000002'),'인턴','placed employee reads latest HR position');
+select is((select item->>'title' from jsonb_array_elements(public.get_employee_org_chart()->'placements') item
+ where item->>'person_id'='98410000-0000-0000-0000-000000000002'),
+ (select name::text from public.positions where code='general_worker'),'stored placement title remains unchanged');
+select ok((select item->>'placement_role' is null from jsonb_array_elements(public.get_employee_org_chart()->'placements') item
+ where item->>'person_id'='98410000-0000-0000-0000-000000000002'),'stale catalog title is not a custom team role');
+select set_config('request.jwt.claim.sub','98400000-0000-0000-0000-000000000002',true);
+select is((select item->>'position_name' from jsonb_array_elements(public.get_employee_org_chart()->'placements') item
+ where item->>'person_id'='98410000-0000-0000-0000-000000000002'),'인턴','read-only worker receives the synchronized title');
+select is(public.get_employee_org_chart()->'people','[]'::jsonb,'read-only worker still has no employee picker');
+select set_config('request.jwt.claim.sub','98400000-0000-0000-0000-000000000001',true);
+delete from private.org_chart_placements where person_id='98410000-0000-0000-0000-000000000002';
 insert into private.org_chart_placements(unit_id,person_id,site_id,title)
  select u.id,e.person_id,e.worksite_id,'수동 직책' from private.org_chart_units u cross join public.employees e
  where u.name in ('운영팀','물류팀') and e.employee_id='TJ-984002';
 select is((select count(*) from jsonb_array_elements(public.get_employee_org_chart()->'placements') item
  where item->>'person_id'='98410000-0000-0000-0000-000000000002' and item->>'title'='수동 직책'
- and item->>'concurrent_work_assistant'='true'),2::bigint,'two team assignments retain their manual titles and duty');
+ and item->>'concurrent_work_assistant'='true' and item->>'position_name'='인턴'
+ and item->>'placement_role'='수동 직책'),2::bigint,'two assignments retain manual roles and duty alongside the HR title');
 select is((select count(*) from jsonb_array_elements(public.get_attendance_admin_today(current_date)->'rows') item
  where item->>'employee_id'='TJ-984002'),1::bigint,'two assignments produce one attendance row');
 select is((select count(*) from jsonb_array_elements(public.get_employee_leave_admin_context(null::uuid)->'employees') item
