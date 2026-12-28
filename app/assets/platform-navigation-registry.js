@@ -16,6 +16,7 @@
     { key:'dashboard', label:'대시보드', section:null, locked:true },
     { key:'strategy.sites', label:'자동화 사이트 현황', section:'전략·경영관리', capabilities:[] },
     { key:'strategy.reports', label:'내 전략보고', section:'전략·경영관리', capabilities:[], visibleRoles:['operations_manager'] },
+    { key:'strategy.equity', authorityKey:'monthly_client_documents.manage', label:'주주·지분 관리', section:'전략·경영관리', capabilities:['monthly_client_documents.manage'], visibleRoles:['operations_manager'] },
 
     // 운영총괄이 지정한 사람은 개인별 메뉴 판정(crm.parent_pipeline)으로 연다. 매출·정산 결정과 섞지 않는다.
     { key:'crm.parent_pipeline', label:'모회사 유치 현황', section:'고객·영업관리', capabilities:['erp_sales.read'], visibleRoles:['operations_manager'] },

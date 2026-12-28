@@ -36,12 +36,15 @@ try {
    return message;
  };
  await tab('공통 입력').waitFor();
- const simulationCalls=await page.evaluate(()=>calls.length);
- await tab('주주·정원 계산').click();
+
+ assert.equal(await tab('주주·정원 계산').count(),0);
+ await page.evaluate(()=>MonthlyClientDocuments.open({equityOnly:true}));
+ assert.equal(await tab('정기 용역').count(),0);
  const cap=page.locator('.parent-capacity');
  const chosen=cap.locator('.pc-months [aria-pressed=true]');
  const demand=async()=>Number.parseInt(await cap.locator('.pc-kpi strong').first().innerText(),10);
  await cap.locator('.pc-co').first().waitFor();
+ const simulationCalls=await page.evaluate(()=>calls.length);
  const demandBefore=await demand();
  const startMonth=await chosen.getAttribute('data-month');
  await cap.locator('.pc-months button').nth(1).click();
@@ -121,6 +124,7 @@ try {
  await cap.getByRole('button',{name:'처음 상태로'}).click();
  assert.equal(await demand(),demandBefore);
  assert.equal(await page.evaluate(()=>calls.length),simulationCalls);
+ await page.evaluate(()=>MonthlyClientDocuments.open());
  await tab('정기 용역').click();
  assert.equal(await btn('수행 내용 수정').isDisabled(),true);
  const beforeCancel=await page.evaluate(()=>calls.length);
