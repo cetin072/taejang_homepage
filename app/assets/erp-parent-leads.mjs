@@ -137,7 +137,7 @@ export function mountLeads(container, state, ui) {
   let data = null, token = 0, timer;
   const filter = state.filter;
   const results = el('div', { class:'pld-results' });
-  const extra = ['kind','city','industry','size','job','repeat','levy'];
+  const extra = ['origin','kind','city','industry','size','job','repeat','levy'];
   const summary = el('div', { class:'ppl-hint pld-note' });
   const applied = key => key === 'kind' ? filter.kind !== 'company' : filter[key];
 
@@ -176,6 +176,7 @@ export function mountLeads(container, state, ui) {
     return field(label, controls[key]);
   }
   const advanced = el('div', { class:'ppl-filters pld-filters', id:'pld-filters', hidden:!extra.some(applied) },
+    choice('자료 출처', 'origin', [['','전체'],['통합','통합 영업 명단'],['경총','경남경총'],['공표','고용부 공표'],['과거 납부','과거 부담금 납부'],['국민연금','국민연금'],['상담','상담 기록']]),
     choice('구분', 'kind', [['company','기업만'],['','공공·학교·병원 포함'],['public','공공·학교·병원만']]),
     choice('시군구', 'city', [['','전체']]), choice('업종', 'industry', [['','전체']]),
     choice('직원 수', 'size', [['','전체'],['80','80~99명'],['100','100~299명'],['300','300~499명'],['500','500~999명'],['1000','1,000명 이상']]),
@@ -207,6 +208,8 @@ export function mountLeads(container, state, ui) {
   function paint() {
     options(controls.city, data.cities, filter.city);
     options(controls.industry, data.industries, filter.industry);
+    const paid = controls.origin.querySelector('option[value="과거 납부"]');
+    paid.hidden = paid.disabled = !!data.levy_hidden;
     controls.city.disabled = !['경남','부산','울산'].includes(filter.region);
     const count = extra.filter(applied).length;
     more.textContent = count ? `세부 필터 · ${count}개 적용` : '세부 필터';
@@ -250,6 +253,7 @@ export function mountLeads(container, state, ui) {
           el('small', { class:'pld-representative', text:lead.representative_name ? `대표자명: ${lead.representative_name} · ${representativeStatus(lead)}` : '대표자명 미확인' }),
           el('small', { class:'pld-phone', text:lead.phone ? '대표전화: ' + lead.phone : '대표전화 미확인' }),
           el('small', { text:[lead.region, lead.city, lead.industry].filter(Boolean).join(' · ') }),
+          lead.source_tags?.length > 0 && el('small', { text:'자료 출처: ' + lead.source_tags.join(' · ') }),
           lead.address && el('small', { class:'pld-address', text:lead.address }),
           lead.public_body && el('span', { class:'ppl-badge', text:'출자 어려움' }), state && el('span', { class:'ppl-badge' + (due ? ' is-warn' : ''), text:state }),
           lead.disposition_note && el('small', { text:lead.disposition_note }))),

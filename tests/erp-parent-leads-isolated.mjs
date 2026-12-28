@@ -29,6 +29,7 @@ try {
   const snapshot = await db.query('select id,source,phone from private.erp_parent_leads order by id');
   await db.raw(readFileSync(LEAD_REPRESENTATIVE_MIGRATION, 'utf8'));
   await db.raw(readFileSync('supabase/migrations/20261228091400_erp_parent_address_search.sql', 'utf8'));
+  await db.raw(readFileSync('supabase/migrations/20261228104500_erp_parent_lead_sources.sql', 'utf8'));
   assert.deepEqual(await db.query('select id,source,phone from private.erp_parent_leads order by id'),snapshot);
   const migrated = await db.query('select name,representative_name,representative_status from private.erp_parent_leads order by name');
   assert.deepEqual(migrated.map(r => [r.representative_name,r.representative_status]),[['가상대표','public'],['가상기관장','review'],['','unknown'],['','unknown']]);
@@ -52,6 +53,14 @@ try {
   assert.deepEqual(await db.query('select * from private.erp_parent_prospects order by id'), before);
 
   // 부담금 → 지역 → 부담금 규모. 부족하지 않다고 확인된 곳과 모르는 곳은 4순위다.
+  await db.raw("update private.erp_parent_leads set source_tags=array['경총','과거 납부'] where name='주식회사 가상경남소'");
+  const tagged = await list({ origin:'경총', search:'성산구' });
+  assert.deepEqual(tagged.items[0].source_tags, ['경총','과거 납부']);
+  assert.equal(tagged.total, 1);
+  assert.equal((await list({ origin:'통합' })).total, 1);
+  assert.equal((await list({ origin:'공표' })).total, 0);
+  assert.equal((await list({ search:'출처:과거 납부' })).total, 1);
+  await rejects(list({ origin:'없는 출처' }), 'ERP_INVALID_INPUT');
   const all = await list();
   assert.deepEqual(names(all), ['주식회사 가상경남대','주식회사 가상경남소','가상부산 주식회사','가상서울','가상미상','가상충족']);
   assert.deepEqual(all.items.map(i => i.grade), [1,1,2,3,4,4]);
@@ -195,6 +204,8 @@ try {
     await rejects(load([rows[0]], lead), 'ERP_FORBIDDEN');
     // 납부 기록은 기록 권한부터 보인다. 보기만 하는 사람에게는 금액·출처·순위·정렬·거르기 어디에도 드러나지 않는다.
     const paid = (await list({ place:'all', search:'가상경남소' }, lead)).items[0];
+    assert.deepEqual(paid.source_tags, level === 'view' ? ['경총'] : ['경총','과거 납부']);
+    if (level === 'view') await rejects(list({ search:'출처:과거 납부' }, lead), 'ERP_FORBIDDEN');
     const marks = (await db.rpc('erp_sales_parent_list', {}, lead)).leads[p_prospect_id];
     const cut = (await list({ place:'all', levy:'any', search:'가상경남소' }, lead)).total;
     assert.deepEqual([paid.levy_paid, paid.source, paid.scale, paid.grade, marks.levy_paid, marks.grade, cut, seen.levy_hidden],
