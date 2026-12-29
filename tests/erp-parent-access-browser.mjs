@@ -127,7 +127,7 @@ try {
   await viewer.locator('.ppl-pick').filter({ hasText:'가상 협의사' }).click();
   await expand();
   await panel.getByRole('button', { name:'가상 협의사 지난·다른 사람 활동 기록' }).waitFor();
-  await panel.locator('.ppl-now').getByRole('button', { name:'저장', exact:true }).waitFor();
+  await panel.locator('.ppl-now').getByRole('button', { name:'전화 기록', exact:true }).waitFor();
   for (const name of ['볼 사람 지정','영업자 연결','보상']) assert.equal(await viewer.getByRole('button', { name, exact:true }).count(), 0, name);
   // 전화 완료 → 저장 → 메모 추가 → 다음 회사. 기록자는 로그인한 본인이다.
   await viewer.locator('[data-group=mail]').click();

@@ -141,7 +141,7 @@ export function contactLine(item, ui) {
 }
 
 // 저장 전에는 결과·방법 버튼을, 저장 뒤에는 다음 회사와 메모 더하기를 보여 준다.
-export function recordBox(item, draft, { cold, saved, next, memoOnly }, ui) {
+export function recordBox(item, draft, { cold, saved, next, memoOnly, review }, ui) {
   const { el, button } = ui;
   const box = el('section', { class:'ppl-now', 'aria-label':'바로 기록' });
   const alert = el('p', { class:'ppl-error', role:'alert', hidden:true });
@@ -199,10 +199,16 @@ export function recordBox(item, draft, { cold, saved, next, memoOnly }, ui) {
   }, { class:'ppl-log ppl-memo-save', disabled:!memo.value.trim() });
   const editor = solo ? el('div', { class:'ppl-memo-editor' }, memo, el('div', { class:'ppl-memo-actions' },stage,solo)) : memo;
   if (memoOnly) {
-    box.append(editor, next && button('다음 회사 →', async () => { if (!draft.note.trim() || await run(() => ui.memo(item,requestId('memoRequest',[draft.note.trim(),stage.value]),draft.note.trim(),stage.value))) ui.go(next); }, { class:'ppl-log' }), alert, retry);
+    box.append(editor, ...(next ? [button('다음 회사 →', async () => { if (!draft.note.trim() || await run(() => ui.memo(item,requestId('memoRequest',[draft.note.trim(),stage.value]),draft.note.trim(),stage.value))) ui.go(next); }, { class:'ppl-log' })] : []), alert, retry);
     return box;
   }
 
+  // An internal review is not a call. Keep the memo visible and let the
+  // user explicitly open contact results only after an actual interaction.
+  const records = review ? el('details', { class:'ppl-review', open:draft.edited },
+    el('summary', { text:cold ? '실제 통화 결과 기록' : '실제 연락 내용 기록' })) : box;
+  box.append(editor);
+  if (review) box.append(records);
   const submit = (values, from) => void run(() => {
     const data = { ...values, note:memo.value.trim(), ...(cold && { counterpart:draft.counterpart.trim() }) };
     return ui.save(item, requestId('request', data), data);
@@ -210,21 +216,31 @@ export function recordBox(item, draft, { cold, saved, next, memoOnly }, ui) {
   if (!cold) {
     const methods = el('div', { class:'ppl-now-methods', role:'group', 'aria-label':'방법' });
     const hint = el('p', { class:'ppl-hint', text:'보낸 메일로 적습니다. 접촉 횟수에는 넣지 않습니다.' });
+    const save = button('', () => submit({ result:draft.method }, save), { kind:'button', class:'ppl-main' });
     const pick = key => {
+      save.textContent = METHODS[key] + ' 기록';
       draft.method = key;
       hint.hidden = key !== 'mail';
       for (const node of methods.children) node.setAttribute('aria-pressed', String(node.dataset.method === key));
     };
     methods.append(...Object.entries(METHODS).map(([key, label]) => button(label, () => pick(key), { 'data-method':key })));
     pick(draft.method || 'phone');
-    const save = button('저장', () => submit({ result:draft.method }, save), { kind:'button', class:'ppl-main' });
-    box.append(editor, el('div', { class:'ppl-now-row' }, methods, save), hint, alert, retry);
+    records.append(el('div', { class:'ppl-now-row' }, methods, save), hint);
+    box.append(alert, retry);
     return box;
   }
 
   const contact = el('input', { name:'quick-contact', maxlength:300, autocomplete:'off', placeholder:'담당자 이름 · 직통번호 (알게 되면)', 'aria-label':'담당자 이름과 직통번호' });
   contact.value = draft.counterpart;
-  contact.addEventListener('input', () => { draft.counterpart = contact.value; draft.edited = contact.value !== (item.counterpart || ''); });
+  const contactSave = button('담당자 저장', () => void run(() => ui.saveContact(contact.value.trim()), contactSave), { class:'ppl-log' });
+  const contactActions = el('div', { class:'ppl-actions', hidden:!draft.edited }, contactSave,
+    button('수정 취소', () => { contact.value = item.counterpart || ''; editContact(); contact.focus(); }, { class:'ppl-log' }));
+  function editContact() {
+    draft.counterpart = contact.value;
+    draft.edited = contact.value !== (item.counterpart || '');
+    contactActions.hidden = !draft.edited;
+  }
+  contact.addEventListener('input', editContact);
   const on = el('input', { type:'date', name:'quick-on', min:ui.today, 'aria-label':'다시 전화할 날짜' });
   const later = (value, from) => submit({ result:'callback', next_action_on:value }, from);
   const pick = button('이 날', () => { if (on.value && on.reportValidity()) later(on.value, pick); else on.focus(); }, { class:'ppl-log' });
@@ -233,7 +249,7 @@ export function recordBox(item, draft, { cold, saved, next, memoOnly }, ui) {
     ...[['내일',1],['3일 뒤',3],['다음 주',7]].map(([label, days]) =>
       button(label, event => later(ui.shiftDate(ui.today, days), event.currentTarget), { class:'ppl-log' })), on, pick);
   const { talked, ...others } = CALLS;
-  box.append(editor, contact,
+  records.append(contact, contactActions,
     button(talked, event => submit({ result:'talked' }, event.currentTarget), { kind:'button', class:'ppl-main', 'data-result':'talked' }),
     el('div', { class:'ppl-now-results', role:'group', 'aria-label':'다른 결과' }, ...Object.entries(others).map(([key, label]) =>
       button(label, event => {
@@ -243,6 +259,7 @@ export function recordBox(item, draft, { cold, saved, next, memoOnly }, ui) {
         if (dates.hidden) return;
         dates.querySelector('button').focus({ preventScroll:true });
         dates.scrollIntoView({ block:'nearest' });
-      }, { 'data-result':key, ...(key === 'callback' && { 'aria-expanded':'false' }) }))), dates, alert, retry);
+      }, { 'data-result':key, ...(key === 'callback' && { 'aria-expanded':'false' }) }))), dates);
+  box.append(alert, retry);
   return box;
 }
