@@ -707,3 +707,14 @@ details.psc-reply p{margin:0 0 12px;padding:10px 12px;border-radius:10px;backgro
 .ppl .ppl-group-edit{min-height:26px;white-space:nowrap;font-size:.88rem;font-weight:600}
 @media (max-width:760px),(pointer:coarse){.ppl-memo-actions{--erp-control-height:44px}.ppl-memo-actions select,.ppl .ppl-memo-save{min-height:44px}}
 @media (max-width:760px),(pointer:coarse){.ppl .ppl-group-edit,.ppl .ppl-memo-head .ppl-link{min-height:44px}}
+
+.ppl-line.ppl-work{grid-template-columns:minmax(0,1fr) minmax(85px,.65fr) minmax(0,1.25fr);text-align:left;padding-right:6px}
+.ppl-work .ppl-work-action{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.4;padding:6px;font-size:.9rem}
+.ppl-work .is-late{color:#a12622}
+@container (min-width:700px){.ppl-groups:has([data-group=work]){grid-template-columns:repeat(5,minmax(0,1fr))}}
+@container (max-width:699px){
+  .ppl-groups [data-group=work]{grid-column:1/-1}
+  .ppl-line.ppl-work{grid-template-columns:minmax(0,1fr) 90px}
+  .ppl-work-action{grid-column:1/-1}
+  .ppl-left .ppl-due:has(.is-ours){grid-template-columns:repeat(2,minmax(0,1fr))}
+}

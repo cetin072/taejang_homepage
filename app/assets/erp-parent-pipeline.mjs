@@ -199,7 +199,7 @@ const quickOn = () => topicsOn() && data.quick === true;
 const leadsOn = () => crm() && Boolean(data.leads);
 const leadOf = item => data.leads?.[item.id];
 let view = 'prospects', leadState = null;
-const groupLabel = key => key === 'mail' && quickOn() ? '전화 돌리기' : GROUPS[key];
+const groupLabel = key => key === 'work' ? '오늘의 영업' : key === 'mail' && quickOn() ? '전화 돌리기' : GROUPS[key];
 // held는 처리한 행이 사라지거나 순서가 튀지 않게 잡아 둔 목록 순서, stayed는 방금 저장하고 머무는 회사다.
 let quickDrafts, phoneDrafts, shown = [], held = null, stayed = null, moreOpen = null, quickBusy = false;
 const stages = () => stageModel() ? STAGES : STAGES.filter(stage => stage.key !== 'inclusion');
@@ -372,15 +372,15 @@ async function refresh() {
     if (target !== root || !target.isConnected) return;
     if (!supportsCrm(list)) {
       criteria = {};
-      if (filter === 'mail') filter = 'active';
+      if (['mail','work'].includes(filter)) filter = 'active';
       data = list;
     } else {
       // Party deduplication and the agent view still need the full ledger.
       data = { ...list, allItems:list.items, items:list.items.filter(item => companyGroup(item) !== null) };
-      if (filter === 'done') filter = 'active';
+      if (filter === 'done' || filter === 'work' && !quickOn()) filter = 'active';
       const selected = data.items.find(item => item.id === selectedId);
       // 전화 돌리기와 전체에서는 저장 뒤에도 보던 목록에 머문다.
-      if (selected && !['all','mail'].includes(filter) && companyGroup(selected) !== filter) {
+      if (selected && !['all','mail','work'].includes(filter) && companyGroup(selected) !== filter) {
         filter = companyGroup(selected);
         criteria.due = '';
       }
@@ -400,7 +400,7 @@ async function refresh() {
 }
 
 // 전화 돌리기 안에서는 검색·필터가 통화 목록에만 적용된다.
-const widen = () => { if (filter !== 'mail') filter = 'all'; };
+const widen = () => { if (!['mail','work'].includes(filter)) filter = 'all'; };
 
 function filters() {
   const choice = (label, key, options) => {
@@ -543,17 +543,61 @@ function renderResults(keep = false) {
     el('p', { class:'ppl-note', text:'계약·출자금·주주명부는 순서와 관계없이 각각 확인하며, 셋 다 확인되면 완료입니다. 단계 변경만으로는 매출·계약 원장과 월간 용역 서류가 바뀌지 않으며, 완료 회사는 등재 버튼으로 직접 추가합니다.' }));
 }
 
+const WORK = { late:'기한 지남', today:'오늘 일정', ours:'우리 차례', call:'전화할 곳' };
+
+// One actionable reason per company. A scheduled follow-up takes precedence
+// over a general call or an open topic. Hold reminders are internal checks.
+export function salesToday(item, today) {
+  const group = companyGroup(item);
+  const plan = group && schedule(item, today);
+  if (!plan || plan.due === 'planned') return null;
+  const review = item.status === 'hold';
+  const callback = item.next_action === '다시 전화';
+  if (plan.on) {
+    if (!review && callback && !needsCall(item,today)) return null;
+    const suggested = plan.on !== item.next_action_on;
+    const task = suggested ? '내부 재확인' : taskInfo(item.next_action).action || '일정 확인';
+    return { key:plan.due, on:plan.on, action:review ? '보류 검토 · ' + task : task };
+  }
+  if (review) return null;
+  if (item.topics?.ours > 0) return { key:'ours', action:'협의 안건 ' + item.topics.ours + '건 확인' };
+  if (group === 'mail' && !item.topics?.waiting && needsCall(item,today))
+    return { key:'call', action:item.calls?.count ? '다시 전화' : '첫 전화' };
+  return null;
+}
+
+function todayRow(item, work, onselect) {
+  return el('div', { class:'ppl-line ppl-item ppl-work', role:'group', 'data-company':item.id, 'aria-label':item.name,
+    onclick:event => onselect(event.detail > 0) },
+    el('button', { type:'button', class:'ppl-who ppl-pick', 'aria-label':item.name, 'aria-pressed':'false' },
+      el('b', { text:item.name }), el('small', { text:item.status === 'hold' ? '보류' : groupLabel(companyGroup(item)) })),
+    el('span', {}, el('b', { class:work.key === 'late' ? 'is-late' : '', text:WORK[work.key] }),
+      work.on && el('small', { text:dateText(work.on) })),
+    el('span', { class:'ppl-work-action', text:work.action }));
+}
+
 function renderWorkspace(items, keep) {
   const groups = { active:[], mail:[], paused:[], all:items };
   for (const item of items) groups[companyGroup(item)].push(item);
+  const daily = filter === 'work';
+  const tasks = new Map();
+  if (quickOn()) groups.work = items.filter(item => {
+    const task = salesToday(item,data.today);
+    if (task) tasks.set(item.id,task);
+    return Boolean(task);
+  });
   const waiting = filter === 'active' ? groups.active.filter(ready) : [];
   if (!waiting.length) criteria.ready = false;
   const candidates = filter === 'paused' && criteria.holdOnly ? groups.paused.filter(item => item.status === 'hold')
     : criteria.ready ? waiting : groups[filter];
   const plan = item => schedule(item, data.today);
-  let list = candidates.filter(i => !criteria.due || plan(i)?.due === criteria.due);
+  let list = candidates.filter(i => !criteria.due || (daily ? tasks.get(i.id).key : plan(i)?.due) === criteria.due);
   const priority = i => plan(i)?.on || '9999';
-  list.sort((a,b) => Number(priority(b) < data.today) - Number(priority(a) < data.today)
+  if (daily) {
+    const keys = Object.keys(WORK);
+    list.sort((a,b) => keys.indexOf(tasks.get(a.id).key) - keys.indexOf(tasks.get(b.id).key)
+      || priority(a).localeCompare(priority(b)) || (leadsOn() ? byGrade(a,b) : 0));
+  } else list.sort((a,b) => Number(priority(b) < data.today) - Number(priority(a) < data.today)
     || (filter === 'paused' || priority(a) < data.today ? priority(a).localeCompare(priority(b)) : 0));
   const callList = quickOn() && filter === 'mail';
   const followUps = {
@@ -561,7 +605,7 @@ function renderWorkspace(items, keep) {
     planned:['재전화 예정', retryScheduled],
     stopped:['전화 중단', callStopped]
   };
-  if (leadsOn() && criteria.ranked && !callList) list.sort(byGrade);
+  if (leadsOn() && criteria.ranked && !daily && !callList) list.sort(byGrade);
   const tally = callList && callTally(data.items, item => companyGroup(item) === 'mail', data.today);
   if (callList) {
     // 오늘 전화한 회사는 결과가 무엇이든 하루 동안 목록에 둔다.
@@ -577,7 +621,7 @@ function renderWorkspace(items, keep) {
     } else if (criteria.call) list = byResult(criteria.call);
   }
   const view = JSON.stringify([filter,criteria]);
-  if (quickOn() && held?.view === view && (callList || keep === 'quick')) {
+  if (!daily && quickOn() && held?.view === view && (callList || keep === 'quick')) {
     const current = new Map(list.map(item => [item.id,item]));
     if (!criteria.call) for (const item of items) if (calledToday(item) || item.id === stayed) current.set(item.id,item);
     const old = new Set(held.ids);
@@ -645,7 +689,10 @@ function renderWorkspace(items, keep) {
       panel.scrollIntoView({ block:'start' });
     } else if (pointed) panel.querySelector('.ppl-now textarea')?.focus({ preventScroll:true });
   }
-  if (callList) board.append(el('div', { class:'ppl-line ppl-labels ppl-callrow', 'aria-hidden':'true' },
+  if (daily) board.append(el('div', { class:'ppl-line ppl-labels ppl-work', 'aria-hidden':'true' },
+    ...['회사명','우선순위','할 일'].map(text => el('span', { text }))),
+    ...list.map(item => todayRow(item,tasks.get(item.id),pointed => choose(item,true,pointed))));
+  else if (callList) board.append(el('div', { class:'ppl-line ppl-labels ppl-callrow', 'aria-hidden':'true' },
     ...['회사명','전화번호','통화 결과','다음 일정'].map(text => el('span', { text }))),
     ...list.map(item => callRow(item, pointed => choose(item,true,pointed))));
   else board.append(el('div', { class:'ppl-line ppl-labels', 'aria-hidden':'true' },
@@ -657,7 +704,7 @@ function renderWorkspace(items, keep) {
     el('p', { text:'계약·출자금·주주명부는 순서에 관계없이 모두 확인하면 월간 용역 서류에 등재할 수 있습니다. 등재·산입 확인·증자분 입금까지 모두 끝나면 유치 완료로 목록에서 빠집니다.' }),
     el('p', { text:groupLabel('mail') + '에는 1차 등기를 보냈거나 발굴 명단에서 등록했고 아직 협의 전인 회사가 모입니다. 등기 발송은 담당자 수신이나 회신을 뜻하지 않습니다. 종료 회사는 보류에 포함됩니다.' }));
   root.querySelector('.ppl-results').replaceChildren(
-    el('div', { class:'ppl-groups', role:'group', 'aria-label':'진행 그룹' }, ...Object.entries(GROUPS).map(groupButton)),
+    el('div', { class:'ppl-groups', role:'group', 'aria-label':'진행 그룹' }, quickOn() && groupButton(['work']), ...Object.entries(GROUPS).map(groupButton)),
     criteria.mailing === 'pending' ?
       el('p', { class:'ppl-hint', text:'미회신은 1차 등기 발송 후 직접 접촉·자료 확인·회신 기록이 없고 구두 확정 이후 단계도 시작하지 않은 회사입니다.' }) : '',
     criteria.ready ? el('p', { class:'ppl-hint', text:'계약·출자금·주주명부가 모두 확인됐지만 아직 등재하지 않은 회사입니다. 회사 패널에서 월간 용역 서류에 등재하세요.' }) : '',
@@ -669,9 +716,9 @@ function renderWorkspace(items, keep) {
             { kind:'ppl-group', 'data-ready-only':'', 'aria-pressed':String(Boolean(criteria.ready)) }),
           filter === 'paused' && button('보류 재접촉만', () => { criteria.holdOnly = !criteria.holdOnly; update('.ppl-bar .ppl-group'); },
             { kind:'ppl-group', 'aria-pressed':String(Boolean(criteria.holdOnly)) }),
-          leadsOn() && !callList && button('중요도 순', () => { criteria.ranked = !criteria.ranked; update('[data-ranked]'); },
+          leadsOn() && !daily && !callList && button('중요도 순', () => { criteria.ranked = !criteria.ranked; update('[data-ranked]'); },
             { kind:'ppl-group', 'data-ranked':'', 'aria-pressed':String(Boolean(criteria.ranked)) }),
-          callList ? el('span', { class:'ppl-tally' }, '오늘 ', el('b', { text:tally.total + '통' }), ` · 통화 ${tally.talked} · 부재 ${tally.absent}`,
+          daily ? el('span', { class:'ppl-key', text:data.today }) : callList ? el('span', { class:'ppl-tally' }, '오늘 ', el('b', { text:tally.total + '통' }), ` · 통화 ${tally.talked} · 부재 ${tally.absent}`,
             tally.wrong > 0 && ` · 번호 오류 ${tally.wrong}`, ' · 남은 ', el('b', { text:tally.left + '곳' })) :
           el('span', { class:'ppl-key' }, ...['confirmed','progress','none'].map((state,i) =>
             el('span', {}, marker(state), ['확인','진행','미확인'][i])))),
@@ -686,7 +733,7 @@ function renderWorkspace(items, keep) {
             () => { criteria.call = criteria.call === key ? '' : key; update(`[data-call="${key}"]`); },
             { kind:'ppl-period', 'data-call':key, 'aria-pressed':String(criteria.call === key) }))) :
         el('div', { class:'ppl-due', role:'group', 'aria-label':'다음 행동 일정' },
-          ...Object.entries(DUE).map(([key,label]) => button(`${label} ${candidates.filter(i => plan(i)?.due === key).length}`,
+          ...Object.entries(daily ? WORK : DUE).map(([key,label]) => button(`${label} ${candidates.filter(i => (daily ? tasks.get(i.id).key : plan(i)?.due) === key).length}`,
             () => { criteria.due = criteria.due === key ? '' : key; update('.ppl-period.is-' + key); },
             { kind:'ppl-period', class:'is-' + key, 'aria-pressed':String(criteria.due === key) }))),
         !callList && candidates.some(i => !plan(i)) && el('p', { class:'ppl-excluded', text:
@@ -804,7 +851,7 @@ function nextCompany(item, cold) {
   const at = shown.findIndex(row => row.id === item.id);
   const rest = cold ? [...shown.slice(at + 1), ...shown.slice(0, Math.max(at, 0))] : shown.slice(at + 1);
   const now = id => data.items.find(row => row.id === id);
-  return rest.map(row => now(row.id)).find(row => row && (!cold || isCallWork(row) && needsCall(row, data.today))) || null;
+  return rest.map(row => now(row.id)).find(row => row && (filter === 'work' ? row.id !== item.id : !cold || isCallWork(row) && needsCall(row, data.today))) || null;
 }
 
 const noteStageOptions = () => [['','일반 메모'], ...stages().map(({key,label}) => [key,label])];

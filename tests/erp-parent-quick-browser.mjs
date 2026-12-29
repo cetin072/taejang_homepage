@@ -507,6 +507,40 @@ try {
   await press('닫기',groupDialog);
   console.log('ok - 협의 일정 바로 등록 및 고용 충족 추천일과 실제 일정 구분');
 
+  const day = (await db.rpc('erp_sales_parent_list')).today;
+  const lateId = await save('기한 경과사',{next_action:'제안서 확인',next_action_on:'2025-01-01'});
+  await save('오늘 재검토사',{status:'hold',status_note:'재검토',next_action_on:day,next_action:'고용 인원 확인'});
+  await save('제외 종료사',{status:'closed',status_note:'종료',next_action_on:day});
+  await save('첫 연락사',{phone:'055-000-3322',info_source:'발굴 명단'});
+  for (const width of [1366,390,320]) {
+    await page.setViewportSize({width,height:820});
+    await page.goto(url);
+    await page.locator('[data-group=work]').click();
+    const dailyNames = await names();
+    assert.equal(dailyNames[0],'기한 경과사');
+    assert.ok(dailyNames.includes('오늘 재검토사') && !dailyNames.includes('제외 종료사'));
+    assert.ok(dailyNames.indexOf('첫 연락사')>dailyNames.indexOf('오늘 재검토사'));
+    assert.equal(new Set(dailyNames).size,dailyNames.length);
+    await server.noOverflow(page,'today '+width);
+    await page.screenshot({path:path.join(shots,'today-'+width+'.png')});
+    await page.locator('.ppl-period.is-today').click();
+    assert.ok((await names()).includes('오늘 재검토사') && !(await names()).includes('기한 경과사'));
+    await page.locator('.ppl-period.is-late').click();
+    await choose('기한 경과사');
+    if (width===1366) {
+      await memo.fill('후속 확인 메모');
+      await press('메모 저장');
+      await feed.getByText(/후속 확인 메모/).waitFor();
+      assert.equal((await detail(lateId)).prospect.next_action_on,'2025-01-01');
+    } else await panel.locator('.ppl-return').click();
+    assert.equal(await page.locator('[data-group=work]').getAttribute('aria-pressed'),'true');
+  }
+  await page.locator('.ppl-period.is-call').click();
+  await choose('첫 연락사');
+  await press('전화 완료');
+  await box.locator('.ppl-saved').waitFor();
+  assert.ok(!(await names()).includes('첫 연락사'));
+  console.log('ok - 오늘의 영업 우선순위·중복 방지·필터·메모·모바일 복귀·통화 처리');
   const reader = await context.newPage();
   await reader.route('**/fixture-rpc', async route => {
     const response = await route.fetch();
