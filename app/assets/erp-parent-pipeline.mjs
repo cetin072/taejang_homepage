@@ -975,18 +975,20 @@ const currentRow = item => data.allItems.find(row => row.id === item.id) || item
 
 // All saved activity notes are already returned by the detail RPC. Render them
 // in the main panel, not only in the collapsed activity tab.
-function memoRecord(a) {
+function memoRecord(a, topicTitle) {
   const { method, title, memo, time } = eventParts(a);
   const what = CALLS[a.call_result] || method || title;
   const stage = a.stage && (a.kind === 'handoff' || !a.call_result) ? stageName(a.stage) : '';
   return el('article', { class:memo.length > 60 ? 'ppl-recent is-long' : 'ppl-recent' }, el('p', {},
     el('span', { class:'ppl-byline' }, el('b', { text:[dateText(kstDay(a.occurred_at)), time].filter(Boolean).join(' ') }),
-    ` · ${a.salesperson || '담당자'}${a.side === 'them' && a.counterpart ? ' · 상대 ' + a.counterpart : ''} · ${[what,stage].filter(Boolean).join(' · ')}`), memo && memo !== what ? memo : ''));
+    ` · ${a.salesperson || '담당자'}${a.side === 'them' && a.counterpart ? ' · 상대 ' + a.counterpart : ''} · ${[what,topicTitle || stage].filter(Boolean).join(' · ')}`), memo && memo !== what ? memo : ''));
 }
 
-function memoHistory(item, showHistory, activities) {
+function memoHistory(item, showHistory, activities, topics = []) {
+  const titles = new Map((topics || []).map(t => [t.id,t.title]));
+  const record = a => memoRecord(a,titles.get(a.topic_id));
   const entries = activities ?? (item.recent ? [item.recent] : []);
-  const single = entries.length === 1 && memoRecord(entries[0]);
+  const single = entries.length === 1 && record(entries[0]);
   if (single) {
     single.append(button('이력 자세히 보기', showHistory, { kind:'ppl-link' }));
     return el('section', { class:'ppl-memo-history', 'aria-label':'누적 업무 메모' }, el('div', { class:'ppl-memo-single', tabindex:'0' }, single));
@@ -996,7 +998,7 @@ function memoHistory(item, showHistory, activities) {
       el('strong', { text:activities ? `업무 메모 ${entries.length}건` : '업무 메모' }),
       button('이력 자세히 보기', showHistory, { kind:'ppl-link' })),
     entries.length > 0 && el('div', { class:'ppl-memo-list', tabindex:'0', 'aria-label':'최근순으로 저장된 메모' },
-      ...entries.map(memoRecord)));
+      ...entries.map(record)));
 }
 
 const stepRow = item => el('div', { class:'ppl-steps', role:'group', 'aria-label':'진행 단계' }, ...stages().map(stage => {
@@ -1224,7 +1226,32 @@ async function showPanel(panel, selected, returnToList, searching = false) {
     // 상세 메모가 늦게 늘어나도 스크립트 위에 저장 안내와 다음 버튼을 유지한다.
     const next = root.classList.contains('has-sheet') && panel.querySelector('.ppl-saved ~ .ppl-main');
     const visible = next && next.getBoundingClientRect().top >= 0;
-    overview.querySelector('.ppl-memo-history')?.replaceWith(memoHistory(item, showHistory, detail.activities));
+    overview.querySelector('.ppl-memo-history')?.replaceWith(memoHistory(item, showHistory, detail.activities, detail.topics));
+    const turns = overview.querySelector('.ppl-turns');
+    if (turns && data.can_write && item.status === 'active' && companyGroup(item) === 'active' && topicsOn()) {
+      const topics = sortTopics(detail.topics).filter(t => t.status === 'open');
+      const choices = topics.map(t => [t.id, topics.length === 1 ? t.title : STATES[t.state] + ' · ' + t.title]);
+      if (topics.length > 1) choices.unshift(['choose','협의 안건 선택']);
+      const picker = select('feedback_topic', [...choices, ['', '+ 새 안건']], choices[0]?.[0] || '');
+      picker.setAttribute('aria-label','기록할 협의 안건');
+      const write = button('협의 기록', () => {
+        const topic = topics.find(t => t.id === picker.value);
+        const draft = quickDrafts.get(item.id);
+        const carry = draft && !draft.savedId && draft.note.trim() ? draft : null;
+        openRecord(item, detail, topic, topic?.state === 'waiting' ? 'them' : 'us', {
+          ...formUi(), promised:taskInfo(item.next_action).type === 'confirmed',
+          draftNote:carry?.note, onRecorded:() => {
+            if (carry) Object.assign(carry, { note:'', memoRequest:null, memoStage:undefined });
+          }
+        });
+      }, { class:'ppl-log' });
+      const checkChoice = () => { write.disabled = picker.value === 'choose'; };
+      picker.addEventListener('change', checkChoice);
+      checkChoice();
+      const bar = el('div', { class:'ppl-feedback' });
+      turns.replaceWith(bar);
+      bar.append(turns,picker,write);
+    }
     if (visible && next.getBoundingClientRect().bottom > scriptWindow.node.getBoundingClientRect().top) {
       next.scrollIntoView({ block:'end', behavior:'instant' });
     }
