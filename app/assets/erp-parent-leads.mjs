@@ -137,7 +137,7 @@ export function mountLeads(container, state, ui) {
   let data = null, token = 0, timer;
   const filter = state.filter;
   const results = el('div', { class:'pld-results' });
-  const extra = ['origin','kind','city','industry','size','job','repeat','levy'];
+  const extra = ['mail_round','origin','kind','city','industry','size','job','repeat','levy'];
   const summary = el('div', { class:'ppl-hint pld-note' });
   const applied = key => key === 'kind' ? filter.kind !== 'company' : filter[key];
 
@@ -172,10 +172,19 @@ export function mountLeads(container, state, ui) {
   const controls = {};
   function choice(label, key, options) {
     controls[key] = select(key, options, filter[key] || '');
-    controls[key].addEventListener('change', () => set({ [key]:controls[key].value }));
+    controls[key].addEventListener('change', () => {
+      const value = controls[key].value;
+      if (key === 'mail_round' && value) {
+        // 기본 지역·구분·정리 상태가 다른 차수의 업체를 가리지 않도록 한다.
+        region.value = controls.kind.value = controls.city.value = '';
+        return set({ mail_round:value, region:'', kind:'', city:'', place:'all', grade:'' });
+      }
+      set({ [key]:value });
+    });
     return field(label, controls[key]);
   }
   const advanced = el('div', { class:'ppl-filters pld-filters', id:'pld-filters', hidden:!extra.some(applied) },
+    choice('등기 발송 차수', 'mail_round', [['','전체'],['2','2차 발송 예정'],['3','3차 발송 예정']]),
     choice('자료 출처', 'origin', [['','전체'],['통합','통합 영업 명단'],['경총','경남경총'],['공표','고용부 공표'],['과거 납부','과거 부담금 납부'],['국민연금','국민연금'],['상담','상담 기록']]),
     choice('구분', 'kind', [['company','기업만'],['','공공·학교·병원 포함'],['public','공공·학교·병원만']]),
     choice('시군구', 'city', [['','전체']]), choice('업종', 'industry', [['','전체']]),
@@ -231,7 +240,7 @@ export function mountLeads(container, state, ui) {
         el('button', { type:'button', class:'pld-grade is-' + key, 'data-grade':key, 'aria-pressed':String(filter.grade === key),
           onclick:() => set({ grade:filter.grade === key ? '' : key }) },
         el('strong', { text:`${label} ${data.grades[key].toLocaleString('ko-KR')}` }), el('small', { text:hint })))),
-      el('div', { class:'ppl-bar pld-bar' }, el('strong', { role:'status', text:`${PLACES[filter.place]}${filter.grade ? ' · ' + GRADES[filter.grade][0] : ''} · ${data.total.toLocaleString('ko-KR')}곳` }),
+      el('div', { class:'ppl-bar pld-bar' }, el('strong', { role:'status', text:`${filter.mail_round ? filter.mail_round + '차 발송 예정 · ' : ''}${PLACES[filter.place]}${filter.grade ? ' · ' + GRADES[filter.grade][0] : ''} · ${data.total.toLocaleString('ko-KR')}곳` }),
         filter.kind === 'company' && data.public_bodies > 0 && button(`공공·학교·병원 ${data.public_bodies.toLocaleString('ko-KR')}곳 숨김`, () => { controls.kind.value = ''; set({ kind:'' }); }, { kind:'ppl-link' }), sort),
       data.items.length ? el('ul', { class:'pld-list', tabindex:'-1', 'aria-label':'발굴 명단' }, ...data.items.map(line))
         : el('div', { class:'ppl-empty' }, el('p', { text:'조건에 맞는 회사가 없습니다.' }), button('조건 초기화', reset)),
@@ -256,7 +265,8 @@ export function mountLeads(container, state, ui) {
           lead.source_tags?.length > 0 && el('small', { text:'자료 출처: ' + lead.source_tags.join(' · ') }),
           lead.address && el('small', { class:'pld-address', text:lead.address }),
           lead.public_body && el('span', { class:'ppl-badge', text:'출자 어려움' }), state && el('span', { class:'ppl-badge' + (due ? ' is-warn' : ''), text:state }),
-          lead.disposition_note && el('small', { text:lead.disposition_note }))),
+          lead.mail_round && el('small', { text:lead.mail_round + '차 등기 발송 예정' }),
+          lead.disposition_note && lead.disposition_note !== '[' + lead.mail_round + '차 등기 발송 예정]' && el('small', { text:lead.disposition_note }))),
       el('div', { class:'pld-fact' }, el('b', { text:levyText(lead) }), el('small', { text:jobText(lead) + (lead.repeat_years ? ` · ${lead.repeat_years}년 이상 공표` : '') })),
       el('div', { class:'pld-size', text:countText(lead) }),
       el('div', { class:'pld-act' },
