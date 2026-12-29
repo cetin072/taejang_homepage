@@ -554,6 +554,19 @@ try {
   await box.locator('[name=quick-contact]').fill('취소');
   await press('수정 취소');
   assert.equal(await box.locator('[name=quick-contact]').inputValue(),'담당자 예시');
+  await box.locator('[name=quick-contact]').fill('내가 입력한 담당자');
+  await db.rpc('erp_sales_parent_save',{p_id:focusId,p_revision:checkContact.prospect.revision,
+    p_data:{name:'ABCDEF영업사',counterpart:'다른 직원의 수정',memo:'[1차 등기우편 발송 완료]',next_action:'제안 확인',next_action_on:'2028-01-01'}});
+  await press('담당자 저장');
+  await box.getByRole('alert').waitFor();
+  await press('새로 조회');
+  await panel.locator('.ppl-reach').getByText(/다른 직원의 수정/).waitFor();
+  await press('담당자 저장');
+  await box.getByRole('alert').waitFor();
+  assert.equal(await box.locator('[name=quick-contact]').inputValue(),'내가 입력한 담당자');
+  assert.equal((await detail(focusId)).prospect.counterpart,'다른 직원의 수정');
+  await press('수정 취소');
+  assert.equal(await box.locator('[name=quick-contact]').inputValue(),'다른 직원의 수정');
   const lateId = await save('기한 경과사',{next_action:'제안서 확인',next_action_on:'2025-01-01'});
   await save('오늘 재검토사',{status:'hold',status_note:'재검토',next_action_on:day,next_action:'고용 인원 확인'});
   await save('제외 종료사',{status:'closed',status_note:'종료',next_action_on:day});

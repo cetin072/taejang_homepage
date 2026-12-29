@@ -236,6 +236,7 @@ export function recordBox(item, draft, { cold, saved, next, memoOnly, review }, 
   const contactActions = el('div', { class:'ppl-actions', hidden:!draft.edited }, contactSave,
     button('수정 취소', () => { contact.value = item.counterpart || ''; editContact(); contact.focus(); }, { class:'ppl-log' }));
   function editContact() {
+    if (!draft.edited) draft.contactBase = item.counterpart || '';
     draft.counterpart = contact.value;
     draft.edited = contact.value !== (item.counterpart || '');
     contactActions.hidden = !draft.edited;

@@ -895,14 +895,24 @@ function quickBox(item) {
     const next = nextCompany(item,true);
     return el('div', { class:'ppl-now' }, next && button('다음 회사 →', () => repaint(next.id), { class:'ppl-log' }));
   }
+  // A late detail response may have replaced the list revision while the
+  // user was typing. Do not pair an old contact with that newer revision.
+  function checkedContact(value) {
+    const latest = currentRow(item).counterpart || '';
+    if (!draft.edited) return latest;
+    if (latest !== (draft.contactBase ?? item.counterpart ?? '') && latest !== value)
+      throw new Error('ERP_REVISION_CONFLICT');
+    return value;
+  }
   const box = recordBox(item, draft, { cold, saved, memoOnly, review:filter === 'work' && (item.status === 'hold' || cold && !item.phone), next:saved ? nextCompany(item, draft.cold) : memoOnly && nextCompany(item, true) }, { el, button, select, noteStages:noteStageOptions(), noteStage:defaultNoteStage(item), today:data.today, shiftDate, errorText,
     reload:() => void refresh(), again:() => { stayed = null; draft.savedId = null; repaint(item.id); }, go:next => { stayed = null; repaint(next.id); },
-    save:(row, id, values) => quickRpc('erp_sales_parent_quick_record', { p_id:id, p_prospect_id:row.id, p_revision:currentRow(row).revision, p_data:values }, () => {
+    save:(row, id, values) => quickRpc('erp_sales_parent_quick_record', { p_id:id, p_prospect_id:row.id, p_revision:currentRow(row).revision,
+      p_data:cold ? { ...values, counterpart:checkedContact(values.counterpart) } : values }, () => {
       quickDrafts.set(row.id, { note:'', counterpart:'', method:draft.method, savedId:id, cold, sent:values });
       stayed = row.id;
       repaint(row.id);
     }),
-    saveContact:counterpart => saveContact(item, { counterpart }),
+    saveContact:counterpart => saveContact(item, { counterpart:checkedContact(counterpart) }),
     memo:'work_group' in item && ((row, id, note, stage) => quickRpc('erp_sales_parent_memo_save', { p_id:id, p_prospect_id:row.id, p_revision:currentRow(row).revision, p_note:note, p_stage:stage }, () => {
       Object.assign(draft, { note:'', memoRequest:null, memoStage:undefined });
       repaint(row.id);
@@ -2191,7 +2201,7 @@ function openGroupChange(item) {
   group.addEventListener('change', sync);
   sync();
   openDialog(item.name + ' · 분류 변경', form('분류 저장', [
-    el('p', { class:'ppl-hint is-wide', text:'현재 분류: ' + labels[current] }),
+    el('p', { class:'ppl-hint is-wide', text:'현재 분류 ' + labels[current] + (initial === 'auto' ? ' · 자동 분류 적용 중' : '') }),
     field('이동할 분류', group, true), reasonField, recheckField,
     el('p', { class:'ppl-hint is-wide', text:'기존 통화·메모·진행 단계와 다음 일정은 유지합니다. 전화 중단이나 재전화 일정은 후속 조치에서 별도로 관리하세요.' })
   ], async values => {
