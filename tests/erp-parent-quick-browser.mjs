@@ -144,8 +144,8 @@ try {
   await page.waitForFunction(()=>document.querySelector('[name=quick-note]').value==='');
   await memo.fill('입력 중');
   await press('되돌리기');
-  assert.equal(await memo.inputValue(),'두고 간 메모\n두 번째 추가\n입력 중');
   await box.getByRole('button', { name:'전화 완료', exact:true }).waitFor();
+  assert.equal(await memo.inputValue(),'두고 간 메모\n두 번째 추가\n입력 중');
   assert.equal((await detail(cold[2])).activities.length, 0);
   await panel.getByText('아직 접촉 안 함').waitFor();
   // 다시 전화는 날짜를 골라야 저장된다. 그 안내와 날짜 버튼이 화면 안에 보인다.
