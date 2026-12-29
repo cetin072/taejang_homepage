@@ -604,6 +604,42 @@ try {
   await box.locator('.ppl-saved').waitFor();
   assert.ok(!(await names()).includes('첫 연락사'));
   console.log('ok - 오늘의 영업 우선순위·중복 방지·필터·메모·모바일 복귀·통화 처리');
+  // Large lists keep all candidates searchable before their rows are mounted.
+  const large = await context.newPage();
+  const ledger = await db.rpc('erp_sales_parent_list');
+  const sample = ledger.items.find(i => i.id === active);
+  const many = Array.from({length:120},(_,i)=>({...sample,id:uuid(),name:'목록회사'+String(i).padStart(3,'0')}));
+  await large.route('**/fixture-rpc', async route => {
+    const {name,params} = route.request().postDataJSON();
+    if (name === 'erp_sales_parent_list') return route.fulfill({json:{...ledger,items:many}});
+    if (name === 'erp_sales_parent_detail') return route.fulfill({json:{...await detail(active),prospect:many.find(i=>i.id===params.p_id)}});
+    return route.continue();
+  });
+  for (const width of [1366,390]) {
+    await large.setViewportSize({width,height:820});
+    await large.goto(url);
+    const rows = large.locator('.ppl-item');
+    await rows.first().waitFor();
+    assert.ok(await rows.count() < 120);
+    assert.equal(await large.locator('[data-group=all] b').textContent(),'120');
+    const query = large.locator('input[name=search]');
+    await query.fill('목록회사119');
+    assert.deepEqual(await large.locator('.ppl-pick b').allTextContents(),['목록회사119']);
+    await large.goto(url);
+    await rows.first().waitFor();
+    for(let n=0;n<4 && await rows.count()<120;n++){
+      const count=await rows.count();
+      await large.getByRole('button',{name:/회사 더 보기/}).scrollIntoViewIfNeeded();
+      await rows.nth(count).waitFor({state:'attached',timeout:3000});
+    }
+    assert.equal(new Set(await large.locator('.ppl-pick b').allTextContents()).size,120);
+    await rows.last().locator('.ppl-pick').click();
+    await large.locator('.ppl-panel h3').waitFor();
+    if(width===390) await large.locator('.ppl-return').click();
+    assert.equal(await rows.last().locator('.ppl-pick').getAttribute('aria-pressed'),'true');
+  }
+  await large.close();
+  console.log('ok - 120개사 전체 검색·연속 스크롤·마지막 회사 선택');
   const reader = await context.newPage();
   await reader.route('**/fixture-rpc', async route => {
     const response = await route.fetch();

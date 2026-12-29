@@ -255,11 +255,16 @@ function loadStyle() {
 
 async function rpc(name, params) { return window.TaejangApp.rpc(name, params); }
 
-let pendingPanel;
+let pendingPanel, pendingRows;
+function stopObservers() {
+  pendingPanel?.disconnect();
+  pendingRows?.disconnect();
+  pendingPanel = pendingRows = null;
+}
 export async function mountParentPipeline(container) {
   loadStyle();
   root = el('section', { class:'dashboard-section ppl', 'aria-label':'모회사 유치 현황' });
-  pendingPanel?.disconnect();
+  stopObservers();
   const drafts = materialDrafts = new Map();
   const notes = quickDrafts = new Map();
   const numbers = phoneDrafts = new Map();
@@ -268,7 +273,7 @@ export async function mountParentPipeline(container) {
   const observer = new MutationObserver(() => {
     if (mountedRoot.isConnected) return;
     observer.disconnect();
-    if (mountedRoot === root) pendingPanel?.disconnect();
+    if (mountedRoot === root) stopObservers();
     drafts.clear();
     notes.clear();
     numbers.clear();
@@ -462,6 +467,7 @@ async function showView(key) {
 }
 
 function renderLeads() {
+  stopObservers();
   const body = el('div', { class:'pld' });
   root.style.minHeight = '';
   root.replaceChildren(body);
@@ -516,7 +522,7 @@ async function showEstimate(item) {
 }
 
 function renderResults(keep = false, searching = false) {
-  pendingPanel?.disconnect();
+  stopObservers();
   const conditions = { ...criteria, due:'' };
   // 고용을 채웠다고 확인한 후보는 부담금 기록이 있어도 우선순위에 넣지 않는다.
   const graded = i => { const grade = gradeOf(i); return criteria.grade === 'none' ? !(grade < 4) && i.employment_status !== 'fulfilled' : criteria.grade === 'levy' ? grade < 4 : String(grade) === criteria.grade; };
@@ -708,15 +714,43 @@ function renderWorkspace(items, keep, searching) {
       panel.scrollIntoView({ block:'start' });
     } else if (pointed) panel.querySelector('.ppl-now textarea')?.focus({ preventScroll:true });
   }
-  if (daily) board.append(el('div', { class:'ppl-line ppl-labels ppl-work', 'aria-hidden':'true' },
-    ...['회사명','우선순위','할 일'].map(text => el('span', { text }))),
-    ...list.map(item => todayRow(item,tasks.get(item.id),pointed => choose(item,true,pointed))));
-  else if (callList) board.append(el('div', { class:'ppl-line ppl-labels ppl-callrow', 'aria-hidden':'true' },
-    ...['회사명','전화번호','통화 결과','다음 일정'].map(text => el('span', { text }))),
-    ...list.map(item => callRow(item, pointed => choose(item,true,pointed))));
-  else board.append(el('div', { class:'ppl-line ppl-labels', 'aria-hidden':'true' },
-    ...['회사명', ...stages().map(s => s.label), '다음 일정'].map(text => el('span', { text }))),
-    ...list.map(item => workspaceRow(item, pointed => choose(item,true,pointed), stage => { choose(item,false); openStage(item,stage); })));
+  const headings = daily ? ['회사명','우선순위','할 일'] : callList
+    ? ['회사명','전화번호','통화 결과','다음 일정'] : ['회사명', ...stages().map(s => s.label), '다음 일정'];
+  const layout = daily ? ' ppl-work' : callList ? ' ppl-callrow' : '';
+  board.append(el('div', { class:'ppl-line ppl-labels' + layout, 'aria-hidden':'true' },
+    ...headings.map(text => el('span', { text }))));
+  function makeRow(item) {
+    const pick = pointed => choose(item,true,pointed);
+    if (daily) return todayRow(item,tasks.get(item.id),pick);
+    if (callList) return callRow(item,pick);
+    return workspaceRow(item,pick,stage => { choose(item,false); openStage(item,stage); });
+  }
+  // Filter, rank and count the entire ledger. Only defer the offscreen DOM.
+  // Include the prior selection so saving and returning preserve its position.
+  const batch = 32;
+  let rendered = 0;
+  const moreRows = button('회사 더 보기', () => appendRows(true), { class:'ppl-log' });
+  function appendRows(focus = false) {
+    const end = rendered ? rendered + batch : Math.max(batch, list.findIndex(i => i.id === selectedId) + 12);
+    const rows = list.slice(rendered, end).map(makeRow);
+    rendered += rows.length;
+    board.append(...rows);
+    if (rendered < list.length) {
+      moreRows.textContent = '회사 더 보기 · ' + rendered + ' / ' + list.length;
+      board.append(moreRows);
+    } else {
+      pendingRows?.disconnect();
+      moreRows.remove();
+    }
+    if (focus) rows[0]?.querySelector('.ppl-pick')?.focus();
+  }
+  appendRows();
+  if (rendered < list.length && 'IntersectionObserver' in window) {
+    pendingRows = new IntersectionObserver(entries => {
+      if (moreRows.isConnected && entries.at(-1).isIntersecting) appendRows(document.activeElement === moreRows);
+    }, { rootMargin:'400px' });
+    pendingRows.observe(moreRows);
+  }
   const summary = el('details', { class:'ppl-help' },
     el('summary', { text:`회사 ${sum.companies}곳 · 접촉 ${sum.contacts}회 · 접촉 상대 ${sum.people}건 · 사용법` }),
     el('p', { text:'접촉 상대는 회사별 이름·창구 기준입니다. 표의 동그라미나 회사 창의 진행 단계를 누르면 단계를 바로 바꾸고, 다음 할 일에서 일정을 변경할 수 있습니다.' }),
