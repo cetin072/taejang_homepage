@@ -645,10 +645,18 @@ try {
   const ledger = await db.rpc('erp_sales_parent_list');
   const sample = ledger.items.find(i => i.id === active);
   const many = Array.from({length:120},(_,i)=>({...sample,id:uuid(),name:'목록회사'+String(i).padStart(3,'0')}));
+  const seed = await detail(active);
+  let detailRequests = 0;
+  const longHistory = Array.from({length:73},(_,i)=>({...seed.activities[0],id:uuid(),note:'누적 검증 '+i,
+    occurred_at:new Date(Date.now()-i*3600000).toISOString()}));
   await large.route('**/fixture-rpc', async route => {
     const {name,params} = route.request().postDataJSON();
     if (name === 'erp_sales_parent_list') return route.fulfill({json:{...ledger,items:many}});
-    if (name === 'erp_sales_parent_detail') return route.fulfill({json:{...await detail(active),prospect:many.find(i=>i.id===params.p_id)}});
+    if (name === 'erp_sales_parent_detail') {
+      detailRequests++;
+      const prospect = many.find(i=>i.id===params.p_id);
+      return route.fulfill({json:{...seed,prospect,activities:prospect===many.at(-1)?longHistory:seed.activities}});
+    }
     return route.continue();
   });
   for (const width of [1366,390]) {
@@ -671,10 +679,31 @@ try {
     assert.equal(new Set(await large.locator('.ppl-pick b').allTextContents()).size,120);
     await rows.last().locator('.ppl-pick').click();
     await large.locator('.ppl-panel h3').waitFor();
+    const history = large.locator('.ppl-memo-history');
+    await history.getByText('업무 메모 73건',{exact:true}).waitFor();
+    const loaded = detailRequests;
+    assert.equal(await history.locator('.ppl-recent').count(),24);
+    assert.equal(await large.locator('.ppl-event').count(),0);
+    await history.locator('.ppl-memo-list').evaluate(n=>{n.scrollTop=n.scrollHeight;});
+    await history.locator('.ppl-recent').nth(47).waitFor({state:'attached'});
+    const more = history.getByRole('button',{name:/이전 메모 더 보기/});
+    await more.focus();
+    await more.press('Enter');
+    await history.locator('.ppl-recent').nth(71).waitFor({state:'attached'});
+    if (await more.count()) await more.press('Enter');
+    const texts = await history.locator('.ppl-recent').allTextContents();
+    assert.deepEqual(texts.map(t=>Number(t.split('누적 검증 ').at(-1))),longHistory.map((_,i)=>i));
+    await history.getByText('이력 자세히 보기').click();
+    const timeline = large.locator('.ppl-timeline .ppl-event');
+    await timeline.first().waitFor();
+    assert.equal(await timeline.count(),73);
+    assert.equal(detailRequests,loaded);
+    await server.noOverflow(large,'긴 메모 '+width);
     if(width===390) await large.locator('.ppl-return').click();
     assert.equal(await rows.last().locator('.ppl-pick').getAttribute('aria-pressed'),'true');
   }
   await large.close();
+  if (process.env.PARENT_BENCHMARK === '1') await measureParentPerformance(ledger,seed);
   console.log('ok - 120개사 전체 검색·연속 스크롤·마지막 회사 선택');
   const reader = await context.newPage();
   await reader.route('**/fixture-rpc', async route => {
@@ -694,3 +723,63 @@ try {
   assert.deepEqual(errors, []);
   console.log('parent quick browser checks passed; screenshots in ' + shots);
 } finally { await browser.close(); server.close(); await db.close(); }
+
+// Opt in locally so CI verifies functionality without enforcing machine-dependent timings.
+async function measureParentPerformance(ledger,detail) {
+  for (const [companies,records] of [[120,5],[120,500],[500,5],[500,500]]) {
+    const items = Array.from({length:companies},(_,i)=>({...detail.prospect,id:uuid(),name:'영업사'+String(i).padStart(3,'0')}));
+    const activities = Array.from({length:records},(_,i)=>({...detail.activities[0],id:uuid(),
+      occurred_at:new Date(Date.now()-i*3600000).toISOString(),note:'자료 요청 및 회신 내용 '+i}));
+    const calls = {list:0,detail:0};
+    const server = await startParentServer({as:db.as,rpc:async (name,p,opt)=>{
+      if (name==='erp_sales_parent_list') { calls.list++; return {...ledger,items}; }
+      if (name==='erp_sales_parent_detail') {
+        calls.detail++;
+        return {...detail,activities,prospect:items.find(i=>i.id===p.p_id)};
+      }
+      return db.rpc(name,p,opt);
+    }});
+    const page = await browser.newPage({viewport:{width:1366,height:820}});
+    try {
+      const samples = [];
+      for (let i=0;i<6;i++) {
+        calls.list = calls.detail = 0;
+        await page.goto(server.base+'?view=crm.parent_pipeline');
+        const times = await page.evaluate(async()=>{
+          const frame = () => new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+          const ready = async()=>{
+            const limit = performance.now()+10000;
+            while (!document.querySelector('.ppl-panel .ppl-switch')) {
+              if (performance.now()>limit) throw Error('detail timeout');
+              await new Promise(r=>requestAnimationFrame(r));
+            }
+            await frame();
+            return performance.now();
+          };
+          const entry = await ready();
+          const rows = document.querySelectorAll('.ppl-pick');
+          rows[rows[0].getAttribute('aria-pressed')==='true' ? 1 : 0].click();
+          const switched = await ready();
+          const mounted = document.querySelectorAll('.ppl-recent').length;
+          const edit = (el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));};
+          const memo = document.querySelector('[name=quick-note]');
+          edit(memo,'검토 중');
+          await frame();
+          const typed = performance.now();
+          const query = document.querySelector('input[name=search]');
+          edit(query,'영업');
+          await frame();
+          const searched = performance.now();
+          return [entry,switched-entry,typed-switched,searched-typed,mounted].map(Math.round);
+        });
+        await page.waitForTimeout(300);
+        assert.equal(calls.list,1);
+        assert.equal(calls.detail,3);
+        assert.deepEqual(await page.evaluate(()=>window.fixtureErrors),[]);
+        if (i) samples.push(times);
+      }
+      const medians = samples[0].map((_,j)=>samples.map(row=>row[j]).sort((a,b)=>a-b)[2]);
+      console.log({companies,records,medians,calls});
+    } finally { await page.close();server.close(); }
+  }
+}
