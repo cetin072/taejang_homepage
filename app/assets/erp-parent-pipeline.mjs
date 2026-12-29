@@ -727,7 +727,9 @@ function renderWorkspace(items, keep, searching) {
   }
   // Filter, rank and count the entire ledger. Only defer the offscreen DOM.
   // Include the prior selection so saving and returning preserve its position.
-  const batch = 32;
+  // Keep the previous server’s complete stage grid. Progressive loading is
+  // for the current sales workspace and lists with at least two batches.
+  const batch = quickOn() && list.length >= 64 ? 32 : list.length;
   let rendered = 0;
   const moreRows = button('회사 더 보기', () => appendRows(true), { class:'ppl-log' });
   function appendRows(focus = false) {
