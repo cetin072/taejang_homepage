@@ -38,7 +38,11 @@ try {
   const line = name => page.locator('.ppl-item').filter({ has:page.getByRole('button', { name, exact:true }) });
   const names = () => page.locator('.ppl-pick b').allTextContents();
   const choose = async name => { await line(name).locator('.ppl-pick').click(); await heading(name); };
-  const inView = async (locator, height = 700) => assert.ok(await locator.evaluate(node => node.getBoundingClientRect().bottom) <= height, await locator.textContent());
+  const inView = async (locator, height = 700) => {
+    const bottom=await locator.evaluate(node=>node.getBoundingClientRect().bottom);
+    if (bottom>height) await page.screenshot({path:path.join(shots,'out-of-view.png')});
+    assert.ok(bottom<=height, (await locator.textContent()) + ' bottom=' + bottom + ' height=' + height);
+  };
   await page.goto(url);
   await page.locator('.ppl-table').waitFor();
 
@@ -85,7 +89,7 @@ try {
   // 실패해도 메모가 남고, 응답만 놓친 저장은 한 번만 남는다.
   let mode = 'fail';
   await page.route('**/fixture-rpc', async route => {
-    if (!mode || !/quick_/.test(route.request().postDataJSON().name)) return route.continue();
+    if (!mode || !/quick_|memo_save/.test(route.request().postDataJSON().name)) return route.continue();
     if (mode === 'lost') await route.fetch();
     mode = '';
     await route.fulfill({ status:503, json:{ message:'synthetic failure' } });
@@ -360,7 +364,7 @@ try {
   await memo.fill(longNote);
   await press('전화 완료');
   await box.getByText(/✓ 전화 완료 저장됨/).waitFor();
-  const recent = panel.locator('.ppl-recent p');
+  const recent = panel.locator('.ppl-recent p').first();
   await recent.getByText(/마지막 문장까지 확인/).waitFor();
   assert.ok(await recent.evaluate(p => p.scrollHeight <= p.clientHeight + 1 && parseFloat(getComputedStyle(p).fontSize) >= 16));
   await page.screenshot({path:path.join(shots,'follow-memo.png')});
@@ -397,6 +401,88 @@ try {
   console.log('ok - 최근 메모 전문, 재전화 예약, 중단과 재개, 활동 이력 보존');
 
 
+  // 번호만 조사·수정한 사례: 전화 완료를 누르지 않고 메모를 저장한다.
+  const profile = await save('누적 메모 검수사',{ phone:'055-000-1100', memo:'[1차 등기우편 발송 완료]', status:'hold',
+    status_note:'고용 충족 확인', employment_status:'fulfilled', next_action:'고용 충족 여부 재확인', next_action_on:'2027-06-28' });
+  const original = (await detail(profile)).prospect;
+  await db.rpc('erp_sales_parent_record_activity', { p_id:uuid(), p_prospect_id:profile, p_data:{
+    kind:'handoff',channel:'other',salesperson:'가상 이전 담당자',note:'경비실 번호이므로 번호 확인 필요',
+    occurred_at:new Date(Date.now()-60000).toISOString(),expected_revision:original.revision } });
+  await page.setViewportSize({width:1258,height:800});
+  await page.goto(url);
+  await page.locator('[data-group=paused]').click();
+  await choose('누적 메모 검수사');
+  const feed = panel.getByRole('region', {name:'누적 업무 메모'});
+  await feed.getByText(/경비실 번호이므로 번호 확인 필요/).waitFor();
+  await panel.locator('.ppl-reach details > summary').click();
+  await panel.getByLabel('대표 전화번호').fill('055-000-2200');
+  await press('번호 고치기',panel);
+  await page.locator('.ppl-toast').filter({hasText:'전화번호를 저장했습니다'}).waitFor();
+  const snapshot = (await detail(profile)).prospect;
+  await memo.fill('새 대표번호 확인 후 수정함');
+  mode='lost';
+  await press('메모 저장');
+  await box.getByRole('alert').waitFor();
+  assert.equal(await memo.inputValue(), '새 대표번호 확인 후 수정함');
+  await press('메모 저장');
+  await feed.getByText(/새 대표번호 확인 후 수정함/).waitFor();
+  await feed.getByText(/가상 이전 담당자.*경비실 번호이므로 번호 확인 필요/).waitFor();
+  assert.equal((await detail(profile)).activities.length,2);
+  assert.deepEqual((await detail(profile)).prospect.calls,snapshot.calls);
+  assert.deepEqual((await detail(profile)).prospect.stages,snapshot.stages);
+  assert.equal((await detail(profile)).prospect.next_action,snapshot.next_action);
+  assert.equal(await memo.inputValue(),'');
+  await page.screenshot({path:path.join(shots,'memo-history-1258.png')});
+  // 보류 상태에서 직접 분류를 바꾸며 기존 일정과 두 사람 메모를 유지한다.
+  await press('분류 변경',panel);
+  const groupDialog = page.locator('dialog.ppl-dialog');
+  await groupDialog.getByLabel('이동할 분류').selectOption('mail');
+  assert.ok(await groupDialog.getByRole('checkbox').isVisible());
+  await groupDialog.getByRole('checkbox').check();
+  await press('분류 저장',groupDialog);
+  await groupDialog.waitFor({state:'detached'});
+  await page.locator('[data-group=mail][aria-pressed=true]').waitFor();
+  await heading('누적 메모 검수사');
+  await feed.getByText(/새 대표번호 확인 후 수정함/).waitFor();
+  assert.deepEqual((await detail(profile)).prospect.next_action_on,snapshot.next_action_on);
+  await press('분류 변경',panel);
+  await groupDialog.getByLabel('이동할 분류').selectOption('active');
+  await press('분류 저장',groupDialog);
+  await groupDialog.waitFor({state:'detached'});
+  await page.locator('[data-group=active][aria-pressed=true]').waitFor();
+  await heading('누적 메모 검수사');
+  // Record a negotiation-specific exchange without editing the stage evidence.
+  await panel.locator('[data-step=review]').click();
+  await press('이 단계 피드백 기록',groupDialog);
+  await groupDialog.waitFor({state:'detached'});
+  assert.equal(await box.getByLabel('메모 관련 단계').inputValue(),'review');
+  const beforeStageMemo=await detail(profile);
+  await memo.fill('메일 재발송 후 담당자 수신 확인');
+  await press('메모 저장');
+  await feed.getByText(/제안·협의.*메일 재발송 후 담당자 수신 확인/).waitFor();
+  const afterStageMemo=await detail(profile);
+  assert.equal(afterStageMemo.activities[0].stage,'review');
+  assert.deepEqual(afterStageMemo.prospect.stages,beforeStageMemo.prospect.stages);
+  assert.deepEqual(afterStageMemo.prospect.calls,beforeStageMemo.prospect.calls);
+  assert.deepEqual(afterStageMemo.activities.slice(1),beforeStageMemo.activities);
+  await press('분류 변경',panel);
+  await groupDialog.getByLabel('이동할 분류').selectOption('closed');
+  await groupDialog.getByLabel('보류·종료 사유').fill('가상 종료 사유');
+  await press('분류 저장',groupDialog);
+  await groupDialog.waitFor({state:'detached'});
+  await page.locator('[data-group=paused][aria-pressed=true]').waitFor();
+  await heading('누적 메모 검수사');
+  assert.equal((await detail(profile)).prospect.status,'closed');
+  await page.setViewportSize({width:390,height:844});
+  await choose('누적 메모 검수사');
+  await feed.getByText(/경비실 번호이므로 번호 확인 필요/).waitFor();
+  await server.noOverflow(page,'memo history mobile');
+  await press('분류 변경',panel);
+  await server.noOverflow(page,'group editor mobile');
+  await page.screenshot({path:path.join(shots,'group-mobile.png')});
+  await press('닫기',groupDialog);
+  console.log('ok - 누적 메모 독립 저장·실패 재시도·기존 담당자 표시·통화 횟수 보존·분류 직접 이동');
+
   const reader = await context.newPage();
   await reader.route('**/fixture-rpc', async route => {
     const response = await route.fetch();
@@ -409,6 +495,7 @@ try {
   await reader.locator('.ppl-reach').waitFor();
   assert.equal(await reader.locator('.ppl-now').count(), 0);
   assert.equal(await reader.locator('.ppl-phone-form').count(), 0);
+  assert.equal(await reader.getByRole('button',{name:'분류 변경',exact:true}).count(),0);
   console.log('ok - 충돌 안내, 좁은 화면, 번호 넣기, 조회 전용');
   assert.deepEqual(errors, []);
   console.log('parent quick browser checks passed; screenshots in ' + shots);

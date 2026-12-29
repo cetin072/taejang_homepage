@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261229-parent-memo-group', date:'2026-12-29', title:'업무 메모 누적과 회사 분류 변경', roles:['operations_manager'],
+    summary:'회사 첫 화면에서 이전 담당자의 메모를 함께 보고, 제안·협의 등 관련 단계를 골라 전화 결과나 단계 변경 없이 메모만 저장할 수 있습니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'분류 변경에서 전화 돌리기·협의 진행·보류·종료 또는 자동 분류를 선택하세요. 기존 통화 기록과 다음 일정은 유지됩니다.'
+  },
+  {
     key:'20261228-payroll-close', date:'2026-12-28', title:'저장 초안에서 바로 회신 대조', roles:['operations_manager'],
     summary:'세무사 회신을 대조하고 근태를 확인한 뒤 확정하면 계좌표로 농협 이체 파일을 만들고 명세서를 받을 수 있습니다.',
     menu:'payroll.manage', menuLabel:'급여 관리', action:'은행에서 별도로 이체하세요. 명세서 교부에서 운영팀장 교부 요청문을 복사해 전달하세요.'

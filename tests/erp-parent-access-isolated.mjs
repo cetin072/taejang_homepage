@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { randomUUID as uuid } from 'node:crypto';
 import { createCompensationDatabase, OPS, LEAD, WORKER, EXTERNAL } from './helpers/erp-parent-compensation-db.mjs';
-import { ACCESS_MIGRATION, QUICK_MIGRATION, TOPIC_MIGRATION } from './helpers/erp-parent-pipeline-db.mjs';
+import { ACCESS_MIGRATION, QUICK_MIGRATION, TOPIC_MIGRATION, MEMO_GROUP_MIGRATION } from './helpers/erp-parent-pipeline-db.mjs';
 
 const db = await createCompensationDatabase({ topics:false });
 const lead = { actor:LEAD };
@@ -165,9 +165,61 @@ try {
   assert.equal((await db.query('select count(*)::int n from private.erp_parent_activities where recorded_by=$1', [LEAD]))[0].n, 2);
   console.log('ok - 기록까지: 활동·협의·단계·회사 정보·자료 저장, 거래처 연결과 영업비 대상자는 보존');
 
+  // 독립 메모·수동 분류: 운영 담당자, 기록 권한, 보기 전용, 익명 경계를 확인한다.
+  await db.raw(readFileSync(MEMO_GROUP_MIGRATION, 'utf8'));
+  const memoId = uuid();
+  const memoCompany = uuid();
+  await save(memoCompany, 0, { name:'가상 재개사', status:'hold', status_note:'고용 충족 확인',
+    employment_status:'fulfilled', phone:'055-000-1111', next_action:'고용 충족 여부 재확인', next_action_on:'2027-06-28' });
+  const mcDetail = () => detail(memoCompany);
+  const beforeMemo = await mcDetail();
+  const memoParams = { p_id:memoId, p_prospect_id:memoCompany, p_revision:beforeMemo.prospect.revision, p_note:'경비실 번호 수정', p_stage:'review' };
+  const memoSave = (params, options) => db.rpc('erp_sales_parent_memo_save', params, options);
+  const groupSave = (params, options) => db.rpc('erp_sales_parent_set_group', params, options);
+  await memoSave(memoParams, lead);
+  await memoSave(memoParams, lead);
+  await rejects(memoSave(memoParams), 'ERP_REQUEST_REUSE');
+  await rejects(memoSave({ ...memoParams, p_note:'다른 내용' }, lead), 'ERP_REQUEST_REUSE');
+  const noteState = await mcDetail();
+  assert.equal(noteState.activities.length, 1);
+  assert.equal(noteState.activities[0].note, '[메모] 경비실 번호 수정');
+  assert.equal(noteState.activities[0].salesperson, name);
+  assert.equal(noteState.activities[0].call_result, '');
+  assert.equal(noteState.activities[0].stage, 'review');
+  await rejects(memoSave({ ...memoParams, p_stage:'contract' }, lead), 'ERP_REQUEST_REUSE');
+  await rejects(memoSave({ ...memoParams, p_id:uuid(), p_stage:'invalid' }, lead), 'ERP_INVALID_INPUT');
+  for (const key of ['calls','contact_count','engaged_count','stages','counterpart','status','next_action','next_action_on','employment_status','phone','memo'])
+    assert.deepEqual(noteState.prospect[key], beforeMemo.prospect[key], key);
+  const groupParams = { p_id:memoCompany, p_revision:noteState.prospect.revision, p_group:'mail', p_reason:'', p_recheck:false };
+  await rejects(groupSave(groupParams, lead), 'ERP_PARENT_RECHECK_REQUIRED');
+  await denied(groupSave(groupParams, { actor:WORKER }));
+  await denied(memoSave({ ...memoParams, p_id:uuid() }, { actor:WORKER }));
+  await rejects(memoSave({ ...memoParams, p_id:uuid() }, { actor:LEAD, role:'anon' }), 'permission denied');
+  await rejects(groupSave(groupParams, { actor:LEAD, role:'anon' }), 'permission denied');
+  await db.rpc('erp_sales_parent_set_access',{ p_profile_id:WORKER, p_level:'view', p_expected:null });
+  await denied(groupSave(groupParams, { actor:WORKER }));
+  await denied(memoSave({ ...memoParams, p_id:uuid() }, { actor:WORKER }));
+  await db.rpc('erp_sales_parent_set_access',{ p_profile_id:WORKER, p_level:null, p_expected:(await grantOf(WORKER)).id });
+  const reopened = await groupSave({ ...groupParams, p_recheck:true }, lead);
+  assert.equal(reopened.work_group, 'mail');
+  assert.equal(reopened.status, 'active');
+  assert.equal(reopened.employment_status, 'unknown');
+  assert.equal(reopened.status_note, '고용 충족 확인');
+  assert.deepEqual((await mcDetail()).activities, noteState.activities);
+  for (const key of ['calls','contact_count','engaged_count','stages','counterpart','next_action','next_action_on','phone','memo'])
+    assert.deepEqual(reopened[key], beforeMemo.prospect[key], key);
+  await rejects(groupSave({ ...groupParams, p_recheck:true }, lead), 'ERP_REVISION_CONFLICT');
+  const negotiating = await groupSave({ ...groupParams, p_revision:reopened.revision, p_group:'active' }, lead);
+  assert.equal(negotiating.work_group,'active');
+  await rejects(groupSave({ ...groupParams, p_revision:negotiating.revision, p_group:'closed' }, lead), 'ERP_PARENT_REASON_REQUIRED');
+  const closed = await groupSave({ ...groupParams, p_revision:negotiating.revision, p_group:'closed', p_reason:'다음 분기 재검토' }, lead);
+  assert.equal(closed.status,'closed');
+  assert.deepEqual((await mcDetail()).activities,noteState.activities);
+  console.log('ok - 독립 메모: 작성자·재시도·권한·원문·카운트 보존 / 분류: 충족 확인 재개·단계·일정·권한 보존');
+
   // 이 화면의 RPC 말고는 매출·보상·서류·영업자·지정 기능이 하나도 열리지 않는다.
   const open = new Set(['list','detail','agents','materials','save','save_stage','record_activity','save_topic','link_activity','save_materials',
-    'quick_record','quick_note','quick_undo']
+    'quick_record','quick_note','quick_undo','memo_save','set_group']
     .map(name => 'erp_sales_parent_' + name));
   const functions = await db.query(`select p.proname name, p.pronargs n, p.proargtypes::oid[]::regtype[]::text[] types from pg_proc p
     where p.pronamespace='public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute')
@@ -209,9 +261,9 @@ try {
   await denied(record(id, lead));
   await quickDenied();
   assert.deepEqual((await menu(LEAD)).decisions, []);
-  assert.deepEqual(await db.query('select level, revoked_at is not null ended from private.erp_parent_access order by granted_at'),
+  assert.deepEqual(await db.query('select level, revoked_at is not null ended from private.erp_parent_access where profile_id=$1 order by granted_at', [LEAD]),
     [{ level:'view', ended:true }, { level:'record', ended:true }]);
-  assert.deepEqual((await db.query("select action, after_data->>'level' level, actor_id from public.erp_sales_history where entity_kind='parent_access' order by id"))
+  assert.deepEqual((await db.query("select action, after_data->>'level' level, actor_id from public.erp_sales_history where entity_kind='parent_access' and entity_id in (select id from private.erp_parent_access where profile_id=$1) order by id", [LEAD]))
     .map(h => [h.action, h.level, h.actor_id]), [['grant','view',OPS],['change','record',OPS],['revoke',null,OPS]]);
   console.log('ok - 해제 즉시 차단, 지정·변경·해제 이력 보존');
 } finally { await db.close(); }

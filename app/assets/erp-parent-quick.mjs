@@ -16,6 +16,10 @@ export const retryScheduled = item => item.status === 'active' && item.employmen
   && item.next_action === '다시 전화' && Boolean(item.next_action_on) && !manualStop(item);
 export const callStopped = item => manualStop(item) || (item.calls?.last?.result === 'refused' && !retryScheduled(item));
 
+// A manual call queue survives past negotiations, but a newly engaged
+// activity returns it to automatic classification. An undo restores the queue.
+export const manualWorkGroup = item => item.work_group === 'active' ? 'active'
+  : item.work_group === 'mail' && Number(item.engaged_count || 0) <= Number(item.work_group_engaged || 0) ? 'mail' : '';
 export const calledToday = item => Object.keys(item.calls?.today || {}).length > 0;
 // 전화만 걸어 봤고 관심이나 다른 실제 접촉이 없는 회사다.
 export const callOnly = item => item.calls?.count > 0 && !item.engaged_count;
@@ -27,7 +31,7 @@ export function needsCall(item, today) {
   const last = item.calls?.last?.result;
   if (last === 'wrong_number' && !(retryScheduled(item) && telNumber(item.phone))) return false;
   if (item.next_action_on) return (!item.next_action || item.next_action === "다시 전화") && item.next_action_on <= today;
-  return last ? last === 'absent' : Boolean(telNumber(item.phone));
+  return last ? last === 'absent' || (manualWorkGroup(item) === 'mail' && Boolean(telNumber(item.phone))) : Boolean(telNumber(item.phone));
 }
 
 export function callRank(item, today) {
@@ -137,15 +141,16 @@ export function contactLine(item, ui) {
 }
 
 // 저장 전에는 결과·방법 버튼을, 저장 뒤에는 다음 회사와 메모 더하기를 보여 준다.
-export function recordBox(item, draft, { cold, saved, next }, ui) {
+export function recordBox(item, draft, { cold, saved, next, memoOnly }, ui) {
   const { el, button } = ui;
   const box = el('section', { class:'ppl-now', 'aria-label':'바로 기록' });
   const alert = el('p', { class:'ppl-error', role:'alert', hidden:true });
   const retry = button('새로 조회', ui.reload, { class:'ppl-log', hidden:true });
   const memo = el('textarea', { name:'quick-note', rows:2, maxlength:490, 'aria-label':'메모',
-    placeholder:saved ? '더 적을 내용이 있으면 이어서 쓰세요' : cold ? '통화하면서 메모하세요 (안 써도 됩니다)' : '무슨 이야기를 했나요?' });
+    placeholder:saved ? '더 적을 내용이 있으면 이어서 쓰세요' : '통화 내용이나 업무 메모를 적으세요' });
   memo.value = draft.note;
-  memo.addEventListener('input', () => { draft.note = memo.value; });
+  memo.addEventListener('input', () => { draft.note = memo.value; if (solo) solo.disabled = !memo.value.trim(); });
+  let solo;
   let busy = false;
   // 응답을 놓친 같은 입력은 같은 요청으로 다시 보내 한 번만 남긴다.
   const requestId = (slot, value) => {
@@ -183,6 +188,21 @@ export function recordBox(item, draft, { cold, saved, next }, ui) {
     return box;
   }
 
+  const stage = ui.memo && ui.select('memo-stage', ui.noteStages, draft.memoStage ?? ui.noteStage);
+  if (stage) {
+    stage.setAttribute('aria-label','메모 관련 단계');
+    stage.addEventListener('change', () => { draft.memoStage = stage.value; });
+  }
+  solo = ui.memo && button('메모 저장', () => {
+    const value = memo.value.trim();
+    if (value) void run(() => ui.memo(item, requestId('memoRequest', [value,stage.value]), value,stage.value), solo);
+  }, { class:'ppl-log ppl-memo-save', disabled:!memo.value.trim() });
+  const editor = solo ? el('div', { class:'ppl-memo-editor' }, memo, el('div', { class:'ppl-memo-actions' },stage,solo)) : memo;
+  if (memoOnly) {
+    box.append(editor, next && button('다음 회사 →', async () => { if (!draft.note.trim() || await run(() => ui.memo(item,requestId('memoRequest',[draft.note.trim(),stage.value]),draft.note.trim(),stage.value))) ui.go(next); }, { class:'ppl-log' }), alert, retry);
+    return box;
+  }
+
   const submit = (values, from) => void run(() => {
     const data = { ...values, note:memo.value.trim(), ...(cold && { counterpart:draft.counterpart.trim() }) };
     return ui.save(item, requestId('request', data), data);
@@ -198,13 +218,13 @@ export function recordBox(item, draft, { cold, saved, next }, ui) {
     methods.append(...Object.entries(METHODS).map(([key, label]) => button(label, () => pick(key), { 'data-method':key })));
     pick(draft.method || 'phone');
     const save = button('저장', () => submit({ result:draft.method }, save), { kind:'button', class:'ppl-main' });
-    box.append(memo, el('div', { class:'ppl-now-row' }, methods, save), hint, alert, retry);
+    box.append(editor, el('div', { class:'ppl-now-row' }, methods, save), hint, alert, retry);
     return box;
   }
 
   const contact = el('input', { name:'quick-contact', maxlength:300, autocomplete:'off', placeholder:'담당자 이름 · 직통번호 (알게 되면)', 'aria-label':'담당자 이름과 직통번호' });
   contact.value = draft.counterpart;
-  contact.addEventListener('input', () => { draft.counterpart = contact.value; draft.edited = true; });
+  contact.addEventListener('input', () => { draft.counterpart = contact.value; draft.edited = contact.value !== (item.counterpart || ''); });
   const on = el('input', { type:'date', name:'quick-on', min:ui.today, 'aria-label':'다시 전화할 날짜' });
   const later = (value, from) => submit({ result:'callback', next_action_on:value }, from);
   const pick = button('이 날', () => { if (on.value && on.reportValidity()) later(on.value, pick); else on.focus(); }, { class:'ppl-log' });
@@ -213,7 +233,7 @@ export function recordBox(item, draft, { cold, saved, next }, ui) {
     ...[['내일',1],['3일 뒤',3],['다음 주',7]].map(([label, days]) =>
       button(label, event => later(ui.shiftDate(ui.today, days), event.currentTarget), { class:'ppl-log' })), on, pick);
   const { talked, ...others } = CALLS;
-  box.append(memo, contact,
+  box.append(editor, contact,
     button(talked, event => submit({ result:'talked' }, event.currentTarget), { kind:'button', class:'ppl-main', 'data-result':'talked' }),
     el('div', { class:'ppl-now-results', role:'group', 'aria-label':'다른 결과' }, ...Object.entries(others).map(([key, label]) =>
       button(label, event => {
