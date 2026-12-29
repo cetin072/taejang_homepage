@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261229-parent-today', date:'2026-12-29', title:'오늘의 영업에서 할 일 확인', roles:['operations_manager'],
+    summary:'기한이 지난 일, 오늘 일정, 우리 차례인 협의, 전화할 회사를 우선순위에 따라 한 곳씩 표시합니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'오늘의 영업에서 회사를 선택해 기록하세요. 보류 검토는 재접촉 여부를 확인하는 내부 업무입니다.'
+  },
+  {
     key:'20261229-parent-followup', date:'2026-12-29', title:'협의·보류 회사의 다음 할 일', roles:['operations_manager'],
     summary:'회사 첫 화면에서 일정이 없으면 바로 등록하고, 날짜가 빠진 할 일에는 날짜를 지정할 수 있습니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'내부 추천일과 실제 약속을 구분해 확인한 후 일정을 저장하세요.'

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { companyGroup, sortItems, attention, activityDefaults, unconfirmedLabel, isComplete, supportsCrm, schedule, matchesCompany, totals, byPerformer, STAGES, stageValue, isFinished, resultText, uniquePeople, replyDay } from '../app/assets/erp-parent-pipeline.mjs';
+import { salesToday, companyGroup, sortItems, attention, activityDefaults, unconfirmedLabel, isComplete, supportsCrm, schedule, matchesCompany, totals, byPerformer, STAGES, stageValue, isFinished, resultText, uniquePeople, replyDay } from '../app/assets/erp-parent-pipeline.mjs';
 import { allAgreed, changeText, recordType, sortTopics, waitingText } from '../app/assets/erp-parent-topics.mjs';
 import { agentCompanies, agentCounts, linkedAgents } from '../app/assets/erp-parent-agents.mjs';
 import { callRows, salesRows } from '../app/assets/erp-parent-leads-xlsx.mjs';
@@ -400,4 +400,18 @@ test('회사의 수동 업무 분류는 단계·통화 이력을 지우지 않�
   assert.equal(companyGroup({...row,work_group:'mail',work_group_engaged:1,status_note:'기존 모회사'}),null);
   assert.equal(companyGroup({...row,work_group:'active',engaged_count:0,stages:{contact:{state:'confirmed'}}}),'active');
   assert.equal(needsCall({...row,work_group:'mail',work_group_engaged:1,employment_status:'fulfilled'},'2026-12-29'),false);
+});
+
+test('오늘의 영업은 회사별 일정, 답변, 전화 순으로 한 가지 이유만 표시한다', () => {
+  const today='2026-12-29';
+  const check = extra => salesToday({ status:'active',phone:'055-000-1111',info_source:'발굴 명단', ...extra },today);
+  assert.equal(check({}).key,'call');
+  assert.equal(check({topics:{ours:2}}).key,'ours');
+  assert.equal(check({next_action_on:today,topics:{ours:1}}).key,'today');
+  assert.equal(check({next_action_on:'2026-12-28',topics:{ours:1}}).key,'late');
+  assert.equal(check({status:'hold',employment_status:'fulfilled',verified_on:'2026-09-30'}).action,'보류 검토 · 내부 재확인');
+  for (const row of [{status:'closed',next_action_on:today},{status:'hold'},{document_company_id:'registered'},
+    {next_action_on:'2026-12-30',topics:{ours:2}},{topics:{waiting:1}},{calls:{today:{talked:1}}},
+    {calls:{last:{result:'wrong_number'}}},{recontact_condition:'[전화 중단]',next_action:'다시 전화',next_action_on:today}])
+    assert.equal(check(row),null);
 });
