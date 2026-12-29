@@ -226,6 +226,17 @@ try {
   await assert.rejects(list({}, { actor:'', role:'anon' }), /permission denied/);
   await assert.rejects(db.as(OPS, 'authenticated', 'select * from private.erp_parent_leads'), /permission denied/);
 
+  // 발송 예정 차수는 지역이나 정리 메모에서 추론하지 않는다.
+  await db.raw(readFileSync('supabase/migrations/20261228073000_erp_parent_registered_mail.sql','utf8'));
+  await db.raw(readFileSync('supabase/migrations/20261229160500_erp_parent_mail_round.sql','utf8'));
+  await db.raw("update private.erp_parent_leads set mail2_target=(name='주식회사 가상경남소'), mail3_target=(name='가상서울')");
+  assert.deepEqual(names(await list({ mail_round:'2', place:'all' })), ['주식회사 가상경남소']);
+  const thirdMail = await list({ search:'등기:3차', region:'near', kind:'company' });
+  assert.deepEqual(names(thirdMail), ['가상서울']);
+  assert.equal(thirdMail.items[0].mail_round, '3');
+  assert.equal((await list({ place:'all', mail_round:'3', region:'near' })).total, 0);
+  await rejects(list({ mail_round:'4' }), 'ERP_INVALID_INPUT');
+  assert.deepEqual(names(await db.rpc('erp_sales_parent_mail_list')), ['주식회사 가상경남소']);
   // 실제 규모에서도 목록이 바로 나온다.
   for (let i = 0; i < 6; i++) await load(Array.from({ length:500 }, (_, n) => ({ name:`가상대량${i}-${n}`, region:'부산', city:'북구', employee_count:80 + n,
     ...(i === 5 && n === 499 ? { address:'부산광역시 북구 가상대로 500' } : {}) })));
