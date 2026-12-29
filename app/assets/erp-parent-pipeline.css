@@ -689,3 +689,21 @@ details.psc-reply p{margin:0 0 12px;padding:10px 12px;border-radius:10px;backgro
 .parent-mail .mail-row strong{font-size:1rem}
 .parent-mail input[type=checkbox]{width:20px;height:20px;flex:none}
 .parent-mail label:has(input:checked){background:#edf6f4}
+
+/* Main-panel notes: full text, a bounded scroll area, and a separate save
+   next to the editor so saving a note is never mistaken for making a call. */
+.ppl-memo-history:empty{display:none}
+.ppl-memo-history{display:grid;gap:4px;min-width:0}
+.ppl-memo-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.ppl-memo-single{max-height:11rem;overflow:auto;overscroll-behavior:contain;min-width:0}
+.ppl-memo-list{display:grid;gap:3px;max-height:11rem;overflow:auto;overscroll-behavior:contain;min-width:0}
+.ppl-memo-list .ppl-recent{display:block}
+.ppl-memo-list .ppl-recent p{margin:0}
+.ppl-memo-editor{display:flex;align-items:stretch;gap:5px;min-width:0}
+.ppl-memo-editor textarea{flex:1;min-width:0}
+.ppl-memo-actions{display:grid;gap:3px;flex:none;width:108px;--erp-control-height:30px}
+.ppl-memo-actions select{min-width:0;width:100%;font:inherit;font-size:.82rem;min-height:28px;padding:2px 4px;line-height:1.25;border:1px solid var(--authoring-stroke,#bac8d9);border-radius:6px;background:white}
+.ppl .ppl-memo-save{min-height:32px;white-space:nowrap;padding:2px 5px}
+.ppl .ppl-group-edit{min-height:26px;white-space:nowrap;font-size:.88rem;font-weight:600}
+@media (max-width:760px),(pointer:coarse){.ppl-memo-actions{--erp-control-height:44px}.ppl-memo-actions select,.ppl .ppl-memo-save{min-height:44px}}
+@media (max-width:760px),(pointer:coarse){.ppl .ppl-group-edit,.ppl .ppl-memo-head .ppl-link{min-height:44px}}

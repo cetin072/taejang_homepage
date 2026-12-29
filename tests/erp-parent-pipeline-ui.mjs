@@ -387,3 +387,17 @@ test('실제 통화 결과와 이후 전화 방침은 구분하고 다른 재접
   assert.equal(retryScheduled({ ...item, status:'hold' }),false);
   assert.equal(needsCall({ ...item, calls:{...item.calls,today:{talked:1}} },day),false);
 });
+
+test('회사의 수동 업무 분류는 단계·통화 이력을 지우지 않으며 새 협의가 생기면 전화 그룹에서 자동 이동한다', () => {
+  const row = { status:'active', memo:'[1차 등기우편 발송 완료]', phone:'055-000-0001',
+    calls:{ count:2,today:{},last:{result:'talked'} }, contact_count:2, engaged_count:1,
+    stages:{ contact:{state:'confirmed'},review:{state:'progress'} } };
+  assert.equal(companyGroup(row),'active');
+  assert.equal(companyGroup({...row,work_group:'mail',work_group_engaged:1}),'mail');
+  assert.ok(needsCall({...row,work_group:'mail',work_group_engaged:1},'2026-12-29'));
+  assert.equal(companyGroup({...row,work_group:'mail',work_group_engaged:1,engaged_count:2}),'active');
+  assert.equal(companyGroup({...row,work_group:'mail',work_group_engaged:1,status:'hold'}),'paused');
+  assert.equal(companyGroup({...row,work_group:'mail',work_group_engaged:1,status_note:'기존 모회사'}),null);
+  assert.equal(companyGroup({...row,work_group:'active',engaged_count:0,stages:{contact:{state:'confirmed'}}}),'active');
+  assert.equal(needsCall({...row,work_group:'mail',work_group_engaged:1,employment_status:'fulfilled'},'2026-12-29'),false);
+});
