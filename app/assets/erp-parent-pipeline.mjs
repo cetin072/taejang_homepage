@@ -784,7 +784,7 @@ function repaint(id) {
   if (panel?.classList.contains('is-detail')) {
     panel.scrollIntoView({ block:'start' });
     // 아래쪽 스크립트 창에 저장 안내와 다음 회사 버튼이 가리지 않게 올린다.
-    if (root.classList.contains('has-sheet')) panel.querySelector('.ppl-saved ~ .ppl-main')?.scrollIntoView({ block:'nearest' });
+    if (root.classList.contains('has-sheet')) panel.querySelector('.ppl-saved ~ .ppl-main')?.scrollIntoView({ block:'end', behavior:'instant' });
   } else panel?.querySelector('.ppl-now textarea')?.focus({ preventScroll:true });
 }
 
@@ -1087,7 +1087,15 @@ async function showPanel(panel, selected, returnToList) {
     mergeRow(item);
     drawOverview(item);
   }
-  if (quick) overview.querySelector('.ppl-memo-history')?.replaceWith(memoHistory(item, showHistory, detail.activities));
+  if (quick) {
+    // 상세 메모가 늦게 늘어나도 스크립트 위에 저장 안내와 다음 버튼을 유지한다.
+    const next = root.classList.contains('has-sheet') && panel.querySelector('.ppl-saved ~ .ppl-main');
+    const visible = next && next.getBoundingClientRect().top >= 0;
+    overview.querySelector('.ppl-memo-history')?.replaceWith(memoHistory(item, showHistory, detail.activities));
+    if (visible && next.getBoundingClientRect().bottom > scriptWindow.node.getBoundingClientRect().top) {
+      next.scrollIntoView({ block:'end', behavior:'instant' });
+    }
+  }
   const open = companyGroup(item) !== null;
   const materials = el('div', { class:'ppl-materials' });
   const activity = el('div', { class:'ppl-activity' },
