@@ -145,6 +145,7 @@ const ERRORS = Object.freeze({
   ERP_REVISION_CONFLICT:'다른 화면에서 변경되었습니다. 입력은 그대로 두었습니다. 창을 닫고 새로 조회한 뒤 다시 입력해 주세요.',
   ERP_PARENT_DUPLICATE:'같은 회사 이름이나 거래처가 이미 등록되어 있습니다.',
   ERP_PARENT_EVIDENCE_REQUIRED:'확인됨은 오늘까지의 날짜와 근거 메모가 모두 필요합니다.',
+  ERP_PARENT_SAME_OWNER:'현재 담당자와 다른 이름을 입력해 주세요.',
   ERP_PARENT_REASON_REQUIRED:'보류·종료 사유를 입력해 주세요.',
   ERP_PARENT_RECHECK_REQUIRED:'고용 충족 확인을 재확인 필요로 변경하는 데 동의해 주세요.',
   ERP_REQUEST_REUSE:'이 입력은 이미 다른 내용으로 저장되었습니다. 창을 닫고 기록을 확인해 주세요.',
@@ -940,7 +941,7 @@ function quickBox(item) {
       throw new Error('ERP_REVISION_CONFLICT');
     return value;
   }
-  const box = recordBox(item, draft, { cold, saved, memoOnly, review:filter === 'work' && (item.status === 'hold' || cold && !item.phone), next:saved ? nextCompany(item, draft.cold) : memoOnly && nextCompany(item, true) }, { el, button, select, noteStages:noteStageOptions(), noteStage:defaultNoteStage(item), today:data.today, shiftDate, errorText,
+  const box = recordBox(item, draft, { cold, saved, memoOnly, review:item.status !== 'active' || (filter === 'work' && cold && !item.phone), next:saved ? nextCompany(item, draft.cold) : memoOnly && nextCompany(item, true) }, { el, button, select, noteStages:noteStageOptions(), noteStage:defaultNoteStage(item), today:data.today, shiftDate, errorText,
     reload:() => void refresh(), again:() => { stayed = null; draft.savedId = null; repaint(item.id); }, go:next => { stayed = null; repaint(next.id); },
     save:(row, id, values) => quickRpc('erp_sales_parent_quick_record', { p_id:id, p_prospect_id:row.id, p_revision:currentRow(row).revision,
       p_data:cold ? { ...values, counterpart:checkedContact(values.counterpart) } : values }, () => {
@@ -1024,7 +1025,15 @@ function situation(item, showHistory) {
   const { count = 0 } = item.calls || {};
   const turns = [['ours','우리 차례'],['waiting','답 기다림']].filter(([key]) => item.topics?.[key] > 0);
   return el('section', { class:'ppl-state', 'aria-label':'현재 상황' },
-    item.status !== 'active' && el('p', {}, el('strong', { text:STATUSES[item.status] }), item.status_note ? ' · ' + item.status_note : ''),
+    item.status !== 'active' && el('div', { class:'ppl-revisit' },
+      el('div', {}, el('strong', { text:STATUSES[item.status] + ' 사유' }), ' · ' + (item.status_note || '미등록'),
+        el('p', { class:'ppl-meta', text:'실무 담당 · ' + (item.owner || '미지정') })),
+      data.can_write && 'work_group' in item && !item.document_company_id && !isExisting(item) &&
+        el('div', { class:'ppl-actions' },
+          button('담당자 인계', () => openGroupChange(currentRow(item),'transfer'), { class:'ppl-log' }),
+          button('영업 재개', () => openGroupChange(currentRow(item),'resume'), { class:'ppl-log' }))),
+    item.status === 'active' && manualWorkGroup(item) && item.status_note &&
+      el('p', { class:'ppl-meta', text:'이전 사유 · ' + item.status_note }),
     cold ? el('p', { class:'ppl-cold' }, el('strong', { text:manualWorkGroup(item) === 'mail' ? `전화 ${count}회 · 전화 돌리기` : count ? `전화 ${count}회 · 아직 협의 전` : '아직 접촉 안 함' }), mailed && el('span', { text:mailed }))
       : stepRow(item),
     cold && !item.recent && data.can_write && el('p', { class:'ppl-guide', text:'담당자 연결부터' }),
@@ -1176,6 +1185,11 @@ async function showPanel(panel, selected, returnToList, searching = false) {
       shareLeft(item) && !progressBadge(item).includes('증자분') && el('span', { class:'ppl-badge is-warn', text:'증자분 남음' })),
     quick && data.can_write && 'work_group' in item && !item.document_company_id && !isExisting(item) &&
       button('분류 변경', () => openGroupChange(currentRow(item)), { kind:'ppl-link', class:'ppl-group-edit' }),
+    quick && item.status === 'active' && !item.document_company_id && !isExisting(item) &&
+      (data.can_write && 'work_group' in item
+        ? button(item.owner ? '인계 · ' + item.owner : '담당자 인계', () => openGroupChange(currentRow(item),'transfer'),
+          { kind:'ppl-link', class:'ppl-owner', 'aria-label':'담당자 인계', title:item.owner ? item.owner + ' · 담당자 인계' : '담당자 인계' })
+        : item.owner && el('span', { class:'ppl-meta', text:'담당 ' + item.owner })),
     back);
   const quick = quickOn();
   const slot = quick && el('div', {}, loading);
@@ -2237,7 +2251,7 @@ function openFulfilled(item) {
   }));
 }
 
-function openGroupChange(item) {
+function openGroupChange(item, mode = 'group') {
   const draft = quickDrafts.get(item.id);
   if (draft?.note.trim() || draft?.edited || phoneDrafts.has(item.id)) {
     toast('작성 중인 메모나 연락처를 먼저 저장해 주세요.');
@@ -2246,12 +2260,27 @@ function openGroupChange(item) {
   const current = item.status === 'active' ? companyGroup(item) : item.status;
   const initial = item.status === 'active' ? manualWorkGroup(item) || 'auto' : item.status;
   const labels = { mail:'전화 돌리기', active:'협의 진행', auto:'자동 분류', hold:'보류', closed:'종료' };
-  const group = select('group', Object.entries(labels), initial);
+  const resume = mode === 'resume';
+  const transfer = mode === 'transfer';
+  const group = select('group', resume ? [['','재개할 분류 선택'],['mail',labels.mail],['active',labels.active]] : Object.entries(labels), resume ? '' : initial);
+  group.required = resume;
+  const request = crypto.randomUUID();
+  const owner = input({ name:'owner', maxlength:60, required:transfer, placeholder:transfer ? '새 담당자 이름' : '비우면 현재 담당 유지' });
+  const note = area({ name:'transfer_note', maxlength:300, rows:3, placeholder:'상대와 나눈 내용과 이어서 할 일' });
+  const noteField = field('인계 내용',note,true);
+  const syncOwner = () => {
+    const needed = transfer || Boolean(owner.value.trim());
+    noteField.hidden = note.disabled = !needed;
+    note.required = needed;
+    owner.setCustomValidity(needed && owner.value.trim() === (item.owner || '') ? '새 담당자 이름을 입력하세요.' : '');
+  };
+  owner.addEventListener('input',syncOwner);
+  syncOwner();
   const reason = input({ name:'reason', maxlength:1000, value:item.status_note || '' });
   const reasonField = field('보류·종료 사유', reason, true);
   const recheck = input({ name:'recheck', type:'checkbox' });
-  const recheckField = el('label', { class:'ppl-visit is-wide' }, recheck,
-    '기존 고용 충족 확인을 재확인 필요로 변경하고 유치 업무를 재개합니다.');
+  const recheckField = el('label', { class:'ppl-recheck is-wide' }, recheck,
+    '고용 충족 여부를 다시 확인하는 조건으로 영업을 재개합니다.');
   const sync = () => {
     const pausing = ['hold','closed'].includes(group.value);
     reasonField.hidden = !pausing;
@@ -2263,19 +2292,35 @@ function openGroupChange(item) {
   };
   group.addEventListener('change', sync);
   sync();
-  openDialog(item.name + ' · 분류 변경', form('분류 저장', [
-    el('p', { class:'ppl-hint is-wide', text:'현재 분류 ' + labels[current] + (initial === 'auto' ? ' · 자동 분류 적용 중' : '') }),
-    field('이동할 분류', group, true), reasonField, recheckField,
-    el('p', { class:'ppl-hint is-wide', text:'기존 통화·메모·진행 단계와 다음 일정은 유지합니다. 전화 중단이나 재전화 일정은 후속 조치에서 별도로 관리하세요.' })
+  const task = taskInfo(item.next_action);
+  const plan = schedule(item,data.today);
+  const date = item.next_action_on || (plan?.on ? '내부 추천 ' + plan.on : '날짜 미정');
+  const caption = resume ? '영업 재개' : transfer ? '담당자 인계' : '분류 변경';
+  const context = el('div', { class:'ppl-recap is-wide' },
+    el('strong', { text:labels[current] + ' · 실무 담당 ' + (item.owner || '미지정') }),
+    item.status_note && el('p', { text:(item.status === 'active' ? '이전 사유' : '사유') + ' · ' + item.status_note }),
+    el('p', { text:[task.type === 'general' ? '다음 할 일' : task.label, date, task.action].filter(Boolean).join(' · ') }),
+    callStopped(item) && el('strong', { class:'ppl-stop', text:'전화 중단 유지 · 재전화는 후속 조치에서 별도로 재개하세요.' }));
+  openDialog(item.name + ' · ' + caption, form(resume ? '영업 재개' : transfer ? '인계 저장' : '분류 저장', [
+    context,
+    ...(!transfer ? [field('이동할 분류', group, true), reasonField, recheckField] : []),
+    ...(transfer || resume ? [field(transfer ? '새 실무 담당자' : '새 실무 담당자 (선택)',owner,true), noteField] : []),
+    el('p', { class:'ppl-hint is-wide', text:transfer ? '회사 분류와 일정을 유지합니다. ERP 접근 권한과 고객사 연락처는 바뀌지 않습니다.'
+      : '통화 횟수·메모·진행 단계와 기존 일정은 유지됩니다. 재개 후 다음 할 일에서 일정을 확인하세요.' })
   ], async values => {
-    const row = await rpc('erp_sales_parent_set_group', { p_id:item.id, p_revision:item.revision,
-      p_group:values.group, p_reason:values.reason || '', p_recheck:values.recheck === 'on' });
+    const to = values.owner?.trim();
+    const row = to ? await rpc('erp_sales_parent_handoff', { p_id:request, p_prospect_id:item.id, p_revision:item.revision,
+      p_group:resume ? values.group : '', p_recheck:values.recheck === 'on', p_owner:to, p_note:values.transfer_note.trim() })
+      : await rpc('erp_sales_parent_set_group', { p_id:item.id, p_revision:item.revision,
+        p_group:values.group, p_reason:values.reason || '', p_recheck:values.recheck === 'on' });
+    if (transfer) return item.name + ' · ' + to + '에게 인계했습니다';
     // Open the chosen queue immediately, even if it was previously filtered.
     filter = companyGroup(row);
     criteria = {};
     held = stayed = moreOpen = null;
     panelTab = null;
     selectedId = row.id;
+    if (resume) return labels[filter] + ' 재개' + (to ? ' · ' + to + '에게 인계했습니다' : '했습니다');
     return '분류를 변경했습니다 · ' + labels[row.status === 'active' ? filter : row.status];
   }));
 }

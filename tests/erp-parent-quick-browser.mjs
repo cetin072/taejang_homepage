@@ -89,7 +89,7 @@ try {
   // 실패해도 메모가 남고, 응답만 놓친 저장은 한 번만 남는다.
   let mode = 'fail';
   await page.route('**/fixture-rpc', async route => {
-    if (!mode || !/quick_|memo_save/.test(route.request().postDataJSON().name)) return route.continue();
+    if (!mode || !/quick_|memo_save|parent_handoff/.test(route.request().postDataJSON().name)) return route.continue();
     if (mode === 'lost') await route.fetch();
     mode = '';
     await route.fulfill({ status:503, json:{ message:'synthetic failure' } });
@@ -509,6 +509,42 @@ try {
   await press('닫기',groupDialog);
   console.log('ok - 협의 일정 바로 등록 및 고용 충족 추천일과 실제 일정 구분');
 
+  await page.setViewportSize({width:320,height:810});
+  await server.noOverflow(page,'held actions');
+  assert.equal(await box.locator('.ppl-review').getAttribute('open'),null);
+  await press('담당자 인계',panel);
+  await groupDialog.getByLabel('새 실무 담당자').fill('검토 담당');
+  await groupDialog.getByLabel('인계 내용').fill('고용 상태 먼저 확인');
+  await press('인계 저장',groupDialog);
+  await groupDialog.waitFor({state:'detached'});
+  await feed.getByText(/검토 담당에게 인계/).waitFor();
+  const heldBefore = await detail(heldId);
+  assert.equal(heldBefore.prospect.status,'hold');
+  assert.equal(heldBefore.prospect.next_action_on,null);
+  await page.screenshot({path:path.join(shots,'hold-transfer.png')});
+  await press('영업 재개',panel);
+  await groupDialog.getByText(/내부 추천 2027-03-20/).waitFor();
+  await groupDialog.getByLabel('이동할 분류').selectOption('active');
+  await groupDialog.getByRole('checkbox').check();
+  await groupDialog.getByLabel('새 실무 담당자').fill('협의 담당');
+  await groupDialog.getByLabel('인계 내용').fill('참여 규모 문의');
+  await server.noOverflow(page,'resume transfer');
+  await page.screenshot({path:path.join(shots,'resume-transfer.png')});
+  mode='lost';
+  await press('영업 재개',groupDialog);
+  await groupDialog.getByRole('alert').waitFor();
+  assert.equal(await groupDialog.getByLabel('인계 내용').inputValue(),'참여 규모 문의');
+  await press('영업 재개',groupDialog);
+  await groupDialog.waitFor({state:'detached'});
+  await feed.getByText(/협의 담당에게 인계/).waitFor();
+  await panel.getByText('이전 사유 · 고용 충족 확인').waitFor();
+  const resumed = await detail(heldId);
+  assert.equal(resumed.activities.length,2);
+  assert.equal(resumed.prospect.owner,'협의 담당');
+  assert.equal(resumed.prospect.work_group,'active');
+  for (const key of ['contact_count','counterpart','next_action_on','next_action','calls','stages'])
+    assert.deepEqual(resumed.prospect[key],heldBefore.prospect[key],key);
+  console.log('ok - 보류 유지 인계, 재개와 인계 동시 저장, 응답 유실 재시도');
   const day = (await db.rpc('erp_sales_parent_list')).today;
   const focusId = await save('ABCDEF영업사',{phone:'055-000-2222',memo:'[1차 등기우편 발송 완료]',next_action:'제안 확인',next_action_on:'2028-01-01'});
   let detailCount = 0;
@@ -652,6 +688,7 @@ try {
   await reader.locator('.ppl-reach').waitFor();
   assert.equal(await reader.locator('.ppl-now').count(), 0);
   assert.equal(await reader.locator('.ppl-phone-form').count(), 0);
+  assert.equal(await reader.getByRole('button',{name:'담당자 인계',exact:true}).count(),0);
   assert.equal(await reader.getByRole('button',{name:'분류 변경',exact:true}).count(),0);
   console.log('ok - 충돌 안내, 좁은 화면, 번호 넣기, 조회 전용');
   assert.deepEqual(errors, []);
