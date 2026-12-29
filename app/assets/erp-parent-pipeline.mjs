@@ -34,7 +34,9 @@ const CHANNELS = Object.freeze({ visit:'방문', phone:'전화', mail:'메일', 
 const STATUSES = Object.freeze({ active:'협의 중', hold:'보류', closed:'종료' });
 export const STALE_DAYS = 14;
 
-const kstDay = value => new Date(value).toLocaleDateString('en-CA', { timeZone:'Asia/Seoul' });
+const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Seoul' });
+const timeFormat = new Intl.DateTimeFormat('ko-KR', { timeZone:'Asia/Seoul', hourCycle:'h23', hour:'2-digit', minute:'2-digit' });
+const kstDay = value => dayFormat.format(new Date(value));
 export const daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
 export const isComplete = item => STAGES.filter(s => s.final).every(s => item.stages?.[s.key]?.state === 'confirmed');
 
@@ -994,12 +996,33 @@ function memoHistory(item, showHistory, activities, topics = []) {
     single.append(button('이력 자세히 보기', showHistory, { kind:'ppl-link' }));
     return el('section', { class:'ppl-memo-history', 'aria-label':'누적 업무 메모' }, el('div', { class:'ppl-memo-single', tabindex:'0' }, single));
   }
-  return el('section', { class:'ppl-memo-history', 'aria-label':'누적 업무 메모' },
-    entries.length > 0 && el('div', { class:'ppl-memo-head' },
-      el('strong', { text:activities ? `업무 메모 ${entries.length}건` : '업무 메모' }),
-      button('이력 자세히 보기', showHistory, { kind:'ppl-link' })),
-    entries.length > 0 && el('div', { class:'ppl-memo-list', tabindex:'0', 'aria-label':'최근순으로 저장된 메모' },
-      ...entries.map(record)));
+  const section = el('section', { class:'ppl-memo-history', 'aria-label':'누적 업무 메모' });
+  if (!entries.length) return section;
+  const list = el('div', { class:'ppl-memo-list', tabindex:'0', 'aria-label':'최근순으로 저장된 메모' });
+  const more = button('이전 메모 더 보기', () => append(true), { class:'ppl-log' });
+  let shown = 0;
+  function append(clicked = false) {
+    const batch = entries.slice(shown, shown + 24).map(record);
+    shown += batch.length;
+    list.append(...batch);
+    if (shown < entries.length) {
+      more.textContent = '이전 메모 더 보기 · ' + (entries.length - shown) + '건 남음';
+      list.append(more);
+    } else more.remove();
+    if (clicked) {
+      batch[0].tabIndex = -1;
+      batch[0].focus({ preventScroll:true });
+      list.scrollTop += batch[0].getBoundingClientRect().top - list.getBoundingClientRect().top;
+    }
+  }
+  append();
+  if (shown < entries.length) list.addEventListener('scroll', () => {
+    if (shown < entries.length && document.activeElement !== more &&
+        list.scrollTop + list.clientHeight >= list.scrollHeight - 80) append();
+  });
+  section.append(el('div', { class:'ppl-memo-head' }, el('strong', { text:'업무 메모 ' + entries.length + '건' }),
+    button('이력 자세히 보기', showHistory, { kind:'ppl-link' })), list);
+  return section;
 }
 
 const stepRow = item => el('div', { class:'ppl-steps', role:'group', 'aria-label':'진행 단계' }, ...stages().map(stage => {
@@ -1274,7 +1297,15 @@ async function showPanel(panel, selected, returnToList, searching = false) {
   const materials = el('div', { class:'ppl-materials' });
   const activity = el('div', { class:'ppl-activity' },
     postNote(item) && el('p', { class:'ppl-hint', text:(combinedPost(item) ? '1차 등기 · 통합 발송 완료' : '1차 등기우편 발송 완료') + ' · ' + postNote(item) }),
-    detail.activities.length ? history(detail) : el('p', { class:'ppl-empty', text:'아직 기록이 없습니다.' }));
+    !detail.activities.length && el('p', { class:'ppl-empty', text:'아직 기록이 없습니다.' }));
+  // Keep filters and the full timeline local to this company's current detail response.
+  let timeline;
+  function revealActivity() {
+    if (timeline || activity.hidden || !detail.activities.length || (quick && !detailBox.open)) return;
+    timeline = history(detail);
+    activity.append(timeline);
+  }
+  if (quick) detailBox.addEventListener('toggle', revealActivity);
   const info = el('div', { class:'ppl-info' },
     data.can_write && open && button('기본 정보 수정', () => openCompany(item), { class:'ppl-log' }),
     stale(item,data.today) && el('p', { class:'ppl-hint', text:'정보 갱신 필요' }),
@@ -1306,6 +1337,7 @@ async function showPanel(panel, selected, returnToList, searching = false) {
       panes[tab.dataset.tab].hidden = !active;
       tab.setAttribute('aria-pressed',String(active));
     }
+    revealActivity();
     materialTarget = materials.hidden ? null : target;
     if (materials.hidden) return;
     if (mounted) return revealMaterials();
@@ -2431,7 +2463,7 @@ function eventParts(a) {
     [CHANNELS[a.channel] !== '기타' && CHANNELS[a.channel], a.kind !== 'contact' && KINDS[a.kind]].filter(Boolean).join(' · ') || '접촉');
   const memo = note.slice(postal ? postalPrefix(postal).length : tag ? tag.length + 2 : 0)
     .replace(/\((?:시각|시간)\s*미(?:확인|상)\)/g,'').trim();
-  const time = new Date(a.occurred_at).toLocaleTimeString('ko-KR', { timeZone:'Asia/Seoul', hourCycle:'h23', hour:'2-digit', minute:'2-digit' });
+  const time = timeFormat.format(new Date(a.occurred_at));
   // Legacy date-only imports use noon KST as a placeholder.
   const unknown = /(?:시각|시간)\s*미(?:확인|상)/.test(note) || (time === '12:00' && !/정오|12:00|낮 12시/.test(note));
   const method = tag || (CHANNELS[a.channel] !== '기타' ? CHANNELS[a.channel] : a.kind === 'meeting' ? '미팅' : '');
