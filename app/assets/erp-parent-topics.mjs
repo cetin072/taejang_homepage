@@ -273,7 +273,8 @@ export function openRecord(item, detail, topic, initialSide, ui) {
   const plan = promised
     ? el('p', { class:'ppl-hint is-wide', text:'고객 약속 유지 · ' + existing })
     : el('details', { class:'is-wide ntg-plan' },
-      el('summary', { text:existing ? '다음 할 일 · ' + existing : '다음 할 일과 날짜 추가' }),
+      el('summary', {}, existing ? '다음 할 일' : '다음 할 일과 날짜 추가',
+        item.next_action_on && ' · ' + item.next_action_on, item.next_action && el('span', { text:item.next_action })),
       el('div', { class:'ppl-form' },
         existing && el('small', { class:'is-wide', text:'입력한 항목만 회사의 다음 일정에 반영합니다. 빈칸은 기존 값을 유지합니다.' }),
         field('다음 할 일', nextInput, true), field('다음 날짜', date), quickDates(date)));

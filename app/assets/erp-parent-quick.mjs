@@ -150,6 +150,12 @@ export function recordBox(item, draft, { cold, saved, next, memoOnly, review }, 
     placeholder:saved ? '더 적을 내용이 있으면 이어서 쓰세요' : '통화 내용이나 업무 메모를 적으세요' });
   memo.value = draft.note;
   memo.addEventListener('input', () => { draft.note = memo.value; if (solo) solo.disabled = !memo.value.trim(); });
+  // Undo can restore several saved additions, exceeding a single new record.
+  if (memo.value.length > memo.maxLength) {
+    const warning = el('p', { class:'ppl-hint', role:'status', text:'메모 전체를 복원했습니다. 다시 저장하려면 490자 이내로 나눠 주세요.' });
+    box.append(warning);
+    memo.addEventListener('input', () => { if (memo.value.length <= memo.maxLength) warning.remove(); });
+  }
   let solo;
   let busy = false;
   // 응답을 놓친 같은 입력은 같은 요청으로 다시 보내 한 번만 남긴다.
@@ -158,11 +164,18 @@ export function recordBox(item, draft, { cold, saved, next, memoOnly, review }, 
     if (draft[slot]?.key !== key) draft[slot] = { key, id:crypto.randomUUID() };
     return draft[slot].id;
   };
-  async function run(work, focus) {
+  async function run(work, focus, usesMemo = true) {
     if (busy) return false;
     busy = true;
     alert.hidden = retry.hidden = true;
-    try { await work(); return true; }
+    try {
+      if (usesMemo && !saved && memo.value.length > memo.maxLength) {
+        memo.focus();
+        return false;
+      }
+      await work();
+      return true;
+    }
     catch (error) {
       if (/ERP_PARENT_QUICK_UNDONE/.test(error?.message)) draft.request = null;
       alert.textContent = ui.errorText(error);
@@ -232,7 +245,7 @@ export function recordBox(item, draft, { cold, saved, next, memoOnly, review }, 
 
   const contact = el('input', { name:'quick-contact', maxlength:300, autocomplete:'off', placeholder:'담당자 이름 · 직통번호 (알게 되면)', 'aria-label':'담당자 이름과 직통번호' });
   contact.value = draft.counterpart;
-  const contactSave = button('담당자 저장', () => void run(() => ui.saveContact(contact.value.trim()), contactSave), { class:'ppl-log' });
+  const contactSave = button('담당자 저장', () => void run(() => ui.saveContact(contact.value.trim()), contactSave, false), { class:'ppl-log' });
   const contactActions = el('div', { class:'ppl-actions', hidden:!draft.edited }, contactSave,
     button('수정 취소', () => { contact.value = item.counterpart || ''; editContact(); contact.focus(); }, { class:'ppl-log' }));
   function editContact() {

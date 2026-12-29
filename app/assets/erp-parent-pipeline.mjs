@@ -425,7 +425,7 @@ function filters() {
     });
     return field(label, control);
   };
-  const query = input({ type:'search', name:'search', value:criteria.search || '', placeholder:'회사·주소·영업자·출처 검색' });
+  const query = input({ type:'search', name:'search', value:criteria.search || '', placeholder:matchMedia('(max-width:480px)').matches ? '회사·주소 검색' : '회사·주소·영업자·출처 검색', 'aria-description':'회사명, 주소, 전화번호, 영업자, 출처 검색' });
   const search = () => {
     if (criteria.search === query.value) return;
     criteria.search = query.value;
@@ -921,6 +921,11 @@ function defaultNoteStage(item) {
   return [...stages()].reverse().find(stage => moved(stageValue(item,stage.key)))?.key || '';
 }
 
+function rememberAppend(draft, note) {
+  draft.sent.note = [draft.sent.note, note].filter(Boolean).join('\n');
+  Object.assign(draft, { note:'', noteRequest:null, added:true });
+}
+
 function quickBox(item) {
   if (!quickDrafts.has(item.id)) quickDrafts.set(item.id, { note:'', counterpart:item.counterpart });
   const draft = quickDrafts.get(item.id);
@@ -958,7 +963,7 @@ function quickBox(item) {
       toast('메모를 저장했습니다');
     })),
     append:(row, id, note) => quickRpc('erp_sales_parent_quick_note', { p_id:draft.savedId, p_request:id, p_note:note }, () => {
-      Object.assign(draft, { note:'', noteRequest:null, added:true });
+      rememberAppend(draft, note);
       stayed = row.id;
       repaint(row.id);
     }),
@@ -2238,7 +2243,7 @@ async function saveContact(item, change) {
       if (draft.noteRequest?.key !== JSON.stringify(note)) draft.noteRequest = { key:JSON.stringify(note), id:crypto.randomUUID() };
       try {
         mergeRow(await rpc('erp_sales_parent_quick_note', { p_id:draft.savedId, p_request:draft.noteRequest.id, p_note:note }));
-        Object.assign(draft, { note:'', noteRequest:null, added:true });
+        rememberAppend(draft, note);
         const written = target.querySelector('.ppl-now textarea');
         if (written) written.value = '';
       } catch (error) {
