@@ -139,11 +139,28 @@ try {
   await box.getByText(/메모 추가됨/).waitFor();
   console.log('ok - 저장 실패·재시도·연타, 같은 기록에 메모 더하기');
 
+  await memo.fill('두 번째 추가');
+  await press('메모 추가');
+  await page.waitForFunction(()=>document.querySelector('[name=quick-note]').value==='');
+  await memo.fill('입력 중');
   await press('되돌리기');
   await box.getByRole('button', { name:'전화 완료', exact:true }).waitFor();
+  assert.equal(await memo.inputValue(),'두고 간 메모\n두 번째 추가\n입력 중');
   assert.equal((await detail(cold[2])).activities.length, 0);
   await panel.getByText('아직 접촉 안 함').waitFor();
   // 다시 전화는 날짜를 골라야 저장된다. 그 안내와 날짜 버튼이 화면 안에 보인다.
+  await memo.fill('기'.repeat(490));
+  await press('부재중');
+  await box.getByText(/✓ 부재중 저장됨/).waitFor();
+  await memo.fill('추가');
+  await press('메모 추가');
+  await box.getByText(/메모 추가됨/).waitFor();
+  await press('되돌리기');
+  await box.getByText(/메모 전체를 복원/).waitFor();
+  assert.equal(await memo.inputValue(),'기'.repeat(490)+'\n추가');
+  await press('전화 완료');
+  assert.equal((await detail(cold[2])).activities.length,0);
+  await memo.fill('두고 간 메모');
   await press('다시 전화');
   await box.getByText('아직 저장 전입니다. 다시 전화할 날짜를 골라야 저장됩니다.').waitFor();
   await inView(box.locator('.ppl-now-dates'), 690);

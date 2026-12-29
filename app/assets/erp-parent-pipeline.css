@@ -775,3 +775,5 @@ details.psc-reply p{margin:0 0 12px;padding:10px 12px;border-radius:10px;backgro
   .ppl-revisit~.ppl-memo-history .ppl-memo-single .ppl-recent{display:block}
   .ppl-revisit~.ppl-memo-history .ppl-memo-single .ppl-link{margin-left:auto;display:block}
 }
+.ntg-plan summary span{margin-inline-start:.4em}
+@media(max-width:480px){.ntg-plan summary span{display:block;margin-inline-start:1em;word-break:keep-all}}
