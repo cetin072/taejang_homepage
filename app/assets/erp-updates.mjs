@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261229-parent-followup', date:'2026-12-29', title:'협의·보류 회사의 다음 할 일', roles:['operations_manager'],
+    summary:'회사 첫 화면에서 일정이 없으면 바로 등록하고, 날짜가 빠진 할 일에는 날짜를 지정할 수 있습니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'내부 추천일과 실제 약속을 구분해 확인한 후 일정을 저장하세요.'
+  },
+  {
     key:'20261229-parent-memo-group', date:'2026-12-29', title:'업무 메모 누적과 회사 분류 변경', roles:['operations_manager'],
     summary:'회사 첫 화면에서 이전 담당자의 메모를 함께 보고, 제안·협의 등 관련 단계를 골라 전화 결과나 단계 변경 없이 메모만 저장할 수 있습니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'분류 변경에서 전화 돌리기·협의 진행·보류·종료 또는 자동 분류를 선택하세요. 기존 통화 기록과 다음 일정은 유지됩니다.'

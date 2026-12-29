@@ -483,6 +483,30 @@ try {
   await press('닫기',groupDialog);
   console.log('ok - 누적 메모 독립 저장·실패 재시도·기존 담당자 표시·통화 횟수 보존·분류 직접 이동');
 
+  const followId = await save('후속 일정 검수사', { phone:'055-000-0000' });
+  const heldId = await save('추천일 검수사', { status:'hold',status_note:'고용 충족 확인',employment_status:'fulfilled',verified_on:'2026-12-20',next_action:'고용 충족 여부 재확인' });
+  await page.goto(url);
+  await page.locator('[data-group=active]').click();
+  await choose('후속 일정 검수사');
+  await press('일정 등록',panel.locator('.ppl-state'));
+  await press('제안 메일 수신 확인',groupDialog);
+  await press('3일 뒤',groupDialog);
+  const expectedDate = await groupDialog.locator('[name=next_action_on]').inputValue();
+  await press('일정 저장',groupDialog);
+  await groupDialog.waitFor({state:'detached'});
+  const booked = await detail(followId);
+  assert.deepEqual([booked.prospect.next_action,booked.prospect.next_action_on,booked.activities.length],['제안 메일 수신 확인',expectedDate,0]);
+  await page.goto(url);
+  await page.locator('[data-group=paused]').click();
+  await choose('추천일 검수사');
+  await panel.locator('.ppl-state .ppl-todo').getByText(/내부 추천 (2027-03-20|3[.]20)/).first().waitFor();
+  await panel.locator('.ppl-state').getByText('날짜 지정').click();
+  assert.equal(await groupDialog.locator('[name=next_action_on]').inputValue(),'');
+  assert.equal((await detail(heldId)).prospect.next_action_on,null);
+  await server.noOverflow(page,'mobile follow-up date');
+  await press('닫기',groupDialog);
+  console.log('ok - 협의 일정 바로 등록 및 고용 충족 추천일과 실제 일정 구분');
+
   const reader = await context.newPage();
   await reader.route('**/fixture-rpc', async route => {
     const response = await route.fetch();
