@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261229-parent-mail-round', date:'2026-12-29', title:'발굴 명단에서 등기 발송 차수 선택', roles:['operations_manager'],
+    summary:'2차와 3차 발송 예정 기업을 나눠 볼 수 있습니다. 차수를 고르면 전국의 모든 정리 상태와 기관 유형을 포함합니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'발굴 명단에서 세부 필터를 열고 등기 발송 차수를 선택하세요. 3차 대상은 2차 발송 관리에 나오지 않습니다.'
+  },
+  {
     key:'20261229-parent-resume', date:'2026-12-29', title:'보류 기업 재검토와 담당자 인계', roles:['operations_manager'],
     summary:'보류·종료 사유와 일정을 먼저 확인하세요. 보류를 유지하면서 담당자를 바꾸거나 영업을 재개할 때 함께 인계할 수 있습니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'보류·종료에서 회사를 선택한 뒤 영업 재개를 누르세요. 전화 돌리기 또는 협의 진행을 고르고, 인계할 때만 새 실무 담당자와 내용을 입력하세요.'
