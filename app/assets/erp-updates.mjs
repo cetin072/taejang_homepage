@@ -4,6 +4,10 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261229-parent-feedback', date:'2026-12-29', title:'제안·협의 피드백을 안건별로 기록', roles:['operations_manager'],
+    summary:'메일 재발송과 상대의 수신 확인을 구분하고, 추가 자료 요청을 받으면 우리 차례로 제안합니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'협의 중인 회사에서 안건을 고르고 협의 기록을 누르세요. 기록 유형과 다음 차례를 확인하고 필요하면 다음 할 일과 날짜도 함께 저장하세요.'
+  },
     key:'20261229-parent-focus', date:'2026-12-29', title:'담당자와 업무 메모 따로 저장', roles:['operations_manager'],
     summary:'전화 결과를 입력하지 않고 담당자만 저장할 수 있습니다. 협의 기록 버튼에는 선택한 연락 방법이 표시됩니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'담당자를 수정한 뒤 담당자 저장을 누르세요. 오늘의 영업에서 보류 검토 중 실제로 연락한 경우에만 연락 기록을 펼치세요.'

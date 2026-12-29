@@ -738,3 +738,26 @@ details.psc-reply p{margin:0 0 12px;padding:10px 12px;border-radius:10px;backgro
 .ppl-review summary{cursor:pointer;padding:10px 2px;font-weight:600;color:var(--ppl-selected)}
 .ppl-review>input,.ppl-review>.ppl-main{width:100%;min-height:44px;margin-bottom:5px}
 .ppl-review[open]{padding-bottom:6px}
+
+/* 기존 협의 보기와 회사별 안건 기록을 한 줄에 둔다. */
+.ppl-feedback{--erp-control-height:32px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:stretch;gap:4px;min-width:0}
+.ppl-feedback .ppl-turns{padding-inline:5px;gap:2px;font-size:.78rem}
+.ppl-feedback .ppl-turns b{margin-right:3px}
+.ppl-feedback .ppl-turns:has(b) span:last-child{font-size:0}
+.ppl-feedback .ppl-turns:has(b) span:last-child::after{content:"›";font-size:.9rem}
+.ppl-feedback select{min-width:0;width:100%;border:1px solid var(--line,#d8e0ea);border-radius:8px;padding:2px 4px;font:inherit;background:white;color:inherit}
+.ppl .ppl-feedback .ppl-log{padding:3px 6px;min-height:32px;white-space:nowrap;color:var(--ppl-selected)}
+.ntg-feedback{display:grid;grid-template-columns:minmax(140px,1fr) 1.6fr;align-items:center;gap:10px}
+.ntg-feedback small{padding-top:15px}
+.ntg-plan{border-block:1px solid var(--line,#d8e0ea);padding-block:6px;overflow-wrap:anywhere}
+.ntg-plan summary{cursor:pointer;font-weight:700;color:var(--ppl-selected)}
+.ntg-plan[open] summary{margin-bottom:10px}
+@container(max-width:699px){
+  .ppl-feedback{grid-template-columns:minmax(0,1fr) auto}
+  .ppl-feedback .ppl-turns{grid-column:1/-1}
+  .ppl-feedback .ppl-turns:has(b) span:last-child{font-size:inherit}
+  .ppl-feedback .ppl-turns:has(b) span:last-child::after{content:none}
+  .ppl .ppl-feedback .ppl-log,.ppl-feedback select{min-height:44px}
+  .ntg-feedback{grid-template-columns:1fr;gap:0}
+  .ntg-feedback small{padding-top:0}
+}

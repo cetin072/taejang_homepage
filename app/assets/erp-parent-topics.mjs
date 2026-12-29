@@ -1,7 +1,7 @@
 // 모회사 협의 정리. 기록은 활동 한 건이고, 차례 계산과 접촉 집계는 서버가 맡는다.
 export const STATES = Object.freeze({ ours:'우리 차례', waiting:'답 기다림', hold:'보류', agreed:'합의' });
 export const SIDES = Object.freeze({ them:'상대 → 우리', us:'우리 → 상대', internal:'내부 메모' });
-const TITLES = ['참여 인원','지분·출자금','월 용역비','계약 문구','시작 시기'];
+const TITLES = ['제안서 검토','참여 인원','지분·출자금','월 용역비','계약 문구','시작 시기'];
 const STATUS = { open:'협의 계속', agreed:'합의', hold:'보류' };
 const TURNS = [['ours','우리','답하거나 준비할 일이 있음'], ['waiting','상대','상대 답을 기다림']];
 const RECENT = 5;
@@ -239,7 +239,11 @@ export function openRecord(item, detail, topic, initialSide, ui) {
   const methods = el('fieldset', { class:'ppl-channels is-wide ntg-choices ntg-methods' }, el('legend', { text:'방법' }),
     ...Object.entries(METHODS).map(([value, text]) => el('label', {},
       input({ type:'radio', name:'method', value, required:true }), el('span', { text }))));
-  const note = area({ name:'note', rows:5, maxlength:1990, required:true, placeholder:'여러 줄로 적을 수 있습니다' });
+  const note = area({ name:'note', rows:3, maxlength:1980, required:true, placeholder:'주고받은 내용이나 확인한 사실을 적으세요' }, ui.draftNote);
+  const presets = { resend:'메일 재발송', receipt:'자료 수신 확인', request:'추가 자료 요청' };
+  const preset = ui.select('feedback', [['','직접 기록'], ...Object.entries(presets)], '');
+  const help = el('small', { class:'ppl-hint', role:'status' });
+  const eventField = el('div', { class:'is-wide ntg-feedback' }, field('기록 유형', preset), help);
   note.addEventListener('input', () => note.setCustomValidity(note.value.trim() ? '' : '내용을 입력해 주세요.'));
   const conclusion = conclusionField(topic, '현재 결론 한 줄 (선택)', ui);
   const status = segments('기록 후 상태', 'status', Object.entries(STATUS), 'open');
@@ -264,11 +268,18 @@ export function openRecord(item, detail, topic, initialSide, ui) {
   const at = input({ type:'datetime-local', name:'at', required:true, value:localNow(), max:localNow(),
     oninput:() => { edited = true; submittedAt = undefined; } });
   const date = input({ type:'date', name:'next_on' });
-  const more = el('details', { class:'is-wide' }, el('summary', { text:'상태 · 다음 할 일 · 수행자' }),
-    el('div', { class:'ppl-form' }, status,
-      ...(promised ? [el('p', { class:'ppl-hint is-wide', text:'고객과 확정한 약속은 그대로 둡니다. 다음 할 일에서 바꿀 수 있습니다.' })]
-        : [field('다음 할 일 (비우면 기존 일정 유지)', input({ name:'next', maxlength:500 }), true), field('다음 날짜', date), quickDates(date)]),
-      person, counterpart, field('일시', at)));
+  const nextInput = input({ name:'next', maxlength:500, placeholder:'예) 제안서 검토 결과 문의' });
+  const existing = [item.next_action_on, item.next_action].filter(Boolean).join(' · ');
+  const plan = promised
+    ? el('p', { class:'ppl-hint is-wide', text:'고객 약속 유지 · ' + existing })
+    : el('details', { class:'is-wide ntg-plan' },
+      el('summary', { text:existing ? '다음 할 일 · ' + existing : '다음 할 일과 날짜 추가' }),
+      el('div', { class:'ppl-form' },
+        existing && el('small', { class:'is-wide', text:'입력한 항목만 회사의 다음 일정에 반영합니다. 빈칸은 기존 값을 유지합니다.' }),
+        field('다음 할 일', nextInput, true), field('다음 날짜', date), quickDates(date)));
+  plan.addEventListener('invalid', () => { plan.open = true; }, true);
+  const more = el('details', { class:'is-wide', open:!worker.value }, el('summary', { text:'상태 · 수행자 · 일시' }),
+    el('div', { class:'ppl-form' }, status, person, counterpart, field('일시', at)));
   more.addEventListener('invalid', () => { more.open = true; }, true);
   function sync() {
     const internal = sides.querySelector(':checked').value === 'internal';
@@ -282,27 +293,54 @@ export function openRecord(item, detail, topic, initialSide, ui) {
     if (!turnChosen) turn.querySelector(`[value="${usualTurn()}"]`).checked = true;
     syncStatus();
   }
-  sides.addEventListener('change', sync);
+  function hint() {
+    help.textContent = {
+      resend:'메일을 다시 보낸 기록만 남깁니다. 수신과 접촉은 별도입니다.',
+      receipt:'상대가 수신을 확인해 준 방법을 고르세요. 자료 수신만 확인되며 합의는 확정되지 않습니다.',
+      request:'상대가 추가 자료를 요청한 방법을 고르세요. 다음 차례는 우리로 제안합니다.'
+    }[preset.value] || '메일 재발송, 수신 확인, 추가 요청을 빠르게 입력할 수 있습니다.';
+  }
+  function resetPreset() { preset.value = ''; hint(); }
+  sides.addEventListener('change', () => { resetPreset(); sync(); });
+  methods.addEventListener('change', () => { if (preset.value === 'resend') resetPreset(); });
+  preset.addEventListener('change', () => {
+    hint();
+    if (!preset.value) return sync();
+    const sending = preset.value === 'resend';
+    sides.querySelector(sending ? '[value=us]' : '[value=them]').checked = true;
+    for (const input of methods.querySelectorAll('input')) input.checked = sending && input.value === 'mail';
+    turnChosen = false;
+    sync();
+    if (preset.value === 'receipt') turn.querySelector('[value=waiting]').checked = true;
+    if (sending) note.focus();
+    else methods.querySelector('input').focus();
+  });
+  hint();
   sync();
   openDialog(`${item.name} · ${topic ? topic.title : '새 안건'}`,
-    form('기록 저장', [...(name ? name.nodes : []), sides, methods, field('내용', note, true), ...(reopen ? [reopen] : []),
-      turn, ...conclusion.nodes, more], async values => {
+    form('기록 저장', [...(name ? name.nodes : []), eventField, sides, methods, field('내용', note, true), ...(reopen ? [reopen] : []),
+      turn, plan, ...conclusion.nodes, more], async values => {
       submittedAt ??= edited ? new Date(values.at).toISOString() : new Date().toISOString();
       const internal = values.side === 'internal';
       const next = values.next?.trim();
-      const planned = next || values.next_on;
+      const planned = !promised && (next || values.next_on);
+      const nextOn = values.next_on || item.next_action_on || null;
+      const event = presets[values.feedback];
+      const type = recordType(values.side, values.method);
+      if (values.feedback === 'receipt') type.outcome = 'connected_received';
       const current = topic || { status:'open', conclusion:'' };
       const title = topic?.title || name.read(values);
       const saved = await sendActivity(activityId, item, {
-        ...recordType(values.side, values.method), stage:'review', occurred_at:submittedAt, salesperson:values.salesperson,
-        counterpart:internal ? '' : values.counterpart, note:(internal ? '' : PREFIX[values.method] || '') + values.note.trim(),
+        ...type, stage:'review', occurred_at:submittedAt, salesperson:values.salesperson,
+        counterpart:internal ? '' : values.counterpart, note:(internal ? '' : PREFIX[values.method] || '') + (event ? '[' + event + '] ' : '') + values.note.trim(),
         topic_id:topicId, side:values.side, ...(values.next_turn && values.next_turn !== usualTurn() && { next_turn:values.next_turn }), ...(!topic && { topic_title:title }),
         ...(values.status !== current.status && { topic_status:values.status }),
         ...(values.conclusion.trim() !== current.conclusion && { topic_conclusion:values.conclusion.trim() }),
-        ...(planned && { next_action:next || item.next_action, next_action_on:values.next_on || null })
+        ...(planned && { next_action:next || item.next_action || '협의 진행 확인', next_action_on:nextOn })
       });
+      ui.onRecorded?.();
       handled(topicId, after);
-      return ['저장했습니다', item.name, title, planned && (saved.next_action_on || '') !== (values.next_on || '')
+      return ['저장했습니다', item.name, title, planned && (saved.next_action_on || '') !== (nextOn || '')
         && '더 최근 일정이 있어 다음 할 일은 그대로 둡니다'].filter(Boolean).join(' · ');
     }, null, after));
   (name ? name.nodes[0] : methods).querySelector('input').focus();
