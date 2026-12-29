@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { randomUUID as uuid } from 'node:crypto';
 import { createCompensationDatabase, OPS, LEAD, WORKER, EXTERNAL } from './helpers/erp-parent-compensation-db.mjs';
-import { ACCESS_MIGRATION, QUICK_MIGRATION, TOPIC_MIGRATION, MEMO_GROUP_MIGRATION } from './helpers/erp-parent-pipeline-db.mjs';
+import { ACCESS_MIGRATION, QUICK_MIGRATION, TOPIC_MIGRATION, MEMO_GROUP_MIGRATION, HANDOFF_MIGRATION } from './helpers/erp-parent-pipeline-db.mjs';
 
 const db = await createCompensationDatabase({ topics:false });
 const lead = { actor:LEAD };
@@ -167,6 +167,7 @@ try {
 
   // 독립 메모·수동 분류: 운영 담당자, 기록 권한, 보기 전용, 익명 경계를 확인한다.
   await db.raw(readFileSync(MEMO_GROUP_MIGRATION, 'utf8'));
+  await db.raw(readFileSync(HANDOFF_MIGRATION, 'utf8'));
   const memoId = uuid();
   const memoCompany = uuid();
   await save(memoCompany, 0, { name:'가상 재개사', status:'hold', status_note:'고용 충족 확인',
@@ -217,9 +218,33 @@ try {
   assert.deepEqual((await mcDetail()).activities,noteState.activities);
   console.log('ok - 독립 메모: 작성자·재시도·권한·원문·카운트 보존 / 분류: 충족 확인 재개·단계·일정·권한 보존');
 
+  const transfer = (args, who=lead) => db.rpc('erp_sales_parent_handoff',args,who);
+  const hand = {p_id:uuid(),p_prospect_id:memoCompany,p_revision:closed.revision,p_owner:'후임',p_note:'재검토 후 전화',p_group:'mail'};
+  await denied(transfer(hand,{actor:WORKER}));
+  await rejects(transfer(hand,{actor:LEAD,role:'anon'}),'permission denied');
+  await rejects(transfer({...hand,p_revision:closed.revision-1}),'ERP_REVISION_CONFLICT');
+  await rejects(transfer({...hand,p_note:' '}),'ERP_INVALID_INPUT');
+  await rejects(transfer({...hand,p_id:memoId}),'ERP_REQUEST_REUSE');
+  assert.deepEqual((await mcDetail()).prospect,closed);
+  const handed = await transfer(hand);
+  assert.equal(handed.work_group,'mail');
+  assert.equal(handed.status,'active');
+  assert.equal(handed.owner,'후임');
+  assert.equal(handed.status_note,'다음 분기 재검토');
+  for (const key of ['calls','contact_count','engaged_count','stages','counterpart','next_action','next_action_on','phone','memo','recontact_condition'])
+    assert.deepEqual(handed[key],closed[key],key);
+  await transfer(hand);
+  await rejects(transfer({...hand,p_note:'수정'}),'ERP_REQUEST_REUSE');
+  const handedDetail = await mcDetail();
+  assert.equal(handedDetail.activities.length,2);
+  assert.equal(handedDetail.activities[0].salesperson,name);
+  assert.match(handedDetail.activities[0].note,/후임에게 인계/);
+  await rejects(transfer({...hand,p_id:uuid(),p_revision:handed.revision,p_group:''}),'ERP_PARENT_SAME_OWNER');
+  console.log('ok - 재개와 담당자 인계 원자 저장, 권한·충돌·재시도·이력 유지');
+
   // 이 화면의 RPC 말고는 매출·보상·서류·영업자·지정 기능이 하나도 열리지 않는다.
   const open = new Set(['list','detail','agents','materials','save','save_stage','record_activity','save_topic','link_activity','save_materials',
-    'quick_record','quick_note','quick_undo','memo_save','set_group']
+    'quick_record','quick_note','quick_undo','memo_save','set_group','handoff']
     .map(name => 'erp_sales_parent_' + name));
   const functions = await db.query(`select p.proname name, p.pronargs n, p.proargtypes::oid[]::regtype[]::text[] types from pg_proc p
     where p.pronamespace='public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute')

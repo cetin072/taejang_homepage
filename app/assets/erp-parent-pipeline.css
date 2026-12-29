@@ -761,3 +761,17 @@ details.psc-reply p{margin:0 0 12px;padding:10px 12px;border-radius:10px;backgro
   .ntg-feedback{grid-template-columns:1fr;gap:0}
   .ntg-feedback small{padding-top:0}
 }
+
+.ppl-revisit,.ppl-recap{padding:9px 11px;border-radius:8px;background:var(--ppl-soft);overflow-wrap:anywhere}
+.ppl-revisit{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.ppl-revisit>div:first-child{flex:1 1 155px;min-width:0}
+.ppl-revisit .ppl-actions{margin-left:auto;flex-wrap:wrap}
+.ppl-revisit .ppl-actions button:last-child{color:white;background:var(--ppl-selected)}
+.ppl-recap p{margin:4px 0 0}
+.ppl .ppl-owner{font-size:.88rem;max-width:13em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ppl-dialog .ppl-recheck:not([hidden]){display:flex;align-items:center;gap:10px;min-height:44px;line-height:1.45;cursor:pointer}
+.ppl-dialog .ppl-recheck input[type=checkbox]{width:20px;height:20px;min-height:20px;flex:none;margin:0}
+@media(max-width:480px){
+  .ppl-revisit~.ppl-memo-history .ppl-memo-single .ppl-recent{display:block}
+  .ppl-revisit~.ppl-memo-history .ppl-memo-single .ppl-link{margin-left:auto;display:block}
+}

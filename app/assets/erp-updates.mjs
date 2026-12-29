@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261229-parent-resume', date:'2026-12-29', title:'보류 기업 재검토와 담당자 인계', roles:['operations_manager'],
+    summary:'보류·종료 사유와 일정을 먼저 확인하세요. 보류를 유지하면서 담당자를 바꾸거나 영업을 재개할 때 함께 인계할 수 있습니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'보류·종료에서 회사를 선택한 뒤 영업 재개를 누르세요. 전화 돌리기 또는 협의 진행을 고르고, 인계할 때만 새 실무 담당자와 내용을 입력하세요.'
+  },
+  {
     key:'20261229-parent-feedback', date:'2026-12-29', title:'제안·협의 피드백을 안건별로 기록', roles:['operations_manager'],
     summary:'메일 재발송과 상대의 수신 확인을 구분하고, 추가 자료 요청을 받으면 우리 차례로 제안합니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'협의 중인 회사에서 안건을 고르고 협의 기록을 누르세요. 기록 유형과 다음 차례를 확인하고 필요하면 다음 할 일과 날짜도 함께 저장하세요.'
