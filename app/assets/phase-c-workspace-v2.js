@@ -257,9 +257,27 @@
     return '';
   }
 
-  async function uploadImage(file, { officialBlogPost = '' } = {}) {
+  // Optimizers and session refresh may ignore abort. Only the race winner can update the form.
+  async function withPhotoDeadline(work, controller = new AbortController()) {
+    const { signal } = controller;
+    const timer = setTimeout(() => controller.abort(), 45000);
+    try {
+      return await Promise.race([
+        new Promise((_, reject) => signal.addEventListener('abort', () => {
+          reject(new Error('사진 처리 시간이 초과되었습니다. 다시 시도해 주세요.'));
+        }, { once: true })),
+        work(controller)
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function uploadImage(file, { officialBlogPost = '', signal } = {}) {
     const optimizer = await import('./photo-optimizer.mjs');
+    signal?.throwIfAborted();
     const optimized = await optimizer.optimizeForUpload(file);
+    signal?.throwIfAborted();
     let auth = await authenticatedSession();
     let userId = uploadUserId(auth);
     if (!auth.access_token || !userId) throw new Error('로그인 정보가 만료되었습니다. 다시 로그인해 주세요.');
@@ -276,6 +294,7 @@
     const encodedPath = path.split('/').map(encodeURIComponent).join('/');
     const cfg = await config();
     const postUpload = currentAuth => fetch(`${cfg.url}/storage/v1/object/promotion-media/${encodedPath}`, {
+      signal,
       method: 'POST',
       headers: {
         apikey: cfg.publishableKey,
@@ -313,11 +332,28 @@
     return `${cfg.url}/storage/v1/object/public/promotion-media/${encodedPath}`;
   }
 
-  async function fetchExternalMeta(url, includeOfficialImage = false) {
+  async function fetchExternalMeta(url, includeOfficialImage = false, controller = new AbortController()) {
+    // Bound the whole operation, including session refresh and reading the response body.
+    const { signal } = controller;
+    const timer = setTimeout(() => controller.abort(), includeOfficialImage ? 30000 : 20000);
+    try {
+      return await Promise.race([
+        requestExternalMeta(url, includeOfficialImage, signal),
+        new Promise((_, reject) => signal.addEventListener('abort', () => {
+          reject(new Error('원문 응답 시간이 초과되었습니다.'));
+        }, { once: true }))
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function requestExternalMeta(url, includeOfficialImage, signal) {
     let auth = await authenticatedSession();
     if (!auth.access_token) throw new Error('로그인 정보를 확인할 수 없습니다.');
 
     const requestMeta = currentAuth => fetch('/.netlify/functions/external-content-meta', {
+      signal,
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${currentAuth.access_token}` },
       body: JSON.stringify({ url, include_official_image: includeOfficialImage })
@@ -352,12 +388,12 @@
     return file;
   }
 
-  async function importOfficialPhotoForBackfill(rawUrl) {
+  async function importOfficialPhotoForBackfill(rawUrl, controller = new AbortController()) {
     const key = officialBlogKey(rawUrl);
     if (!key) throw new Error('태장 공식 네이버 블로그 글만 자동으로 가져올 수 있습니다.');
-    const metadata = await fetchExternalMeta(rawUrl, true);
+    const metadata = await fetchExternalMeta(rawUrl, true, controller);
     const file = await officialBlogFile(metadata, key);
-    const url = await uploadImage(file, { officialBlogPost: key });
+    const url = await uploadImage(file, { officialBlogPost: key, signal: controller.signal });
     return { url, alt: (metadata.title || '태장 공식 블로그 대표사진').slice(0, 300) };
   }
 
@@ -571,6 +607,12 @@
       }
       await openPromotion('write');
     } catch (error) {
+      if (error?.savedPromotionContentId) {
+        formState.savedContentId = error.savedPromotionContentId;
+        formState.savedSlug = payload.p_slug;
+        window.alert('초안은 저장했지만 링크 출처를 저장하지 못했습니다. 출처를 확인하고 이 화면에서 다시 시도해 주세요.');
+        return;
+      }
       const messages = {
         PROMOTION_LEAD_EDIT_STALE: '다른 화면에서 글이 변경됐습니다. 변경 내용을 확인하고 목록에서 최신 글을 열어 주세요.',
         CEO_APPROVAL_REQUIRED: '대표이사 확인이 필요한 글입니다. 대표이사 승인 요청 후 공개해 주세요.',
@@ -652,8 +694,12 @@
     external.value = existingItem?.external_url || '';
     external.placeholder = '기사나 외부 게시물 주소를 붙여넣으세요';
     const linkToolsSource = () => externalWrap.querySelector('[data-issue181-link-source]');
+    let metaController;
+    let titleRevision = 0, bodyRevision = 0;
+    title.addEventListener('input', () => { titleRevision++; });
     const metaButton = button('링크에서 제목·썸네일·본문 가져오기', async () => {
       if (!external.value.trim()) { window.alert('링크를 먼저 입력해 주세요.'); return; }
+      clearTimeout(autoTimer);
       if (officialBlogKey(external.value)) { await importOfficialPhoto(true); return; }
       metaButton.disabled = true;
       metaStatus.dataset.metadataResult = 'pending';
@@ -661,16 +707,21 @@
       const requestedUrl = external.value.trim();
       const requestedGeneration = importGeneration;
       try {
-        const metadata = await fetchExternalMeta(external.value.trim());
+        const initialTitleRevision = titleRevision, initialBodyRevision = bodyRevision;
+        metaController = new AbortController();
+        const metadata = await fetchExternalMeta(requestedUrl, false, metaController);
         if (external.value.trim() !== requestedUrl || requestedGeneration !== importGeneration || !form.isConnected) return;
+        if (!metadata.title && !metadata.description && !metadata.image && !metadata.article_text) {
+          throw new Error('원문에서 제목이나 썸네일을 찾지 못했습니다.');
+        }
         if (metadata.url) external.value = metadata.url;
-        if (metadata.title && !title.value.trim()) title.value = metadata.title;
+        if (metadata.title && !title.value.trim() && titleRevision === initialTitleRevision) title.value = metadata.title;
         const source = linkToolsSource();
         const sourceType = source?.dataset.manual === '1'
           ? source.value
           : window.TaejangOfficialChannels?.classifyUrl?.(requestedUrl, metadata);
         const externalSource = sourceType === 'external';
-        if (!externalSource && !body.value.trim()) {
+        if (!externalSource && !body.value.trim() && bodyRevision === initialBodyRevision) {
           body.value = (metadata.article_text || metadata.description || '').slice(0, 30000);
         }
         // Imported thumbnails remain reference material only.
@@ -687,9 +738,6 @@
         copy.append(el('p', '원문 썸네일은 참고용입니다. 공개 사진은 사진 자료에 직접 첨부해 주세요.'));
         metaPreview.append(copy);
         renderLivePreview();
-        if (!metadata.title && !metadata.description && !metadata.image && !metadata.article_text) {
-          throw new Error('원문에서 제목이나 썸네일을 찾지 못했습니다.');
-        }
         metaStatus.dataset.metadataResult = 'success';
         metaStatus.textContent = metadata.site_name === 'YouTube'
           ? (metadata.image ? '유튜브 영상 제목·썸네일을 가져왔습니다. 영상 본문은 직접 작성해 주세요.' : '유튜브 영상 제목을 가져왔습니다. 영상 본문은 직접 작성해 주세요.')
@@ -699,7 +747,12 @@
         metaStatus.dataset.metadataResult = 'error';
         metaStatus.textContent = (error.message || '링크 정보를 가져오지 못했습니다.') +
           ' 제목과 본문을 직접 입력해 저장할 수 있습니다.';
-      } finally { metaButton.disabled = false; }
+      } finally {
+        if (requestedGeneration === importGeneration) {
+          metaController = null;
+          metaButton.disabled = false;
+        }
+      }
     }, true);
     const metaStatus = el('p', '', 'phase-c-upload-status');
     metaStatus.setAttribute('role', 'status');
@@ -709,6 +762,7 @@
 
     const body = document.createElement('textarea');
     body.classList.add('app-form-body');
+    body.addEventListener('input', () => { bodyRevision++; });
     body.value = existingItem?.public_body || '';
     body.maxLength = 30000;
     body.placeholder = '본문을 입력하세요. 아래 ‘사진 추가’ 버튼으로 사진도 함께 올릴 수 있습니다.';
@@ -780,11 +834,11 @@
     async function importOfficialPhoto(retry = false) {
       const key = officialBlogKey(external.value);
       state.autoPhotoPending = false;
+      syncSaving();
       if (retry && importedLinks.has(key) && !media.some(entry => entry.official_blog_post === key)) importedLinks.delete(key);
-      if (!key || importBusy || importedLinks.has(key) && !retry) return;
+      if (!form.isConnected || !key || importBusy || importedLinks.has(key) && !retry) return;
       if (importedLinks.has(key)) { metaStatus.textContent = '이 링크의 사진은 이미 가져왔습니다. 사진 자료에서 선택·제거할 수 있습니다.'; return; }
       if (state.uploading || media.length >= 12) {
-        state.saveButtons.forEach(node => { node.disabled = state.uploading; });
         metaStatus.textContent = '사진 업로드가 끝난 뒤 다시 시도하거나 사진 수를 줄여 주세요.';
         return;
       }
@@ -795,17 +849,21 @@
       metaButton.disabled = true;
       metaStatus.textContent = '태장 공식 블로그 대표사진을 가져오고 있습니다.';
       try {
-        const metadata = await fetchExternalMeta(external.value.trim(), true);
+        const initialTitleRevision = titleRevision, initialBodyRevision = bodyRevision;
+        metaController = new AbortController();
+        const metadata = await fetchExternalMeta(external.value.trim(), true, metaController);
         if (!current()) return;
-        if (metadata.title && !title.value.trim()) title.value = metadata.title;
-        if (!body.value.trim()) {
+        if (metadata.title && !title.value.trim() && titleRevision === initialTitleRevision) title.value = metadata.title;
+        if (!body.value.trim() && bodyRevision === initialBodyRevision) {
           body.value = (metadata.article_text || metadata.description || '').slice(0, 30000);
           state.importedBlogBody = { key, body: body.value.trim() };
         }
         renderLivePreview();
-        const file = await officialBlogFile(metadata, key);
-        if (!current()) return;
-        const url = await uploadImage(file, { officialBlogPost: key });
+        const url = await withPhotoDeadline(async ({ signal }) => {
+          const file = await officialBlogFile(metadata, key);
+          if (!current()) return;
+          return uploadImage(file, { officialBlogPost: key, signal });
+        }, metaController);
         if (!current()) return;
         // Append, never replace a manual photo or its selected cover.
         if (!media.some(entry => entry.url === url)) media.push({ url, alt: metadata.title || '태장 공식 블로그 대표사진', kind: 'selected', official_blog_post: key });
@@ -817,19 +875,28 @@
       } catch (error) {
         if (current()) metaStatus.textContent = (error.message || '사진 가져오기 실패') + ' 작성 내용·기존 사진은 유지됩니다. 사진 추가로 직접 첨부하거나 링크 정보 가져오기로 재시도해 주세요. 사진이 없으면 공개 화면에는 태장 기본 이미지가 표시됩니다.';
       } finally {
+        metaController = null;
         importBusy = false;
         setUploadBusy(false);
         metaButton.disabled = false;
-        if (generation !== importGeneration && form.isConnected) autoTimer = setTimeout(importOfficialPhoto, 450);
+        if (generation !== importGeneration && form.isConnected && state.autoPhotoPending) {
+          clearTimeout(autoTimer);
+          autoTimer = setTimeout(importOfficialPhoto, 450);
+        }
       }
     }
     if (!leadReview) external.addEventListener('input', () => {
       importGeneration += 1;
+      metaController?.abort();
+      if (!importBusy) metaButton.disabled = false;
+      metaPreview.replaceChildren();
+      metaStatus.textContent = '';
+      delete metaStatus.dataset.metadataResult;
       state.autoPhotoPending = !!officialBlogKey(external.value) && !importedLinks.has(officialBlogKey(external.value));
       if (state.autoPhotoPending) metaStatus.textContent = '공식 블로그 사진을 확인할 준비 중입니다.';
       syncSaving();
       clearTimeout(autoTimer);
-      autoTimer = setTimeout(importOfficialPhoto, 600);
+      if (state.autoPhotoPending && !importBusy) autoTimer = setTimeout(importOfficialPhoto, 600);
     });
     renderPhotos();
     let pendingFiles = [];
@@ -861,7 +928,7 @@
       uploadStatus.textContent = '사진을 업로드하고 있습니다.';
       try {
         for (const file of files) {
-          const url = await uploadImage(file);
+          const url = await withPhotoDeadline(({ signal }) => uploadImage(file, { signal }));
           if (!form.isConnected) return;
           if (replacement) {
             const oldUrl = replacement.url;
@@ -1705,5 +1772,5 @@
   document.addEventListener('taejang-app-ready', () => setTimeout(syncAll, 120));
   document.addEventListener('taejang-dashboard-refresh', () => setTimeout(syncAll, 160));
 
-  window.TaejangPromotionWorkspaceV2Api = { openPromotion, uploadImage, importOfficialPhotoForBackfill };
+  window.TaejangPromotionWorkspaceV2Api = { openPromotion, uploadImage, importOfficialPhotoForBackfill, withPhotoDeadline };
 })();

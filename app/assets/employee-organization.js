@@ -38,6 +38,12 @@
     wrapper.append(box, document.createTextNode(label));
     return { box, wrapper };
   }
+  const displayTitle = m => m.position_name || m.title;
+  function teamRole(m, count) {
+    if (!m?.position_name) return '';
+    const role = m.placement_role || (count > 1 ? m.title : '');
+    return role === m.position_name ? '' : role;
+  }
   async function open(root, returnToList, backLabel = '← 직원 목록') {
     const rpc = (name, args) => window.TaejangApp.rpc(name, args);
     let chart, site, editing = false, pending = false;
@@ -116,11 +122,12 @@
         if (candidate) person.value = candidate.id;
         if (!item && !candidate) { person.add(new Option('직원을 선택하세요',''),0); person.value=''; }
         else person.disabled = true;
-        const job = input(item?.title || '');
+        const count = item ? chart.placements.filter(m => m.person_id === item.person_id).length : 0;
+        const job = input(item ? teamRole(item,count) || displayTitle(item) : '');
         const defaultSite = site || chart.sites.find(s=>s.name.replace(/\s/g,'')==='창원본사')?.id || chart.sites[0]?.id;
         const worksite = select(chart.sites,item?.site_id || defaultSite);
         if (candidate) {
-          if (candidate.position_name) job.value = candidate.position_name;
+          if (candidate.position_name && !item?.position_name) job.value = candidate.position_name;
           if (candidate.worksite_id) worksite.value = candidate.worksite_id;
           else if (!item) {
             worksite.add(new Option('근무지를 선택하세요',''),0);
@@ -133,7 +140,8 @@
           job.value = selected?.position_name || '';
           worksite.value = selected?.worksite_id || defaultSite || '';
         });
-        form.append(node('p','한 부서만 배치하면 일치하는 인사 주부서가 자동 변경됩니다. 겸직·부서명 불일치는 직원 관리에서 확인하세요.','help'));
+        form.append(node('p','등록 직원의 공식 직책은 직원 관리에서 자동 연동됩니다. 이 입력은 부서별 배치 역할과 외부 구성원 직책에 사용됩니다.','help'),
+          node('p','한 부서만 배치하면 일치하는 인사 주부서가 자동 변경됩니다. 겸직·부서명 불일치는 직원 관리에서 확인하세요.','help'));
         const lead = check('책임자·강사로 표시',item && item.sort_order<=10);
         const remote = check('재택근무',item?.remote_work);
         form.append(field('부서',team),field('구성원',person),field('직책',job),field('근무지',worksite),lead.wrapper,remote.wrapper);
@@ -156,10 +164,11 @@
       for (const m of members) {
         const li = node('li',null,'org-person');
         const identity = node('div',null,'org-identity');
-        identity.append(node('strong',m.full_name),node('span',m.title,'org-role'));
+        const title = displayTitle(m);
+        identity.append(node('strong',m.full_name),node('span',title,'org-role'));
         if (m.automatic) identity.append(node('span','자동','org-tag'));
         if (m.external_instructor) identity.append(node('span','외부 강사','org-tag'));
-        if (m.concurrent_work_assistant && !m.title.includes('근로지원인')) identity.append(node('span','근로지원인','org-tag'));
+        if (m.concurrent_work_assistant && !title.includes('근로지원인')) identity.append(node('span','근로지원인','org-tag'));
         if (m.remote_work) identity.append(node('span','재택','org-tag'));
         if (placements.get(m.person_id).length>1) identity.append(node('span','겸직','org-tag'));
         if (!site && (chart.sites.length>1 || !m.site_id)) identity.append(node('small',siteNames.get(m.site_id) || '근무지 미지정'));
@@ -176,11 +185,12 @@
       }
       section.append(list);
       if (!members.length) section.append(node('p','배치된 구성원이 없습니다.','org-empty'));
-      else if (members.every(m=>m.title.endsWith('강사'))) section.append(node('p','직원 배치 미정','org-empty'));
+      else if (members.every(m=>displayTitle(m).endsWith('강사'))) section.append(node('p','직원 배치 미정','org-empty'));
       if (editing && unit.id) section.append(action('직원 넣기',()=>placement(unit)));
       return section;
     }
     // Use all placements, even when the visible chart is filtered by site.
+    // The current HR title is already displayed; only legacy responses still need title review.
     // Roles on separate teams may intentionally differ from the HR title.
     function placementReview(placements, siteNames) {
       const list = node('div', null, 'org-review-list');
@@ -188,14 +198,14 @@
         const assigned = placements.get(person.id) || [];
         if (assigned[0]?.automatic || assigned.length > 1 || (!person.position_name && !person.worksite_id)) continue;
         const current = assigned[0];
-        const changedTitle = person.position_name && person.position_name !== current?.title;
+        const changedTitle = !current?.position_name && person.position_name && person.position_name !== current?.title;
         const changedSite = person.worksite_id && person.worksite_id !== current?.site_id;
         if (current && !changedTitle && !changedSite) continue;
         const unit = current && chart.units.find(u => u.id === current.unit_id);
         const row = node('div', null, 'org-person');
         const info = node('div', null, 'org-review-info');
         info.append(node('strong',person.name), node('span',current ? '배치 차이' : '미배치','org-tag'));
-        if (current) info.append(node('p',['조직도',unit?.name,current.title,siteNames.get(current.site_id)].filter(Boolean).join(' · ')));
+        if (current) info.append(node('p',['조직도',unit?.name,displayTitle(current),siteNames.get(current.site_id)].filter(Boolean).join(' · ')));
         info.append(node('p',['직원명부',person.position_name || '직책 미지정',siteNames.get(person.worksite_id) || '근무지 미지정'].join(' · ')));
         const review = action(current ? '변경 검토' : '배치하기', () => placement(unit,current,person));
         row.append(info,review);

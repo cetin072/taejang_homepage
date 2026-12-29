@@ -85,7 +85,7 @@
           const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
           const requestedUrl = body?.url;
           const payload = await response.clone().json();
-          rememberMetadata(requestedUrl, payload);
+          if (!init?.signal?.aborted) rememberMetadata(requestedUrl, payload);
         }
       } catch {
         // Passive observation must never change the original fetch result.

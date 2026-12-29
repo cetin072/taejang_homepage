@@ -15,7 +15,14 @@ let record={year,month,status:'confirmed',revision:4,calculationVersion:'claude-
 if(enhanced)record.payload.common.documentOutput={month:year+'-'+String(month).padStart(2,'0'),shared:{},companies:{
   samhyeon:{actual:'2026-10-18'},'cheongwoo-bj':{actual:'2026-10-17',confirmedActual:'2026-10-17'}
 }};
-window.TaejangApp={hasCapabilityContract:()=>true,can:()=>true,rpc:async(name,args)=>{calls.push({name,args}); if(name==='monthly_client_documents_get')return {defaults,months:[record],performanceVersion:enhanced?2:undefined};if(name==='monthly_client_documents_get_month')return args.p_year===year&&args.p_month===month?record:null;if(name==='monthly_client_documents_unconfirm'){if(failUnlock)throw Error('REVISION_CONFLICT'); if(args.p_expected_revision!==4)throw Error('wrong revision');record={...record,status:'draft',revision:5};return record;}if(name==='monthly_client_documents_copy_previous')throw Error('MONTH_ALREADY_EXISTS');if(name==='monthly_client_documents_confirm'){record={...record,status:'confirmed',revision:record.revision+1};return record;}if(name==='monthly_client_documents_list')return [record];if(name==='monthly_client_documents_save'){if(args.p_expected_revision!==record.revision)throw Error('REVISION_CONFLICT');record={...record,revision:record.revision+1,status:'draft',templateVersion:'client-template-2',payload:structuredClone(args.p_payload)};return record;}return defaults;}};
+let equity={revision:0,doc:null};window.TaejangApp={hasCapabilityContract:()=>true,can:()=>true,rpc:async(name,args)=>{calls.push({name,args});
+if(name==='monthly_client_documents_equity_reserve')return {credit:window.reserveCredit??45,unchecked:0,asOf:'2026-10-01'};
+if(name==='monthly_client_documents_equity_get')return structuredClone(equity);
+if(name==='monthly_client_documents_equity_save'){
+  if(args.p_expected_revision!==equity.revision)return {conflict:true};
+  equity={doc:args.p_doc,revision:equity.revision+1};return {revision:equity.revision};
+}
+if(name==='monthly_client_documents_get')return {defaults,months:[record],performanceVersion:enhanced?2:undefined};if(name==='monthly_client_documents_get_month')return args.p_year===year&&args.p_month===month?record:null;if(name==='monthly_client_documents_unconfirm'){if(failUnlock)throw Error('REVISION_CONFLICT'); if(args.p_expected_revision!==4)throw Error('wrong revision');record={...record,status:'draft',revision:5};return record;}if(name==='monthly_client_documents_copy_previous')throw Error('MONTH_ALREADY_EXISTS');if(name==='monthly_client_documents_confirm'){record={...record,status:'confirmed',revision:record.revision+1};return record;}if(name==='monthly_client_documents_list')return [record];if(name==='monthly_client_documents_save'){if(args.p_expected_revision!==record.revision)throw Error('REVISION_CONFLICT');record={...record,revision:record.revision+1,status:'draft',templateVersion:'client-template-2',payload:structuredClone(args.p_payload)};return record;}return defaults;}};
 </script><script src="/app/assets/vendor/jszip-3.10.1.min.js"></script><script src="/app/assets/monthly-client-document-core.js"></script><script src="/app/assets/monthly-client-document-docx.js"></script><script src="/app/assets/monthly-client-document-email.js"></script><script src="/app/assets/monthly-client-documents.js"></script><script>MonthlyClientDocuments.open()</script></html>`;
 try {
  for(const width of [1440,390]){
@@ -36,12 +43,30 @@ try {
    return message;
  };
  await tab('공통 입력').waitFor();
- const simulationCalls=await page.evaluate(()=>calls.length);
- await tab('주주·정원 계산').click();
+
+ assert.equal(await tab('주주·정원 계산').count(),0);
+ await page.evaluate(()=>MonthlyClientDocuments.open({equityOnly:true}));
+ assert.equal(await tab('정기 용역').count(),0);
  const cap=page.locator('.parent-capacity');
  const chosen=cap.locator('.pc-months [aria-pressed=true]');
  const demand=async()=>Number.parseInt(await cap.locator('.pc-kpi strong').first().innerText(),10);
  await cap.locator('.pc-co').first().waitFor();
+ const ownerCount=await cap.locator('.pc-owner').count();
+ await cap.locator('[data-open=person]').click();
+ await cap.locator('.pc-add-form [name=name]').fill('취소할 주주');
+ await page.keyboard.press('Escape');
+ await cap.locator('.pc-dialog h3').waitFor({state:'detached'});
+ assert.equal(await cap.locator('.pc-owner').count(),ownerCount);
+ const reserve=cap.locator('.pc-reserve');
+ await reserve.getByText(/유지 목표 충족/).waitFor();
+ await page.evaluate(()=>{window.reserveCredit=43;document.dispatchEvent(new Event('visibilitychange'));});
+ await reserve.getByText(/예비 소진/).waitFor();
+ await page.evaluate(()=>{window.reserveCredit=41;});
+ await reserve.getByRole('button').click();
+ await reserve.getByText(/긴급 충원/).waitFor();
+ assert.equal(await page.evaluate(()=>MonthlyClientDocuments.equityDirty()),false);
+ assert.equal(await page.evaluate(()=>calls.some(c=>c.name==='monthly_client_documents_equity_save')),false);
+ const simulationCalls=await page.evaluate(()=>calls.length);
  const demandBefore=await demand();
  const startMonth=await chosen.getAttribute('data-month');
  await cap.locator('.pc-months button').nth(1).click();
@@ -69,6 +94,7 @@ try {
  const report=cap.locator('.pc-report');
  const reportFrame=report.frameLocator('iframe');
  await reportFrame.getByText('모회사 참여 계획과 월 손익').waitFor();
+ await reportFrame.getByText(/ERP 미저장/).first().waitFor();
  assert.equal(await reportFrame.locator('section').count(),2);
  assert.match(await reportFrame.locator('body').innerText(),/가상후보/);
  assert.doesNotMatch(await reportFrame.locator('body').innerText(),/NaN|undefined|Infinity/);
@@ -97,18 +123,27 @@ try {
  const detailsButton=cap.getByRole('button',{name:'가상후보 상세'});
  await detailsButton.press('Enter');
  const details=cap.getByRole('dialog',{name:'가상후보'});
- const held=details.getByRole('spinbutton',{name:'보유 주식'});
+ const held=details.getByRole('textbox',{name:'보유 주식'});
  await details.locator('summary').click();
  assert.equal(await details.locator('.pc-heir').isVisible(),false);
  await held.fill('500');
+ await held.blur();
  assert.notEqual(await details.locator('.pc-facts b').first().innerText(),'0.00%');
  assert.equal(await details.getByRole('combobox',{name:'500주를 넘겨받을 주주'}).isVisible(),true);
  await held.fill('0');
+ await held.blur();
  assert.equal(await details.locator('.pc-heir').isVisible(),false);
  await page.keyboard.press('Escape');
  await cap.locator('.pc-dialog h3').waitFor({state:'detached'});
  assert.ok(await detailsButton.evaluate(b=>b===document.activeElement));
  await cap.locator('.pc-top [data-open=settings]').click();
+ const capitalField=cap.locator('.pc-dialog [data-k=capital]');
+ await capitalField.fill('100000000');
+ assert.equal(await capitalField.inputValue(),'100,000,000');
+ await capitalField.fill('100,000,000');
+ assert.equal(await capitalField.inputValue(),'100,000,000');
+ assert.match(await cap.locator('.pc-dialog [data-k=base]').inputValue(),/^\d{1,3}(,\d{3})+$/);
+
  if(width===390){
    await page.setViewportSize({width:320,height:900});
    await cap.locator('.pc-dialog [data-k=base]').fill('6549000');
@@ -121,6 +156,20 @@ try {
  await cap.getByRole('button',{name:'처음 상태로'}).click();
  assert.equal(await demand(),demandBefore);
  assert.equal(await page.evaluate(()=>calls.length),simulationCalls);
+ assert.ok(await page.evaluate(()=>MonthlyClientDocuments.equityDirty()));
+ await btn('ERP 저장').click();
+ await cap.getByText(/내 ERP에 저장됨/).waitFor();
+ assert.equal(await page.evaluate(()=>MonthlyClientDocuments.equityDirty()),false);
+ await page.evaluate(()=>{equity.revision++;});
+ await cap.locator('[data-bump="1"]').first().click();
+ await btn('ERP 저장').click();
+ await btn('최신본 열기').waitFor();
+ assert.equal(await cap.locator('[data-act=apply]:enabled').count(),0);
+ page.once('dialog',d=>d.accept());
+ await btn('최신본 열기').click();
+ await cap.getByText(/저장됨 · v2/).waitFor();
+ assert.equal(await demand(),demandBefore);
+ await page.evaluate(()=>MonthlyClientDocuments.open());
  await tab('정기 용역').click();
  assert.equal(await btn('수행 내용 수정').isDisabled(),true);
  const beforeCancel=await page.evaluate(()=>calls.length);

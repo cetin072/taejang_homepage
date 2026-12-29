@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { companyGroup, sortItems, attention, activityDefaults, unconfirmedLabel, isComplete, supportsCrm, schedule, matchesCompany, totals, byPerformer, STAGES, stageValue, isFinished, resultText, uniquePeople, replyDay } from '../app/assets/erp-parent-pipeline.mjs';
+import { salesToday, companyGroup, sortItems, attention, activityDefaults, unconfirmedLabel, isComplete, supportsCrm, schedule, matchesCompany, totals, byPerformer, STAGES, stageValue, isFinished, resultText, uniquePeople, replyDay } from '../app/assets/erp-parent-pipeline.mjs';
 import { allAgreed, changeText, recordType, sortTopics, waitingText } from '../app/assets/erp-parent-topics.mjs';
 import { agentCompanies, agentCounts, linkedAgents } from '../app/assets/erp-parent-agents.mjs';
 import { callRows, salesRows } from '../app/assets/erp-parent-leads-xlsx.mjs';
-import { callRank, callTally, needsCall, phoneParts, rosterFacts, telNumber } from '../app/assets/erp-parent-quick.mjs';
+import { callStopped, retryScheduled, stopCondition, callRank, callTally, needsCall, phoneParts, rosterFacts, telNumber } from '../app/assets/erp-parent-quick.mjs';
 import { estimate } from '../app/assets/erp-parent-estimate.mjs';
 
 test('전화만 해 본 회사는 관심이나 다른 실제 접촉이 있을 때만 협의 진행으로 간다', () => {
@@ -167,6 +167,23 @@ test('규모·미접촉·갱신 경계와 역할별 검색', () => {
   assert.ok(!match({ role:'owner', search:'소개' }));
   assert.ok(match({ role:'referrer', search:'소개' }));
   assert.ok(match({ search:'구매팀' }));
+});
+
+test('통합 검색은 등록 주소의 구·도로명으로 찾고 영업자 검색은 섞지 않는다', () => {
+  const item = { name:'가상 제조사', owner:'김담당', memo:'주소: 경남 창원시 성산구 가상로 12\n다른 지역 진해구 방문 예정' };
+  const find = (search, role, leadAddress, company = item) => matchesCompany(company, today, { search, role }, leadAddress);
+  assert.ok(find('성산구'));
+  assert.ok(find(' 창원시성산구  '));
+  assert.ok(find('가상로 12'));
+  assert.equal(find('진해구'), false, '주소가 아닌 자유 메모는 검색하지 않는다');
+  assert.equal(find('성산구', 'owner'), false);
+  assert.ok(find('김담당', 'owner'));
+  assert.ok(find('의창구', '', '경남 창원시 의창구 가상길 5'));
+  assert.equal(find('성산구', '', '경남 창원시 의창구 가상길 5'), false, '연결된 최신 주소가 우선한다');
+  assert.ok(find('성산구', '', ''));
+  assert.equal(find('성산구', '', undefined, { name:'주소 미확인', memo:null }), false);
+  assert.ok(find('가상 제조사'));
+  assert.ok(find('  '));
 });
 
 test('상대 문자열은 분리하지 않고 회사별 집계 합산, 실제 수행자별 최신순', () => {
@@ -350,4 +367,51 @@ test('1분 제안 계산은 의무·부담금·용역비·출자를 같은 식�
   // 100명 미만은 부담금이 없고, 산정 인원보다 많이 원하면 지분을 내지 않는다.
   const small = estimate({ staff:80, employed:0, year:2026, want:5, credit:4 });
   assert.deepEqual([small.required, small.now, small.pct, small.investment], [2, 0, null, null]);
+});
+
+test('실제 통화 결과와 이후 전화 방침은 구분하고 다른 재접촉 조건을 보존한다', () => {
+  const day = '2026-12-28';
+  const item = { status:'active', phone:'055-000-1111', calls:{ last:{ result:'talked' } },
+    recontact_condition:'담당자 확인 후 연락', next_action:'다시 전화', next_action_on:day };
+  const stopped = { ...item, recontact_condition:stopCondition(item,true) };
+  assert.equal(stopCondition(stopped,true), stopped.recontact_condition);
+  assert.equal(stopCondition(stopped,false), item.recontact_condition);
+  assert.equal(callStopped(stopped),true);
+  assert.equal(needsCall(stopped,day),false);
+  assert.equal(needsCall({ ...item, next_action:'견적 회신 확인' },day),false);
+  assert.equal(retryScheduled(stopped),false);
+  assert.equal(needsCall(item,day),true);
+  assert.equal(needsCall({ ...item, employment_status:'fulfilled' },day),false);
+  const refused = { ...item, calls:{ last:{result:'refused'} }, next_action:'자료 확인' };
+  assert.ok(callStopped(refused) && !needsCall(refused,day));
+  assert.equal(retryScheduled({ ...item, status:'hold' }),false);
+  assert.equal(needsCall({ ...item, calls:{...item.calls,today:{talked:1}} },day),false);
+});
+
+test('회사의 수동 업무 분류는 단계·통화 이력을 지우지 않으며 새 협의가 생기면 전화 그룹에서 자동 이동한다', () => {
+  const row = { status:'active', memo:'[1차 등기우편 발송 완료]', phone:'055-000-0001',
+    calls:{ count:2,today:{},last:{result:'talked'} }, contact_count:2, engaged_count:1,
+    stages:{ contact:{state:'confirmed'},review:{state:'progress'} } };
+  assert.equal(companyGroup(row),'active');
+  assert.equal(companyGroup({...row,work_group:'mail',work_group_engaged:1}),'mail');
+  assert.ok(needsCall({...row,work_group:'mail',work_group_engaged:1},'2026-12-29'));
+  assert.equal(companyGroup({...row,work_group:'mail',work_group_engaged:1,engaged_count:2}),'active');
+  assert.equal(companyGroup({...row,work_group:'mail',work_group_engaged:1,status:'hold'}),'paused');
+  assert.equal(companyGroup({...row,work_group:'mail',work_group_engaged:1,status_note:'기존 모회사'}),null);
+  assert.equal(companyGroup({...row,work_group:'active',engaged_count:0,stages:{contact:{state:'confirmed'}}}),'active');
+  assert.equal(needsCall({...row,work_group:'mail',work_group_engaged:1,employment_status:'fulfilled'},'2026-12-29'),false);
+});
+
+test('오늘의 영업은 회사별 일정, 답변, 전화 순으로 한 가지 이유만 표시한다', () => {
+  const today='2026-12-29';
+  const check = extra => salesToday({ status:'active',phone:'055-000-1111',info_source:'발굴 명단', ...extra },today);
+  assert.equal(check({}).key,'call');
+  assert.equal(check({topics:{ours:2}}).key,'ours');
+  assert.equal(check({next_action_on:today,topics:{ours:1}}).key,'today');
+  assert.equal(check({next_action_on:'2026-12-28',topics:{ours:1}}).key,'late');
+  assert.equal(check({status:'hold',employment_status:'fulfilled',verified_on:'2026-09-30'}).action,'보류 검토 · 내부 재확인');
+  for (const row of [{status:'closed',next_action_on:today},{status:'hold'},{document_company_id:'registered'},
+    {next_action_on:'2026-12-30',topics:{ours:2}},{topics:{waiting:1}},{calls:{today:{talked:1}}},
+    {calls:{last:{result:'wrong_number'}}},{recontact_condition:'[전화 중단]',next_action:'다시 전화',next_action_on:today}])
+    assert.equal(check(row),null);
 });

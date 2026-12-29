@@ -8,7 +8,7 @@ import { chromium } from 'playwright';
 import { PDFDocument } from 'pdf-lib';
 import JSZip from '../app/assets/vendor/jszip-3.10.1.min.js';
 import { prepareMonthlyPdf } from '../scripts/build-monthly-pdf.mjs';
-import { createParentDatabase, OPS } from './helpers/erp-parent-pipeline-db.mjs';
+import { createParentDatabase, OPS, LEAD } from './helpers/erp-parent-pipeline-db.mjs';
 import { startParentServer } from './helpers/erp-parent-browser-server.mjs';
 
 await prepareMonthlyPdf(process.cwd());
@@ -16,6 +16,16 @@ const shots = path.resolve(process.env.PPR_SHOTS || 'admin-ui-qa-artifacts/erp-p
 await mkdir(shots, { recursive:true });
 const db = await createParentDatabase();
 await db.raw(await readFile('supabase/migrations/20261226030000_monthly_document_reconciliation.sql', 'utf8'));
+await db.raw(await readFile('supabase/migrations/20261228025500_parent_capacity_drafts.sql','utf8'));
+const draftGet = 'monthly_client_documents_equity_get';
+const draftSave = 'monthly_client_documents_equity_save';
+const emptyPlan = {added:[],changes:{},settings:{}};
+assert.equal((await db.rpc(draftGet)).revision,0);
+await assert.rejects(db.rpc(draftGet,{}, {actor:LEAD}), /FORBIDDEN/);
+await assert.rejects(db.as(OPS,'authenticated','select * from public.parent_capacity_drafts'), /permission denied/);
+assert.equal((await db.rpc(draftSave,{p_expected_revision:0,p_doc:emptyPlan})).revision,1);
+assert.equal((await db.rpc(draftSave,{p_expected_revision:0,p_doc:{...emptyPlan,settings:{margin:4}}})).conflict,true);
+assert.deepEqual((await db.rpc(draftGet)).doc,emptyPlan);
 const today = new Date().toLocaleDateString('en-CA', { timeZone:'Asia/Seoul' });
 const month = offset => { const d = new Date(`${today.slice(0, 7)}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + offset); return d.toISOString().slice(0, 7); };
 const [y, m] = [0, 1].map(o => month(o)).map(k => k.split('-').map(Number)).map(([a, b]) => ({ p_year:a, p_month:b }));
@@ -175,7 +185,7 @@ try {
   await output.getByRole('button', { name:'닫기' }).click();
 
   // Five existing companies in the planner: 6+7+5+7+4 people at the monthly unit price.
-  await btn('주주·정원 계산').click();
+  await page.evaluate(() => window.TaejangMonthlyClientDocumentsLoader({equityOnly:true}));
   const cap = page.locator('.parent-capacity');
   await cap.locator('.pc-co').first().waitFor();
   assert.equal(await cap.locator('.pc-co').count(), 5);
@@ -200,7 +210,13 @@ try {
     await cap.getByRole('tab', { name:'지분' }).click();
     await cap.locator('[data-act=apply]').click();
   };
-  const savedRegister = () => page.evaluate(key => JSON.parse(localStorage.getItem('taejang.parent-capacity.v1')).changes[key]?.register, month(2));
+  const savedRegister = async () => {
+    const save = cap.getByRole('button',{name:'ERP 저장'});
+    if(await save.isEnabled()) await save.click();
+    await cap.getByText(/내 ERP에 저장됨/).waitFor();
+    const latest = await db.rpc('monthly_client_documents_equity_get');
+    return latest.doc.changes[month(2)]?.register;
+  };
   await addCandidate('가상 후보 갑', 12);
   await cap.locator(`[data-month="${month(2)}"]`).click();
   await cap.locator('.pc-top [data-open=settings]').click();
@@ -224,7 +240,7 @@ try {
   await issuedField.press('Backspace');
   await issuedField.press('2');
   await issuedField.press('Tab');
-  assert.equal(await issuedField.inputValue(), '10000');
+  assert.equal(await issuedField.inputValue(), '10,000');
   await cap.locator('[data-k=others]').fill('3');
   await cap.locator('[data-act=close]').click();
   assert.deepEqual(await savedRegister(), revised, '거절한 총 발행주식 입력은 뒤 달 확정을 지우지 않는다');
@@ -248,6 +264,7 @@ try {
   assert.equal(await cap.locator('[data-act=apply]:enabled').count(), 0);
 
   // The confirmed earlier month never shows the new client, even when its tab was selected.
+  await page.evaluate(start => window.TaejangMonthlyClientDocumentsLoader({month:start}), month(1));
   await btn('정기 용역').click();
   await page.getByLabel('기준 월').fill(month(0));
   await page.locator('.mcd-month .mcd-status-line').filter({ hasText:/^확정$/ }).waitFor();

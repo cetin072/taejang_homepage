@@ -24,7 +24,7 @@ export function reportHtml(vm) {
   const credit = main.credit + main.hires * main.perHire;
   const change = (name, a, b, cost) => [name, num(cost ? -a : a), num(cost ? -b : b), signed(cost ? a - b : b - a)];
   const notes = [...vm.warnings.map(w => w.text),
-    ...(prior.met < main.demand ? [`${record ? '확정 전' : '지금'} 지분으로 인정되는 인원은 ${prior.met}명, 필요 인원은 ${main.demand}명`] : []),
+    ...(prior.met < main.demand ? [`${record ? '확정 전' : '지금'} 지분으로 인정되는 인원은 ${num(prior.met)}명, 필요 인원은 ${num(main.demand)}명`] : []),
     ...main.contracts.map(c => `${c.name}: 계약 상한 ${c.cap}명 → ${c.need}명 변경 필요`),
     ...(plan.transfer ? [`기존 주주 양도 ${num(plan.transfer)}주 동의 필요`] : [])];
   const bought = rows.reduce((a, r) => a + Math.max(0, r.delta), 0);
@@ -35,7 +35,7 @@ export function reportHtml(vm) {
     '신주 중 모회사에 배정하고 남는 몫은 개인·기타 주주가 인수한다고 가정',
     `1인 월 용역비 ${num(vm.price)}원 · 시급 ${num(after.wage)}원${after.wageAssumed ? '(2027년 값으로 추정)' : ''} · 신규 직원 하루 ${esc(s.hours)}시간, 주 ${esc(s.days)}일, 1인 월 비용 ${num(after.unit)}원`,
     ...(staffAsOf ? [`시작 직원 구성(중증 여성 인원 포함)은 ${esc(staffAsOf)} 집계를 바탕으로 한 가정`] : [])];
-  const who = record ? '확정 전' : '지금', then = record ? '확정' : '계획';
+  const who = record ? '확정 전' : '지금', then = record && !vm.pending ? '확정' : '계획';
 
   const summary = `
     ${cards([['월 세전이익 추정', num(after.profit)], [who + ' 대비', signed(after.profit - before.profit)], ['연간 증감 (×12)', signed((after.profit - before.profit) * 12)]])}
@@ -43,7 +43,7 @@ export function reportHtml(vm) {
     ${table(['구분', who + '(지분 인정 기준)', then, '증감'], [change('용역 매출', before.sales, after.sales), change('고용장려금', before.grant, after.grant),
       change('인건비·1인 운영비', before.labor, after.labor, true), change('월 운영비', before.running, after.running, true), change('세전이익', before.profit, after.profit)])}
     <h2>인원</h2>
-    ${table(['구분', who, then], [['장애인 근로자', `${prior.heads}명`, `${main.heads}명`], ['산정 인원', `${prior.credit}명`, `${credit}명`], ['모회사 배정', `${prior.met}명`, `${main.billable}명`]])}
+    ${table(['구분', who, then], [['장애인 근로자', `${num(prior.heads)}명`, `${num(main.heads)}명`], ['산정 인원', `${num(prior.credit)}명`, `${num(credit)}명`], ['모회사 배정', `${num(prior.met)}명`, `${main.billable}명`]])}
     <aside>${assumptions.join('<br>')}<br>장려금·보험료·퇴직급여는 예산 추정이며 확정 수입이 아닙니다.
     ${after.running ? '' : '<br><b>월 운영비(비장애 급여·임차료 등)가 0원이라 이익에서 빠지지 않았습니다.</b>'}</aside>`;
 
@@ -63,7 +63,7 @@ export function reportHtml(vm) {
   if (chunks[chunks.length - 1].length + persons.length + notes.length <= PER) bodies[bodies.length - 1][1] += tail;
   else bodies.push(['개인·기타 주주', tail]);
   const sheets = bodies.map(([heading, body], i) => `<section>
-    <header><b>태장 주식회사</b><span>내부 검토용　/　${title} ${then}</span></header>
+    <header><b>태장 주식회사</b><span>내부 검토용　/　${title} ${then}${vm.saveState ? " · "+esc(vm.saveState) : ""}</span></header>
     <h1>${heading}</h1><p>부가세 제외　·　금액 단위 원</p>${body}
     <footer><span>주주·정원 계산　/　추정치</span><b>${i + 1} / ${bodies.length}</b></footer></section>`).join('');
   return `<!doctype html><html lang="ko"><meta charset="utf-8"><link rel="stylesheet" href="/app/assets/taejang-ui.css"><style>
@@ -83,7 +83,7 @@ export function reportHtml(vm) {
   </style><body>${sheets}</body></html>`;
 }
 
-export function showReport(root, vm, allowed) {
+export function showReport(root, vm, allowed, html = reportHtml(vm), filename = '태장_주주정원_계획') {
   const dialog = document.createElement('dialog');
   dialog.className = 'pc-report';
   dialog.setAttribute('aria-label', '주주·정원 계획 보고서');
@@ -98,7 +98,7 @@ export function showReport(root, vm, allowed) {
     if (!allowed() || !dialog.isConnected) return;
     const page = frame.contentDocument.body;
     page.style.zoom = '1';
-    try { printErpPdf('태장_주주정원_계획', vm.month, fit, frame.contentWindow); }
+    try { printErpPdf(filename, vm.month, fit, frame.contentWindow); }
     catch { dialog.querySelector('p').textContent = '인쇄창을 열지 못했습니다. 브라우저 설정을 확인하고 다시 시도하세요.'; fit(); }
   };
   close.onclick = () => dialog.close();
@@ -110,7 +110,7 @@ export function showReport(root, vm, allowed) {
     fit();
     run.disabled = false;
   };
-  frame.srcdoc = reportHtml(vm);
+  frame.srcdoc = html;
   root.append(dialog);
   dialog.showModal();
 }

@@ -62,7 +62,7 @@ try{
   await open();await page.getByRole('button',{name:'수정',exact:true}).click();
   const form=page.locator('[data-employee-edit-form]'), apply=page.getByLabel('추천 역할을 확인하고 소속·직책과 함께 적용',{exact:true});
   await apply.waitFor();assert.equal(await apply.isChecked(),false);
-  const chartHint=form.getByText('조직도의 기존 배치는 유지됩니다.',{exact:false});
+  const chartHint=form.getByText('조직도를 다시 열면 직원 관리에서 저장한 최신 직책이 표시됩니다. 기존 부서 배치와 겸직은 유지됩니다.',{exact:true});
   assert.equal(await chartHint.isVisible(),false);
   await form.getByLabel('직책',{exact:true}).selectOption('lead');
   await chartHint.waitFor();

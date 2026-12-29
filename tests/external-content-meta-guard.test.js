@@ -1,3 +1,4 @@
+import dns from 'node:dns/promises';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -147,7 +148,8 @@ test('YouTube oEmbed uses explicit public metadata and validated channel and thu
 test('YouTube oEmbed fetch retains authentication, DNS/SSRF, 7s timeout, 128KB and safe error UI', () => {
   assert.match(source, /const youtubeTarget = normalizeYouTubeVideoTarget\(rawUrl\)/);
   assert.match(source, /if \(youtubeTarget\) return json\(200, await fetchYouTubeOEmbed\(youtubeTarget\)\)/);
-  assert.match(source, /const endpoint = await assertPublicHttps\(target\.oembedUrl\)/);
+  assert.match(source, /fetchMetadata\(target\.oembedUrl, \{ youtube: true \}\)/);
+  assert.match(source, /assertPublicHttps\(current\)/);
   assert.match(source, /readLimited\(response, 128_000\)/);
   assert.match(source, /redirect: 'manual'/);
   assert.match(source, /7000/);
@@ -155,4 +157,136 @@ test('YouTube oEmbed fetch retains authentication, DNS/SSRF, 7s timeout, 128KB a
   assert.match(source, /유튜브 영상 정보를 가져오지 못했습니다/);
   assert.match(source, /consume_external_content_meta_quota/);
   assert.match(source, /normalizeNaverBlogTarget/);
+});
+
+const articleUrl = 'https://m.sisakoreanews.kr/126201';
+
+function metadataRequest(t, respond, lookup = () => [{ address: '203.0.113.7' }], input = articleUrl, endpoint = articleUrl) {
+  const oldEnv = process.env;
+  process.env = { ...oldEnv, SUPABASE_URL: 'https://quota.invalid', SUPABASE_PUBLISHABLE_KEY: 'test' };
+  t.after(() => { process.env = oldEnv; });
+  const dnsMock = t.mock.method(dns, 'lookup', lookup);
+  let attempts = 0;
+  let quotas = 0;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (String(url) === 'https://quota.invalid/rest/v1/rpc/consume_external_content_meta_quota') {
+      quotas++;
+      return Response.json({ allowed: true });
+    }
+    assert.equal(String(url), endpoint);
+    assert.equal(options.redirect, 'manual');
+    assert.equal(options.headers.Authorization, undefined);
+    return respond(++attempts, options.signal);
+  });
+  return metaModule.default(new Request('https://app.invalid', {
+    method: 'POST', headers: { Authorization: 'Bearer test' }, body: JSON.stringify({ url: input })
+  })).then(async response => {
+    assert.equal(quotas, 1);
+    return { status: response.status, payload: await response.json(), attempts, lookups: dnsMock.mock.callCount() };
+  });
+}
+
+test('a transient article timeout retries once and parses mobile news around embedded photos', async t => {
+  const story = '지역 활동 소식입니다. '.repeat(12);
+  const result = await metadataRequest(t, attempt => {
+    if (attempt === 1) throw new DOMException('Timeout', 'AbortError');
+    return new Response(`<meta property="og:title" content="봉사 활동">
+      <div id="MRead_b"><div id="textinput"><div id="mov"></div>
+      <div class="thumb_box"><div><img src="/photo"></div></div>
+      <p>${story}</p></div><div class="btn_like_area"></div>관련 기사</div>`,
+      { headers: { 'Content-Type': 'text/html; charset=UTF-8' } });
+  });
+  assert.equal(result.status, 200);
+  assert.equal(result.attempts, 2);
+  assert.equal(result.lookups, 2);
+  assert.equal(result.payload.title, '봉사 활동');
+  assert.equal(result.payload.article_text, story.trim());
+  assert.equal(result.payload.url, articleUrl);
+});
+
+function fastForwardTimeouts(t) {
+  let now = 0;
+  const delays = [];
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'setTimeout', (callback, delay) => {
+    delays.push(delay);
+    now += delay;
+    setImmediate(callback);
+  });
+  return delays;
+}
+
+test('a repeated article timeout remains bounded and returns the existing error', async t => {
+  const delays = fastForwardTimeouts(t);
+  const result = await metadataRequest(t, (_, signal) => new Promise((resolve, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason));
+  }));
+  assert.deepEqual(delays, [7000, 5000]);
+  assert.equal(result.status, 422);
+  assert.equal(result.attempts, 2);
+  assert.equal(result.payload.error, 'FETCH_TIMEOUT');
+});
+
+test('a private DNS result on retry is never fetched', async t => {
+  let lookups = 0;
+  const result = await metadataRequest(t, () => { throw new DOMException('Timeout', 'AbortError'); },
+    () => [{ address: ++lookups === 1 ? '203.0.113.7' : '127.0.0.1' }]);
+  assert.equal(result.attempts, 1);
+  assert.equal(result.payload.error, 'BLOCKED_HOST');
+});
+
+test('article redirect destinations are checked before fetching', async t => {
+  const result = await metadataRequest(t, () => Response.redirect('https://localhost/'));
+  assert.equal(result.attempts, 1);
+  assert.equal(result.payload.error, 'BLOCKED_HOST');
+});
+
+test('a stalled HTML body is aborted without repeating the download', async t => {
+  t.mock.method(globalThis, 'setTimeout', callback => { setImmediate(callback); });
+  const result = await metadataRequest(t, (_, signal) => new Response(new ReadableStream({
+    start(controller) {
+      signal.addEventListener('abort', () => controller.error(signal.reason));
+    }
+  }), { headers: { 'Content-Type': 'text/html' } }));
+  assert.equal(result.attempts, 1);
+  assert.equal(result.payload.error, 'FETCH_TIMEOUT');
+});
+
+test('unresponsive DNS consumes the same 12s budget and sends no HTTP request', async t => {
+  const delays = fastForwardTimeouts(t);
+  const result = await metadataRequest(t, () => assert.fail('unexpected fetch'), () => new Promise(() => {}));
+  assert.deepEqual(delays, [7000, 5000]);
+  assert.equal(result.lookups, 2);
+  assert.equal(result.attempts, 0);
+  assert.equal(result.payload.error, 'FETCH_TIMEOUT');
+});
+
+const youtubeInput = 'https://youtu.be/dVMKJtBjCQA';
+const youtubeEndpoint = metaModule.normalizeYouTubeVideoTarget(youtubeInput).oembedUrl;
+for (const [name, input, endpoint, success] of [
+  ['Naver', 'https://blog.naver.com/taejang-official/224367547159',
+    'https://m.blog.naver.com/taejang-official/224367547159',
+    () => new Response('<title>Story</title>', { headers: { 'Content-Type': 'text/html' } })],
+  ['YouTube', youtubeInput, youtubeEndpoint, () => Response.json({ title: 'Story' })]
+]) {
+  test(name + ' retries a stalled header once with the same validated endpoint', async t => {
+    const delays = fastForwardTimeouts(t);
+    const result = await metadataRequest(t, (attempt, signal) => {
+      if (attempt === 2) return success();
+      return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+    }, undefined, input, endpoint);
+    assert.deepEqual(delays, [7000, 5000]);
+    assert.equal(result.lookups, 2);
+    assert.equal(result.attempts, 2);
+    assert.equal(result.status, 200);
+    assert.equal(result.payload.title, 'Story');
+  });
+}
+
+test('YouTube does not retry or follow an oEmbed redirect', async t => {
+  const result = await metadataRequest(t, () => Response.redirect('https://example.org/'),
+    undefined, youtubeInput, youtubeEndpoint);
+  assert.equal(result.attempts, 1);
+  assert.equal(result.lookups, 1);
+  assert.equal(result.payload.error, 'YOUTUBE_METADATA_UNAVAILABLE');
 });

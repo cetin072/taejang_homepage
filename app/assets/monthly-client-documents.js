@@ -41,7 +41,7 @@
     busy = false, emailState = null, performanceReady = false;
   let outputSelection = new Set();
   const emailDrafts = new Map();
-  let authoritySequence = 0, singleDocuments = null;
+  let authoritySequence = 0, singleDocuments = null, equity = null;
   const DEFAULT_BASE_BY_YEAR = Object.freeze({ 2026: 1295000, 2027: 1342000 });
   let baseAmountByYear = { ...DEFAULT_BASE_BY_YEAR };
 
@@ -1718,8 +1718,31 @@
     if (!currentCapability()) return;
     const request = ++authoritySequence;
     const main=document.getElementById('dashboard-main'); if(!main) return;
-    singleDocuments = null;
+    singleDocuments = null; equity = null;
     const workspace=el('section',undefined,'service-document-workspace');
+    if (selection.equityOnly) {
+      const capacity=el('div',undefined,'monthly-client-documents parent-capacity');
+      root=capacity;
+      workspace.append(capacity);
+      main.replaceChildren(workspace);
+      capacity.append(el('p','주주·지분 자료를 불러오는 중입니다.'));
+      const allowed=()=>request===authoritySequence && workspace.isConnected && currentCapability();
+      try {
+        const [, {mountCapacity,fromMonthly},draft]=await Promise.all([
+          loadData({month:activeMonthKey}), import('./parent-capacity.mjs'), rpc('monthly_client_documents_equity_get')
+        ]);
+        if (!Number.isSafeInteger(draft?.revision) || draft.revision<0) throw new Error('DRAFT_UNAVAILABLE');
+        if (!allowed()) return;
+        equity=mountCapacity(capacity,fromMonthly(state.common,state.companies,window.MonthlyClientDocumentCore.projectCompany),{
+          loadReserve:()=>rpc('monthly_client_documents_equity_reserve'),
+          allowed, draft, loadLatest:()=>rpc('monthly_client_documents_equity_get'),
+          persist:(revision,doc)=>rpc('monthly_client_documents_equity_save',{p_expected_revision:revision,p_doc:doc})
+        });
+      } catch (error) {
+        if (allowed()) capacity.replaceChildren(el('p',`계산 화면을 불러오지 못했습니다. ${friendlyError(error)}`,'message error'));
+      }
+      return;
+    }
     const navigation=el('nav',undefined,'mcd-actions');
     navigation.setAttribute('aria-label','용역 서류 유형');
     const regular=el('div',undefined,'monthly-client-documents');
@@ -1728,15 +1751,10 @@
     root=regular;regular.classList.add('mcd-regular');
     expandedCompanies.clear();
     let singleLoading=false;
-    const capacity=el('div',undefined,'monthly-client-documents parent-capacity');
-    capacity.hidden=true;
-    let capacityKey='', loadingCapacity=false;
-    function showSingle(enabled, sizing=false){
-      capacity.hidden=!sizing;
-      capacityTab.setAttribute('aria-pressed',String(sizing));
-      regular.hidden=enabled||sizing;
+    function showSingle(enabled){
+      regular.hidden=enabled;
       single.hidden=!enabled;
-      regularTab.setAttribute('aria-pressed',String(!enabled&&!sizing));
+      regularTab.setAttribute('aria-pressed',String(!enabled));
       singleTab.setAttribute('aria-pressed',String(enabled));
     }
     const regularTab=button('정기 용역',()=>showSingle(false));
@@ -1753,35 +1771,12 @@
         single.replaceChildren(el('p','단건 의뢰를 열지 못했습니다. 다시 눌러 주세요.','message error'));
       }finally{singleLoading=false;}
     });
-    const capacityTab=button('주주·정원 계산',async()=>{
-      showSingle(false,true);
-      if(loadingCapacity||!currentCapability())return;
-      if(!state?.common||busy){
-        capacity.replaceChildren(el('p','월 자료를 불러온 뒤 다시 눌러 주세요.'));
-        capacityKey='';
-        return;
-      }
-      const key=fingerprint();
-      if(key===capacityKey)return;
-      loadingCapacity=true;
-      capacityKey='';
-      try{
-        const {mountCapacity,fromMonthly}=await import('./parent-capacity.mjs');
-        if(request!==authoritySequence||!workspace.isConnected||!currentCapability())return;
-        mountCapacity(capacity,fromMonthly(state.common,state.companies,window.MonthlyClientDocumentCore.projectCompany),
-          {allowed:()=>request===authoritySequence&&currentCapability()});
-        capacityKey=key;
-      }catch{
-        capacity.replaceChildren(el('p','계산 화면을 열지 못했습니다. 정기 용역 입력값을 확인한 뒤 다시 눌러 주세요.','message error'));
-      }finally{loadingCapacity=false;}
-    });
-    capacityTab.disabled=true;
-    navigation.append(regularTab,singleTab,capacityTab);
+    navigation.append(regularTab,singleTab);
     showSingle(false);
-    workspace.append(navigation,regular,single,capacity);
+    workspace.append(navigation,regular,single);
     main.replaceChildren(workspace);
     statusNode=el('p','정보를 불러오는 중입니다.','mcd-inline-status'); root.append(statusNode);
-    try { await loadData(selection); if (request === authoritySequence) { render(); capacityTab.disabled=!state?.common; } }
+    try { await loadData(selection); if (request === authoritySequence) render(); }
     catch(error){ if (request === authoritySequence) report(`화면을 불러오지 못했습니다. ${friendlyError(error)}`,true); }
   }
   document.addEventListener('taejang-menu-authority-changed', () => {
@@ -1796,9 +1791,9 @@
     outputSelection.clear(); busy = false; performanceReady = false;
     if (root?.isConnected) root.parentElement.replaceChildren(el('p', '용역 서류 권한이 회수되었거나 확인되지 않습니다.', 'message'));
     singleDocuments = null;
-    root = null; statusNode = null;
+    equity = null; root = null; statusNode = null;
   });
   document.addEventListener('taejang-monthly-client-documents-open', open);
-  window.MonthlyClientDocuments = Object.freeze({ open, hasUnsavedChanges:()=>Boolean(singleDocuments?.hasUnsavedChanges() || (state?.common && root?.isConnected && fingerprint()!==savedFingerprint)) });
+  window.MonthlyClientDocuments = Object.freeze({ open, equityDirty:()=>Boolean(equity?.hasUnsavedChanges()), hasUnsavedChanges:()=>Boolean(singleDocuments?.hasUnsavedChanges() || (state?.common && root?.isConnected && fingerprint()!==savedFingerprint)) });
 })();
 

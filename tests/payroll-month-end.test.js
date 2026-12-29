@@ -428,3 +428,204 @@ test('회신 공제액 공란은 신규 직원의 0원으로 자동 확정하지
   m[6][15]=0;
   assert.equal(core.parseTaxLedger(sheets,'2026-10',pending)[0].deduction,0);
 });
+
+test('월별 세무사 양식은 빈 공제와 0을 구분하고 상세 합계와 사번을 검증한다',()=>{
+  const row={employee_id:'X',tax_id:'003',name:'가상',gross:120000,deduction:1000,
+    basis:'계약 월급 100000원 + 식대 20000원 · 변동분 확인',days:[],staff:true};
+  const capture={buildTableWorkbookXlsx:(sheets,{cover})=>({matrix:[...cover.layout.top,cover.headers,...cover.rows]})};
+  const sheet=core.draftWorkbook('2027-01',{cutoff:'2027-01-22',rows:[row]},1,capture);
+  const header=sheet.matrix[3], r=sheet.matrix[4];
+  assert.equal(header.filter(h=>h.startsWith('주휴 W')).length,5);
+  assert.ok(header.includes('1/1\n금')&&!header.includes('1/2\n토'));
+  const read=()=>core.parseTaxLedger([sheet],'2027-01');
+  assert.throws(read,/공제 내역/);
+  r[header.indexOf('건강보험')]=1000;
+  assert.deepEqual(read()[0],{tax_id:'3',name:'가상',gross:120000,deduction:1000,net:119000,
+    earnings:[{label:'기본급',amount:100000},{label:'식대',amount:20000}],deductions:[{label:'건강보험',amount:1000}]});
+  assert.throws(()=>core.parseTaxLedger([sheet],'2027-02'),/급여월/);
+  r[header.indexOf('건강보험')]=0;
+  assert.throws(read,/합계/);
+  r[header.indexOf('공제계')]=0;
+  r[header.indexOf('실지급액')]=120000;
+  assert.equal(read()[0].deduction,0);
+  assert.deepEqual(core.parsePriorTaxLedger([sheet],'2027-02').rows,read());
+  sheet.matrix.splice(5,0,r);
+  assert.throws(read,/중복/);
+});
+
+test('실제 XLSX 첫 시트는 월별 세무사 양식이고 원본 근태와 설정을 보존한다',()=>{
+  const exporter=require('../app/assets/attendance-monthly-xlsx.js');
+  const row={employee_id:'E',name:'가상',tax_id:'1',gross:100,deduction:0,staff:true,days:[],
+    basis:'계약 월급 100원 · 변동분 확인',hired_on:'2026-01-01'};
+  const xml=Buffer.from(core.draftWorkbook('2026-12',{cutoff:'2026-12-25',rows:[row]},2,exporter)).toString();
+  assert.match(xml,/name="2026-12" sheetId="1".*설정.*급여대장 초안.*일자별 근태/);
+  assert.match(xml,/주휴 W4/);
+  assert.doesNotMatch(xml,/주휴 W5/);
+  assert.match(xml,/<f>IF\(COUNT\(AY5:BD5\)/);
+});
+
+test('월말 만근 가정은 근태 원본을 유지하고 월초 주휴와 월말 예정 근무에 숫자 시간을 쓴다',()=>{
+  const days=Array.from({length:32},(_,i)=>{
+    const date=new Date(Date.UTC(2026,11,i)),holiday=[0,6].includes(date.getUTCDay());
+    return {date:date.toISOString().slice(0,10),label:holiday?'휴무':i===14?'결근':i===25?'유급휴일':
+      i===30?'예정 연차':i>21?'예정 근무':'확정 근무',minutes:holiday?null:180};
+  });
+  const row={employee_id:'A',name:'가상',hired_on:'2026-08-01',staff:true,days,
+    tax_id:'99',gross:774000,deduction:0,basis:'예상 기본급 · 근무·연차 21일 + 유급휴일 1일 × 일 3시간 / 주휴 9시간 / 시급 10320원'};
+  const capture={buildTableWorkbookXlsx:(sheets,{cover,settings})=>({sheets,cover,settings})};
+  const {cover,settings,sheets}=core.draftWorkbook('2026-12',{cutoff:'2026-12-21',rows:[row]},1,capture);
+  const values=cover.rows[0];
+  assert.deepEqual(values.slice(32,36),[3,3,3,3]);
+  assert.equal(values[22],0);
+  assert.deepEqual(values.slice(36,43),[66,1,3,3,0,3,9]);
+  assert.equal(cover.layout.freeze,11);
+  assert.equal(cover.widths.length,values.length);
+  assert.equal(settings.rows[0][1],10320);
+  assert.equal(days[30].label,'예정 연차');
+  assert.equal(sheets[1].rows[0].at(-1),'예정 근무 (180)');
+  const xml=Buffer.from(core.draftWorkbook('2026-12',{cutoff:'2026-12-21',rows:[row]},1,
+    require('../app/assets/attendance-monthly-xlsx.js'))).toString();
+  for(const marker of ['L5','orientation="portrait"','SUM(N5:AJ5)','SUM(AM5:AP5)','설정!$B$5',
+    'ROUNDDOWN','설정!$B$10','세무사무실 확인 요청','COUNTIF(N5:Q5,','SUM(N5:Q5)+3']) assert.ok(xml.includes(marker),marker);
+  assert.equal(cover.layout.footer.filter(r=>r.length).length,12);
+});
+
+test('검토 대기일은 저장된 급여에 이미 포함된 경우에만 예상 시간을 표시한다',()=>{
+  const row={employee_id:'B',name:'가상',staff:true,hired_on:'2026-08-01',days:[
+    {date:'2026-12-30',label:'확인 필요'},{date:'2026-12-31',label:'예정 근무',minutes:180}
+  ]};
+  const exportRow=count=>core.draftWorkbook('2026-12',{cutoff:'2026-12-30',rows:[{...row,gross:30960*count,
+    basis:'예상 기본급 · 근무·연차 '+count+'일 + 유급휴일 0일 × 일 3시간 / 주휴 0시간 / 시급 10320원'}]},1,
+    {buildTableWorkbookXlsx:(_,options)=>options.cover.rows[0]});
+  assert.equal(exportRow(1)[34],'확인');
+  assert.deepEqual(exportRow(2).slice(34,36),[3,3]);
+  assert.match(exportRow(2).at(-1),/12\/30 확인/);
+  assert.equal(exportRow(2).at(-8),null);
+});
+
+test('급여대장 날짜 색상은 출근과 예정 근무를 통일하고 연차·유급휴일·결근·확인 필요를 구분한다',()=>{
+  const labels=['근무 기록','확정 근무','예정 근무','정상 근무 보정','연차','예정 연차','유급휴일','결근','확인 필요'];
+  const days=labels.map((label,i)=>({date:'2026-12-'+String([1,2,3,4,7,8,9,10,11][i]).padStart(2,'0'),label,minutes:180}));
+  const row={employee_id:'A',name:'가상',staff:true,days,gross:0};
+  const {cover,styles}=core.draftWorkbook('2026-12',{cutoff:'2026-12-10',rows:[row]},1,
+    {buildTableWorkbookXlsx:(_,options)=>options});
+  const fills=styles.split('<fills ')[1].split('</fills>')[0].split('<fill>').slice(1);
+  const formats=styles.split('<cellXfs ')[1].split('</cellXfs>')[0].split('<xf ').slice(1);
+  const colors=labels.map((_,i)=>{
+    const format=formats[cover.layout.style(4,13+i)];
+    return fills[Number(format.match(/fillId="(\d+)"/)[1])].match(/rgb="(\w+)"/)?.[1] || 'none';
+  });
+  assert.deepEqual(colors,['none','none','none','none','FFE3F2FD','FFE3F2FD','FFE2F0D9','FFFFC7CE','FFFFD8B0']);
+});
+
+test('세무사 전달용만 사번별로 주민번호와 반을 넣고 일반 초안과 회신에 남기지 않는다',()=>{
+  const rows=['B','A','C'].map((employee_id,i)=>({employee_id,name:'가상'+i,staff:i!==2,days:[],
+    tax_id:String(i+1),gross:1000,deduction:0,basis:'계약 월급 1000원 · 확인'}));
+  const draft={rows,cutoff:'2026-12-25'};
+  const original=JSON.stringify(draft);
+  const fake=n=>'0'.repeat(6)+'-'+String(n).padStart(7,'0');
+  const ids={A:{shift:'오전반',resident:fake(1)},B:{shift:'오후반',resident:fake(2)},C:{resident:fake(3)}};
+  const capture={buildTableWorkbookXlsx:(sheets,{cover})=>({sheets,cover})};
+  const create=values=>core.draftWorkbook('2026-12',draft,3,capture,[],values);
+  const {cover,sheets}=create(ids);
+  assert.deepEqual(cover.rows.slice(0,3).map(r=>[r[2],r[5]]),[[fake(2),'오후'],[fake(1),'오전'],[fake(3),'임원']]);
+  assert.equal(JSON.stringify(draft),original);
+  const ordinary=create();
+  const matrix=[...cover.layout.top,cover.headers,...cover.rows];
+  for (const row of cover.rows.slice(0,3)) row[cover.headers.indexOf('기본급')+6]=0;
+  const reply=core.parseTaxLedger([{matrix}],'2026-12');
+  assert.equal(reply.length,3);
+  for(const {resident} of Object.values(ids)) assert.ok(!JSON.stringify([sheets,ordinary,reply]).includes(resident));
+  for(const bad of [{},{...ids,A:ids.C},{...ids,A:{...ids.A,resident:'***'}},{...ids,D:ids.A}])
+    assert.throws(()=>create(bad),/PAYROLL_ADVISER_ROSTER/);
+});
+
+test('회신 공제는 사번·이름·지급액·세부 합계 일치 시에만 적용하고 발송본을 보존한다',()=>{
+  const reply=core.parseTaxLedger(payrollReply(),'2026-10');
+  const rows=reply.map((r,i)=>({employee_id:'E'+i,name:r.name,tax_id:r.tax_id,gross:r.gross,deduction:20000,basis:'초안'}));
+  const original=JSON.stringify(rows);
+  const first=core.applyReplyDeductions(rows,{reply:[...reply].reverse(),changes:{}});
+  assert.equal(first.applied.length,2);
+  assert.ok(core.compare(core.reviewRows(rows,first),reply).every(r=>r.status==='일치'));
+  assert.equal(JSON.stringify(rows),original);
+  assert.deepEqual(core.retainedCorrections(rows,first),{});
+  const other=core.applyReplyDeductions(rows,{reply:[{...reply[0],name:'다른 직원'}]});
+  assert.deepEqual(other.changes,{});
+  assert.throws(()=>core.applyReplyDeductions(rows,{reply:[...reply,reply[0]]}),/중복/);
+  for(const error of [{deductions:[]},{net:0},{earnings:[]}]){
+    assert.throws(()=>core.applyReplyDeductions(rows,{reply:[{...reply[0],...error}]}),/실지급액/);
+  }
+  const zero={...reply[0],deductions:[],deduction:0,net:reply[0].gross};
+  assert.equal(core.applyReplyDeductions(rows,{reply:[zero]}).changes.E0.deduction,0);
+  const refund={...zero,deductions:[{label:'국민연금 정산',amount:-100}],deduction:-100,net:zero.gross+100};
+  assert.equal(core.applyReplyDeductions(rows,{reply:[refund]}).changes.E0.deduction,-100);
+  const missing=payrollReply();
+  missing[0].matrix[6][15]=null;
+  assert.throws(()=>core.parseTaxLedger(missing,'2026-10'),/공제합계가 비어/);
+});
+
+test('지급 정정은 회신 교체 후에도 보존하며 수정 회신이 도착한 때에만 공제 반영',()=>{
+  const [item]=core.parseTaxLedger(payrollReply(),'2026-10');
+  const rows=[{employee_id:'E',name:item.name,tax_id:item.tax_id,gross:item.gross,deduction:20000,basis:'초안'}];
+  const change={gross:item.gross+1000,deduction:20000,basis:'정정한 근거',reason:'주휴 복원'};
+  const before=core.applyReplyDeductions(rows,{reply:[item],changes:{E:change}});
+  assert.deepEqual(before.applied,[]);
+  assert.equal(core.compare(core.reviewRows(rows,before),before.reply)[0].status,'금액 차이');
+  const corrected={...item,gross:change.gross,net:item.net+1000,earnings:[{label:'기본급',amount:change.gross}]};
+  const after=core.applyReplyDeductions(rows,{reply:[corrected],changes:core.retainedCorrections(rows,before)});
+  assert.deepEqual(after.changes.E,{...change,deduction:item.deduction});
+  assert.deepEqual(core.retainedCorrections(rows,after),{E:change});
+  assert.equal(core.compare(core.reviewRows(rows,after),after.reply)[0].status,'일치');
+});
+
+test('농협 대조표는 해당 월 확정본의 지급 대상만 초안 순서로 담는다',()=>{
+  const get=latest=>core.transferWorkbook('2026-12',latest,{buildTableWorkbookXlsx:([s])=>s});
+  const row={tax_id:'001',name:'가상',gross:120,deduction:20,net:100};
+  const saved={confirmed_at:'2026-12-29',revision:3,payroll_month:'2026-12-01',draft:{rows:[{tax_id:2},{tax_id:1}]},
+    review:{reply:[row,{...row,tax_id:'002',name:'임원'}]}};
+  assert.deepEqual(get(saved).rows,[[1,'002','임원',100],[2,'001','가상',100]]);
+  assert.throws(()=>get({...saved,confirmed_at:null}));
+  assert.throws(()=>get({...saved,payroll_month:'2026-11-01'}));
+  assert.throws(()=>get({...saved,review:{reply:[row,row]}}));
+  assert.throws(()=>get({...saved,review:{reply:[row,{...row,tax_id:2,net:101}]}}));
+});
+
+test('직원별 A4 시트와 수식 격리, 중복과 금액 오류 차단',()=>{
+  const build=require('../app/assets/attendance-monthly-xlsx.js').buildPayslipWorkbookXlsx;
+  const slip={employee_id:'S1',name:'가상/직원',gross:10000,deduction:0,net:10000,earnings:[{label:'기본급',amount:10000}],deductions:[],basis:'=SUM(3) <>&',bank_account:'secret-account'};
+  const data={revision:2,slips:[slip,{...slip,employee_id:'S2'}]};
+  const xml=new TextDecoder().decode(build('2026-12',data));
+  assert.equal(xml.match(/fitToWidth="1" fitToHeight="1"/g).length,3);
+  assert.match(xml,/02 가상_직원/);
+  assert.match(xml,/=SUM\(3\) &lt;&gt;&amp;/);
+  assert.doesNotMatch(xml,/<f>|secret-account/);
+  for(const bad of [{employee_id:'S1'},{net:1},{gross:1},{deduction:1},{basis:''}])
+    assert.throws(()=>build('2026-12',{revision:2,slips:[slip,{...slip,employee_id:'S2',...bad}]}));
+});
+
+test('농협 양식은 확정 실지급액만 담고 계좌 누락·중복·이름 충돌 시 부분 출력을 막는다',()=>{
+  globalThis.TaejangPayrollAttendanceXlsx=require('../app/assets/payroll-attendance-xlsx.js');
+  const writer=require('../app/assets/payroll-attendance-xls.js');
+  const reply=['가상가','가상나','가상다'].map((name,i)=>({tax_id:String(i+1),name,gross:120,deduction:20,net:100}));
+  const saved={confirmed_at:'2026-12-31',revision:1,payroll_month:'2026-12-01',draft:{rows:reply},review:{reply}};
+  const plan=rows=>core.bankPlan('2026-12',saved,[{sheetName:'급여계좌',matrix:[
+    ['성명','지급구분','은행코드','급여계좌','세무 사번','급여월'],...rows]}]);
+  const a=['가상가','별도 지급','','',1,'2026-12'];
+  const b=['가상나','이체','011','001-234-56789',2,'2026-12'];
+  const c=['가상다','이체','경남은행','1234567890123',3,'2026-12'];
+  const ok=plan([b,c,a]);
+  assert.equal(ok.other,100);
+  assert.equal(ok.transfer,200);
+  assert.equal(ok.total,300);
+  const bytes=writer.buildTransferXls(ok.lines);
+  const matrix=writer.parseXlsArrayBuffer(bytes.buffer).sheets.find(s=>s.sheetName==='Sheet1').matrix;
+  assert.deepEqual(matrix,[['은행코드/은행명','계좌번호','금액','입금기록사항','메모'],
+    ['011','00123456789',100,'태장12월급여','가상나'],['039','1234567890123',100,'태장12월급여','가상다']]);
+  for (const bad of [[a,b],[a,b,b,c],[a,b,[c[0],...b.slice(1,4),3,c[5]]],[a,b,[...c.slice(0,3),1234567890123,3,c[5]]],[a,b,[...c.slice(0,4),2,c[5]]]])
+    assert.deepEqual(plan(bad).lines,[]);
+  assert.throws(()=>plan([[...b.slice(0,5),'2026-11']]));
+  assert.throws(()=>writer.buildTransferXls([['011','123456789',0,'','']]));
+  const legacy=core.bankPlan('2026-12',saved,[{sheetName:'근로자',matrix:[['성명 ','급여계좌'],['가상나','우리은행 001-234-56789']]}]);
+  assert.equal(legacy.plan[1].code,'020');
+  assert.equal(legacy.errors.length,2);
+});

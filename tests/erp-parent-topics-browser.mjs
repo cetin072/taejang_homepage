@@ -329,6 +329,105 @@ try {
     assert.equal(await panel.getByRole('button', { name:'크게 보기' }).isVisible(), width > 700);
   }
 
+  // 회사 첫 화면에서 기존 안건의 메일 재발송, 수신 확인, 추가 요청을 이어 기록한다.
+  const feedbackId = uuid();
+  const threadId = uuid();
+  await save(feedbackId,{name:'가상물류 피드백',owner:'가상 담당',phone:'055-000-1234'});
+  await act(feedbackId,2,{topic_id:threadId,topic_title:'제안서 검토',side:'them',kind:'reply',note:'메일이 안 왔다고 연락함'});
+  const original = await detail(feedbackId);
+  const picker = panel.getByLabel('기록할 협의 안건');
+  const feedback = dialog.getByLabel('기록 유형');
+  const draft = panel.locator('[name=quick-note]');
+  const openFeedback = async () => {
+    await picker.waitFor();
+    assert.equal(await picker.inputValue(),threadId);
+    await press('협의 기록',panel);
+    await feedback.waitFor();
+  };
+  await page.setViewportSize({width:1366,height:820});
+  await page.goto(url);
+  await page.locator('.ppl-pick').filter({ hasText:'가상물류 피드백' }).click();
+  await draft.fill('같은 주소로 제안서를 다시 보냄');
+  await openFeedback();
+  assert.equal(await dialog.locator('[name=note]').inputValue(),'같은 주소로 제안서를 다시 보냄');
+  await press('닫기',dialog);
+  assert.equal(await draft.inputValue(),'같은 주소로 제안서를 다시 보냄');
+  await openFeedback();
+  await feedback.selectOption('resend');
+  assert.equal(await dialog.locator('[name=method]:checked').inputValue(),'mail');
+  assert.equal(await dialog.locator('[name=next_turn]:checked').inputValue(),'waiting');
+  await dialog.locator('.ntg-plan summary').click();
+  await dialog.locator('[name=next]').fill('검토 결과 확인');
+  await press('3일 뒤',dialog);
+  const plannedDate = await dialog.locator('[name=next_on]').inputValue();
+  await page.screenshot({path:path.join(shots,'feedback-send.png')});
+  await press('기록 저장',dialog);
+  await gone();
+  await panel.locator('.ppl-memo-history').getByText(/메일 재발송/).waitFor();
+  assert.equal(await draft.inputValue(),'');
+  const sent = await detail(feedbackId);
+  assert.equal(sent.prospect.contact_count,original.prospect.contact_count);
+  assert.equal(sent.topics[0].state,'waiting');
+  assert.notEqual(sent.prospect.stages.material?.state,'confirmed');
+  assert.equal(sent.prospect.next_action_on,plannedDate);
+  assert.equal(sent.activities.length,2);
+  await page.screenshot({path:path.join(shots,'feedback-wait.png')});
+  for (const width of [320,390]) {
+    await page.setViewportSize({width,height:820});
+    await page.goto(url);
+    await page.locator('.ppl-pick').filter({hasText:'가상물류 피드백'}).click();
+    await picker.waitFor();
+    await server.noOverflow(page,'feedback '+width);
+    await openFeedback();
+    await feedback.selectOption('receipt');
+    assert.equal(await dialog.locator('[name=method]:checked').count(),0);
+    await dialog.locator('[name=method][value=phone]').check();
+    await dialog.locator('[name=note]').fill('상대가 전화로 제안서 수신을 확인함');
+    assert.ok(await dialog.evaluate(n=>n.scrollWidth<=n.clientWidth+1));
+    await page.screenshot({path:path.join(shots,'feedback-'+width+'.png')});
+    if (width===320) {
+      page.once('dialog',d=>d.accept());
+      await press('닫기',dialog);
+      await gone();
+    }
+  }
+  await press('기록 저장',dialog);
+  await gone();
+  await panel.locator('.ppl-memo-history').getByText(/자료 수신 확인/).waitFor();
+  const received = await detail(feedbackId);
+  assert.equal(received.prospect.contact_count,original.prospect.contact_count+1);
+  assert.equal(received.prospect.stages.material.state,'confirmed');
+  assert.equal(received.prospect.stages.review.state,'progress');
+  assert.equal(received.topics[0].state,'waiting');
+  assert.equal(received.prospect.next_action_on,plannedDate);
+  await openFeedback();
+  await feedback.selectOption('request');
+  await dialog.locator('[name=method][value=mail]').check();
+  await dialog.locator('[name=note]').fill('참여 조건표 요청');
+  await dialog.locator('.ntg-plan summary').click();
+  await dialog.locator('[name=next]').fill('참여 조건표 보내기');
+  await press('기록 저장',dialog);
+  await gone();
+  await panel.locator('.ppl-memo-history').getByText(/추가 자료 요청/).waitFor();
+  const asked = await detail(feedbackId);
+  assert.equal(asked.prospect.next_action_on,plannedDate);
+  assert.equal(asked.prospect.next_action,'참여 조건표 보내기');
+  assert.equal(asked.topics[0].state,'ours');
+  assert.equal(asked.activities.length,4);
+  assert.ok(asked.activities.every(a=>a.topic_id===threadId));
+  await page.screenshot({path:path.join(shots,'feedback-history.png')});
+  await act(feedbackId,1,{topic_id:uuid(),topic_title:'시작 시기',side:'them',kind:'reply',note:'시기 문의'});
+  await page.goto(url);
+  await page.locator('.ppl-pick').filter({hasText:'가상물류 피드백'}).click();
+  await picker.waitFor();
+  assert.equal(await picker.inputValue(),'choose');
+  assert.ok(await panel.getByRole('button',{name:'협의 기록',exact:true}).isDisabled());
+  await picker.selectOption(threadId);
+  await openFeedback();
+  assert.match(await dialog.innerText(),/제안서 검토/);
+  await press('닫기',dialog);
+  await gone();
+  console.log('ok - 재발송과 수신 확인 구분, 차례·일정 보존·누적·초안 복귀');
   const reader = await browser.newPage({ viewport:{ width:1440, height:900 } });
   reader.on('pageerror', error => errors.push(error.message));
   await reader.route('**/fixture-rpc', async route => {
@@ -342,7 +441,7 @@ try {
   await reader.locator('.ppl-everything > summary').click();
   await reader.locator('.ntg-head').first().click();
   await reader.locator('.ntg-say').first().waitFor();
-  for (const name of ['상대 의견','안건 정리','합의로 정리','+ 새 안건','영업자 연결']) assert.equal(await reader.getByRole('button', { name }).count(), 0, name);
+  for (const name of ['협의 기록','상대 의견','안건 정리','합의로 정리','+ 새 안건','영업자 연결']) assert.equal(await reader.getByRole('button', { name }).count(), 0, name);
   assert.equal(await reader.locator('.ppl-menu button', { hasText:'영업자 현황' }).count(), 1);
   console.log('ok - 좁은 화면과 조회 전용 화면');
   assert.deepEqual(errors, []);

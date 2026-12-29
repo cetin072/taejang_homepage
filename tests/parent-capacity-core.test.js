@@ -379,3 +379,127 @@ test('필요 산정 인원은 차례로 찾은 값과 같다',async()=>{
     assert.equal(requiredCredit(holders,options),linear,'round '+round);
   }
 });
+
+test('잔여 인수자는 선택한 달부터 이어지고 재조회 후에도 다른 개인의 최소 주식을 지킨다', async()=>{
+  const {computePlan,readDoc}=await import('../app/assets/parent-capacity.mjs');
+  const base=baseOf([holderOf('가',1000,5),person('소액',300,1)]);
+  const doc=readDoc(JSON.stringify({added:[],settings:{capital:100000000,margin:0},
+    changes:{'2027-01':{common:{taker:'p'}}}}),base.holders);
+  for(const credit of [41,43,45]){
+    base.common.credit=credit;
+    const at=month=>computePlan(base,doc,month,'2026-12').main;
+    assert.equal(at('2026-12').options.taker,undefined);
+    const next=at('2027-02');
+    assert.equal(next.plan.rows.find(r=>r.id==='소액').planned,1000);
+    assert.equal(next.plan.rows.reduce((n,r)=>n+r.planned,0),100000);
+  }
+});
+
+test('후보 회사가 월간 자료에 법인 표기만 다르게 등재되면 중복을 표시한다', async()=>{
+  const {computePlan}=await import('../app/assets/parent-capacity.mjs');
+  const base=baseOf([holderOf('주식회사 가상 회사',1400,3)]);
+  const doc={added:[{...holderOf('후보',0,2),name:'가상회사㈜'}],settings:{},changes:{}};
+  const run=()=>computePlan(base,doc,'2027-01','2026-12');
+  assert.equal(run().duplicates.length,1);
+  assert.match(run().warnings.map(w=>w.text).join(' '),/중복/);
+  doc.added[0].need=0;
+  assert.equal(run().duplicates.length,0);
+});
+
+test('목표 지분은 월별로 이어지고 자동 복귀, 상한 및 1주 올림을 지킨다', async()=>{
+  const {computePlan,readDoc}=await import('../app/assets/parent-capacity.mjs');
+  const base=baseOf([holderOf('가',1750,8)]);
+  base.common.credit=43;
+  const changes={'2027-01':{holders:{가:{targetPct:19.6}}},'2027-03':{holders:{가:{targetPct:null}}}};
+  const doc=readDoc(JSON.stringify({added:[],settings:{margin:0},changes}),base.holders);
+  const row=m=>computePlan(base,doc,m,'2026-12').main.plan.rows[1];
+  assert.equal(row('2027-02').planned,19600);
+  assert.equal(row('2027-02').counted,8);
+  assert.equal(row('2027-03').planned,18605);
+  assert.equal(row('2026-12').targetPct,undefined);
+  const {allocate}=await load();
+  const plan=t=>allocate([person('p',8250),parent('가',1750,8,{targetPct:t})],{total:10001,credit:43,ceiling:20});
+  assert.equal(plan(18.605).rows[1].planned,1861);
+  assert.equal(plan(21).feasible,false);
+  assert.equal(plan(0).feasible,false);
+  changes['2027-01'].holders.가.targetPct=101;
+  assert.throws(()=>readDoc(JSON.stringify({added:[],changes})));
+});
+
+test('대표 보고와 엑셀은 같은 주식 수로 계산하고 미확정 원본을 변경하지 않는다',async()=>{
+  const {computePlan}=await import('../app/assets/parent-capacity.mjs');
+  const {executiveReport,workbook}=await import('../app/assets/parent-capacity-export.mjs');
+  const base=baseOf([holderOf('=1+1<가>',1750,8,{targetPct:19.6})]);
+  base.common.credit=43;
+  const doc={added:[],settings:{margin:0},changes:{}};
+  const vm=computePlan(base,doc,'2027-01','2026-12');
+  const before=JSON.stringify(doc);
+  const html=executiveReport(vm);
+  assert.match(html,/미확정/);
+  assert.match(html,/17,850,000/);
+  assert.match(html,/&lt;가&gt;/);
+  const zip=await require('../app/assets/vendor/jszip-3.10.1.min.js').loadAsync(await workbook(vm));
+  const xml=await zip.file('xl/worksheets/sheet1.xml').async('string');
+  assert.match(xml,/<t>=1\+1&lt;가&gt;<\/t>/);
+  assert.match(xml,/<v>17850000<\/v>/);
+  assert.match(xml,/<f>SUM\(H5:H6\)<\/f>/);
+  assert.equal(JSON.stringify(doc),before);
+  assert.throws(()=>executiveReport({...vm,broken:true}));
+  await assert.rejects(workbook({...vm,duplicates:[{}]}));
+});
+
+test('직원관리 경고는 45명 유지와 43명 배분을 구분하고 저장안을 건드리지 않는다',async()=>{
+  const {reserveStatus,fromMonthly,computePlan}=await import('../app/assets/parent-capacity.mjs');
+  const base=fromMonthly({year:2026,month:12,severe:20,mildM:2,mildF:0,base:1000,rate:70},
+    [{name:'가상사',share:17.5,enabled:true,cap:8}],()=>({appliedHeadcount:8}));
+  const doc={added:[],...base.preset},before=JSON.stringify(doc);
+  const vm=computePlan(base,doc,'2027-01','2026-12');
+  assert.equal(vm.main.credit,43);
+  assert.equal(vm.main.design,43);
+  const check=(credit,unchecked=0)=>reserveStatus({credit,unchecked,asOf:'2026-12-28'},vm);
+  for(const [n,tone] of [[46,'good'],[45,'good'],[44,'watch'],[43,'urgent'],[42,'danger'],[41,'danger'],[0,'danger']])
+    assert.equal(check(n).tone,tone);
+  assert.match(check(41).detail,/가상사 −1명/);
+  assert.doesNotMatch(check(43).note,/목표 미달/);
+  assert.equal(check(45,1).tone,'watch');
+  assert.equal(check(-1).tone,'unknown');
+  assert.equal(reserveStatus(null,vm).tone,'unknown');
+  assert.equal(JSON.stringify(doc),before);
+});
+
+test('합산 보유분은 다음 달 기초 명부와 일치할 때만 분리하고 개인 고정과 잔여 지정은 해당 월에만 적용한다',async()=>{
+  const {stateAt,setValue}=await load();
+  const {computePlan,readDoc}=await import('../app/assets/parent-capacity.mjs');
+  const base=baseOf([holderOf('가',1800,8)]);
+  base.holders[0].id='persons';
+  const jan={holders:{persons:{shares:7700,name:'갑'},b:{shares:500,name:'을'}}};
+  let doc={added:[person('b',0,5)],changes:{'2027-01':jan},settings:{}};
+  const dec='2026-12', owners=d=>stateAt(base,d,dec).holders.filter(h=>!h.parent);
+  assert.deepEqual(owners(doc).map(h=>h.shares),[7700,500]);
+  const mismatch=structuredClone(doc);
+  mismatch.changes['2027-01'].holders.b.shares++;
+  assert.deepEqual(owners(mismatch).map(h=>h.shares),[8200,0]);
+  const before=stateAt(base,doc,'2027-01');
+  doc=setValue(base,doc,dec,{group:'holders',id:'b',key:'fixedPct',value:1});
+  doc=setValue(base,doc,dec,{group:'common',key:'monthTaker',value:'persons'});
+  doc=readDoc(JSON.stringify(doc),base.holders);
+  assert.equal(stateAt(base,doc,dec).common.taker,'persons');
+  assert.equal(owners(doc)[1].fixedPct,1);
+  const plan=computePlan(base,doc,dec,dec).main.plan;
+  assert.equal(planned(plan).b,plan.total/100);
+  assert.equal(plan.rows.reduce((n,r)=>n+r.planned,0),plan.total);
+  assert.deepEqual(stateAt(base,doc,'2027-01'),before);
+  assert.deepEqual(doc.changes['2027-01'],jan);
+  assert.equal(base.holders[0].shares,8200);
+});
+
+test('개인 지분 전원 고정 시 한 인원에서만 배정 가능한 경우와 잔여 불일치를 구분한다',async()=>{
+  const {requiredCredit,allocate}=await load();
+  const holders=[{...person('갑',8500),fixedPct:80},parent('가',1500,8)];
+  const options={total:100000,mode:'min',ceiling:20};
+  assert.deepEqual([39,40,41].map(credit=>allocate(holders,{...options,credit}).feasible),[false,true,false]);
+  assert.equal(requiredCredit(holders,options),40);
+  assert.equal(requiredCredit(holders,options,39),null);
+  holders[0].fixedPct=80.1;
+  assert.equal(requiredCredit(holders,options),null);
+});

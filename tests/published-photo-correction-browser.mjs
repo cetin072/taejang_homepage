@@ -116,6 +116,39 @@ try {
     await page.getByRole('button',{name:'태장 공식 블로그 사진 가져오기'}).click();
     await page.waitForFunction(()=>document.querySelector('.promotion-composer .phase-c-upload-status')?.textContent.includes('사진 파일을 직접 추가해'));
     assert.equal(await page.evaluate(()=>__published.writes.length),2);
+    if(width===390){
+      // Force a timeout without waiting for the network. A newer manual selection must win.
+      const blog=page.getByRole('button',{name:'태장 공식 블로그 사진 가져오기'});
+      await page.evaluate(()=>{
+        const timer=window.setTimeout;
+        window.setTimeout=(fn,ms,...args)=>{if(ms===45000)window.expirePhoto=fn;return timer(fn,ms,...args);};
+        TaejangPromotionWorkspaceV2Api.importOfficialPhotoForBackfill=()=>new Promise(resolve=>window.finishBlog=resolve);
+      });
+      await blog.click();
+      assert.equal(await upload.isDisabled(),true);
+      await page.evaluate(()=>expirePhoto());
+      assert.equal(await upload.isEnabled(),true);
+      assert.equal(await blog.isEnabled(),true);
+      await upload.setInputFiles({name:'keep.png',mimeType:'image/png',buffer:png});
+      const preview=page.locator('section.promotion-composer img');
+      await page.waitForFunction(()=>document.querySelector('section.promotion-composer img')?.naturalWidth>0);
+      const manual=await preview.getAttribute('src');
+      await page.evaluate(()=>finishBlog({url:'https://example.org/stale.png',alt:'late'}));
+      assert.equal(await preview.getAttribute('src'),manual);
+      await page.locator('section.promotion-composer input[type=checkbox]').check();
+      assert.equal(await save.isEnabled(),true);
+      await page.evaluate(()=>{
+        TaejangPromotionWorkspaceV2Api.uploadImage=()=>new Promise(resolve=>window.finishUpload=resolve);
+      });
+      await upload.setInputFiles({name:'replace.png',mimeType:'image/png',buffer:png});
+      assert.equal(await save.isDisabled(),true);
+      await page.evaluate(()=>{expirePhoto();finishUpload('https://example.org/late.png');});
+      assert.equal(await save.isEnabled(),true);
+      assert.equal(await preview.getAttribute('src'),manual);
+      await save.click();
+      await page.waitForFunction(()=>__published.writes.length===3);
+      assert.equal(await page.evaluate(()=>__published.writes[2].p_photo_url),manual);
+    }
     assert.deepEqual(errors,[]);
     console.log('published photo editor '+width+': PASS (approved asset, manual upload, failure, consent)');
     await page.close();

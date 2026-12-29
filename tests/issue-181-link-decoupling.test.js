@@ -64,11 +64,11 @@ test('metadata import remains single-fetch, preserves manual text, and keeps man
   const workspace = read('app/assets/phase-c-workspace-v2.js');
   const config = read('app/assets/official-channel-config.js');
 
-  const fetchCalls = (workspace.match(/fetchExternalMeta\(external\.value\.trim\(\)\)/g) || []).length;
+  const fetchCalls = (workspace.match(/fetchExternalMeta\(requestedUrl, false, metaController\)/g) || []).length;
   assert.equal(fetchCalls, 1);
   assert.match(live, /refreshAutomaticSourceClassification\(\)/);
   assert.match(live, /finalSourceType === 'external' && !previousBody\.trim\(\)/);
-  assert.match(live, /body\.value = ''/);
+  assert.doesNotMatch(live, /(?:titleInput|body)\.value = (?:previousTitle|previousBody|'')/);
   assert.match(live, /외부 기사·자료는 원문 전체를 복사하지 않습니다/);
   assert.ok(live.includes("status.dataset.metadataResult !== 'success'"));
   assert.match(workspace, /제목과 본문을 직접 입력해 저장할 수 있습니다/);

@@ -1,10 +1,12 @@
 // 발굴 명단의 DB 계약. 합성 자료만 쓰는 격리 PostgreSQL에서 실행한다.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { LEAD_REPRESENTATIVE_MIGRATION } from './helpers/erp-parent-pipeline-db.mjs';
 import { randomUUID as uuid } from 'node:crypto';
 import { nameKey } from '../app/assets/erp-parent-leads.mjs';
 import { createCompensationDatabase, OPS, LEAD, WORKER } from './helpers/erp-parent-compensation-db.mjs';
 
-const db = await createCompensationDatabase();
+const db = await createCompensationDatabase({ representative:false });
 const rejects = (promise, code) => assert.rejects(promise, error => String(error.message).includes(code), code);
 const list = (p_filter = {}, options) => db.rpc('erp_sales_parent_leads', { p_filter }, options);
 // 배열 인자는 드라이버가 PostgreSQL 배열로 바꾸므로 JSON 문자열로 넘긴다.
@@ -16,13 +18,30 @@ const lead = { actor:LEAD };
 try {
   await db.raw(`create table public.positions(id uuid primary key default gen_random_uuid(),name text);
     alter table public.profiles add column position_id uuid references public.positions(id);`);
+  // 기존 조사 원문을 보존하고, 명확한 연구 태그의 이름만 독립 칸으로 이관한다.
+  const research = [
+    {name:'가상 이관 A',region:'경남',source:'2026.12.28 공개자료 조사 | 대표/기관장: 가상대표 (홈페이지 확인) | 전화: 055-000-0011',phone:'055-000-0011'},
+    {name:'가상 이관 B',region:'경남',source:'2026.12.28 공개자료 조사 | 대표/기관장: 가상기관장 (기관장 확인 필요)'},
+    {name:'가상 이관 C',region:'경남',source:'2026.12.28 공개자료 조사 | 대표/기관장 미확인'},
+    {name:'가상 이관 D',region:'경남',source:'다른 자료 | 대표/기관장: 가상과거 (과거 자료)'}
+  ];
+  await load(research);
+  const snapshot = await db.query('select id,source,phone from private.erp_parent_leads order by id');
+  await db.raw(readFileSync(LEAD_REPRESENTATIVE_MIGRATION, 'utf8'));
+  await db.raw(readFileSync('supabase/migrations/20261228091400_erp_parent_address_search.sql', 'utf8'));
+  await db.raw(readFileSync('supabase/migrations/20261228104500_erp_parent_lead_sources.sql', 'utf8'));
+  assert.deepEqual(await db.query('select id,source,phone from private.erp_parent_leads order by id'),snapshot);
+  const migrated = await db.query('select name,representative_name,representative_status from private.erp_parent_leads order by name');
+  assert.deepEqual(migrated.map(r => [r.representative_name,r.representative_status]),[['가상대표','public'],['가상기관장','review'],['','unknown'],['','unknown']]);
+  assert.equal((await list({ search:'가상대표' })).total, 1);
+  await db.raw('delete from private.erp_parent_leads');
   const old = uuid();
   await db.rpc('erp_sales_parent_save', { p_id:old, p_revision:0, p_data:{ name:'㈜가상 기존', memo:'원래 메모' } });
   const before = await db.query('select * from private.erp_parent_prospects order by id');
 
   const rows = [
     { name:'가상부산 주식회사', region:'부산', city:'남구', industry:'제조업', employee_count:500, duty_count:15, disabled_count:1, repeat_years:10, source:'가상 공표' },
-    { name:'주식회사 가상경남소', region:'경남', city:'창원시', industry:'제조업', employee_count:200, levy_paid:10000000, source:'가상 납부', address:'가상로 2' },
+    { name:'주식회사 가상경남소', region:'경남', city:'창원시', industry:'제조업', employee_count:200, levy_paid:10000000, source:'가상 납부', address:'경남 창원시 성산구 가상로 2' },
     { name:'주식회사 가상경남대', region:'경남', city:'김해시', industry:'건설업', employee_count:900, levy_paid:300000000, source:'가상 납부', address:'가상로 1' },
     { name:'가상서울', region:'서울', city:'중구', industry:'건설업', employee_count:3000, duty_count:93, disabled_count:0, source:'가상 공표' },
     { name:'가상미상', region:'경남', city:'창원시', industry:'교육', employee_count:5000, employee_basis:'pension', source:'가상 연금' },
@@ -34,6 +53,14 @@ try {
   assert.deepEqual(await db.query('select * from private.erp_parent_prospects order by id'), before);
 
   // 부담금 → 지역 → 부담금 규모. 부족하지 않다고 확인된 곳과 모르는 곳은 4순위다.
+  await db.raw("update private.erp_parent_leads set source_tags=array['경총','과거 납부'] where name='주식회사 가상경남소'");
+  const tagged = await list({ origin:'경총', search:'성산구' });
+  assert.deepEqual(tagged.items[0].source_tags, ['경총','과거 납부']);
+  assert.equal(tagged.total, 1);
+  assert.equal((await list({ origin:'통합' })).total, 1);
+  assert.equal((await list({ origin:'공표' })).total, 0);
+  assert.equal((await list({ search:'출처:과거 납부' })).total, 1);
+  await rejects(list({ origin:'없는 출처' }), 'ERP_INVALID_INPUT');
   const all = await list();
   assert.deepEqual(names(all), ['주식회사 가상경남대','주식회사 가상경남소','가상부산 주식회사','가상서울','가상미상','가상충족']);
   assert.deepEqual(all.items.map(i => i.grade), [1,1,2,3,4,4]);
@@ -49,6 +76,12 @@ try {
     [{ industry:'건설업' }, 2], [{ search:'(주) 가상 경남' }, 2], [{ search:'주식회사' }, 0], [{ grade:'4' }, 2], [{ place:'linked' }, 1], [{ place:'all' }, 7]]) {
     assert.equal((await list(filter)).total, expected, JSON.stringify(filter));
   }
+  assert.deepEqual(names(await list({ search:'성산구' })), ['주식회사 가상경남소']);
+  assert.deepEqual(names(await list({ search:' 창원시성산구 ' })), ['주식회사 가상경남소']);
+  assert.deepEqual(names(await list({ search:'가상로' })), ['주식회사 가상경남대','주식회사 가상경남소']);
+  assert.deepEqual(names(await list({ search:'성산구', region:'부산' })), []);
+  assert.deepEqual(names(await list({ search:'미등록주소' })), []);
+  await rejects(list({ search:'성산구', place:'all' }, lead), 'ERP_FORBIDDEN');
   for (const bad of [{ place:'x' }, { page:'-1' }, { grade:'9' }, { size:'7' }, { kind:'x' }, { sort:'x;drop' }, []]) await rejects(list(bad), 'ERP_INVALID_INPUT');
   assert.deepEqual(names(await list({ sort:'size' })).slice(0, 2), ['가상미상','가상서울']);
 
@@ -62,6 +95,22 @@ try {
   const called = (await list({ search:'가상경남대' })).items[0];
   assert.deepEqual([called.phone, called.levy_paid, called.address, called.source], ['055-000-0000', 300000000, '가상로 1', '가상 갱신']);
   await rejects(load([{ name:'가', region:'경남', phone:'0'.repeat(101) }]), 'ERP_PARENT_LEAD_VALUE');
+  await load([{ name:'(주)가상경남대', region:'경남', city:'김해시', representative_name:'가상대표', representative_status:'public' }]);
+  await load([{ name:'(주)가상경남대', region:'경남', city:'김해시', employee_count:950 }]);
+  const rep = (await list({ search:'가상대표' })).items[0];
+  assert.deepEqual([rep.id,rep.representative_name,rep.representative_status,rep.phone],[called.id,'가상대표','public',called.phone]);
+  const updateRep = (name,status,options) => db.rpc('erp_sales_parent_lead_set_representative',{
+    p_id:rep.id,p_name:name,p_status:status,p_expected_name:'가상대표',p_expected_status:'public'
+  },options);
+  await rejects(updateRep('가상수정','confirmed',lead),'ERP_FORBIDDEN');
+  await rejects(updateRep('가상수정','unknown'),'ERP_INVALID_INPUT');
+  await updateRep('가상수정','confirmed');
+  await rejects(updateRep('가상오류','review'),'ERP_REVISION_CONFLICT');
+  assert.equal((await list({search:'가상수정'})).items[0].representative_status,'confirmed');
+  await rejects(load([{name:'가상 잘못',region:'경남',representative_name:'가상',representative_status:'unknown'}]),'ERP_PARENT_LEAD_VALUE');
+  await load([{name:'(주)가상경남대',region:'경남',city:'김해시',representative_name:''}]);
+  assert.deepEqual([(await list({search:'가상경남대'})).items[0].representative_name,(await list({search:'가상경남대'})).items[0].representative_status],['','unknown']);
+
   for (const bad of [{ name:'', region:'경남' }, { name:'가', region:'경남', employee_count:-1 }, { name:'가', region:'경남', employee_count:'많음' }, { name:'가' },
     { name:'가', region:'경남', repeat_years:5 }, { name:'가', region:'경남 어딘가' }].map(row => [row])) await rejects(load(bad), 'ERP_PARENT_LEAD_VALUE');
   for (const bad of [[], Array(501).fill(rows[0]), { name:'가' }]) await rejects(load(bad), 'ERP_INVALID_INPUT');
@@ -151,9 +200,12 @@ try {
     await db.rpc('erp_sales_parent_set_access', { p_profile_id:LEAD, p_level:level, p_expected:grant });
     const seen = await list({}, lead);
     assert.deepEqual([seen.can_write, seen.can_import], [level === 'record', false], level);
+    assert.deepEqual(names(await list({ search:'성산구', place:'all' }, lead)), ['주식회사 가상경남소']);
     await rejects(load([rows[0]], lead), 'ERP_FORBIDDEN');
     // 납부 기록은 기록 권한부터 보인다. 보기만 하는 사람에게는 금액·출처·순위·정렬·거르기 어디에도 드러나지 않는다.
     const paid = (await list({ place:'all', search:'가상경남소' }, lead)).items[0];
+    assert.deepEqual(paid.source_tags, level === 'view' ? ['경총'] : ['경총','과거 납부']);
+    if (level === 'view') await rejects(list({ search:'출처:과거 납부' }, lead), 'ERP_FORBIDDEN');
     const marks = (await db.rpc('erp_sales_parent_list', {}, lead)).leads[p_prospect_id];
     const cut = (await list({ place:'all', levy:'any', search:'가상경남소' }, lead)).total;
     assert.deepEqual([paid.levy_paid, paid.source, paid.scale, paid.grade, marks.levy_paid, marks.grade, cut, seen.levy_hidden],
@@ -175,11 +227,14 @@ try {
   await assert.rejects(db.as(OPS, 'authenticated', 'select * from private.erp_parent_leads'), /permission denied/);
 
   // 실제 규모에서도 목록이 바로 나온다.
-  for (let i = 0; i < 6; i++) await load(Array.from({ length:500 }, (_, n) => ({ name:`가상대량${i}-${n}`, region:'부산', city:'북구', employee_count:80 + n })));
+  for (let i = 0; i < 6; i++) await load(Array.from({ length:500 }, (_, n) => ({ name:`가상대량${i}-${n}`, region:'부산', city:'북구', employee_count:80 + n,
+    ...(i === 5 && n === 499 ? { address:'부산광역시 북구 가상대로 500' } : {}) })));
   const started = performance.now();
   const page = await list({ region:'부산', page:'2' });
   const took = performance.now() - started;
   assert.deepEqual([page.items.length, page.total], [50, 3002]);
   assert.ok(took < 2500, `목록 ${took}ms`);
+  const found = await list({ search:'가상대로500', region:'부산' });
+  assert.deepEqual([found.total, names(found)], [1, ['가상대량5-499']], '주소 검색은 페이지를 나누기 전에 전체 명단에서 한다');
   console.log(`ok - 발굴 명단 중요도·필터·올리기·등록·고용 충족·제외와 권한 (3천 곳 ${Math.round(took)}ms)`);
 } finally { await db.close(); }

@@ -216,7 +216,7 @@
     const save = button('사진 보완 확정', async () => {
       if (busy || !imageUrl || !imageReady || !accepted.checked) return;
       busy = true;
-      save.disabled = true;
+      syncSave();
       try {
         await preview.decode();
         if (!current()) return;
@@ -242,6 +242,8 @@
       }
     });
     function syncSave() {
+      photoInput.disabled = busy;
+      for (const action of photoActions.children) action.disabled = busy;
       save.disabled = busy || !imageUrl || !imageReady || !accepted.checked || !reason.value.trim();
     }
     function selectPhoto(url, description) {
@@ -269,14 +271,16 @@
     photoInput.addEventListener('change', async () => {
       const file = photoInput.files?.[0];
       if (!file || busy) return;
+      photoInput.value = '';
       busy = true;
       syncSave();
       status.textContent = '태장 공개 사진 보관함에 업로드하고 있습니다.';
       try {
         const uploader = window.TaejangPromotionWorkspaceV2Api?.uploadImage;
         if (typeof uploader !== 'function') throw new Error('기존 사진 업로드 기능을 불러오지 못했습니다.');
-        const url = await uploader(file);
-        if (!form.isConnected) return;
+        const url = await window.TaejangPromotionWorkspaceV2Api.withPhotoDeadline(
+          ({ signal }) => uploader(file, { signal }));
+        if (!current() || !form.isConnected) return;
         alt.value = file.name.replace(/\.[^.]+$/, '').slice(0, 300);
         selectPhoto(url, alt.value);
       } catch (error) {
@@ -297,8 +301,9 @@
         try {
           const importer = window.TaejangPromotionWorkspaceV2Api?.importOfficialPhotoForBackfill;
           if (typeof importer !== 'function') throw new Error('공식 블로그 사진 가져오기 기능을 확인할 수 없습니다.');
-          const result = await importer(detail.external_url);
-          if (!form.isConnected) return;
+          const result = await window.TaejangPromotionWorkspaceV2Api.withPhotoDeadline(
+            controller => importer(detail.external_url, controller));
+          if (!current() || !form.isConnected) return;
           alt.value = result.alt;
           selectPhoto(result.url, result.alt);
         } catch (error) {

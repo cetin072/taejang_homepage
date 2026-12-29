@@ -248,7 +248,7 @@ test('the shop price screen and the parent pipeline it reuses select the same ch
     assert.deepEqual(Object.keys(plan.flags).filter(key => plan.flags[key]).sort(), ['parent_crm', 'platform'], file);
     assert.deepEqual(selectBrowserChecks([file]), [], file);
   }
-  assert.equal(validationPlan(['supabase/migrations/20261228010000_shop_price.sql']).scope, 'full');
+  assert.equal(validationPlan(['supabase/migrations/20261229170000_shop_price.sql']).scope, 'full');
   const yaml = readFileSync(new URL('../.github/workflows/phase1a-supabase-integration.yml', import.meta.url), 'utf8');
   const step = yaml.split(/^      - /m).find(block => block.startsWith('name: Verify shop price'));
   for (const command of ['core.test', 'isolated', 'browser']) assert.ok(step.includes('tests/erp-shop-price-' + command + '.mjs'), command);

@@ -305,6 +305,11 @@
         }
       },
       {
+        key: 'strategy.equity',
+        label: '주주·지분 관리',
+        run: () => window.TaejangMonthlyClientDocumentsLoader?.({ equityOnly: true })
+      },
+      {
         key: 'strategy.reports',
         label: '내 전략보고',
         run: async () => {
@@ -457,6 +462,7 @@
   function currentViewDirty() {
     if (activeView === 'settings' && window.TaejangPlatformUiSettings?.hasUnsavedChanges?.()) return true;
     if(window.TaejangEmployeeCalendar?.hasUnsavedChanges?.())return true;
+    if(activeView === 'strategy.equity')return window.MonthlyClientDocuments?.equityDirty?.() ?? false;
     if(activeView === 'monthly_client_documents.manage')return window.MonthlyClientDocuments?.hasUnsavedChanges?.() ?? hasFieldChanges();
     if(activeView === 'payroll.manage')return window.TaejangMonthEndPayroll?.hasUnsavedChanges?.() ?? hasFieldChanges();
     if(activeView === 'crm.parent_pipeline')return window.TaejangParentPipeline?.hasUnsavedChanges?.() ?? false;

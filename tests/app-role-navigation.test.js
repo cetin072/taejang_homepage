@@ -318,14 +318,14 @@ test('central navigation derives one order and the seven work categories from th
     'leave.manage', 'payroll.manage', 'payslip.issue'
   ]);
   assert.deepEqual(inSection('work-schedule'), ['erp.updates', 'daily_work.manage', 'notice.manage', 'daily_briefing.manage']);
-  assert.deepEqual(inSection('strategy'), ['strategy.sites', 'strategy.reports']);
+  assert.deepEqual(inSection('strategy'), ['strategy.sites', 'strategy.reports', 'strategy.equity']);
   assert.deepEqual(inSection('crm'), ['crm.parent_pipeline']);
 });
 
 test('menu regrouping preserves every active canonical destination and restricted role contract', () => {
   const { registry, plain } = loadNavigationContract();
   const expectedKeys = [
-    'dashboard', 'erp.updates', 'daily_work.manage', 'strategy.sites', 'strategy.reports', 'crm.parent_pipeline', 'erp_sales.manage', 'erp_sales.quotation',
+    'dashboard', 'erp.updates', 'daily_work.manage', 'strategy.sites', 'strategy.reports', 'strategy.equity', 'crm.parent_pipeline', 'erp_sales.manage', 'erp_sales.quotation',
     'logistics.manage', 'shop.prices', 'erp_sales.contracts', 'monthly_client_documents.manage', 'employee.manage', 'employee.support_assignments', 'employee.organization',
     'employee.new', 'account.approval', 'attendance.view', 'attendance.correct', 'leave.manage',
     'payroll.manage', 'payslip.issue', 'notice.manage', 'daily_briefing.manage', 'promotion.write',
@@ -333,6 +333,11 @@ test('menu regrouping preserves every active canonical destination and restricte
     'platform.settings', 'public.homepage', 'public.blog', 'public.youtube', 'public.baromulryu'
   ];
   assert.deepEqual(plain(registry.items()).map(item => item.key).sort(), expectedKeys.sort());
+  const equity = registry.byKey('strategy.equity');
+  assert.equal(equity.label, '주주·지분 관리');
+  assert.equal(equity.authorityKey, 'monthly_client_documents.manage');
+  assert.deepEqual(plain(equity.capabilities), ['monthly_client_documents.manage']);
+  assert.deepEqual(plain(equity.visibleRoles), ['operations_manager']);
   assert.deepEqual(plain(registry.byKey('strategy.reports').visibleRoles), ['operations_manager']);
   assert.deepEqual(plain(registry.byKey('erp_sales.manage').visibleRoles), ['operations_manager']);
   assert.deepEqual(plain(registry.byKey('crm.parent_pipeline').visibleRoles), ['operations_manager']);

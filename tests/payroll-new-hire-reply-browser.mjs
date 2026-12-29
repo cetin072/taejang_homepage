@@ -51,7 +51,7 @@ export async function verifyNewHireReply({rpc,admin,worker,lead,monthXlsx}) {
       assert.equal(name,'payroll_month_end'); assert.equal(args.p_month,period);
       return call(args.p_action,args.p_data);
     });
-    for (const asset of ['payroll-attendance-xlsx','payroll-month-end-core','payroll-month-end'])
+    for (const asset of ['attendance-monthly-xlsx','payroll-attendance-xls','payroll-attendance-xlsx','payroll-month-end-core','payroll-month-end'])
       await page.addScriptTag({path:'app/assets/'+asset+'.js'});
     const click=name=>page.getByRole('button',{name,exact:typeof name==='string'}).click();
     const open=async()=>{
@@ -60,10 +60,19 @@ export async function verifyNewHireReply({rpc,admin,worker,lead,monthXlsx}) {
       await page.getByRole('navigation',{name:'급여 업무 단계'}).getByRole('button',{name:/^4 회신·확정/}).click();
     };
     await open();
-    await page.locator('input[type=file]').setInputFiles({name:'reply.xlsx',buffer:Buffer.from(file),
+    const chooser=page.waitForEvent('filechooser');
+    await click('세무사 회신 엑셀 선택');
+    await (await chooser).setFiles({name:'reply.xlsx',buffer:Buffer.from(file),
       mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     await click('회신 엑셀 대조');
     await page.getByText(/일치 2명 · 확인 필요 0명/).waitFor();
+    const search=page.getByRole('searchbox',{name:'회신 직원 검색'});
+    const visibleRows=page.locator('.pme-comparison tbody tr:visible');
+    await search.fill(reply[0].tax_id);
+    assert.equal(await visibleRows.count(),1);
+    assert.ok((await visibleRows.innerText()).includes(reply[0].name));
+    await page.locator('.pme-filter button').first().click();
+    assert.equal(await visibleRows.count(),2);
     await click('대조 내용 저장');
     await page.getByText('회신 파일과 대조 내용을 저장했습니다.').waitFor();
     assert.deepEqual((await call('read')).latest.review.auto_tax,matched);
@@ -78,6 +87,40 @@ export async function verifyNewHireReply({rpc,admin,worker,lead,monthXlsx}) {
     page.once('dialog',d=>d.accept());
     await finish.click();
     await page.getByText('확정했습니다. 직원 명세서를 교부할 수 있습니다.').waitFor();
+    const getFile=async name=>{
+      const pending=page.waitForEvent('download');
+      await click(name);
+      return (await pending).suggestedFilename();
+    };
+    assert.match(await getFile('농협 이체 대조표 엑셀'),/이체대조용/);
+    const accountFile=page.locator('.pme-review-task input[type=file]');
+    const checkAccount=async account=>{
+      const bytes=monthXlsx.buildTableWorkbookXlsx([{name:'급여계좌',title:'가상 계좌표',note:'테스트',
+        headers:['성명','지급구분','은행코드','급여계좌'],rows:[[reply[0].name,'별도 지급','',''],[reply[1].name,'이체','011',account]]}]);
+      await accountFile.setInputFiles({name:'accounts.xlsx',buffer:Buffer.from(bytes),
+        mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    };
+    await checkAccount('');
+    await page.getByText(/생성 보류/).waitFor();
+    assert.equal(await page.getByText('농협 대량이체 XLS 받기').count(),0);
+    await checkAccount('000123456789');
+    await page.locator('.pme-bank-result input[type=checkbox]').check();
+    page.once('dialog',d=>d.accept());
+    assert.match(await getFile('농협 대량이체 XLS 받기'),/급여대량이체_농협\.xls$/);
+    await click('명세서 교부로 이동');
+    assert.equal(await page.getByText('5 급여 지급 보기').count(),0);
+    await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:undefined,configurable:true}));
+    await click('운영팀장 교부 요청문 복사');
+    const note=await page.getByRole('textbox',{name:'운영팀장 교부 요청문'}).inputValue();
+    assert.match(note,/교부 대상 2명 · 완료 0명 · 미교부 2명/);
+    assert.match(note,/인사·근태관리 → 급여명세서/);
+    for(const r of reply) assert.ok(!note.includes(r.name) && !note.includes(String(r.net)));
+    assert.match(await getFile('전체 명세서 엑셀'),/직원급여명세서_전체/);
+    await click('전체 인쇄 · PDF 저장');
+    await page.locator('dialog[open]').waitFor();
+    assert.equal(await page.locator('dialog .pme-slip').count(),2);
+    await click('닫기');
+    assert.deepEqual((await call('read')).publication.issued,{});
     const result=await call('read');
     assert.ok(result.latest.confirmed_at);
     assert.equal(result.publication.slips.length,2);

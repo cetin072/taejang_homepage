@@ -134,8 +134,9 @@ test('published activity and workplace stories are crawlable without JS', () => 
     assert.deepEqual([...tiles.matchAll(/<li><a href="([^"]+)"/g)].map(match => match[1]), lessons.map(productPath));
     for (const [i, tile] of tiles.split('<li>').slice(1).entries()) {
       const item = lessons[i];
-      for (const text of [item.name, item.guide.take, item.guide.time, item.price ? item.price.toLocaleString('ko-KR') + '원' : '수강료 문의'])
+      for (const text of [item.name, item.guide.take, item.guide.time])
         assert.ok(tile.includes(text), item.id + ' home tile: ' + text);
+      assert.doesNotMatch(tile, /<strong|\d원|수강료/, item.id + ' home tile shows no price');
       assert.match(tile, /<img [^>]*width="960" height="640" loading="lazy"/);
     }
     assert.match(tiles, /href="\/resources"/);

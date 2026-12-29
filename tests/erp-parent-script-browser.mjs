@@ -264,6 +264,7 @@ try {
   await mobile.locator('.ppl-now').getByLabel('메모', { exact:true }).fill('휴대폰 메모');
   await press(mobile, '전화 완료');
   await mobile.getByText(/✓ 전화 완료 저장됨/).waitFor();
+  await mobile.locator('.ppl-memo-history .ppl-recent').nth(1).waitFor();
   // 저장 뒤 화면을 밀지 않아도 다음 회사 버튼이 창 위에 보인다.
   const clear = async locator => { const [one, sheet] = [await locator.boundingBox(), await phone.locator('.psc').boundingBox()]; return one.y >= 0 && one.y + one.height <= sheet.y; };
   assert.ok(await clear(mobile.getByRole('button', { name:'다음 회사 →', exact:true })), '다음 회사');
