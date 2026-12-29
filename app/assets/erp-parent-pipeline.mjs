@@ -915,7 +915,7 @@ function situation(item, showHistory) {
       el('span', { text:'보기 ›' })),
     memoHistory(item, showHistory),
     callStopped(item) && el('strong', { class:'ppl-stop', text:'전화 중단 · 오늘 걸 곳에서 제외' }),
-    (item.next_action || item.next_action_on) && nextTask(item),
+    (item.next_action || item.next_action_on || item.status === 'hold' || companyGroup(item) === 'active') && nextTask(item),
     ready(item) && documentAction(item));
 }
 
@@ -959,6 +959,15 @@ function editSchedule(item, complete = false) {
   category.addEventListener('change', validateAction);
   action.addEventListener('input', validateAction);
   const date = input({ type:'date', name:'next_action_on', value:item.next_action_on || '', required:true });
+  const suggested = !item.next_action_on && schedule(item, data.today)?.on;
+  const choices = item.status === 'hold' ? ['고용 충족 여부 재확인','재접촉 가능 여부 확인'] : ['제안 메일 수신 확인','검토 결과 문의','방문 일정 조율'];
+  const presets = !item.next_action && !item.next_action_on && el('div', { class:'ppl-quick is-wide' },
+    ...choices.map(label => button(label, () => {
+      if (action.value.trim() && !choices.includes(action.value)) { action.focus(); return; }
+      action.value = label;
+      action.dispatchEvent(new Event('input', { bubbles:true }));
+      date.focus();
+    }, { class:'ppl-log' })));
   const label = complete ? '일정 지우기' : item.next_action || item.next_action_on ? '일정 변경' : '일정 등록';
   openDialog(`${name} · ${label}`, form(complete ? '일정 지우기' : '일정 저장', complete ? [
     el('strong', { class:'is-wide', text:[item.next_action_on,item.next_action].filter(Boolean).join(' · ') }),
@@ -966,7 +975,9 @@ function editSchedule(item, complete = false) {
   ] : [
     field('일정 종류', category, true),
     el('small', { class:'is-wide', text:'상대와 일정을 확정한 경우에만 고객 약속을 선택하세요.' }),
+    ...(presets ? [presets] : []),
     field('다음 행동', action, true),
+    ...(suggested ? [el('small', { class:'is-wide', text:'내부 추천일 ' + suggested + ' · 고객과 확정한 약속이 아닙니다.' })] : []),
     field('다음 날짜', date), quickDates(date)
   ], values => rpc('erp_sales_parent_save', { p_id:item.id, p_revision:item.revision,
     p_data:{ party_id, name, status, status_note, counterpart, memo,
@@ -1025,8 +1036,9 @@ function nextTask(item) {
   if (!plan) return null;
   const stored = Boolean(item.next_action || item.next_action_on);
   const task = taskInfo(item.next_action);
-  const date = stored && el('b', { class:item.next_action_on && item.next_action_on < data.today ? 'is-late' : '',
-    text:item.next_action_on ? dateText(item.next_action_on) : '날짜 미정' });
+  const suggested = plan.on && !item.next_action_on;
+  const date = (stored || suggested) && el('b', { class:(item.next_action_on || plan.on) < data.today ? 'is-late' : '',
+    text:item.next_action_on ? dateText(item.next_action_on) : suggested ? '내부 추천 ' + dateText(plan.on) : '날짜 미정' });
   const text = stored ? task.action || '행동 미정' : plan.reminders[0] || '등록된 일정이 없습니다.';
   // 한 줄로 두고, 긴 내용과 내부 추천은 펼쳐서 본다.
   return el('section', { class:'ppl-todo' },
@@ -1034,7 +1046,7 @@ function nextTask(item) {
       stored && task.type !== 'general' && el('span', { class:'ppl-badge', text:task.label }), el('span', { class:'ppl-one', text })),
       el('p', { text }), ...plan.reminders.map(reminder => el('small', { text:'내부 추천 · ' + reminder }))),
     data.can_write && el('div', { class:'ppl-actions' },
-      button(stored ? '변경' : '등록', () => editSchedule(item), { kind:'ppl-link', 'aria-label':stored ? '일정 변경' : '일정 등록' }),
+      button(stored ? (item.next_action_on ? '변경' : '날짜 지정') : '일정 등록', () => editSchedule(item), { kind:'ppl-link', 'aria-label':stored ? '일정 변경' : '일정 등록' }),
       stored && button('지우기', () => editSchedule(item,true), { kind:'ppl-link', 'aria-label':'일정 지우기' })));
 }
 
