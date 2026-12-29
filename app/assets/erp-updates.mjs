@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261229-parent-focus', date:'2026-12-29', title:'담당자와 업무 메모 따로 저장', roles:['operations_manager'],
+    summary:'전화 결과를 입력하지 않고 담당자만 저장할 수 있습니다. 협의 기록 버튼에는 선택한 연락 방법이 표시됩니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'담당자를 수정한 뒤 담당자 저장을 누르세요. 오늘의 영업에서 보류 검토 중 실제로 연락한 경우에만 연락 기록을 펼치세요.'
+  },
+  {
     key:'20261229-parent-today', date:'2026-12-29', title:'오늘의 영업에서 할 일 확인', roles:['operations_manager'],
     summary:'기한이 지난 일, 오늘 일정, 우리 차례인 협의, 전화할 회사를 우선순위에 따라 한 곳씩 표시합니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'오늘의 영업에서 회사를 선택해 기록하세요. 보류 검토는 재접촉 여부를 확인하는 내부 업무입니다.'

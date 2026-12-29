@@ -191,7 +191,7 @@ try {
 
   await page.locator('[data-group=active]').click();
   await choose('협의사');
-  await inView(box.getByRole('button', { name:'저장', exact:true }));
+  await inView(box.getByRole('button', { name:'전화 기록', exact:true }));
   assert.equal(await panel.locator('.button:not(.button-quiet):visible').count(), 1);
   assert.equal(await panel.locator('.ppl-steps button').count(), 7);
   await panel.locator('.ppl-turns').getByText('우리 차례 1').click();
@@ -203,9 +203,9 @@ try {
   assert.equal(await box.locator('[data-method][aria-pressed=true]').textContent(), '전화');
   await press('메일');
   await memo.fill('견적 다시 보냄');
-  await press('저장');
+  await press('메일 기록');
   await box.getByText(/✓ 메일 저장됨/).waitFor();
-  await panel.locator('.ppl-recent').getByText(/메일 · 견적 다시 보냄/).waitFor();
+  await panel.locator('.ppl-recent').getByText(/메일.*견적 다시 보냄/).waitFor();
   state = await detail(active);
   assert.deepEqual([state.prospect.contact_count, state.prospect.next_action, state.activities[0].outcome], [1, '견적 회신 확인', 'notice']);
   await panel.getByRole('button', { name:'이력 자세히 보기' }).click();
@@ -248,6 +248,8 @@ try {
     await press('기본 정보 수정', panel);
     await page.locator('dialog [name=status]').waitFor({ state:'attached' });
     await server.noOverflow(page, 'edit company ' + width);
+    const saveButton = page.locator('dialog .ppl-form-actions button[type=submit]');
+    await inView(saveButton,height);
     await page.screenshot({ path:path.join(shots, `contact-edit-dialog-${width}.png`) });
     await page.locator('dialog').getByRole('button', { name:'닫기', exact:true }).click();
     await page.locator('dialog').waitFor({ state:'detached' });
@@ -508,6 +510,63 @@ try {
   console.log('ok - 협의 일정 바로 등록 및 고용 충족 추천일과 실제 일정 구분');
 
   const day = (await db.rpc('erp_sales_parent_list')).today;
+  const focusId = await save('ABCDEF영업사',{phone:'055-000-2222',memo:'[1차 등기우편 발송 완료]',next_action:'제안 확인',next_action_on:'2028-01-01'});
+  let detailCount = 0;
+  page.on('request', request => {
+    if (request.url().endsWith('/fixture-rpc') && request.postDataJSON()?.name === 'erp_sales_parent_detail') detailCount++;
+  });
+  for (const width of [1366,390]) {
+    await page.setViewportSize({width,height:820});
+    await page.goto(url);
+    await page.locator('[data-group=work]').click();
+    const search = page.locator('input[name=search]');
+    await search.fill('ABCDEF');
+    await press('전체에서 찾기',page);
+    await press('초기화',page);
+    await page.locator('[data-group=work]').click();
+    await press('초기화',page);
+    assert.equal(await page.locator('[data-group=work]').getAttribute('aria-pressed'),'true');
+    await page.locator('[data-group=all]').click();
+    await page.waitForTimeout(250);
+    detailCount = 0;
+    await search.pressSequentially('ABCDEF',{delay:30});
+    await page.waitForTimeout(400);
+    console.log('search details', width, detailCount);
+    assert.equal(detailCount,width===390 ? 0 : 1);
+    await choose('ABCDEF영업사');
+    if (width===390) await panel.locator('.ppl-return').click();
+  }
+  await page.setViewportSize({width:1366,height:820});
+  await choose('ABCDEF영업사');
+  await memo.fill('가'.repeat(490));
+  await box.locator('[name=quick-contact]').fill('담당자 예시');
+  await press('이미 고용을 채운 회사예요',panel);
+  assert.equal(await page.locator('dialog[open]').count(),0);
+  await press('담당자 저장');
+  await page.locator('.ppl-toast').filter({hasText:'담당자를 저장했습니다'}).waitFor();
+  const checkContact = await detail(focusId);
+  assert.equal(checkContact.prospect.counterpart,'담당자 예시');
+  assert.equal(checkContact.prospect.phone,'055-000-2222');
+  assert.equal(checkContact.prospect.next_action,'제안 확인');
+  assert.equal(checkContact.activities.length,0);
+  assert.equal(await memo.inputValue(),'가'.repeat(490));
+  await memo.fill('');
+  await box.locator('[name=quick-contact]').fill('취소');
+  await press('수정 취소');
+  assert.equal(await box.locator('[name=quick-contact]').inputValue(),'담당자 예시');
+  await box.locator('[name=quick-contact]').fill('내가 입력한 담당자');
+  await db.rpc('erp_sales_parent_save',{p_id:focusId,p_revision:checkContact.prospect.revision,
+    p_data:{name:'ABCDEF영업사',counterpart:'다른 직원의 수정',memo:'[1차 등기우편 발송 완료]',next_action:'제안 확인',next_action_on:'2028-01-01'}});
+  await press('담당자 저장');
+  await box.getByRole('alert').waitFor();
+  await press('새로 조회');
+  await panel.locator('.ppl-reach').getByText(/다른 직원의 수정/).waitFor();
+  await press('담당자 저장');
+  await box.getByRole('alert').waitFor();
+  assert.equal(await box.locator('[name=quick-contact]').inputValue(),'내가 입력한 담당자');
+  assert.equal((await detail(focusId)).prospect.counterpart,'다른 직원의 수정');
+  await press('수정 취소');
+  assert.equal(await box.locator('[name=quick-contact]').inputValue(),'다른 직원의 수정');
   const lateId = await save('기한 경과사',{next_action:'제안서 확인',next_action_on:'2025-01-01'});
   await save('오늘 재검토사',{status:'hold',status_note:'재검토',next_action_on:day,next_action:'고용 인원 확인'});
   await save('제외 종료사',{status:'closed',status_note:'종료',next_action_on:day});
@@ -527,6 +586,10 @@ try {
     assert.ok((await names()).includes('오늘 재검토사') && !(await names()).includes('기한 경과사'));
     await page.locator('.ppl-period.is-late').click();
     await choose('기한 경과사');
+    assert.equal(await box.locator('[data-result=talked]').isVisible(),false);
+    await box.locator('.ppl-review summary').click();
+    assert.ok(await box.locator('[data-result=talked]').isVisible());
+    await box.locator('.ppl-review summary').click();
     if (width===1366) {
       await memo.fill('후속 확인 메모');
       await press('메모 저장');
@@ -541,6 +604,42 @@ try {
   await box.locator('.ppl-saved').waitFor();
   assert.ok(!(await names()).includes('첫 연락사'));
   console.log('ok - 오늘의 영업 우선순위·중복 방지·필터·메모·모바일 복귀·통화 처리');
+  // Large lists keep all candidates searchable before their rows are mounted.
+  const large = await context.newPage();
+  const ledger = await db.rpc('erp_sales_parent_list');
+  const sample = ledger.items.find(i => i.id === active);
+  const many = Array.from({length:120},(_,i)=>({...sample,id:uuid(),name:'목록회사'+String(i).padStart(3,'0')}));
+  await large.route('**/fixture-rpc', async route => {
+    const {name,params} = route.request().postDataJSON();
+    if (name === 'erp_sales_parent_list') return route.fulfill({json:{...ledger,items:many}});
+    if (name === 'erp_sales_parent_detail') return route.fulfill({json:{...await detail(active),prospect:many.find(i=>i.id===params.p_id)}});
+    return route.continue();
+  });
+  for (const width of [1366,390]) {
+    await large.setViewportSize({width,height:820});
+    await large.goto(url);
+    const rows = large.locator('.ppl-item');
+    await rows.first().waitFor();
+    assert.ok(await rows.count() < 120);
+    assert.equal(await large.locator('[data-group=all] b').textContent(),'120');
+    const query = large.locator('input[name=search]');
+    await query.fill('목록회사119');
+    assert.deepEqual(await large.locator('.ppl-pick b').allTextContents(),['목록회사119']);
+    await large.goto(url);
+    await rows.first().waitFor();
+    for(let n=0;n<4 && await rows.count()<120;n++){
+      const count=await rows.count();
+      await large.getByRole('button',{name:/회사 더 보기/}).scrollIntoViewIfNeeded();
+      await rows.nth(count).waitFor({state:'attached',timeout:3000});
+    }
+    assert.equal(new Set(await large.locator('.ppl-pick b').allTextContents()).size,120);
+    await rows.last().locator('.ppl-pick').click();
+    await large.locator('.ppl-panel h3').waitFor();
+    if(width===390) await large.locator('.ppl-return').click();
+    assert.equal(await rows.last().locator('.ppl-pick').getAttribute('aria-pressed'),'true');
+  }
+  await large.close();
+  console.log('ok - 120개사 전체 검색·연속 스크롤·마지막 회사 선택');
   const reader = await context.newPage();
   await reader.route('**/fixture-rpc', async route => {
     const response = await route.fetch();
