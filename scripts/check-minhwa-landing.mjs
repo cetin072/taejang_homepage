@@ -46,7 +46,7 @@ try {
   const sample = path.join(art, 'minhwa-concept-tiger-full.webp');
   const legacyHtml = await readFile('scripts/data/minhwa-published/minhwa-gallery.html', 'utf8');
   const legacyCss = await readFile('scripts/data/minhwa-published/minhwa-gallery.css', 'utf8');
-  const seven = [1, 2, 4, 5, 7, 9, 10].map(i => ({
+  const seven = [1, 2, 4, 6, 7, 9, 10].map(i => ({
     id: 'minhwa-work-' + String(i).padStart(2, '0'),
     title: '확인 작품 ' + i, creator: i === 4 ? '작가·직원 공동 제작' : '미담 서정희'
   }));
