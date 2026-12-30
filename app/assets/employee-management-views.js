@@ -111,6 +111,10 @@
       : position;
   }
 
+  function shiftTitle(employee, position) {
+    return workerPositions.has(position?.code) ? `${position.name} · ${workShift(employee)}` : '';
+  }
+
   function sortEmployees(employees, positions, sort = 'position') {
     const ranks = positionRanks(positions);
     const group = listGroup(ranks);
@@ -335,9 +339,8 @@
           const departed = employee.employment_status === 'departed';
           const issue = positionIssue(employee, ranks);
           const position = groupPosition(ranks.get(employee.position_id));
-          const worker = workerPositions.has(position?.code);
           const groupByShift = (listState.sort || 'position') === 'position';
-          const shiftGroup = groupByShift && !issue && worker ? `${position.name} · ${workShift(employee)}` : '';
+          const shiftGroup = groupByShift && !issue ? shiftTitle(employee, position) : '';
           const title = [departed ? '퇴직 직원' : !listState.employment ? '재직 직원' : '',
             issue ? '직책 확인 필요' : shiftGroup].filter(Boolean).join(' · ');
           const groupKey = [departed, Boolean(issue), shiftGroup].join('|');
@@ -581,7 +584,7 @@
     }
     return { employeeList, employeeProfile };
   }
-  const api = { create, lifecycleRows, departmentIssue, departmentLabel, connectionReviewIds, accountState, filterEmployees, sortEmployees, orderedPositions, positionRanks, positionIssue };
+  const api = { create, lifecycleRows, departmentIssue, departmentLabel, connectionReviewIds, accountState, filterEmployees, sortEmployees, listGroup, shiftTitle, orderedPositions, positionRanks, positionIssue };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.TaejangEmployeeViews = api;
 })();

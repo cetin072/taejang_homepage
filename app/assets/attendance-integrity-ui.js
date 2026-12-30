@@ -50,15 +50,19 @@
       .attendance-correction-note{margin-top:6px;font-size:14px;line-height:1.45;color:#555}
       .attendance-correction-history{margin-top:6px;padding:8px 10px;border-radius:10px;background:#f5f5f1;font-size:14px;line-height:1.5}
 
-      .attendance-correction-list{display:grid;gap:8px}
+      .attendance-correction-list{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+      .attendance-correction-group{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+      .attendance-correction-group[hidden]{display:none}
+      .attendance-correction-group h3{margin:0;padding:8px 12px;background:#edf5ef;color:#163c2b;border-radius:8px;font-size:15px;font-weight:700;line-height:1.5}
+      .attendance-correction-event strong{font-variant-numeric:tabular-nums}
       .attendance-correction-list .attendance-row{display:grid;grid-template-columns:minmax(130px,.65fr) repeat(2,minmax(0,1fr));gap:12px;align-items:start;padding:10px 12px;border:1px solid var(--app-border,#ddd);border-radius:10px;background:#fff}
-      .attendance-correction-list .attendance-person{display:grid;gap:2px;grid-column:auto;font-size:16px;line-height:1.4;overflow-wrap:anywhere}
+      .attendance-correction-list .attendance-person{display:grid;gap:4px;min-width:0;grid-column:auto;font-size:16px;line-height:1.4;overflow-wrap:anywhere}
       .attendance-correction-list .attendance-person span{font-size:13px;font-weight:400;color:#53675d}
       .attendance-correction-list .attendance-cell{min-width:0;padding:0;border:0;font-size:14px;line-height:1.4}
       .attendance-correction-event{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
       .attendance-correction-event .eyebrow{margin:0;font-size:13px}
       .attendance-correction-list .attendance-cell strong{font-size:15px}
-      .attendance-correction-list .attendance-correction-actions{margin-top:4px;gap:6px}
+      .attendance-correction-list .attendance-correction-actions{margin-top:6px;gap:6px}
       .attendance-correction-list .button{min-height:36px;padding:5px 10px;font-size:14px;line-height:1.4}
       .attendance-correction-list .attendance-correction-note{margin:4px 0 0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .attendance-correction-list .attendance-correction-history{margin:4px 0 0;padding:0;background:transparent;font-size:13px}
@@ -67,7 +71,7 @@
       .attendance-correction-feedback{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:25;width:max-content;max-width:min(520px,calc(100vw - 32px));margin:0;padding:10px 14px;border:1px solid var(--app-border,#ccc);border-radius:10px;background:#edf5ef;color:#163c2b;box-shadow:0 4px 20px #0002;font-size:14px;line-height:1.5;overflow-wrap:anywhere;pointer-events:none;box-sizing:border-box}
       .attendance-correction-feedback:empty{display:none}
       @media(max-width:760px){.attendance-correction-list .attendance-row{grid-template-columns:repeat(2,minmax(0,1fr))}.attendance-correction-list .attendance-person{grid-column:1/-1}.attendance-correction-list .button{min-height:44px}}
-      @media(max-width:480px){.attendance-correction-list .attendance-row{grid-template-columns:1fr}.attendance-correction-list .attendance-person{grid-column:auto}.attendance-correction-list .attendance-cell+.attendance-cell{padding-top:8px;border-top:1px solid var(--app-border,#ddd)}}
+      @media(max-width:480px){.attendance-correction-list .attendance-row{grid-template-columns:minmax(0,1fr);gap:8px}.attendance-correction-list .attendance-person{grid-column:auto}.attendance-correction-list .attendance-cell+.attendance-cell{padding-top:8px;border-top:1px solid var(--app-border,#ddd)}}
       .attendance-correction-dialog{width:min(520px,calc(100vw - 28px));padding:0;border:0;border-radius:16px;box-shadow:0 20px 64px rgba(0,0,0,.24)}
       .attendance-correction-dialog::backdrop{background:rgba(15,23,42,.48)}
       .attendance-correction-dialog form{display:grid;gap:14px;padding:22px}
@@ -304,6 +308,37 @@
     return true;
   }
 
+  async function correctionRoster(rows, context) {
+    // Only the attendance response determines who appears on the selected date.
+    if (context?.positions?.length && !window.TaejangEmployeeViews) {
+      await import('./employee-management-views.js').catch(() => null);
+    }
+    const views = window.TaejangEmployeeViews;
+    const roster = window.TaejangAttendanceRosterSort;
+    if (!views || !context?.positions?.length || !Array.isArray(context.employees)) {
+      const sorted = roster.sortRows(rows, roster.positionOrders(context));
+      return roster.groupRows(sorted).flatMap(group =>
+        group.rows.map(row => ({ row, title: group.label })));
+    }
+    const employees = new Map(context.employees.map(employee => [employee.id, employee]));
+    const ranks = views.positionRanks(context.positions);
+    const group = views.listGroup(ranks);
+    const items = rows.map(row => {
+      const employee = employees.get(row.employee_uuid);
+      const shift = { morning: '오전반', afternoon: '오후반' }[row.roster_group]
+        || ['오전반', '오후반'].find(label => row.groups?.includes(label));
+      return { ...employee, row, id: row.employee_uuid, employee_id: employee?.employee_id || row.employee_id,
+        work_shift: employee?.work_shift || shift };
+    });
+    return views.sortEmployees(items, context.positions).map(employee => {
+      const position = ranks.get(employee.position_id);
+      const issue = views.positionIssue(employee, ranks);
+      const title = issue ? '직책 확인 필요' : views.shiftTitle(employee, group(position)) || position.name;
+      return { row: employee.row, title: employee.employment_status === 'departed' ? '퇴직 직원 · ' + title : title,
+        positionName: !issue && position.code === 'task_field_lead' ? position.name : '' };
+    });
+  }
+
   async function openCorrectionScreen() {
     if (!canCorrect()) return;
     const main = document.getElementById('dashboard-main');
@@ -357,17 +392,23 @@
         card.style.display = match ? '' : 'none';
         if (match) visible++;
       }
+      for (const section of list.querySelectorAll('.attendance-correction-group')) {
+        const count = [...section.querySelectorAll('.attendance-row')].filter(card => card.style.display !== 'none').length;
+        section.hidden = !count;
+        section.querySelector('h3').textContent = section.dataset.title + ' · ' + count + '명';
+      }
       if (cards.length && !visible) list.append(noMatch);
       else noMatch.remove();
     }
     search.addEventListener('input', filterRows);
     let version = 0;
 
-    const makeRow = (row, workDate, history) => {
+    const makeRow = (row, workDate, history, positionName) => {
       const line = node('article', null, 'attendance-row attendance-correction-row');
       line.dataset.employeeUuid = row.employee_uuid;
       const person = node('div', null, 'attendance-person');
       person.append(node('strong', row.display_name || '직원'), node('span', row.employee_id || '직원번호 없음'));
+      if (positionName) person.append(node('span', positionName));
       const dayStatus = row.attendance_status?.status || 'work';
       const isWork = dayStatus === 'work';
       if (!isWork) {
@@ -426,7 +467,7 @@
               const top = line.getBoundingClientRect().top;
               const scroll = scroller.scrollTop;
               const opened = [...line.querySelectorAll('details[open]')].map(el => el.dataset.eventType);
-              const replacement = makeRow(updated, workDate, updatedHistory);
+              const replacement = makeRow(updated, workDate, updatedHistory, positionName);
               replacement.querySelectorAll('details').forEach(el => { el.open = opened.includes(el.dataset.eventType); });
               line.replaceWith(replacement);
               filterRows();
@@ -491,20 +532,22 @@
           app().rpc('get_attendance_admin_today', { p_work_date: workDate }),
           contextPromise
         ]);
-        const hires = new Map((Array.isArray(context?.employees) ? context.employees : [])
-          .map(employee => [employee.id, employee.hired_on]));
-        const rows = window.TaejangAttendanceRosterSort.sortRows(
-          (Array.isArray(data?.rows) ? data.rows : []).map(row => ({
-            ...row, hired_on: row.hired_on || hires.get(row.employee_uuid)
-          })),
-          window.TaejangAttendanceRosterSort.positionOrders(context)
-        );
+        const rows = await correctionRoster(Array.isArray(data?.rows) ? data.rows : [], context);
         const fragment = document.createDocumentFragment();
+        let section;
         for (let start = 0; start < rows.length; start += 4) {
           if (!list.isConnected || selectedVersion !== version) return;
           const group = rows.slice(start, start + 4);
-          const histories = await Promise.all(group.map(row => correctionHistory(row.employee_uuid, workDate)));
-          group.forEach((row, index) => fragment.append(makeRow(row, workDate, histories[index])));
+          const histories = await Promise.all(group.map(({ row }) => correctionHistory(row.employee_uuid, workDate)));
+          group.forEach(({ row, title, positionName }, index) => {
+            if (section?.dataset.title !== title) {
+              section = node('section', null, 'attendance-correction-group');
+              section.dataset.title = title;
+              section.append(node('h3', title));
+              fragment.append(section);
+            }
+            section.append(makeRow(row, workDate, histories[index], positionName));
+          });
         }
         if (!list.isConnected || selectedVersion !== version) return;
         list.replaceChildren(fragment);

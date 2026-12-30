@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261230-correction-shifts', date:'2026-12-30', title:'근태 보정에서 근무반별 직원 찾기', roles:['operations_manager','promotion_lead','super_admin'],
+    summary:'직원 관리와 같은 직책 순으로 표시하고 오전반과 오후반을 나눴습니다. 업무반장은 각 반의 맨 위에 표시합니다.',
+    menu:'attendance.correct', menuLabel:'근태 기록 보정', action:'날짜를 선택하고 근무반을 확인하세요. 이름이나 사번으로 검색하면 해당 직원이 있는 그룹만 표시됩니다.'
+  },
+  {
     key:'20261229-parent-history', date:'2026-12-29', title:'이전 업무 메모 이어 보기', roles:['operations_manager'],
     summary:'회사 선택 시 최근 메모 24건을 먼저 보여줍니다. 이전 기록은 같은 화면에서 이어 볼 수 있습니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'메모 영역을 아래로 스크롤하거나 이전 메모 더 보기를 누르세요. 수행자별로 확인하려면 이력 자세히 보기를 여세요.'
