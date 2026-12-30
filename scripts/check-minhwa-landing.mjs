@@ -37,7 +37,9 @@ assert.match(hero, /<img src="assets\/images\/workplace\/minhwa-fish-scale-paint
 assert.doesNotMatch(hero, /minhwa-gallery-hero-/);
 const gallery = html.match(/<section class="mh-section mh-exhibition"[^>]*>[\s\S]*?<\/section>/)?.[0] || '';
 const works = [...gallery.matchAll(/<figure class="mh-(?:artwork|exhibition-view)">([\s\S]*?)<\/figure>/g)];
-assert.equal(works.length, 10);
+assert.equal(works.length, 9);
+assert.doesNotMatch(html, /minhwa-work-05\.webp|물결을 오르는 잉어|창 너머 십장생/);
+assert.equal((html.match(/<h3>보자기에 싼 십장생<\/h3>/g) || []).length, 2);
 const photos = new Set();
 for (const [, figure] of works) {
   const image = figure.match(/<a class="mh-image-link" href="(assets\/images\/minhwa\/minhwa-work-\d{2}\.webp)"[^>]*>\s*<img src="\1" width="\d+" height="\d+"[^>]*loading="lazy"/);
