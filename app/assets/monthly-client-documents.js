@@ -112,6 +112,24 @@
     if (guidance[message]) return guidance[message];
     return message.includes('MONTH_ALREADY_EXISTS') ? '이미 저장된 월입니다. 저장된 월 불러오기를 사용하세요.' : (/[A-Z]{2,}_/.test(message)?'입력 내용과 저장 상태를 확인해 주세요.':message);
   }
+  // Only an explicit, saved confirmation for this service month supplies counts.
+  // Never derive billing from mutable demand, a prior month or a client name.
+  async function readCounts(key) {
+    const equity = await rpc('monthly_client_documents_equity_get');
+    if (!Number.isSafeInteger(equity?.revision) || equity.revision < 0) throw new Error('주주 배분을 다시 확인해 주세요.');
+    const register = equity.doc?.changes?.[key]?.register;
+    const counts = register?.serviceCounts;
+    if (counts == null) return null;
+    if (!(register.issued > 0 && register.shares) || Array.isArray(counts) || typeof counts !== 'object' ||
+        Object.values(counts).some(n => !Number.isSafeInteger(n) || n < 0)) throw new Error('주주 배분의 확정 인원을 확인해 주세요.');
+    return counts;
+  }
+  function linkedCompanies() {
+    return state.companies.filter(c => c.enabled && Object.hasOwn(state.counts || {}, c.id));
+  }
+  function applyCounts() {
+    for (const c of linkedCompanies()) c.override = state.counts[c.id];
+  }
   function latestCalculations() {
     const active = state.companies.filter(company => company.enabled);
     const used = new Set();
@@ -124,6 +142,12 @@
     });
     if (!results.length) throw new Error('회사 한 곳 이상을 선택하세요.');
     const warnings = results.flatMap(({ company, calculation }) => calculation.warnings.map(item => `${company.key}: ${item}`));
+    if (record?.status !== 'confirmed' && state.counts) {
+      for (const {company,calculation} of results) {
+        if (Object.hasOwn(state.counts,company.id) && calculation.appliedHeadcount !== state.counts[company.id])
+          warnings.push(company.key+' 주주 배분 확정 인원과 다릅니다. 확정 인원을 반영한 뒤 저장하세요.');
+      }
+    }
     if (state.common.perfDates !== undefined) warnings.push(...window.MonthlyClientDocumentCore.layoutWarnings(state.common, active));
     return { results, warnings };
   }
@@ -1458,6 +1482,16 @@
       else await change();
     };
     heading.append(picker,el('span',record?(locked?'확정':'작성 중'):monthSource,'mcd-status-line'));
+    if (!locked && state.counts) {
+      const linked=linkedCompanies();
+      if (linked.length) {
+        const info=el('div',undefined,'mcd-actions');
+        info.append(el('p','주주 배분 확정 · '+linked.map(c=>c.key+' '+state.counts[c.id]+'명').join(' · ')+
+          (record?' · 저장된 서류와 비교하세요.':' · 새 월 초기값에 적용했습니다. 지분율과 계약 상한을 확인하세요.')));
+        info.append(button('확정 인원 반영',()=>{applyCounts();render();}));
+        top.append(info);
+      }
+    }
     const added=addedCompanies();
     if(added.length){
       const notice=el('p','저장 안 됨 · 이 달부터 참여하는 회사('+added.map(c=>c.key).join(', ')+')의 기본값을 추가했습니다. 회사 정보를 확인하고 저장한 뒤 확정해 주세요.','mcd-warning');
@@ -1584,10 +1618,10 @@
     const today = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Seoul',year:'numeric',month:'2-digit'}).format(new Date());
     const requestedMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(selection.month || '') && Number(selection.month.slice(0,4)) >= 2000;
     const [year, month] = (requestedMonth ? selection.month : today).split('-').map(Number);
-    await loadMonth(year, month, false);
+    await loadMonth(year, month, false, !selection.equityOnly);
     selectedTab = state.companies.some(company => company.id === selection.companyId) ? selection.companyId : 'common';
   }
-  async function loadMonth(year, month, redraw = true) {
+  async function loadMonth(year, month, redraw = true, linkCounts = true) {
     if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12 || year < 2000 || year > 9999) return report('연도와 월을 확인하세요.', true);
     const request = ++loadSequence;
     const updateScreen = redraw && root && state?.common;
@@ -1643,6 +1677,9 @@
           monthSource=yearBase!==undefined?'새 월 · 전월 공통 기록과 새 연도 부담기초액 적용':'새 월 · 전월 공통 기록과 회사별 기본값 적용';
         }
       }
+      const counts = linkCounts && result?.status !== 'confirmed' ? await readCounts(monthKey(year,month)) : null;
+      if (request !== loadSequence) return;
+      state.counts = counts;
       record = result || null; revision = Number(record?.revision || 0);
       state.common = { ...commonFromDefaults(year,month), ...values.common, year, month, extras: Array.isArray(values.common.extras) ? values.common.extras : [] };
       if (performanceReady && (!record || record.status !== 'confirmed' || record.templateVersion === 'client-template-2')) enablePerformanceInputs();
@@ -1653,6 +1690,7 @@
       savedFingerprint = fingerprint();
       // Drafts saved before a client joined show it as an unsaved addition. Confirmed months stay as saved.
       if (record?.status !== 'confirmed') state.companies.push(...window.MonthlyClientDocumentCore.missingCompanies(state.companies, defaults));
+      if (!record && counts) applyCounts();
       outputSelection = new Set(state.companies.filter(company => company.enabled).map(company => company.id));
       if (!state.companies.some(company => company.id === selectedTab)) selectedTab = 'common';
       if(performanceReady && year===2026 && month===12 && record && record.status!=='confirmed'){
@@ -1681,7 +1719,13 @@
     try {
       assertActiveMonth();
       const { warnings } = latestCalculations(); if(warnings.length) throw new Error(warnings.join(' '));
-      busy=true; drawSummary(); record = await rpc('monthly_client_documents_confirm',{p_year:state.common.year,p_month:state.common.month,p_expected_revision:revision});
+      busy=true; drawSummary();
+      const key = activeMonthKey, original = fingerprint(), version = revision;
+      const fresh = await readCounts(key);
+      if (activeMonthKey !== key || revision !== version || original !== fingerprint() || original !== savedFingerprint ||
+          state.companies.some(c => fresh?.[c.id] !== state.counts?.[c.id]))
+        throw new Error('배분 또는 월별 자료가 변경됐습니다. 해당 월을 다시 열고 확인하세요.');
+      record = await rpc('monthly_client_documents_confirm',{p_year:state.common.year,p_month:state.common.month,p_expected_revision:revision});
       revision=Number(record.revision); state.history=await rpc('monthly_client_documents_list'); savedFingerprint=fingerprint(); message='월을 확정했습니다.';
     } catch(error) { message=`확정 실패: ${friendlyError(error)}`; isError=true; }
     finally { busy=false; render(); report(message,isError); }
@@ -1698,8 +1742,10 @@
       );
       if (!confirmed) return;
       busy=true; drawSummary();
+      const counts=await readCounts(activeMonthKey);
       const response=await rpc('monthly_client_documents_unconfirm',args);
       if (!response || response.status !== 'draft' || !Number.isInteger(Number(response.revision))) throw new Error('확정 해제 응답을 확인하지 못했습니다. 새로 불러와 상태를 확인하세요.');
+      state.counts=counts;
       record=response; revision=Number(response.revision);
       if (performanceReady) enablePerformanceInputs();
       state.history=state.history.map(item => item.year === args.p_year && item.month === args.p_month ? {...item,status:record.status,revision} : item);

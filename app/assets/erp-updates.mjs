@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261230-equity-counts', date:'2026-12-30', title:'주주 배분 확정 인원 연동', roles:['operations_manager'],
+    summary:'새 월 용역서류에 같은 계정에서 해당 월에 확정하고 ERP에 저장한 회사별 인원을 불러옵니다.',
+    menu:'strategy.equity', menuLabel:'주주·지분 관리', action:'작성 중인 서류는 확정 인원 반영을 누르고 지분율과 계약 상한을 확인한 뒤 저장하세요.'
+  },
+  {
     key:'20261229-parent-history', date:'2026-12-29', title:'이전 업무 메모 이어 보기', roles:['operations_manager'],
     summary:'회사 선택 시 최근 메모 24건을 먼저 보여줍니다. 이전 기록은 같은 화면에서 이어 볼 수 있습니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'메모 영역을 아래로 스크롤하거나 이전 메모 더 보기를 누르세요. 수행자별로 확인하려면 이력 자세히 보기를 여세요.'

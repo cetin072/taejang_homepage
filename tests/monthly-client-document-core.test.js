@@ -277,3 +277,87 @@ test('December staff mix is editable without changing monthly documents or later
     assert.equal(result.rows.reduce((sum,[,n])=>sum+n,0),other.severe+other.mildM+other.mildF);
   }
 });
+
+test('월별 용역은 해당 월 확정 인원만 연결하고 기존 초안과 확정본을 보존한다', async () => {
+  const {fromMonthly,computePlan,serviceCounts,readDoc}=await import('../app/assets/parent-capacity.mjs');
+  const email=require('../app/assets/monthly-client-document-email.js');
+  const clients=companies.map((c,i)=>({...c,name:'합성회사'+i,key:'가상'+i,
+    share:[19,19,13,19][i],cap:[7,7,5,8][i]}));
+  const prev={...common(),month:12,docDate:'2026-12-01',perfDate:'2026-12-12',severe:21,mildM:2};
+  const key='2027-01', counts=[7,7,3,8];
+  const base=fromMonthly(prev,clients,core.projectCompany);
+  const change={common:{credit:43},holders:Object.fromEntries(clients.map((c,i)=>[c.name,{need:counts[i]}]))};
+  const planDoc={added:[],settings:{margin:0},changes:{[key]:change}};
+  const view=computePlan(base,planDoc,key,key);
+  const plan=view.main.plan;
+  assert.ok(view.countsPending && plan.feasible);
+  const record={status:'confirmed',revision:5,payload:{common:prev,companies:clients}};
+  const before=JSON.stringify(record);
+  let jan=null, reads=0, confirmations=0;
+  const app={hasCapabilityContract:()=>true,can:()=>true,async rpc(name,args){
+    if(name==='monthly_client_documents_get')return {defaults:clients};
+    if(name==='monthly_client_documents_get_month')return structuredClone(args.p_month===12?record:jan);
+    if(name==='monthly_client_documents_equity_get'){
+      reads++;
+      return {revision:2,doc:readDoc(JSON.stringify(planDoc),base.holders)};
+    }
+    if(name==='monthly_client_documents_confirm'){confirmations++;return {...jan,status:'confirmed'};}
+    if(name==='monthly_client_documents_list')return [];
+    throw Error(name);
+  }};
+  const ui=await fs.readFile(path.join(__dirname,'../app/assets/monthly-client-documents.js'),'utf8');
+  const context={document:{addEventListener(){}},window:{TaejangApp:app,MonthlyClientDocumentCore:core},structuredClone};
+  // Run the production month loader and confirmation checks without a DOM or remote writes.
+  vm.runInNewContext(ui.replace('  window.MonthlyClientDocuments =',`
+    drawSummary=render=report=()=>{};
+    window.probe={loadData,applyCounts,latestCalculations,confirmMonth,get state(){return state}};
+    window.MonthlyClientDocuments =`),context);
+  const api=context.window.probe;
+  await api.loadData({month:'2026-12'});
+  assert.equal(reads,0);
+  assert.equal(api.latestCalculations().results[0].calculation.unitPrice,906500);
+  await api.loadData({month:key});
+  assert.equal(api.state.companies[0].override,6);
+  change.register={issued:plan.total,shares:Object.fromEntries(plan.rows.map(r=>[r.id,r.planned])),
+    serviceCounts:serviceCounts(base,plan.rows)};
+  change.holders[clients[0].name].need=1; // later unconfirmed change
+  await api.loadData({month:key});
+  assert.deepEqual(Array.from(api.state.companies,c=>c.override),counts);
+  const assets=path.join(__dirname,'../app/assets');
+  const template=JSON.parse(await fs.readFile(path.join(assets,'monthly-client-document-template-stages.json'),'utf8'));
+  const packageBytes=await fs.readFile(path.join(assets,'monthly-client-document-package.zip'));
+  const a=api.state.common;
+  for (const [i,company] of api.state.companies.entries()) {
+    const c=core.calculate(a,company), supply=939400*counts[i], total=supply+supply/10;
+    assert.equal(c.totalAmount,total);
+    const bytes=await docx.createDocx({JSZip,template,packageBytes,type:'nodebuffer',companies:[company],stage:'quote',plan:'three_step',
+      settings:{contract_basis_text:'계약 별첨2'},common:{...a,noticeDate:a.docDate,quoteDate:a.docDate,perfDates:[a.perfDate],
+        safety:{mode:'outdoor'},promotion:{status:'none'},photoSets:[],serviceType:'custom',customService:{item:'환경정화',report:'환경정화',work:['환경정화']}}});
+    const quote=(await (await JSZip.loadAsync(bytes)).file('word/document.xml').async('string')).replace(/<[^>]+>/g,'');
+    const check=text=>{for(const x of ['939,400',counts[i]+'명',supply.toLocaleString('ko-KR'),total.toLocaleString('ko-KR')])assert.ok(text.includes(x),x)};
+    check(quote);
+    for(const documents of [['notice','quote'],['quote','report'],['notice','quote','report','evidence']])
+      check(email.dispatch({monthly:a,company,calculation:c,documents,options:{actual:a.perfDate,confirmedActual:a.perfDate,work:'합성'}}).body);
+  }
+  jan={year:2027,month:1,status:'draft',revision:1,payload:{common:a,companies:clients}};
+  await api.loadData({month:key});
+  assert.equal(api.state.companies[0].override,6);
+  assert.ok(api.latestCalculations().warnings.some(w=>w.includes('확정 인원')));
+  api.applyCounts();
+  assert.equal(api.latestCalculations().warnings.length,0);
+  api.state.companies[3].cap=7;
+  assert.ok(api.latestCalculations().warnings.some(w=>w.includes('계약 상한')));
+  jan.payload.companies=clients.map((c,i)=>({...c,override:counts[i]}));
+  await api.loadData({month:key});
+  const frozen=change.register;
+  delete change.register;
+  await api.confirmMonth();
+  assert.equal(confirmations,0);
+  change.register=frozen;
+  await api.loadData({month:key});
+  await api.confirmMonth();
+  assert.equal(confirmations,1);
+  await api.loadData({month:'2026-12'});
+  assert.equal(api.state.companies[0].override,6);
+  assert.equal(JSON.stringify(record),before);
+});

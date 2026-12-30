@@ -241,6 +241,27 @@ try {
  await page.setViewportSize({width,height:900});
  await fs.mkdir('/tmp/monthly-documents-qa',{recursive:true});
  await page.screenshot({path:'/tmp/monthly-documents-qa/monthly-'+width+'.png'});
+ // Isolated client-side fixture. A demand change alone must never set a monthly override.
+ await page.goto('http://localhost/');
+ await tab('공통 입력').waitFor();
+ await page.evaluate(async()=>{
+   equity={revision:1,doc:{added:[],selectedMonth:'2027-01',settings:{margin:0},
+     changes:{'2027-01':{common:{credit:43},holders:{beomhan:{need:7}}}}}};
+   await MonthlyClientDocuments.open({equityOnly:true});
+ });
+ await cap.getByRole('tab',{name:'지분',exact:true}).click();
+ page.once('dialog',d=>d.accept());
+ await cap.locator('[data-act=apply]').click();
+ assert.equal(await page.evaluate(()=>equity.doc.changes['2027-01'].register),undefined);
+ await btn('ERP 저장').click();
+ await cap.getByText(/내 ERP에 저장됨/).waitFor();
+ assert.equal(await page.evaluate(()=>equity.doc.changes['2027-01'].register.serviceCounts.beomhan),7);
+ await page.evaluate(()=>MonthlyClientDocuments.open({month:'2027-01'}));
+ await page.getByText(/주주 배분 확정 · beomhan 7명/).waitFor();
+ assert.equal(await page.evaluate(()=>calls.some(x=>x.name==='monthly_client_documents_save')),false);
+ await page.evaluate(()=>MonthlyClientDocuments.open({month:'2026-10'}));
+ assert.equal(await btn('확정 인원 반영').count(),0);
+ assert.equal(await page.evaluate(()=>record.payload.companies[0].override),6);
  await page.goto('http://localhost/?v2=1');
  await tab('beomhan').click();
  for(const label of ['회사 서류 모음 받기','선택 회사 서류 모음']){
