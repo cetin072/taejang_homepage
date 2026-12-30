@@ -46,6 +46,67 @@ try {
     const count = async(n)=>assert.equal(await page.locator('.employee-list-row').count(),n);
     const setFail = value=>page.evaluate(value=>{window.fail=value;},value);
     const file = ()=>page.locator('.employee-photo-actions input[type=file]').first().setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:image});
+    {
+      await load();
+      await page.evaluate(()=>{
+        const rpc=TaejangApp.rpc;
+        TaejangApp.getAccessContext=()=>({id:'pay-manager',account_status:'active'});
+        window.testPay={revision:0};
+        TaejangApp.rpc=async(name,args)=>{
+          if(name==='create_employee_with_pay_account'){
+            window.createdWithPay=args.p_number;
+            return {ok:true};
+          }
+          if(name!=='employee_pay_account')return rpc(name,args);
+          if(args.p_employee_uuid!=='fixture-0')throw Error('wrong target');
+          if(args.p_action==='save'){
+            if(window.rejectPay)throw Error('synthetic refusal');
+            window.testPay={revision:1,bank:args.p_bank,last_four:args.p_number.slice(-4)};
+          }
+          if(args.p_action==='reveal')return {...testPay,number:'0012345678'};
+          return testPay;
+        };
+      });
+      await open();
+      const pay=page.locator('.employee-pay-account');
+      await pay.locator('summary').click();
+      await pay.getByText('계좌 등록',{exact:true}).click();
+      await pay.getByLabel('급여 은행').selectOption('011');
+      const accountInput=pay.getByLabel('급여 계좌번호');
+      await accountInput.fill('001-234-5678');
+      await page.evaluate(()=>window.rejectPay=true);
+      await pay.getByText('계좌 저장').click();
+      await pay.getByText(/입력은 유지/).waitFor();
+      assert.equal(await accountInput.inputValue(),'001-234-5678');
+      await fits();
+      await pay.screenshot({path:path.join(output,device+'-pay.png')});
+      await page.evaluate(()=>window.rejectPay=false);
+      await pay.getByText('계좌 저장').click();
+      await pay.getByText(/•••• 5678/).waitFor();
+      assert.ok(!(await pay.textContent()).includes('0012345678'));
+      await pay.getByText('전체 번호 보기').click();
+      await pay.getByText(/0012345678/).waitFor();
+      await pay.locator('summary').click();
+      await pay.locator('strong').waitFor({state:'detached'});
+      assert.ok(!(await pay.textContent()).includes('0012345678'));
+      await page.keyboard.press('Escape');
+      await page.evaluate(()=>TaejangEmployeeManagement.openEmployeeManagement('new'));
+      await page.locator('select').filter({has:page.locator('option[value="position"]')}).selectOption('position');
+      await page.getByLabel('이름',{exact:true}).fill('가상 신규직원');
+      await page.getByLabel('입사일',{exact:true}).fill('2026-10-14');
+      await page.getByLabel('급여 은행').selectOption('011');
+      await page.getByRole('button',{name:'직원 등록',exact:true}).click();
+      await page.getByText(/급여 은행과 계좌번호/).waitFor();
+      await page.getByLabel('급여 계좌번호').fill('0012345678');
+      await fits();
+      await page.getByRole('button',{name:'직원 등록',exact:true}).click();
+      await page.locator('.employee-list-row').first().waitFor();
+      assert.equal(await page.evaluate(()=>window.createdWithPay),'0012345678');
+      await page.evaluate(()=>TaejangApp.can=()=>false);
+      await open();
+      assert.equal(await pay.count(),0);
+      console.log('EMPLOYEE_PAY_ACCOUNT_PASS:'+device);
+    }
     // The check uses the authorized roster before the default departed-staff filter.
     await page.goto('http://127.0.0.1:'+server.address().port);
     await page.evaluate(async()=>{
