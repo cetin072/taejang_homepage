@@ -1613,15 +1613,15 @@
     const data = await rpc('monthly_client_documents_get');
     performanceReady = data.performanceVersion === 2;
     baseAmountByYear = { ...DEFAULT_BASE_BY_YEAR, ...(data?.baseAmountByYear && typeof data.baseAmountByYear === 'object' ? data.baseAmountByYear : {}) };
-    state = { defaults: data.defaults || [], defaultsDraft: (data.defaults || []).map(item => ({ ...item })), history: data.months || [], common: null, companies: null };
+    state = { equityOnly: Boolean(selection.equityOnly), defaults: data.defaults || [], defaultsDraft: (data.defaults || []).map(item => ({ ...item })), history: data.months || [], common: null, companies: null };
     if (!state.defaults.length) throw new Error('회사 기본값을 불러오지 못했습니다.');
     const today = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Seoul',year:'numeric',month:'2-digit'}).format(new Date());
     const requestedMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(selection.month || '') && Number(selection.month.slice(0,4)) >= 2000;
     const [year, month] = (requestedMonth ? selection.month : today).split('-').map(Number);
-    await loadMonth(year, month, false, !selection.equityOnly);
+    await loadMonth(year, month, false);
     selectedTab = state.companies.some(company => company.id === selection.companyId) ? selection.companyId : 'common';
   }
-  async function loadMonth(year, month, redraw = true, linkCounts = true) {
+  async function loadMonth(year, month, redraw = true) {
     if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12 || year < 2000 || year > 9999) return report('연도와 월을 확인하세요.', true);
     const request = ++loadSequence;
     const updateScreen = redraw && root && state?.common;
@@ -1677,7 +1677,7 @@
           monthSource=yearBase!==undefined?'새 월 · 전월 공통 기록과 새 연도 부담기초액 적용':'새 월 · 전월 공통 기록과 회사별 기본값 적용';
         }
       }
-      const counts = linkCounts && result?.status !== 'confirmed' ? await readCounts(monthKey(year,month)) : null;
+      const counts = !state.equityOnly && result?.status !== 'confirmed' ? await readCounts(monthKey(year,month)) : null;
       if (request !== loadSequence) return;
       state.counts = counts;
       record = result || null; revision = Number(record?.revision || 0);
