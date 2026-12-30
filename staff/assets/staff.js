@@ -3,7 +3,8 @@
 
   const SESSION_KEY = 'taejang-staff-session-v1';
   const installed = window.navigator?.standalone || window.matchMedia?.('(display-mode: standalone)')?.matches;
-  const phone = new URLSearchParams(window.location.search).get('phone') === '1' || installed;
+  const apple = /iPhone|iPad|iPod/.test(window.navigator?.userAgent || '') || (window.navigator?.platform === 'MacIntel' && window.navigator?.maxTouchPoints > 1);
+  const phone = new URLSearchParams(window.location.search).get('phone') === '1' || (installed && apple);
   if (phone && !installed) document.getElementById('install-tip').hidden = false;
   const panels = ['setup-panel', 'start-panel', 'login-panel', 'signup-panel', 'pending-panel', 'blocked-panel', 'unassigned-panel', 'issue-panel', 'admin-panel'];
   const state = { config: null, session: null, context: null, options: null };

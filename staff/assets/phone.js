@@ -137,11 +137,12 @@ window.mountStaffPhone = function (root, user, rpc, logout, demo = false, mediaU
     if (!demo && !day.remote_work && !day.field_work?.[type]) {
       status.textContent = '현재 위치를 확인하고 있습니다…';
       try {
-        const {coords} = await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,
-          {enableHighAccuracy:true,maximumAge:0,timeout:15000}));
+        const {coords} = await window.TaejangAttendanceLocation.getBestPosition({
+          onStage(stage) { if (stage==='improving') status.textContent='위치 정확도를 확인하고 있습니다…'; }
+        });
         Object.assign(args,{p_latitude:coords.latitude,p_longitude:coords.longitude,p_accuracy_m:coords.accuracy});
       } catch (e) {
-        if (e.code===2 || e.code===3) return uncertain(e.code===2?'POSITION_UNAVAILABLE':'TIMEOUT');
+        if (['POSITION_UNAVAILABLE','TIMEOUT'].includes(e.code)) return uncertain(e.code);
         status.textContent = '위치 접근을 허용한 뒤 다시 눌러 주세요.';
         return;
       }

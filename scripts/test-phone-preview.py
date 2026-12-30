@@ -46,7 +46,7 @@ with sync_playwright() as pw:
             return route.abort()
         page.route('**/*',serve)
         page.add_init_script("""localStorage.setItem('taejang-staff-session-v1',JSON.stringify({access_token:'test',refresh_token:'refresh',user:{id:'sample'}}));
-        navigator.geolocation.getCurrentPosition=(ok,bad)=>"""+("bad({code:1})" if scenario=='denied' else "ok({coords:{latitude:1,longitude:2,accuracy:3}})"))
+        navigator.permissions.query=async()=>({state:"prompt"}); navigator.geolocation.watchPosition=(ok,bad)=>"""+("bad({code:1})" if scenario=='denied' else "ok({coords:{latitude:1,longitude:2,accuracy:3}})"))
         page.goto(host+'/staff/?phone=1')
         if scenario in ('blocked','pending'):
             page.locator('#'+scenario+'-panel').wait_for()
