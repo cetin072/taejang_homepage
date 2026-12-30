@@ -2,6 +2,9 @@
   'use strict';
 
   const SESSION_KEY = 'taejang-staff-session-v1';
+  const installed = window.navigator?.standalone || window.matchMedia?.('(display-mode: standalone)')?.matches;
+  const phone = new URLSearchParams(window.location.search).get('phone') === '1' || installed;
+  if (phone && !installed) document.getElementById('install-tip').hidden = false;
   const panels = ['setup-panel', 'start-panel', 'login-panel', 'signup-panel', 'pending-panel', 'blocked-panel', 'unassigned-panel', 'issue-panel', 'admin-panel'];
   const state = { config: null, session: null, context: null, options: null };
   const element = id => document.getElementById(id);
@@ -157,6 +160,34 @@
     if (destination.kind === 'pending') { show('pending-panel'); return; }
     if (destination.kind === 'blocked') { element('blocked-copy').textContent = statusCopy(destination.status); show('blocked-panel'); return; }
     if (destination.kind === 'unassigned') { show('unassigned-panel'); return; }
+    if (phone && !allowAdmin && window.mountStaffPhone) {
+      const account = state.session.user.id;
+      const guardedRpc = async (name, args) => {
+        if (state.session?.user?.id !== account || readStoredSession() !== JSON.stringify(state.session)) {
+          location.reload();
+          throw new Error('SESSION_CHANGED');
+        }
+        try { return await rpc(name, args); }
+        catch (error) {
+          if (!state.session || error.status === 401) location.reload();
+          throw error;
+        }
+      };
+      show();
+      document.querySelector('.staff-shell').hidden = true;
+      async function mediaUrl(path) {
+        const parts = path.split('/');
+        if (parts.some(part=>!part || part==='.' || part==='..')) throw Error('INVALID_PATH');
+        const file = parts.map(encodeURIComponent).join('/');
+        const signed = await request('/storage/v1/object/sign/notice-media/'+file, {
+          method:'POST', authenticated:true, body:{expiresIn:3600}
+        });
+        if (!signed.signedURL?.startsWith('/object/sign/notice-media/')) throw Error('INVALID_URL');
+        return state.config.url+'/storage/v1'+signed.signedURL;
+      }
+      window.mountStaffPhone(element('phone'), context, guardedRpc, () => element('logout-button').click(), false, mediaUrl);
+      return;
+    }
     if (destination.kind === 'admin') {
       if (allowAdmin) { show('admin-panel'); loadPendingAccounts(); return; }
       routeToAdmin(); return;
@@ -289,7 +320,9 @@
 
   element('logout-button').addEventListener('click', async () => {
     try { if (state.session) await request('/auth/v1/logout?scope=local', { method: 'POST', authenticated: true }); } catch { /* Local state must still be removed. */ }
-    storeSession(null); state.context = null; state.options = null; show('start-panel'); message('로그아웃했습니다.');
+    storeSession(null);
+    if (phone) { window.navigator?.clearAppBadge?.().catch(()=>{}); window.location.reload(); return; }
+    state.context = null; state.options = null; show('start-panel'); message('로그아웃했습니다.');
   });
   element('retry-app').addEventListener('click', () => {
     if (state.context && window.TaejangAuthRouting.staffDestination(state.context).kind === 'admin') return routeToAdmin();
@@ -317,6 +350,6 @@
     } catch { message('처리 내용을 기록하지 못했습니다. 잠시 후 다시 시도하세요.', true); } finally { busy(form, false); }
   });
 
-  window.addEventListener('pageshow', event => { if (event.persisted && state.config) restore(); });
+  window.addEventListener('pageshow', event => { if (event.persisted && state.config) { if (phone) window.location.reload(); else restore(); } });
   (async () => { try { state.config = await loadConfig(); if (element('google-signin')) element('google-signin').hidden = state.config.googleIdentityEnabled !== true; await restore(); } catch { show('setup-panel'); } })();
 })();
