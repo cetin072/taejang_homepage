@@ -280,6 +280,145 @@
     return { panel, ready, get loading() { return loading; }, get stale() { return stale; }, get info() { return info; }, get apply() { return apply.checked && !choice.hidden && employment.value !== 'departed'; } };
   }
 
+  const payBanks = {
+    '011':'농협', '012':'지역농협', '034':'광주', '039':'경남', '004':'국민', '003':'기업', '031':'아이엠',
+    '032':'부산','002':'산업','007':'수협','088':'신한','089':'케이뱅크','071':'우체국','037':'전북',
+    '023':'SC제일','035':'제주','020':'우리','081':'하나','027':'한국씨티','054':'홍콩','045':'새마을금고',
+    '048':'신협','055':'도이치','050':'저축','060':'뱅크오브아메리카','061':'BNP파리바','057':'JP모간',
+    '090':'카카오뱅크','092':'토스뱅크','062':'중국공상','064':'산림조합','067':'중국건설','063':'중국', '030':'수협중앙회'
+  };
+
+  function canManagePayAccount(context) {
+    const access = app()?.getAccessContext?.();
+    return !!access?.id && access.account_status === 'active' && context.access_level === 'operations_manager' && !context.registration_only
+      && route() === 'operations_manager' && allowedRoute('employee.manage')
+      && app().can?.('payroll.manage') === true && !access?.role_simulation?.active
+      && window.TaejangMenuAuthority?.allowed('payroll.manage', true) !== false;
+  }
+
+  function payFields() {
+    const bank = select([{id:'', name:'은행 선택'}, ...Object.entries(payBanks).map(([id,label]) =>
+      ({id, name:label+' · '+id}))]);
+    const number = input();
+    number.inputMode = 'numeric';
+    number.autocomplete = 'off';
+    number.placeholder = '하이픈 없이 입력';
+    number.maxLength = 24;
+    const grid = el('div', null, 'employee-form-grid app-compact-fields');
+    grid.append(field('급여 은행',bank), field('급여 계좌번호',number));
+    function read() {
+      const digits = number.value.replace(/[ -]/g,'');
+      if (!bank.value || !/^\d{8,16}$/.test(digits) || /^0+$/.test(digits)) return null;
+      return {p_bank:bank.value,p_number:digits};
+    }
+    return {grid,bank,number,read};
+  }
+
+  function payAccountPanel(context,employee) {
+    if (!canManagePayAccount(context)) return null;
+    const owner = app(), actor = owner.getAccessContext?.()?.id;
+    const fold = el('details',null,'employee-pay-account');
+    const title = el('summary','급여계좌');
+    const body = el('div',null,'employee-form');
+    const message = el('p', '', 'help');
+    message.setAttribute('role','status');
+    fold.append(title,body,message);
+    let generation = 0, timer;
+    const rpc = args => owner.rpc('employee_pay_account',{p_employee_uuid:employee.id,...args});
+    const current = id => generation === id && fold.isConnected && fold.open && owner === app()
+      && owner.getAccessContext?.()?.id === actor && canManagePayAccount(context);
+    function reset() {
+      clearTimeout(timer);
+      generation++;
+      body.replaceChildren();
+      message.textContent = '';
+    }
+    function show(item) {
+      reset();
+      const id = generation;
+      const registered = item.revision > 0;
+      const masked = registered ? payBanks[item.bank]+' · •••• '+item.last_four : '미등록';
+      const line = el('strong',masked);
+      const actions = el('div',null,'quick-links');
+      body.append(line,actions);
+      if (registered) {
+        const reveal = button('전체 번호 보기', async () => {
+          if (!current(id)) return;
+          const hide = () => {
+            clearTimeout(timer);
+            line.textContent = masked;
+            reveal.textContent = '전체 번호 보기';
+            message.textContent = '';
+          };
+          if (line.textContent !== masked) return hide();
+          reveal.disabled = true;
+          try {
+            const result = await rpc({p_action:'reveal',p_revision:item.revision});
+            if (!current(id)) return;
+            if (!result?.number) throw Error();
+            line.textContent = payBanks[item.bank]+' · '+result.number;
+            message.textContent = '조회 이력을 남겼습니다. 30초 뒤 번호를 가립니다.';
+            reveal.textContent = '번호 숨기기';
+            timer = setTimeout(hide,30000);
+          } catch {
+            if (current(id)) message.textContent = '조회하지 못했습니다. 급여계좌를 다시 열어 확인하세요.';
+          } finally { reveal.disabled = false; }
+        },true);
+        actions.append(reveal);
+      }
+      actions.append(button(registered ? '계좌 변경' : '계좌 등록', () => {
+        if (!current(id)) return;
+        reset();
+        const editId = generation;
+        const fields = payFields();
+        fields.bank.value = item.bank || '';
+        const form = el('form',null,'employee-form');
+        const save = button('계좌 저장',()=>{});
+        save.type = 'submit';
+        const cancel = button('취소',()=>show(item),true);
+        const buttons = el('div',null,'quick-links');
+        buttons.append(save,cancel);
+        form.append(fields.grid,buttons);
+        body.append(form);
+        fields.bank.focus();
+        form.addEventListener('submit',async event => {
+          event.preventDefault();
+          if (!current(editId) || save.disabled) return;
+          const data = fields.read();
+          if (!data) { message.textContent = '은행과 계좌번호 숫자 8~16자리를 확인하세요.'; return; }
+          if (registered && !window.confirm(employee.full_name+' 님의 기존 급여계좌를 변경하시겠습니까?')) return;
+          const controls = [save,cancel,fields.bank,fields.number];
+          controls.forEach(n=>n.disabled=true);
+          try {
+            const result = await rpc({p_action:'save',p_revision:item.revision,...data});
+            if (!current(editId)) return;
+            if (!(result?.revision > item.revision)) throw Error();
+            show(result);
+            message.textContent = '급여계좌를 저장했습니다.';
+          } catch {
+            if (!current(editId)) return;
+            message.textContent = '저장 여부를 확인해 주세요. 입력은 유지했습니다.';
+            controls.forEach(n=>n.disabled=false);
+          }
+        });
+      },true));
+    }
+    fold.addEventListener('toggle',async () => {
+      reset();
+      const id = generation;
+      if (!current(id)) return;
+      message.textContent = '급여계좌 확인 중…';
+      try {
+        const item = await rpc({p_action:'summary'});
+        if (!Number.isInteger(item?.revision)) throw Error();
+        if (current(id)) show(item);
+      } catch {
+        if (current(id)) message.textContent = '급여계좌를 불러오지 못했습니다. 잠시 후 다시 열어 주세요.';
+      }
+    });
+    return fold;
+  }
+
   function makeEmployeeForm(context, employee = null, teamRequest = false) {
     const form = el('form', null, 'employee-form app-compact-container app-authoring');
     const leadDirectEdit = Boolean(employee && context.access_level === 'promotion_lead_global'
@@ -372,6 +511,10 @@
     status.addEventListener('change', syncDepartureDate);
     syncDepartureDate();
     form.append(grid);
+    const pay = !employee && !teamRequest && canManagePayAccount(context) ? payFields() : null;
+    const payActor = pay && app().getAccessContext()?.id;
+    if (pay) form.append(el('strong','급여계좌 (선택)'), pay.grid,
+      el('p','계좌가 없으면 두 칸을 비워 두고 등록 후 직원 상세에서 입력하세요.','help'));
     if (units.length && !department.disabled && !teamRequest) {
       const choices = departments.filter(d => units.some(unit => unit === d.name || unit === d.name + '팀'));
       const panel = el('div',null,'employee-org-choices');
@@ -485,7 +628,16 @@
             p_full_name: name.value.trim(), p_hired_on: hired.value, p_department_id: department.value || null,
             p_position_id: position.value, p_attendance_required: attendance.checked
           };
-          result = worksite
+          const withPay = pay && (pay.bank.value || pay.number.value.trim());
+          if (withPay && (payActor !== owner.getAccessContext?.()?.id || !canManagePayAccount(context) || !pay.read())) {
+            responseProblem = '급여 은행과 계좌번호 숫자 8~16자리를 확인하세요.';
+            throw Error('PAY_ACCOUNT_INVALID');
+          }
+          result = withPay
+            ? await app().rpc('create_employee_with_pay_account', {
+              ...args, ...assistantArgs, p_worksite_id: worksite?.value || null, ...pay.read()
+            })
+            : worksite
             ? await app().rpc('create_employee_at_worksite', {
               ...args, ...assistantArgs, p_worksite_id: worksite.value || null, p_registration_only: Boolean(context.registration_only)
             })
@@ -532,6 +684,7 @@
           throw new Error(result?.code || 'EMPLOYEE_SAVE_UNCONFIRMED');
         }
         saved = true;
+        if (pay) pay.number.value = '';
         if (context.registration_only) {
           if (await refreshEmployeeManagement(undefined, current)) {
             main()?.querySelector('.employee-management')?.prepend(el('p', '직원을 등록했습니다. 다음 직원을 등록할 수 있습니다.', 'message'));
@@ -1654,7 +1807,7 @@
       el, button, input, select, field, setAvatar, statusLabel, listState, loadLifecycleChecks, canCheckLifecycle,
       selectEmployee: (id, section) => { selectedEmployeeId = id; renderEmployeeManagement(currentContext, section); },
       backToList: closeEmployeeProfile,
-      makeEmployeeForm, roleSummaryPanel, photoPicker, disabilityPanel, welfarePanel, sensitiveIdentityPanel, residentNumberPanel, insuranceDeductionPanel, passwordResetPanel,
+      makeEmployeeForm, payAccountPanel, roleSummaryPanel, photoPicker, disabilityPanel, welfarePanel, sensitiveIdentityPanel, residentNumberPanel, insuranceDeductionPanel, passwordResetPanel,
       nationalPensionAgeLabel, employmentInsuranceAgeLabel, requestLabel, requestSummary,
       saveEmployeeAppCheck: async (employee, values) => {
         const result = await app().rpc('update_employee_field_audit', {
@@ -1837,7 +1990,14 @@
     return { ...context, employees };
   }
   for (const event of ['taejang-menu-authority-changed', 'taejang-capabilities-ready', 'taejang-capabilities-changed', 'taejang-app-ready']) {
-    document.addEventListener(event, () => main()?.querySelector('.employee-lifecycle input')?.dispatchEvent(new Event('input')));
+    document.addEventListener(event, () => {
+      main()?.querySelector('.employee-lifecycle input')?.dispatchEvent(new Event('input'));
+      const account = main()?.querySelector('.employee-pay-account');
+      if (account) {
+        account.open = false;
+        if (!currentContext || !canManagePayAccount(currentContext)) account.remove();
+      }
+    });
   }
   document.addEventListener('taejang-menu-authority-changed', () => {
     if (main()?.querySelector('[data-employee-support-workspace]')) return;
