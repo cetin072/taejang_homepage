@@ -16,7 +16,7 @@ const admin=await load('app/assets/attendance-admin.js'),tick=String.fromCharCod
 const css=admin.match(new RegExp('style.textContent = '+tick+'([\\s\\S]*?)'+tick+';'))[1];
 const rows=Array.from({length:24},(_,i)=>({employee_uuid:'synthetic-'+i,employee_id:'QA-'+String(i+1).padStart(3,'0'),display_name:'가상 직원 '+String(i+1).padStart(2,'0'),clock_in:{event_at:'2026-10-01T09:00:00+09:00',status:'corrected',correction_reason:'합성 보정 내역입니다. 원본 기록을 유지하고 시간을 확인했습니다.'},clock_out:i===11?null:{event_at:'2026-10-01T18:00:00+09:00',status:'recorded'}}));
 const html='<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/staff/assets/staff.css"><link rel="stylesheet" href="/app/assets/dashboard-shell.css"><style>'+css+'</style></head><body class="desktop-app-mode"><div class="staff-shell"><div id="desktop-app-shell" class="desktop-app-shell"><aside class="app-sidebar">태장 · 합성 QA</aside><div class="app-workspace"><header class="app-topbar"><h1 id="desktop-page-title"></h1></header><main id="dashboard-main" class="dashboard-main"></main></div></div></div><script>'+
-'window.rows='+JSON.stringify(rows)+';window.calls=[];window.allowed=true;window.failSave=false;window.failRead=false;window.alert=()=>{};window.TaejangApp={getRoute:()=> "promotion_lead",hasCapabilityContract:()=>true,can:()=>allowed,rpc:async(name,p)=>{calls.push({name,p});if(name==="get_my_attendance_today")return {attendance_required:false};if(name==="get_attendance_admin_today"){if(failRead)throw Error("합성 조회 실패");const result={rows:structuredClone(rows)};if(window.holdRead)await new Promise(resolve=>window.releaseRead=resolve);return result;}if(name==="get_employee_management_context")return {positions:[{id:"worker",code:"general_worker"},{id:"lead",code:"department_lead"}],employees:[{id:"synthetic-0",position_id:"worker"},{id:"synthetic-21",position_id:"lead"}]};if(name==="get_attendance_correction_history")return histories[p.p_employee_uuid]||[];if(name==="create_attendance_correction"){if(failSave)throw Error("합성 저장 실패");const row=rows.find(r=>r.employee_uuid===p.p_employee_uuid);row[p.p_event_type]={event_at:p.p_corrected_event_at,status:p.p_action==="invalidate"?"correction_invalidated":"corrected",correction_reason:p.p_reason||"누락 시간 추가"};histories[p.p_employee_uuid].unshift({event_type:p.p_event_type,corrected_event_at:p.p_corrected_event_at,reason:p.p_reason||"누락 시간 추가"});return {ok:true};}throw Error("Unexpected RPC "+name);}};window.histories=Object.fromEntries(rows.map(r=>[r.employee_uuid,[{event_type:"clock_in",reason:r.clock_in.correction_reason},{event_type:"clock_in",reason:"합성 이전 확인"}]]));'+
+'window.rows='+JSON.stringify(rows)+';window.calls=[];window.allowed=true;window.failSave=false;window.failRead=false;window.alert=()=>{};window.TaejangApp={getRoute:()=> "promotion_lead",hasCapabilityContract:()=>true,can:()=>allowed,rpc:async(name,p)=>{calls.push({name,p});if(name==="get_my_attendance_today")return {attendance_required:false};if(name==="get_attendance_admin_today"){if(failRead)throw Error("합성 조회 실패");const result={rows:structuredClone(rows)};if(window.holdRead)await new Promise(resolve=>window.releaseRead=resolve);return result;}if(name==="get_employee_management_context")return {positions:[{id:"worker",code:"general_worker",name:"일반 근로자"},{id:"lead",code:"department_lead",name:"팀장"},{id:"chief",code:"task_field_lead",name:"업무반장"},{id:"intern",code:"intern",name:"인턴"}],employees:rows.map((r,i)=>({id:r.employee_uuid,employee_id:r.employee_id,position_id:i===21?"lead":i===22?"intern":i===6||i===7?"chief":"worker",work_shift:i===20?null:i%2?"오후반":"오전반"}))};if(name==="get_attendance_correction_history")return histories[p.p_employee_uuid]||[];if(name==="create_attendance_correction"){if(failSave)throw Error("합성 저장 실패");const row=rows.find(r=>r.employee_uuid===p.p_employee_uuid);row[p.p_event_type]={event_at:p.p_corrected_event_at,status:p.p_action==="invalidate"?"correction_invalidated":"corrected",correction_reason:p.p_reason||"누락 시간 추가"};histories[p.p_employee_uuid].unshift({event_type:p.p_event_type,corrected_event_at:p.p_corrected_event_at,reason:p.p_reason||"누락 시간 추가"});return {ok:true};}throw Error("Unexpected RPC "+name);}};window.histories=Object.fromEntries(rows.map(r=>[r.employee_uuid,[{event_type:"clock_in",reason:r.clock_in.correction_reason},{event_type:"clock_in",reason:"합성 이전 확인"}]]));'+
 '</script><script src="/app/assets/attendance-roster-sort.js"></script><script src="/app/assets/attendance-integrity-ui.js"></script><script>document.dispatchEvent(new Event("taejang-app-ready"));TaejangAttendanceIntegrity.openCorrectionScreen();</script></body></html>';
 const server=http.createServer(async(req,res)=>{try{const name=new URL(req.url,'http://localhost').pathname;if(name==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(html);return;}const file=name.replace(/^\/+/,'');assert.ok(path.resolve(file).startsWith(root+path.sep));res.setHeader('Content-Type',file.endsWith('.css')?'text/css':'application/javascript');res.end(await load(file));}catch(e){res.statusCode=404;res.end(e.message);}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({channel:'chrome',headless:true}),metrics=[];
@@ -34,9 +34,22 @@ try{for(const width of [1440,768,390,320]){
  }
  if(!baseline) assert.equal(await page.locator('.attendance-row').first().getAttribute('data-employee-uuid'),'synthetic-21','lead appears ahead of general worker and other employees');
  if(!baseline){
+   const groups=page.locator('.attendance-correction-group:visible');
+   assert.deepEqual(await groups.locator('h3').allTextContents(),[
+     '팀장 · 1명','일반 근로자 · 오전반 · 10명','일반 근로자 · 오후반 · 11명',
+     '일반 근로자 · 근무반 미지정 · 1명','인턴 · 오전반 · 1명'
+   ]);
+   for(const [index,id] of [[1,6],[2,7]]) {
+     const first=groups.nth(index).locator('.attendance-row').first();
+     assert.equal(await first.getAttribute('data-employee-uuid'),'synthetic-'+id);
+     assert.match(await first.innerText(),/업무반장/);
+   }
    const search=page.getByLabel("직원 찾기");
    await search.fill("qa-012");
    assert.equal(await page.locator(".attendance-row:visible").count(),1);
+   assert.deepEqual(await groups.locator('h3').allTextContents(),['일반 근로자 · 오후반 · 1명']);
+   await search.fill("없는 이름");
+   assert.equal(await groups.count(),0);
    await search.fill("가상 직원 12");
    assert.equal(await page.locator(".attendance-row:visible").getAttribute("data-employee-uuid"),"synthetic-11");
    await search.fill("");
@@ -116,6 +129,17 @@ try{for(const width of [1440,768,390,320]){
  await page.evaluate(()=>window.holdRead=true);await date.fill('2026-10-02');await date.dispatchEvent('change');await page.waitForFunction(()=>typeof window.releaseRead==='function');
  await page.evaluate(()=>{window.holdRead=false;window.oldRelease=window.releaseRead;});await date.fill('2026-10-03');await date.dispatchEvent('change');await page.locator('.attendance-row').last().waitFor();await page.evaluate(()=>oldRelease());await page.waitForTimeout(50);
  assert.equal(await date.inputValue(),'2026-10-03');assert.equal(await page.locator('.attendance-row').count(),24);
+ await page.evaluate(()=>{
+   calls.length=0;
+   const can=TaejangApp.can;
+   TaejangApp.can=key=>!key.startsWith('employee.view') && can(key);
+   rows[0].roster_group='morning';
+   rows[1].roster_group='afternoon';
+ });
+ await page.getByRole('button',{name:'출근부 조회',exact:true}).click();
+ await page.getByText('오전반 · 1명',{exact:true}).waitFor();
+ assert.equal(await page.locator('.attendance-row').count(),24);
+ assert.equal(await page.evaluate(()=>calls.some(c=>c.name==='get_employee_management_context')),false);
  await page.evaluate(()=>{window.allowed=false;calls.length=0;});await page.evaluate(()=>TaejangAttendanceIntegrity.openCorrectionScreen());assert.equal(await page.evaluate(()=>calls.length),0);assert.deepEqual(errors,[]);
  console.log('ATTENDANCE_CORRECTION_BROWSER_PASS:'+width+':'+(preview?'PREVIEW':'LOCAL'));await page.close();
 }await fs.writeFile(path.join(output,baseline?'before-metrics.json':'after-metrics.json'),JSON.stringify(metrics,null,2));console.log(JSON.stringify(metrics));
