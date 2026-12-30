@@ -103,7 +103,7 @@ export function fromMonthly(common, companies, project) {
     const shares = Math.round(Number(c.share) * total / 100);
     const cap = Number(c.cap);
     return {
-      id: c.name, name: c.name, parent: true, shares,
+      id: c.name, name: c.name, companyId: c.id, parent: true, shares,
       need: c.enabled ? project(common, c).appliedHeadcount : null,
       cap: Number.isFinite(cap) ? cap : null, limit: null,
     };
@@ -138,7 +138,17 @@ function clean(values) {
 
 const whole = v => Math.max(0, Math.floor(Number(v) || 0));
 const numbers = object => Object.fromEntries(Object.entries(object || {}).map(([k, v]) => [k, whole(v)]));
+// Freeze only existing service clients. A proposed shareholder with a similar name is never a match.
+export function serviceCounts(base, rows) {
+  const clients = new Map(base.holders.filter(h => h.parent && h.companyId).map(h => [h.id, h.companyId]));
+  return Object.fromEntries(rows.filter(h => clients.has(h.id) && h.need != null)
+    .map(h => [clients.get(h.id), h.need]));
+}
+
 const cleanRegister = r => ({issued: whole(r.issued), shares: numbers(r.shares), hires: whole(r.hires),
+  ...(r.serviceCounts && !Array.isArray(r.serviceCounts) && typeof r.serviceCounts === 'object'
+    && Object.values(r.serviceCounts).every(n => Number.isSafeInteger(n) && n >= 0)
+    ? {serviceCounts: {...r.serviceCounts}} : {}),
   ...(r.staff ? {staff: Object.fromEntries(Object.entries(numbers(r.staff)).filter(([k]) => ['severe', 'severeShort'].includes(k)))} : {}),
   ...(r.credit ? {credit: whole(r.credit)} : {})});
 
@@ -298,6 +308,11 @@ export function computePlan(base, doc, month, today) {
   const price = priceAt(state.common);
   const result = {base, doc, month, today, settings: s, state, main, total: main.plan.total, alternatives, rows, selected, first, unchanged, second,
     confirmed, pending, record, kindOf: h => !h.parent ? 'ours' : base.holders.some(b => b.id === h.id && b.shares > 0) ? 'old' : 'new', price};
+  const savedCounts = doc.changes[month]?.register?.serviceCounts;
+  const counts = serviceCounts(base, main.plan.rows || []);
+  result.countsPending = main.plan.feasible && Object.keys(counts).length > 0 &&
+    (!savedCounts || Object.keys(savedCounts).length !== Object.keys(counts).length ||
+      Object.entries(counts).some(([id,n]) => savedCounts[id] !== n));
   result.broken = sum(state.holders.map(h => h.shares)) !== main.issued;
   // 법인 표기 차이는 검토 대상으로만 표시한다. 자동으로 두 회사를 합치지 않는다.
   const canonical = name => name.normalize('NFKC').replace(/주식회사|\(주\)|\s/g,'').toLowerCase();
@@ -512,7 +527,7 @@ function sharePanel(vm) {
         <button type="button" data-act="xlsx"${vm.broken ? ' disabled' : ''}>엑셀 다운로드</button>
       </span><span class="pc-actions">
       ${vm.confirmed ? '<button type="button" data-act="unapply">확정 취소</button>' : ''}
-      ${changed ? `<button type="button" class="pc-main" data-act="apply"${vm.broken ? ' disabled' : ''}>${label(vm.month)}부터 확정${main.hires ? ` (중증 ${num(main.hires)}명 채용 포함)` : ''}</button>` : ''}</span></div></section>`}
+      ${changed || vm.countsPending ? `<button type="button" class="pc-main" data-act="apply"${vm.broken ? ' disabled' : ''}>${label(vm.month)}${changed ? '부터 확정' : ' 산입 인원 확정'}${main.hires ? ` (중증 ${num(main.hires)}명 채용 포함)` : ''}</button>` : ''}</span></div></section>`}
     <p><button type="button" data-open="person">${icon('plus')}개인 주주</button></p>`;
 }
 
@@ -796,7 +811,7 @@ export function mountCapacity(root, base, options = {}) {
   function render() {
     vm = computePlan(base, doc, month, today);
     drawReserve();
-    $('.pc-phase').textContent = label(month) + (vm.confirmed ? (vm.pending ? ' · 확정 후 변경안' : ' · 계산상 확정') : ' · 미확정');
+    $('.pc-phase').textContent = label(month) + (vm.confirmed ? (vm.pending || vm.countsPending ? ' · 확정 후 변경안' : ' · 계산상 확정') : ' · 미확정');
     // 입력 중인 칸은 다시 그린 뒤 그대로 돌려놓아 글자와 커서를 지킨다.
     const active = $('.pc-panel').contains(document.activeElement) && document.activeElement.matches('input') ? document.activeElement : null;
     const strip = $('.pc-months'), scroll = strip.scrollLeft;
@@ -1059,18 +1074,22 @@ export function mountCapacity(root, base, options = {}) {
       save();
     } else if (act === 'apply') {
       const {plan, hires, perHire, credit} = vm.main;
-      if (!vm.pending || vm.broken) return;
-      const after = Object.keys(doc.changes).filter(m => m > month && doc.changes[m].register);
+      if ((!vm.pending && !vm.countsPending) || vm.broken) return;
+      const counts = serviceCounts(vm.base, plan.rows);
+      const after = vm.pending ? laterRegisters() : [];
       const details = [label(month)+'부터 계산상 확정 · 배정 '+vm.main.demand+'명 · '+num(plan.total)+'주',
         hires ? '추가 채용 '+num(hires)+'명 포함' : '',
         ...vm.main.contracts.map(c=>c.name+' 계약 상한 '+c.cap+'명 → '+c.need+'명 협의 필요'),
         after.length ? after.map(label).join(' · ')+'의 후속 확정이 지워집니다.' : '',
-        '다른 기기에 반영하려면 이후 ERP 저장을 눌러야 합니다. 계속할까요?'];
+        'ERP 저장 후 같은 계정의 해당 월 용역서류에 산입 인원을 연결합니다. 계약 상한과 고용 현황은 별도로 확인하세요.',
+        ...vm.base.holders.filter(h=>Object.hasOwn(counts,h.companyId)).map(h=>h.name+' '+counts[h.companyId]+'명'),
+        '계속할까요?'];
       if (!window.confirm(details.filter(Boolean).join('\n'))) return;
-      const dropped = dropLater(true);
+      const dropped = vm.pending ? dropLater(true) : '';
       // 같은 달에 다시 확정할 때 hires는 앞서 반영한 채용 외에 더 필요한 인원이다.
       const previous = doc.changes[month]?.register;
-      const register = {...previous, issued: plan.total, shares: Object.fromEntries(plan.rows.map(r => [r.id, r.planned])),
+      const register = previous && !vm.pending ? {...previous, serviceCounts:counts} :
+        {...previous, serviceCounts: counts, issued: plan.total, shares: Object.fromEntries(plan.rows.map(r => [r.id, r.planned])),
         hires: (previous?.hires || 0) + hires};
       if (hires) {
         const kind = perHire === 2 ? 'severe' : 'severeShort';
