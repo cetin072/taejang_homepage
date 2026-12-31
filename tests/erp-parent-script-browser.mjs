@@ -12,7 +12,7 @@ const TEXT = `# 가상 기본 전화
 통화 전에 이름을 채웁니다.
 
 ## 1. 첫마디
-"안녕하세요, 가상 담당자입니다. 담당 부서와 통화할 수 있을까요?"
+"안녕하세요, 가상 담당자입니다. [회사명] 담당 부서와 통화할 수 있을까요?"
 - 무슨 일이냐고 물으면: "가상 안내입니다."
 - 자리에 없으면: "편한 시간을 알려주시겠어요?" → 다시 전화
 
@@ -85,16 +85,29 @@ try {
   const last = await panel.getByRole('button', { name:'번호 오류', exact:true }).boundingBox();
   assert.ok(last.y + last.height <= 700, '번호 오류');
   await press(box, '상대가 이렇게 말하면');
-  assert.equal(await box.locator('details.psc-reply').count(), 5);
-  await box.locator('summary').filter({ hasText:'비용이 얼마예요?' }).click();
+  assert.equal(await box.locator('.psc-reply.is-open').count(), 5);
   await box.getByText('"가상 답변 3입니다."').waitFor();
   await ops.screenshot({ path:path.join(shots, '02-replies.png') });
   await panel.locator('.ppl-now').getByLabel('메모', { exact:true }).fill('비용을 물어봄');
+  const email = panel.getByLabel('담당자 이메일');
+  await email.fill('call@example.org');
+  await press(panel, '건너뛰기');
+  await box.locator('.psc-say').filter({ hasText:'가상 미회신사 02' }).waitFor();
+  assert.equal(await email.inputValue(), '');
+  await press(panel, '이전 회사');
+  await box.locator('.psc-say').filter({ hasText:'가상 미회신사 01' }).waitFor();
+  assert.equal(await email.inputValue(), 'call@example.org');
+  assert.equal(await panel.locator('[name=quick-note]').inputValue(), '비용을 물어봄');
   await press(panel, '전화 완료');
   await panel.getByText(/✓ 전화 완료 저장됨/).waitFor();
   await press(panel, '다음 회사 →');
   await panel.getByRole('heading', { name:'가상 미회신사 02' }).waitFor();
-  assert.equal(await box.getByText('"가상 답변 3입니다."').isVisible(), true, '읽던 자리가 남는다');
+  await box.locator('.psc-say').filter({ hasText:'가상 미회신사 02' }).waitFor();
+  await press(panel, '이전 회사');
+  assert.equal(await email.inputValue(), 'call@example.org');
+  await press(panel, '건너뛰기');
+  await press(panel, '완료 후 다음 회사');
+  await box.locator('.psc-say').filter({ hasText:'가상 미회신사 03' }).waitFor();
 
   // 한 항목만 고쳐 게시하면 보던 탭에 머문다. 저장 실패 때 입력이 남는다.
   await press(box, '가상 기본 전화');

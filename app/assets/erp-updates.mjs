@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261231-parent-call-flow', date:'2026-12-31', title:'통화 중 답변 읽기와 다음 회사 이동', roles:['operations_manager'],
+    summary:'스크립트에 선택한 회사명과 상황별 답변이 바로 보입니다. 담당자 이메일도 연락처와 함께 저장할 수 있습니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'전화 돌리기에서 완료 후 다음 회사를 누르면 전화 완료로 저장됩니다. 기록 없이 이동할 때는 건너뛰기를 누르세요.'
+  },
+  {
     key:'20261231-employee-links', date:'2026-12-31', title:'신규 직원 등록 후 사번으로 업무 이어가기', roles:['operations_manager','promotion_lead','super_admin'],
     summary:'입사 준비에서 등록과 승인 화면을 열 수 있습니다. 등록 결과와 인사카드에서 해당 직원의 연차와 근태 보정을 확인하세요.',
     menu:'employee.manage', menuLabel:'직원 관리', action:'기존 사번을 먼저 확인하고 근무시간과 연차 기준을 등록하세요. 앱 가입 신청은 본인 확인 후 해당 사번에 연결하세요.'

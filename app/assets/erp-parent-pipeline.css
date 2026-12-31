@@ -561,7 +561,7 @@ button.agt-row:hover{background:var(--ppl-soft);border-color:var(--ppl-line)}
 .psc.is-sheet .psc-tabs{flex-wrap:nowrap;overflow-x:auto}
 .psc.is-sheet .psc-tab{flex:none}
 .ppl.has-sheet{padding-bottom:calc(48dvh + 16px)}
-.ppl.has-sheet :is(button,input,textarea,select,summary,.ppl-now-dates){scroll-margin-bottom:calc(48dvh + 12px)}
+.ppl.has-sheet :is(button,input,textarea,select,summary,.ppl-now-dates,.ppl-now-results){scroll-margin-bottom:calc(48dvh + 12px)}
 .ppl.has-sheet .ppl-toast{bottom:calc(48dvh + 12px)}
 .psc-stamp{display:block;color:#526175;font-size:.78rem}
 .psc-tools{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
@@ -585,13 +585,19 @@ button.agt-row:hover{background:var(--ppl-soft);border-color:var(--ppl-line)}
 .psc-reply p{margin:0;font-size:1.05rem;line-height:1.6}
 .psc-reply.is-open{margin:8px 0;padding-left:12px;border-left:3px solid #b9cbe4}
 .psc-reply.is-open strong{color:#8a4300;font-size:.9rem}
-details.psc-reply{border-bottom:1px solid #e3e9f1}
-details.psc-reply summary{display:flex;align-items:center;min-height:42px;cursor:pointer;font-weight:700;list-style:none}
-details.psc-reply summary::-webkit-details-marker{display:none}
-details.psc-reply summary::after{content:'+';margin-left:auto;padding:0 6px;color:#285494;font-size:1.15rem}
-details.psc-reply[open] summary::after{content:'−'}
-details.psc-reply[open] summary{color:#8a4300}
-details.psc-reply p{margin:0 0 12px;padding:10px 12px;border-radius:10px;background:#e9f0fb;font-weight:600}
+.ppl-call-contact,.ppl-call-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.ppl-call-contact input,.ppl-call-nav .button{min-height:40px;min-width:0}
+.ppl-call-nav .button{padding:4px;font-size:.88rem;word-break:keep-all}
+.ppl-call-nav .ppl-main{font-weight:800}
+.psc-body{container-type:inline-size}
+@container (min-width:510px){
+  .psc-reply.is-open{display:grid;grid-template-columns:29% 1fr;gap:10px;padding:8px 0 8px 10px;margin:4px 0}
+  .psc-reply.is-open strong{padding-top:3px}
+  .psc-reply.is-open p{font-size:1rem;line-height:1.5}
+}
+@container (max-width:699px){
+  .ppl-call-contact input,.ppl-call-nav .button{min-height:44px}
+}
 .psc-cue{color:#526175;font-size:.86rem;font-weight:400}
 .psc-quote+.psc-cue,.psc-cue+.psc-quote{margin-left:.35em}
 .psc-editor{display:grid;gap:8px;margin-top:4px}

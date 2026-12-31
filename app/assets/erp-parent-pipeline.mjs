@@ -227,6 +227,7 @@ export function companyGroup(item) {
 }
 let materialDrafts;
 let scriptWindow = null;
+let callHistory = [];
 let root = null, data = null, filter = 'active', dialog = null, dirty = false, saving = false, outdated = false;
 
 export function hasUnsavedChanges() { return Boolean(root?.isConnected && (scriptWindow?.dirty() || materialDrafts.size || phoneDrafts?.size || quickBusy || [...quickDrafts.values()].some(draft => draft.note.trim() || draft.edited) || (dialog?.isConnected && (dirty || saving)))); }
@@ -269,6 +270,7 @@ export async function mountParentPipeline(container) {
   root = el('section', { class:'dashboard-section ppl', 'aria-label':'모회사 유치 현황' });
   stopObservers();
   const drafts = materialDrafts = new Map();
+  callHistory = [];
   const notes = quickDrafts = new Map();
   const numbers = phoneDrafts = new Map();
   held = stayed = moreOpen = null;
@@ -347,6 +349,13 @@ function placeScript(node) {
   node.style.width = sheet ? '' : box.width + 'px';
 }
 
+function revealCallControls() {
+  if (!root.classList.contains('has-sheet')) return;
+  const panel = root.querySelector('.ppl-panel');
+  const target = panel?.querySelector('.ppl-saved ~ .ppl-main') || panel?.querySelector('.ppl-now-results');
+  target?.scrollIntoView({ block:'end', behavior:'instant' });
+}
+
 async function showScript() {
   if (scriptWindow?.node.isConnected) { scriptWindow.node.querySelector('h3').focus(); void scriptWindow.refresh(); return; }
   const target = root;
@@ -354,10 +363,12 @@ async function showScript() {
     const { openScript } = await import('./erp-parent-script.mjs');
     if (target !== root || !target.isConnected || scriptWindow?.node.isConnected) return;
     scriptWindow = openScript(target.parentElement, { el, button, rpc, errorText, place:placeScript,
+      company:() => data?.items.find(row => row.id === selectedId),
       onclose:() => {
         root?.classList.remove('has-sheet');
         root?.querySelector('.ppl-script-open')?.focus({ preventScroll:true });
       } });
+    revealCallControls();
   } catch { toast('스크립트 창을 열지 못했습니다'); }
 }
 
@@ -641,6 +652,7 @@ function renderWorkspace(items, keep, searching) {
     const old = new Set(held.ids);
     list = [...held.ids.map(id => current.get(id)).filter(Boolean), ...list.filter(item => !old.has(item.id))];
   }
+  if (held?.view !== view) callHistory = [];
   held = { view, ids:list.map(item => item.id) };
   shown = list;
   const dropped = keep && selectedId && !list.some(item => item.id === selectedId)
@@ -674,6 +686,7 @@ function renderWorkspace(items, keep, searching) {
     const previous = current?.dataset.company;
     current?.classList.remove('is-selected');
     current?.querySelector('.ppl-pick').setAttribute('aria-pressed','false');
+    if (callList && scroll && selectedId && selectedId !== item.id) callHistory.push(selectedId);
     if (selectedId !== item.id) panelTab = stayed = moreOpen = null;
     selectedId = item.id;
     const chosen = board.querySelector(`[data-company="${item.id}"]`);
@@ -892,7 +905,7 @@ function repaint(id) {
   if (panel?.classList.contains('is-detail')) {
     panel.scrollIntoView({ block:'start' });
     // 아래쪽 스크립트 창에 저장 안내와 다음 회사 버튼이 가리지 않게 올린다.
-    if (root.classList.contains('has-sheet')) panel.querySelector('.ppl-saved ~ .ppl-main')?.scrollIntoView({ block:'end', behavior:'instant' });
+    revealCallControls();
   } else panel?.querySelector('.ppl-now textarea')?.focus({ preventScroll:true });
 }
 
@@ -948,13 +961,21 @@ function quickBox(item) {
       throw new Error('ERP_REVISION_CONFLICT');
     return value;
   }
-  const box = recordBox(item, draft, { cold, saved, memoOnly, review:item.status !== 'active' || (filter === 'work' && cold && !item.phone), next:saved ? nextCompany(item, draft.cold) : memoOnly && nextCompany(item, true) }, { el, button, select, noteStages:noteStageOptions(), noteStage:defaultNoteStage(item), today:data.today, shiftDate, errorText,
-    reload:() => void refresh(), again:() => { stayed = null; draft.savedId = null; repaint(item.id); }, go:next => { stayed = null; repaint(next.id); },
-    save:(row, id, values) => quickRpc('erp_sales_parent_quick_record', { p_id:id, p_prospect_id:row.id, p_revision:currentRow(row).revision,
+  function moveTo(next, back = false) {
+    if (quickBusy || !next || item.id !== selectedId) return;
+    if (!back && filter === 'mail') callHistory.push(item.id);
+    stayed = null;
+    repaint(next.id);
+  }
+  const forward = filter === 'mail' && !saved && !memoOnly && cold ? nextCompany(item, true) : null;
+  const box = recordBox(item, draft, { cold, saved, memoOnly, review:item.status !== 'active' || (filter === 'work' && cold && !item.phone), next:saved ? nextCompany(item, draft.cold) : memoOnly && nextCompany(item, true) }, { el, button, select, forward, noteStages:noteStageOptions(), noteStage:defaultNoteStage(item), today:data.today, shiftDate, errorText,
+    reload:() => void refresh(), again:() => { stayed = null; draft.savedId = null; repaint(item.id); }, go:next => moveTo(next),
+    save:(row, id, values, advance) => quickRpc('erp_sales_parent_quick_record', { p_id:id, p_prospect_id:row.id, p_revision:currentRow(row).revision,
       p_data:cold ? { ...values, counterpart:checkedContact(values.counterpart) } : values }, () => {
       quickDrafts.set(row.id, { note:'', counterpart:'', method:draft.method, savedId:id, cold, sent:values });
       stayed = row.id;
-      repaint(row.id);
+      if (advance && forward) moveTo(forward);
+      else repaint(row.id);
     }),
     saveContact:counterpart => saveContact(item, { counterpart:checkedContact(counterpart) }),
     memo:'work_group' in item && ((row, id, note, stage) => quickRpc('erp_sales_parent_memo_save', { p_id:id, p_prospect_id:row.id, p_revision:currentRow(row).revision, p_note:note, p_stage:stage }, () => {
@@ -975,8 +996,17 @@ function quickBox(item) {
       repaint(row.id);
       toast('되돌렸습니다');
     }) });
+  if (filter === 'mail') {
+    const available = new Set(shown.map(row => row.id));
+    while (callHistory.length && (!available.has(callHistory.at(-1)) || callHistory.at(-1) === item.id)) callHistory.pop();
+    const previous = shown.find(row => row.id === callHistory.at(-1));
+    const nav = el('div', { class:'ppl-call-nav' },
+      button('이전 회사', () => { callHistory.pop(); moveTo(previous, true); }, { class:'ppl-log', disabled:!previous }),
+      forward && button('건너뛰기', () => moveTo(forward), { class:'ppl-log', title:'저장하지 않고 이동합니다. 입력 내용은 이 화면에서만 유지됩니다.' }));
+    box.append(nav);
+  }
   const after = draft.passed && !saved && nextCompany(item, draft.cold);
-  if (after) box.append(button('다음 회사 →', () => { draft.passed = false; stayed = null; repaint(after.id); }, { class:'ppl-log' }));
+  if (after) box.append(button('다음 회사 →', () => { draft.passed = false; moveTo(after); }, { class:'ppl-log' }));
   return box;
 }
 const currentRow = item => data.allItems.find(row => row.id === item.id) || item;
@@ -1241,12 +1271,12 @@ async function showPanel(panel, selected, returnToList, searching = false) {
         && button('이미 고용을 채운 회사예요', () => openFulfilled(currentRow(selected)), { class:'ppl-log pld-full' }), detailBox].filter(Boolean));
   } else panel.replaceChildren(back, loading);
   panel.scrollTop = 0;
+  void scriptWindow?.refresh();
   // Keep list filtering immediate. Only the last automatic selection needs history.
   if (searching) {
     await new Promise(resolve => setTimeout(resolve, 180));
     if (!loading.isConnected) return;
   }
-  void scriptWindow?.refresh();
   let detail;
   try { detail = await rpc('erp_sales_parent_detail', { p_id:selected.id }); }
   catch {
