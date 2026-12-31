@@ -570,7 +570,7 @@
       const args=dispatchArgs();
       const names=new Map(state.companies.map(company=>[company.id,company.name]));
       const won=amount=>Number(amount).toLocaleString('ko-KR')+'원';
-      const labels={exists:'이미 등록됨',created:'등록함',no_party:'해당 회사 4차에서 거래처 등록·연결',
+      const labels={exists:'이미 등록됨',created:'등록함',no_party:'기존 거래처 연결 확인',
         no_contract:'해당 회사 4차에서 용역 계약 등록',ambiguous_contract:'해당 회사 4차에서 겹치는 계약 확인',
         zero:'청구 금액 없음',draft:'매출 초안 있음 · 4차에서 확인',mismatch:'기존 매출과 금액이 다름 · 4차에서 확인',
         link_changed:'이미 등록된 매출의 거래처 연결이 바뀜 · 4차에서 확인',ambiguous_sale:'기존 매출이 여러 건 있음 · 4차에서 확인'};
@@ -668,7 +668,7 @@
       }
       if(!issued&&sale.tracking)flag('발급일 미등록');
     }else if(sale.status==='no_party'){
-      flag('4차에서 거래처를 연결하세요.');
+      flag('기존 거래처 연결 전 · 4·5차 확인 기록 가능');
     }else if(sale.status==='link_changed'||sale.status==='ambiguous_sale'){
       flag('청구 전 매출 관리에서 거래처와 기존 청구를 확인하세요.');
     }
@@ -686,15 +686,18 @@
 
   // The server verifies customer, document key, month and revision together.
   async function settlementStatus(month,targets,valid){
-    const sales=await rpc('monthly_document_sales_status',dispatchArgs());
+    const [sales,checks]=await Promise.all([
+      rpc('monthly_document_sales_status',dispatchArgs()),
+      rpc('monthly_settlement_checks',dispatchArgs()).catch(()=>null),
+    ]);
     if(!valid())return;
     const linked=[];
     const labels={no_party:'거래처 연결',link_changed:'거래처 연결 변경',ambiguous_sale:'매출 여러 건 확인',
       no_sale:'매출 미등록',no_contract:'계약 확인',draft:'매출 확정 대기'};
     for(const {id,display} of targets){
-      const entry=sales?.[id];
+      const entry=sales?.[id]&&{...sales[id],checks};
       if(entry?.status==='confirmed'&&typeof entry.id==='string'&&entry.id){
-        linked.push({sale:entry.id,display});
+        linked.push({sale:entry.id,display,entry});
       }else if(Object.hasOwn(labels,entry?.status)){
         display(labels[entry.status],undefined,false,false,false,entry);
       }else display('매출 조회 실패');
@@ -705,7 +708,7 @@
     if(!valid())return;
     const deadline=tracking && linked.some(({sale})=>!tracking[sale]?.invoice_on && !tracking[sale]?.not_applicable)
       ? rpc('erp_sales_invoice_deadline',{p_month:month+'-01'}).catch(()=>null) : null;
-    await Promise.all(linked.map(async({sale,display})=>{
+    await Promise.all(linked.map(async({sale,display,entry})=>{
       const info=tracking?.[sale];
       const [r,due]=await Promise.all([
         rpc('erp_sales_get_receipts',{p_sale_id:sale}).catch(()=>null),info?.invoice_on || info?.not_applicable ? null : deadline,
@@ -723,8 +726,82 @@
         balance===0?(info?.closed_on?'마감 '+info.closed_on:paid>0?'입금 완료 '+(last||''):'잔액 없음'):
         (paid>0?'일부 입금 · 잔액 ':'미수 ')+balance.toLocaleString('ko-KR')+'원';
       const failure=[!issued&&typeof due!=='string'&&bill,!receipt&&payment].filter(Boolean).join(' · ');
-      display(bill,payment,issued,balance===0&&!receipt.overpaid,paid>0&&balance>0,{status:'confirmed',receipt,tracking,failure});
+      display(bill,payment,issued,balance===0&&!receipt.overpaid,paid>0&&balance>0,{...entry,receipt,tracking,failure});
     }));
+  }
+
+  function settlementDialog(company,month,step,sale,status,current){
+    const invoice=step===4,linked=sale.status==='confirmed',r=sale.receipt;
+    const prior=sale.checks?.[company.id+':'+step],info=sale.tracking?.[sale.id];
+    const money=n=>n.toLocaleString('ko-KR')+'원';
+    const dialog=el('dialog',undefined,'mcd-email-dialog app-authoring-dialog');
+    const form=el('form'),actions=el('div',undefined,'mcd-actions'),message=el('p','','help');
+    const title=company.name+' · '+month+' · '+(invoice?'4차 세금계산서':'5차 입금 확인');
+    dialog.setAttribute('aria-label',title);
+    message.setAttribute('role','status');
+    form.append(el('h3',title),el('strong',status));
+    if(invoice)form.append(el('p','3차 발송과 순서가 자유롭습니다. 홈택스에서 발급한 세금계산서의 실제 발급일을 기록하세요.','help'));
+    else if(!linked||r?.balance>0)form.append(el('p',linked?'통장 내역과 대조해 이번 입금액만 입력하세요. 일부 입금도 기록할 수 있습니다.':'통장 내역에서 이 달 청구분의 최근 입금일과 누적 입금액을 확인하세요.','help'));
+    if(r)form.append(el('p','청구액 '+money(r.effective_total)+' · 순입금 '+money(r.net_received??r.received)+' · 잔액 '+money(r.balance)));
+    if(prior)form.append(el('p','이전 확인 기록 · '+prior.date+(invoice?'':' · '+money(prior.amount))+
+      (linked?' · 자동 반영되지 않습니다. 장부와 대조하고 누락분만 입력하세요.':' · 다시 저장하면 확인 기록이 교체됩니다.')));
+    if(!linked){
+      const guide={no_party:'청구처를 특정하려면 기존 거래처의 사업자등록번호를 확인하고 이 회사와 연결하세요.',
+        no_contract:'연결된 거래처의 용역 계약 기간을 확인하세요.',no_sale:'상단의 ‘이번 달 청구 만들기’에서 대상과 금액을 확인하세요.',
+        draft:'용역 계약·월 매출에서 작성 중인 매출을 확인하고 확정하세요.'};
+      form.append(el('p','확정 매출이 없어 이 확정본에만 확인 기록을 남깁니다. 장부·잔액·완료 수에는 반영되지 않습니다.'),
+        el('p',guide[sale.status]+' 매출 확정 후 회사별 현황으로 돌아와 장부에 기록하세요.','help'));
+    }
+    const writable=()=>current()&&window.TaejangApp.can('erp_sales.write');
+    const ready=sale.checks&&(!linked||(invoice?sale.tracking&&!info?.closed_on:r&&r.balance>0&&!r.overpaid));
+    let saving=false;
+    if(!sale.checks||(linked&&!(invoice?sale.tracking:r))){
+      form.append(el('p','기록을 불러오지 못했습니다. 다시 조회하세요.'));
+      actions.append(button('다시 조회',()=>{if(current())render();}));
+    }else if(!writable())form.append(el('p','조회 전용입니다. 매출 쓰기 권한이 필요합니다.'));
+    else if(ready){
+      const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
+      const fields=el('div',undefined,'mcd-grid');
+      const date=field(invoice?'발급일':'입금일',linked?(info?.invoice_on&&invoice?info.invoice_on:''):prior?.date,'date',()=>{},
+        {required:true,min:'2000-01-01',max:today,scope:'settlement'});
+      fields.append(date);
+      const amount=invoice?null:field(linked?'이번 입금액 (원)':'확인한 누적 입금액 (원)',linked?'':prior?.amount,'number',()=>{},
+        {required:true,min:1,max:r?.balance??Number.MAX_SAFE_INTEGER,step:1,scope:'settlement'});
+      if(amount)fields.append(amount);
+      form.append(fields);
+      const save=el('button',linked?(invoice?'발급일 저장':'입금 기록 저장'):'확인 기록 저장','button primary');
+      save.type='submit';actions.append(save);
+      const request=crypto.randomUUID();
+      form.onsubmit=async event=>{
+        event.preventDefault();
+        if(saving||busy||!dialog.open||!writable()||!form.reportValidity())return;
+        const day=date.querySelector('input').value,value=amount?.querySelector('input').valueAsNumber??null;
+        if(linked&&!invoice&&!window.confirm(title+'\n'+day+' · '+money(value)+'을 실제 입금으로 기록할까요?'))return;
+        saving=true;
+        for(const input of form.elements)input.disabled=true;
+        message.textContent='저장 중…';
+        try{
+          await rpc('monthly_settlement_save',{...dispatchArgs(),p_company:company.id,p_step:step,p_status:sale.status,
+            p_sale_id:sale.id??null,p_date:day,p_amount:value,p_balance:r?.balance??null,p_request_id:request,
+            p_version:String((linked?info?.revision:prior?.version)??0)});
+          if(!current())return;
+          dialog.close();render();report(title+(linked?' · 장부에 저장했습니다.':' · 확인 기록을 저장했습니다. 장부 미반영'));
+        }catch{
+          if(!current())return;
+          message.textContent='저장 결과를 확인할 수 없습니다. 중복 입력을 피하려면 다시 조회한 뒤 기록을 확인하세요.';
+          actions.lastElementChild.disabled=false;
+          actions.append(button('다시 조회',()=>{if(current())render();}));
+        }finally{saving=false;}
+      };
+    }
+    actions.append(button(linked?'매출 상세 확인':'기존 거래처·용역 계약 확인',()=>{
+      if(!current()||saving)return;
+      dialog.close();
+      document.dispatchEvent(new CustomEvent('taejang-open-service-sales',{detail:{companyId:company.id,month,step}}));
+    }),button('닫기',()=>dialog.close()));
+    form.append(message,actions);dialog.append(form);root.append(dialog);
+    dialog.oncancel=e=>{if(saving)e.preventDefault();};
+    dialog.onclose=()=>dialog.remove();dialog.showModal();
   }
 
   const expandedCompanies=new Set();
@@ -751,7 +828,7 @@
       hometax.target='_blank';
       hometax.rel='noopener noreferrer';
       const guidance=el('p','세금계산서는 ','help');
-      guidance.append(hometax,'에서 무료로 직접 발급하고 4차에 발급일을 기록하세요.');
+      guidance.append(hometax,'에서 직접 발급하고 4차에 발급일을 기록하세요. 모든 회사의 3차 발송과 4차 기록은 순서가 자유롭습니다.');
       board.append(guidance);
     }
     board.append(grid);
@@ -857,11 +934,12 @@
         if(financial){
           row.classList.add('with-billing');
           const current=()=>valid()&&row.isConnected&&canViewSales();
+          let selection;
           const steps=['세금계산서','입금 확인'].map((title,index)=>{
             const step=index+4;
             const action=button(step+'차 · '+title,()=>{
               if(action.disabled||!current()||busy||!locked)return;
-              document.dispatchEvent(new CustomEvent('taejang-open-service-sales',{detail:{companyId:company.id,month,step}}));
+              settlementDialog(company,month,step,selection,action.querySelector('small').textContent,current);
             });
             action.dataset.billing=company.id+'-'+step;
             action.disabled=true;
@@ -876,13 +954,16 @@
           targets.push({id:company.id,display(bill,payment=bill,issued=false,paid=false,partial=false,sale){
             invoiceIssued=Boolean(issued);
             if(!current())return;
+            selection=sale;
             showProgress(issued,paid);
             reconciliation(review,company,sentBasis?.[company.id]||receipts[1],sale||{failure:bill},issued,paid,()=>{
               if(current()&&!busy)render();
             });
             steps.forEach((action,i)=>{
               action.disabled=busy||!sale||sale.status==='link_changed'||sale.status==='ambiguous_sale';
-              action.querySelector('small').textContent=i?payment:bill;
+              const check=sale?.checks?.[company.id+':'+(4+i)];
+              action.querySelector('small').textContent=(i?payment:bill)+(check&&sale.status!=='confirmed'?
+                ' · 확인 기록 '+check.date+(i?' '+check.amount.toLocaleString('ko-KR')+'원':'')+' (장부 미반영)':'');
               action.classList.toggle('is-sent',!!(i?paid:issued));
               action.classList.toggle('is-partial',!!i&&partial);
             });

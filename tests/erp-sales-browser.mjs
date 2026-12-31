@@ -165,6 +165,7 @@ try {
  const openBilling=step=>page.evaluate(step=>document.dispatchEvent(new CustomEvent('taejang-open-service-sales',
   {detail:{companyId:'beomhan',month:'2099-01',step}})),step);
  await openBilling(4);
+ assert.equal(await page.getByRole('button',{name:'거래처 등록',exact:true}).count(),0);
  await page.locator('[name=link_party]').selectOption({label:'합성 기업 브라우저'});
  await page.getByRole('button',{name:'연결 검토'}).click();
  assert.equal(await field('document_company_id').inputValue(),'beomhan');
