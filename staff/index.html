@@ -4,6 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="touch.png">
+  <meta name="apple-mobile-web-app-title" content="태장">
+  <meta name="theme-color" content="#f6f4ed">
+  <link rel="stylesheet" href="assets/phone.css">
   <title>임직원 로그인 | 태장</title>
   <link rel="stylesheet" href="/app/assets/taejang-ui.css">
   <link rel="stylesheet" href="assets/staff.css">
@@ -28,6 +33,7 @@
     </section>
 
     <section id="login-panel" class="panel auth-panel" hidden aria-labelledby="login-title">
+      <p id="install-tip" hidden>아이폰에서는 Safari 공유 메뉴에서 ‘홈 화면에 추가’를 선택한 뒤 태장 아이콘을 열어 주세요.</p>
       <h1 id="login-title">임직원 로그인</h1>
       <form id="login-form" novalidate>
         <label>아이디
@@ -136,6 +142,9 @@
       <div id="pending-list" class="account-list"></div>
     </section>
   </main>
+  <section id="phone" hidden aria-label="태장 직원앱"></section>
+  <script src="/app/assets/attendance-location.js" defer></script>
+  <script src="assets/phone.js" defer></script>
   <script src="assets/auth-routing.js"></script>
   <script src="assets/staff.js" defer></script>
   <script src="assets/password-recovery.js" defer></script>
