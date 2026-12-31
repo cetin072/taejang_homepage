@@ -84,7 +84,8 @@
     }
 
     if (!existing) {
-      const confirmCopy = `정말 새로운 채용 직원이 맞나요?\n${profile.display_name || '이름 없음'}의 새 직원번호와 Employee 기록을 생성합니다.`;
+      const warning = controls.matches.length ? '연결 가능한 동명 직원이 있습니다. 기존 사번을 확인하세요.\n' : '';
+      const confirmCopy = warning + `정말 새로운 채용 직원이 맞나요?\n${profile.display_name || '이름 없음'}의 새 직원번호와 Employee 기록을 생성합니다.`;
       if (!window.confirm(confirmCopy)) return;
     }
 
@@ -110,8 +111,9 @@
           ...(controls.worksite ? {p_worksite_id: controls.worksite.value || null} : {})
         });
       if (!result?.ok) throw new Error(result?.code || 'APPROVAL_FAILED');
-      await openAccountApproval();
+      if (card.isConnected && canOnboard()) await openAccountApproval();
     } catch (error) {
+      if (!card.isConnected || !canOnboard()) return;
       const code = error?.message || error?.code;
       const reasonByCode = {
         INVALID_ROLE: '선택한 업무 권한을 확인할 수 없습니다. 새로고침 후 다시 선택해 주세요.',
@@ -149,8 +151,9 @@
         p_reason_summary: reason
       });
       if (!result?.ok) throw new Error(result?.code || 'REJECTION_FAILED');
-      await openAccountApproval();
+      if (card.isConnected && canOnboard()) await openAccountApproval();
     } catch (error) {
+      if (!card.isConnected || !canOnboard()) return;
       window.alert(app().friendlyError?.(error) || error.message || '가입 거절을 처리하지 못했습니다.');
       setCardBusy(card, false);
     }
@@ -174,7 +177,13 @@
     });
 
     const canCreateNew = route() === 'operations_manager';
-    const employees = Array.isArray(options?.existing_employees) ? options.existing_employees : [];
+    const candidates = Array.isArray(options?.existing_employees) ? options.existing_employees : [];
+    const normalized = value => String(value || '').replace(/\s+/g, '').toLocaleLowerCase('ko-KR');
+    const sameName = item => Boolean(normalized(profile.display_name)) && normalized(profile.display_name) === normalized(item.full_name);
+    const sameDate = item => Boolean(profile.hired_on) && profile.hired_on.slice(0,10) === String(item.hired_on || '').slice(0,10);
+    const score = item => sameName(item) ? (sameDate(item) ? 2 : 1) : 0;
+    const employees = candidates.slice().sort((a,b) => score(b) - score(a));
+    const matches = employees.filter(sameName);
     const mode = canCreateNew
       ? selectControl([
         { id: 'existing', name: '기존 직원 연결 (권장)' },
@@ -186,7 +195,7 @@
     const form = el('div', null, 'phase-c-signup-approval-form app-authoring');
     const employeeOptions = employees.map(item => ({
       id: item.employee_uuid,
-      name: `${item.employee_id} · ${item.full_name} (${item.department_name || '-'}, 입사 ${item.hired_on || '-'})`
+      name: `${score(item) === 2 ? '이름·입사일 일치 · ' : sameName(item) ? '동명 · ' : ''}${item.employee_id} · ${item.full_name} (${item.department_name || '-'}, 입사 ${item.hired_on || '-'})`
     }));
     const employee = selectControl(employeeOptions, '연결할 기존 직원 선택');
     const employeeInfo = el('p', employees.length
@@ -203,6 +212,14 @@
       employeeInfo,
       identityField
     );
+
+    if (window.TaejangDashboard?.canOpenEmployeeAction?.('employee.new')) {
+      const register = button('신규 직원 등록', () => window.TaejangDashboard.openMenu('employee.new'), true);
+      const hint = el('details');
+      hint.append(el('summary','연결할 직원이 없나요?'),
+        el('p','이미 연결된 직원은 목록에 없습니다. 직원 관리에서 사번이 없는지 먼저 확인하세요. 신규 채용이면 직원을 등록한 뒤 이 화면에서 발급된 사번을 선택하세요.','help'),register);
+      existingFields.append(hint);
+    }
 
     const departments = (options?.departments || []).filter(dept =>
       !/테스트|시험|test/i.test(dept.name || '') && !/(^|_)test(_|$)/i.test(dept.code || ''));
@@ -257,10 +274,10 @@
     );
     form.append(field('승인 방식', mode), existingFields, newFields, field('앱 업무 권한', role), decisionReasons);
 
-    const help = el('p', '기존 직원 연결은 직원번호·입사일·근태·급여 기록을 그대로 유지합니다. 신규 직원 생성은 운영총괄만 별도로 선택할 수 있습니다.', 'help');
+    const help = el('p', '기존 직원 연결은 직원번호·입사일·근태·급여 기록을 그대로 유지합니다. 이 화면에서 새 사번을 발급할 수 있는 사람은 운영총괄입니다.', 'help');
 
     const actions = el('div', null, 'quick-links app-authoring-inline');
-    const controls = { mode, employee, employees, employeeInfo, identityConfirmed,
+    const controls = { mode, employee, employees, matches, employeeInfo, identityConfirmed,
       department, position, worksite, assistant, role, attendance, reason };
     const approveButton = button('기존 직원 연결 후 가입 승인', () => approve(profile, controls, card));
     approveButton.dataset.approveSignup = '1';
@@ -278,9 +295,7 @@
         employeeInfo.textContent = '기존 직원 목록에서 연결할 직원을 선택해 주세요.';
         return;
       }
-      const normalized = value => String(value || '').replace(/\s+/g, '').toLocaleLowerCase('ko-KR');
-      const nameMatched = normalized(profile.display_name) === normalized(match.full_name);
-      const hiredMatched = String(profile.hired_on || '').slice(0, 10) === String(match.hired_on || '').slice(0, 10);
+      const nameMatched = sameName(match), hiredMatched = sameDate(match);
       employeeInfo.className = nameMatched && hiredMatched ? 'help' : 'help phase-c-identity-mismatch';
       employeeInfo.textContent = `기존 직원 ${match.employee_id} · ${match.full_name} · ${match.department_name || '부서 미지정'} / 입사 ${match.hired_on || '-'}`
         + (nameMatched && hiredMatched
@@ -337,7 +352,9 @@
     const target = main();
     if (!target || !canOnboard()) return;
     document.getElementById('desktop-page-title').textContent = '가입 승인';
-    target.replaceChildren(el('p', '신입 가입 요청을 불러오고 있습니다.', 'message'));
+    const loading = el('p', '신입 가입 요청을 불러오고 있습니다.', 'message');
+    target.replaceChildren(loading);
+    const current = () => target === main() && target.children[0] === loading && canOnboard();
 
     try {
       const [requests, options, existingEmployees] = await Promise.all([
@@ -346,10 +363,11 @@
         app().rpc('list_existing_employee_signup_candidates')
       ]);
 
+      if (!current()) return;
       const intro = el('header', null, 'dashboard-intro');
       intro.append(
         el('h2', '직원 계정 연결'),
-        el('p', '신원을 확인한 뒤 기존 직원과 연결하세요. 직원번호와 근태·급여 기록은 유지됩니다. 신규 직원 생성은 운영총괄만 가능합니다.')
+        el('p', '신원을 확인한 뒤 기존 직원과 연결하세요. 직원번호와 근태·급여 기록은 유지됩니다. 운영팀장은 직원 관리에서 먼저 등록한 뒤 발급된 사번을 연결하세요.')
       );
 
       const grid = el('section', null, 'phase-c-signup-approval-grid');
@@ -359,6 +377,7 @@
       rows.forEach(profile => grid.append(requestCard(profile, { ...(options || {}), existing_employees: existingEmployees || [] })));
       target.replaceChildren(intro, grid);
     } catch (error) {
+      if (!current()) return;
       target.replaceChildren(el('p', app().friendlyError?.(error) || '가입 요청을 불러오지 못했습니다.', 'message error'));
     }
   }

@@ -416,7 +416,7 @@ export async function mountDesk(anchor){
  // Checklist positions are stable across handoffs. Keep names, leave reasons and source
  // documents in their own ERP modules. The team board only needs a date and case number.
  const officePlans={
-  입사:{title:'입사 준비',links:['employee.new','account.approval'],steps:[
+  입사:{title:'입사 준비',links:['employee.manage','employee.new','account.approval','leave.manage','attendance.view'],steps:[
    '계약서 작성·서명 확인','직원 등록과 소속·근무반 확인','직원앱 계정과 출퇴근 대상 확인','첫 업무와 안내 담당자 지정']},
   퇴사:{title:'퇴사 인계',links:['employee.manage','attendance.view'],steps:[
    '퇴사일과 마지막 근무일 확인','남은 업무를 이관하고 인수 확인','퇴사 처리와 계정 접근 종료 확인','퇴사 이후 출근 알림 제외 확인']},
@@ -553,10 +553,20 @@ export async function mountDesk(anchor){
     ()=>body.append(button('업무로 돌아가기',()=>list(t.id))));
   }));
   for(const menu of plan.links){
-   const link=document.querySelector('#app-nav [data-menu-key="'+menu+'"]');
-   if(!window.TaejangDashboard?.openMenu||!link||link.dataset.capabilityDenied||link.dataset.roleHidden==='1'||
-    link.dataset.navSuppressed==='1'||link.getAttribute('aria-disabled')==='true'||(link.hidden&&link.dataset.sectionCollapsed!=='1'))continue;
-   card.append(button(link.textContent.trim()+' 열기',()=>{
+   const dashboard=window.TaejangDashboard;
+   if(!dashboard?.openMenu)continue;
+   const item=window.TaejangPlatformNavigationRegistry?.byKey(menu);
+   let label;
+   if(item?.sidebarParent==='employee.manage'){
+    if(!dashboard.canOpenEmployeeAction?.(menu))continue;
+    label=item.label;
+   }else{
+    const link=document.querySelector('#app-nav [data-menu-key="'+menu+'"]');
+    if(!link||link.dataset.capabilityDenied||link.dataset.roleHidden==='1'||link.dataset.navSuppressed==='1'||
+      link.getAttribute('aria-disabled')==='true'||(link.hidden&&link.dataset.sectionCollapsed!=='1'))continue;
+    label=link.textContent.trim();
+   }
+   card.append(button(label+' 열기',()=>{
     if(!valid()||dirty||busy)return;
     finish();window.TaejangDashboard.openMenu(menu);
    }));
