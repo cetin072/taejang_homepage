@@ -353,7 +353,7 @@ function revealCallControls() {
   if (!root.classList.contains('has-sheet')) return;
   const panel = root.querySelector('.ppl-panel');
   const target = panel?.querySelector('.ppl-saved ~ .ppl-main') || panel?.querySelector('.ppl-now-results');
-  target?.scrollIntoView({ block:'nearest', behavior:'instant' });
+  target?.scrollIntoView({ block:'end', behavior:'instant' });
 }
 
 async function showScript() {

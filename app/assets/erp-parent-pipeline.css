@@ -561,7 +561,7 @@ button.agt-row:hover{background:var(--ppl-soft);border-color:var(--ppl-line)}
 .psc.is-sheet .psc-tabs{flex-wrap:nowrap;overflow-x:auto}
 .psc.is-sheet .psc-tab{flex:none}
 .ppl.has-sheet{padding-bottom:calc(48dvh + 16px)}
-.ppl.has-sheet :is(button,input,textarea,select,summary,.ppl-now-dates){scroll-margin-bottom:calc(48dvh + 12px)}
+.ppl.has-sheet :is(button,input,textarea,select,summary,.ppl-now-dates,.ppl-now-results){scroll-margin-bottom:calc(48dvh + 12px)}
 .ppl.has-sheet .ppl-toast{bottom:calc(48dvh + 12px)}
 .psc-stamp{display:block;color:#526175;font-size:.78rem}
 .psc-tools{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}

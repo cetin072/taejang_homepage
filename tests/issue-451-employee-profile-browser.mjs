@@ -1,3 +1,4 @@
+import { checkEmployeeLinks } from './employee-links-browser.mjs';
 import { checkOrgRoster } from './org-roster-browser.mjs';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -29,6 +30,7 @@ const errors = [];
 const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVQI12MQtzECAADzAIbQcqsEAAAAAElFTkSuQmCC','base64');
 try {
   await checkOrgRoster(browser);
+  await checkEmployeeLinks(browser);
   for (const [device,width,height] of [['pc',1440,1000],['mobile',390,844],['narrow',320,844],['tablet',768,1024]]) {
     const context = await browser.newContext({viewport:{width,height}}), page = await context.newPage();
     page.on('pageerror',error=>{errors.push(error.message);console.error('BROWSER_ERROR',error.stack);});

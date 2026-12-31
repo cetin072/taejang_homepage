@@ -574,6 +574,7 @@
     updateSubmitAvailability();
 
     let saved = false;
+    let createdId;
     let submitting = false;
     form.addEventListener('submit', async event => {
       event.preventDefault();
@@ -624,6 +625,10 @@
               p_reason: '직원 기본정보에서 직책·추천 역할 확인 후 저장', p_apply_recommended_role: true
             });
         } else if (!saved && !employee && !teamRequest) {
+          const normalize = text => String(text || '').replace(/\s+/g, '').toLocaleLowerCase('ko-KR');
+          const matches = arr(context.employees).filter(person =>
+            normalize(person.full_name) === normalize(name.value) && person.hired_on === hired.value);
+          if (matches.length && !window.confirm('이름과 입사일이 같은 직원이 있습니다. 기존 사번을 연결하려면 취소하세요. 다른 사람으로 확인한 경우에만 새 사번을 발급할까요?')) return;
           const args = {
             p_full_name: name.value.trim(), p_hired_on: hired.value, p_department_id: department.value || null,
             p_position_id: position.value, p_attendance_required: attendance.checked
@@ -683,6 +688,7 @@
             : (request ? '요청 접수' : '저장') + ' 여부를 확인할 수 없습니다. 다시 보내기 전에 최신 정보를 확인해 주세요.';
           throw new Error(result?.code || 'EMPLOYEE_SAVE_UNCONFIRMED');
         }
+        if (!saved && !employee && !teamRequest) createdId = result.employee_uuid;
         saved = true;
         if (pay) pay.number.value = '';
         if (context.registration_only) {
@@ -693,6 +699,34 @@
         }
         if (!employee) { activeEmployeeView = 'existing'; selectedEmployeeId = null; }
         const refreshed = await refreshEmployeeManagement(undefined, current);
+        if (refreshed && createdId) {
+          const person = arr(currentContext.employees).find(item => item.id === createdId);
+          const intro = main().querySelector('.employee-toolbar');
+          if (intro && person) {
+            const done = el('section', null, 'dashboard-section employee-created');
+            const status = el('strong', person.full_name + ' · ' + person.employee_id + ' 등록 완료');
+            status.setAttribute('role', 'status');
+            done.append(status, el('p', person.attendance_required
+              ? '인사카드에서 근무시간과 근무지를 확인하세요. 입사일부터 미확정 출근부에 반영되며, 이미 확정한 날짜는 재개방 후 확인하세요.'
+              : '근태 제외로 등록했습니다. 근태 대상 여부는 인사카드에서 변경할 수 있습니다.', 'help'));
+            const actions = el('div', null, 'quick-links');
+            actions.append(button(person.attendance_required ? '근무시간 확인' : '인사카드 열기', () => {
+              selectedEmployeeId = person.id;
+              renderEmployeeManagement(currentContext);
+              const work = main().querySelector('.employee-section-work');
+              if (work && person.attendance_required) {
+                work.open = true;
+                work.querySelector('summary')?.focus();
+              }
+            }));
+            appendEmployeeLinks(actions, person);
+            done.append(actions);
+            intro.after(done);
+            actions.querySelector('button').focus();
+          } else if (intro) {
+            intro.after(el('p','등록은 완료됐지만 현재 목록에서 직원을 확인할 수 없습니다. 다시 등록하지 말고 사번을 확인하세요.','message'));
+          }
+        }
         if (refreshed && employee && teamRequest && !leadDirectEdit && selectedEmployeeId === employee.id) {
           const records = main()?.querySelector('[data-employee-section="records"]');
           if (records) {
@@ -1624,6 +1658,21 @@
     return details;
   }
 
+  function appendEmployeeLinks(actions, employee) {
+    const dashboard = window.TaejangDashboard;
+    if (!dashboard?.canOpenEmployeeAction || employee.employment_status !== 'active') return;
+    if (!employee.linked_profile && dashboard.canOpenEmployeeAction('account.approval')) {
+      actions.append(button('가입 신청 확인', () => dashboard.openMenu('account.approval'), true));
+    }
+    if (!dashboard.openForEmployee) return;
+    const link = (key, label) => {
+      if (dashboard.canOpenEmployeeAction(key)) actions.append(button(label,
+        () => dashboard.openForEmployee(key, employee.id, employee.employee_id), true));
+    };
+    link('leave.manage', '연차 등록·현황');
+    if (employee.attendance_required && employee.employee_id) link('attendance.correct', '근태 보정');
+  }
+
   function closeEmployeeProfile() {
     const target = main();
     const dialog = target?.querySelector('dialog.erp-employee-review[open]');
@@ -1634,6 +1683,14 @@
     const previous = selectedEmployeeId;
     selectedEmployeeId = null;
     dialog.close(); dialog.remove();
+    if (dialog.dataset.workChanged) {
+      // The server resolves actual shift membership and effective dates.
+      const list = target.querySelector('.employee-management');
+      refreshEmployeeManagement(undefined, () => list?.isConnected && !selectedEmployeeId).catch(() => {
+        if (list?.isConnected && !selectedEmployeeId) list.prepend(el('p','근무시간은 저장됐습니다. 근무반을 확인하려면 직원 목록을 다시 열어 주세요.','message'));
+      });
+      return;
+    }
     // Native dialogs return focus to the opener when the list is unchanged.
     if (renderedListContext === currentContext && target.contains(document.activeElement)) return;
     if (renderedListContext !== currentContext) {
@@ -1844,11 +1901,17 @@
         if (!existing) return;
         if (!dialog) {
           dialog = el('dialog', null, 'erp-record-review erp-employee-review');
+          dialog.addEventListener('employee-work-terms-saved', () => { dialog.dataset.workChanged = '1'; });
           dialog.addEventListener('cancel', event => { event.preventDefault(); closeEmployeeProfile(); });
           for (const event of ['input', 'change']) dialog.addEventListener(event, e => { editedProfileControls.get(dialog).add(e.target); });
           existing.append(dialog);
         }
         const profile = views.employeeProfile(context, employee, new Set(expanded));
+        if (isOps || isGlobalPromotionLead) {
+          const actions = el('div', null, 'quick-links employee-linked-actions');
+          appendEmployeeLinks(actions, employee);
+          if (actions.childElementCount) profile.querySelector('.employee-profile-head').after(actions);
+        }
         const heading = profile.querySelector('[data-employee-heading]');
         heading.id = 'employee-review-title';
         dialog.setAttribute('aria-labelledby', heading.id);
