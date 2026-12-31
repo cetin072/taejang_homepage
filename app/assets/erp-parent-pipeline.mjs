@@ -335,17 +335,32 @@ async function showAccess() {
   if (root?.isConnected && data) void openAccess({ ...formUi(), errorText });
 }
 
+function rememberMobileList(id, board) {
+  const scrolls = [];
+  for (let node = root.parentElement; node; node = node.parentElement) {
+    if (node.scrollHeight > node.clientHeight) scrolls.push([node,node.scrollTop]);
+  }
+  mobileList = { id, top:board?.scrollTop || 0, scrolls };
+}
+
 // 목록 위에 겹쳐 띄워 오른쪽 회사 화면의 번호·메모·결과 버튼을 가리지 않는다. 좁은 화면에서는 아래쪽 창으로 뜬다.
 // 목록을 다시 그려도 읽던 자리가 남도록 root 바깥에 둔다.
 function placeScript(node) {
   const panel = root?.querySelector('.ppl-panel');
   const list = root?.querySelector('.ppl-left');
-  if (!panel || !list) return;
-  const sheet = getComputedStyle(panel).getPropertyValue('--ppl-mobile').trim() === '1';
+  // 검색 결과가 없을 때도 남아 있는 목록에서 좁은 화면 여부를 읽는다.
+  if (!list) return;
+  const sheet = getComputedStyle(list).getPropertyValue('--ppl-mobile').trim() === '1';
   const box = list.getBoundingClientRect();
   node.classList.toggle('is-sheet', sheet);
   // 아래쪽 창이 메모와 결과 버튼을 덮지 않게 그만큼 더 밀어 올릴 수 있다.
   root.classList.toggle('has-sheet', sheet);
+  // 큰 화면에서 통화하던 중 폭을 줄여도 선택 회사와 작성 중인 내용을 그대로 둔다.
+  if (sheet && panel && !panel.classList.contains('is-detail')) {
+    rememberMobileList(selectedId, list.querySelector('.ppl-table'));
+    panel.classList.add('is-detail');
+    revealCallControls();
+  }
   node.style.left = sheet ? '' : box.left + 'px';
   node.style.width = sheet ? '' : box.width + 'px';
 }
@@ -364,7 +379,7 @@ async function showScript() {
     const { openScript } = await import('./erp-parent-script.mjs');
     if (target !== root || !target.isConnected || scriptWindow?.node.isConnected) return;
     scriptWindow = openScript(target.parentElement, { el, button, rpc, errorText, place:placeScript,
-      company:() => data?.items.find(row => row.id === selectedId),
+      company:() => (data?.allItems || data?.items)?.find(row => row.id === selectedId),
       onclose:() => {
         root?.classList.remove('has-sheet');
         root?.querySelector('.ppl-script-open')?.focus({ preventScroll:true });
@@ -720,13 +735,7 @@ function renderWorkspace(items, keep, searching) {
     }, { class:'ppl-log ppl-skip' }));
     const mobile = getComputedStyle(panel).getPropertyValue('--ppl-mobile').trim() === '1';
     if (!mobile || mobileList?.id !== item.id) mobileList = null;
-    if (scroll && mobile) {
-      const scrolls = [];
-      for (let node = root.parentElement; node; node = node.parentElement) {
-        if (node.scrollHeight > node.clientHeight) scrolls.push([node,node.scrollTop]);
-      }
-      mobileList = { id:item.id, top:board.scrollTop, scrolls };
-    }
+    if (mobile && (scroll || (!mobileList && scriptWindow?.node.isConnected))) rememberMobileList(item.id, board);
     panel.classList.toggle('is-detail', Boolean(mobileList));
     // Do not fetch the auto-selected company behind a mobile list. On a
     // wider layout the same selection becomes visible without another click.
@@ -842,7 +851,7 @@ function renderWorkspace(items, keep, searching) {
       (list.length > 0 || dropped) && panel));
   if (dropped) choose(dropped,false);
   else if (list.length) choose(list.find(i => i.id === selectedId) || list[0],false);
-  else { selectedId = null; mobileList = null; }
+  else { selectedId = null; mobileList = null; scriptWindow?.syncCompany(); }
 }
 
 function marker(state) {
@@ -1313,6 +1322,7 @@ async function showPanel(panel, selected, returnToList, searching = false) {
   if (quick && item.revision !== currentRow(selected).revision) {
     mergeRow(item);
     drawOverview(item);
+    scriptWindow?.syncCompany();
   }
   if (quick) {
     // 상세 메모가 늦게 늘어나도 스크립트 위에 저장 안내와 다음 버튼을 유지한다.
