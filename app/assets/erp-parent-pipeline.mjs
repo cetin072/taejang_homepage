@@ -288,7 +288,8 @@ export async function mountParentPipeline(container) {
   selectedId = null;
   mobileList = null;
   panelTab = null;
-  view = 'prospects'; leadState = { filter:emptyFilter(), changed:false };
+  view = new URLSearchParams(location.search).get('national') === '1' ? 'national' : 'prospects';
+  leadState = { filter:emptyFilter(), national:{ page:1 }, changed:false };
   data = null; dialog = null; dirty = false; saving = false; outdated = false; filter = 'active';
   // 관리 메뉴는 바깥을 누르거나 Esc로 닫는다.
   const closeMenu = target => { const menu = root.querySelector('.ppl-menu[open]'); if (menu && !menu.contains(target)) menu.open = false; };
@@ -483,12 +484,12 @@ function filters() {
 // keep는 저장 뒤 다시 그릴 때만 쓴다. 조건에서 빠진 회사도 오른쪽에 그대로 둔다.
 function viewTabs() {
   const tab = (key, label) => button(label, () => void showView(key), { class:'ppl-tab', 'data-view':key, 'aria-pressed':String(view === key) });
-  return el('div', { class:'ppl-tabs pld-views', role:'group', 'aria-label':'모회사 유치 보기' }, tab('prospects', '후보 관리'), tab('leads', '발굴 명단'));
+  return el('div', { class:'ppl-tabs pld-views', role:'group', 'aria-label':'모회사 유치 보기' }, tab('prospects', '후보 관리'), tab('leads', '발굴 명단'), tab('national', '전국 기업 DB'));
 }
 
 async function showView(key) {
   if (key === view) return;
-  if (key === 'leads' && scriptWindow?.node.isConnected && !scriptWindow.close()) return;
+  if (key !== 'prospects' && scriptWindow?.node.isConnected && !scriptWindow.close()) return;
   view = key;
   if (key === 'prospects' && leadState.changed) { leadState.changed = false; await refresh(); }
   else render();
@@ -509,7 +510,26 @@ function renderLeads() {
   } });
 }
 
+async function renderNational() {
+  stopObservers();
+  const host = el('div', { class:'pld pnt' });
+  root.style.minHeight = '';
+  root.replaceChildren(host);
+  try {
+    const { mountNational } = await import('./erp-parent-national.mjs');
+    if (!host.isConnected) return;
+    mountNational(host, leadState.national, { ...formUi(), tabs:viewTabs(), errorText,
+      findLead:name => {
+        leadState.filter = { place:'all', region:'', kind:'', page:1, search:name };
+        void showView('leads');
+      } });
+  } catch {
+    host.replaceChildren(viewTabs(), el('p', { role:'alert', text:'전국 기업 DB 화면을 열지 못했습니다.' }), button('다시 조회', renderNational));
+  }
+}
+
 function render(keep = false) {
+  if (view === 'national' && leadsOn()) return void renderNational();
   if (view === 'leads' && leadsOn()) return renderLeads();
   view = 'prospects';
   const results = el('div', { class:'ppl-results' });

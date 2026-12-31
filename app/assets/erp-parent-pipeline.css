@@ -792,3 +792,25 @@ button.agt-row:hover{background:var(--ppl-soft);border-color:var(--ppl-line)}
 }
 .ntg-plan summary span{margin-inline-start:.4em}
 @media(max-width:480px){.ntg-plan summary span{display:block;margin-inline-start:1em;word-break:keep-all}}
+
+/* 전국 기업 DB는 발굴 명단과 같은 목록·검색·필터를 사용한다. */
+.pnt .pld-line>*{min-width:0;overflow-wrap:anywhere}
+.pnt .pld-line summary{cursor:pointer;color:var(--ppl-selected);font-size:.86rem;font-weight:650;padding:6px 0}
+.pnt .pld-line small{word-break:normal}
+.pnt .pnt-count{font-variant-numeric:tabular-nums}
+.pnt .pld-bar,.pnt .ppl-actions{align-items:center}
+.pnt .pld-bar{margin-top:8px}
+.pnt .pld-act{flex-wrap:wrap}
+.pnt .pld-results[aria-busy=true]{opacity:.65}
+@container (max-width:1080px){
+  .ppl-head.has-views{flex-wrap:wrap}
+  .ppl-head.has-views .ppl-actions{flex-wrap:wrap}
+}
+@container (max-width:600px){
+  .ppl-tabs.pld-views{width:100%;display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:4px}
+  .ppl .pld-views .ppl-tab{min-width:0;padding:6px 2px;font-size:.82rem;min-height:44px}
+  .pnt .pld-line{gap:6px}
+  .pnt .pnt-count{display:flex;align-items:baseline;gap:8px}
+  .pnt .pld-bar>strong{flex-basis:auto}
+  .pnt .pld-line summary{min-height:32px;line-height:32px}
+}
