@@ -846,6 +846,54 @@
     }
     return { pending, promotion };
   }
+  // Planning dates only. The tax agent confirms applicability and any extensions.
+  function appendTaxReminders(main) {
+    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date());
+    const year = Number(today.slice(0, 4));
+    const rows = [];
+    function add(month, day, lead, title, action, internal = false) {
+      const date = new Date(Date.UTC(year, month - 1, day));
+      if (!internal) {
+        while ([0, 6].includes(date.getUTCDay())) date.setUTCDate(date.getUTCDate() + 1);
+      }
+      const left = (date.getTime() - Date.parse(today)) / 86400000;
+      if (left < 0 || left > lead) return;
+      const when = internal ? '사내 점검' : '예상 기한';
+      const stage = left === 0 ? '오늘 확인' : left <= 3 ? 'D-' + left : '준비';
+      const label = (date.getUTCMonth() + 1) + '/' + date.getUTCDate();
+      rows.push({ left, heading: stage + ' · ' + title, body: when + ' ' + label + ' · ' + action });
+    }
+
+    if (today.slice(5) >= '12-15') {
+      rows.push({ left: 99, heading: '연말정산 준비', body: '세무사와 간소화자료 제출 대상자, 필요한 기간과 전달일을 정하세요.' });
+    }
+    add(1, 31, 30, '연말정산 자료', '세무사가 요청한 대상자별 자료와 전달 여부를 확인하세요.', true);
+    const febEnd = new Date(Date.UTC(year, 2, 0)).getUTCDate();
+    add(2, febEnd, febEnd - 1, '연말정산 결과', '자료 제출 여부와 별개로 정산 대상자의 환급·추가납부액을 급여대장과 명세서에서 대조하세요.', true);
+    add(3, 10, 10, '근로소득 지급명세서', '세무사에게 전년도 지급명세서 제출 여부를 확인하세요.');
+    for (const month of [1, 4, 7, 10]) {
+      const interim = month === 4 || month === 10;
+      add(month, 25, 21, interim ? '부가세 예정신고·고지' : '부가세 확정신고',
+        interim ? '예정신고 대상인지 고지서를 받아 납부하는지 세무사와 확인하세요.' :
+          '매출·매입 증빙을 세무사에게 전달하고 신고 결과와 납부액을 확인하세요.');
+    }
+    add(3, 31, 33, '법인세 신고·납부', '결산 자료를 전달하고 예상 세액과 납부 자금을 확인하세요.');
+    add(4, 30, 21, '법인지방소득세', '사업장별 신고와 납부 여부를 확인하세요.');
+    add(8, 31, 21, '법인세 중간예납', '세무사와 중간예납 대상 여부와 금액을 확인하세요.');
+    if (!rows.length) return;
+
+    const section = text('section', '', 'management-attention-cards');
+    section.setAttribute('aria-label', '세무 일정');
+    const panel = text('article', '', 'dashboard-card');
+    panel.append(text('h3', '세무 일정'));
+    for (const row of rows.sort((a, b) => a.left - b.left)) {
+      panel.append(text('strong', row.heading), text('p', row.body));
+    }
+    panel.append(text('small', '12월 결산 기준 · 공휴일과 기한 연장은 세무사 안내를 확인하세요.'));
+    section.append(panel);
+    main.append(section);
+  }
+
   async function render() {
     const app = window.TaejangApp;
     const route = app?.getRoute?.();
@@ -872,6 +920,9 @@
       import("/app/assets/team-desk.mjs").then(mod => mod.mountDesk(intro)).catch(() => {
         if (intro.isConnected) intro.append(text("p","업무 현황을 불러오지 못했습니다.","message"));
       });
+    }
+    if (route === 'operations_manager' && !app.getAccessContext?.()?.role_simulation?.active) {
+      appendTaxReminders(main);
     }
     // Optional personal reader has its own failure boundary; operations remain usable.
     const personal = document.createElement('section');
