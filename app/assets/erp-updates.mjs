@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261231-parent-national', date:'2026-12-31', title:'전국 사업장 검색과 발굴 명단 추가', roles:['operations_manager'],
+    summary:'전국 기업 DB에서 고용보험 자료와 국민연금 보완 자료를 지역, 직원 수, 등기 명단별로 조회할 수 있습니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'전국 기업 DB에서 본사와 중복 여부를 확인한 뒤 영업할 곳만 발굴 명단에 추가하세요.'
+  },
+  {
     key:'20261231-parent-call-flow', date:'2026-12-31', title:'통화 중 답변 읽기와 다음 회사 이동', roles:['operations_manager'],
     summary:'스크립트에 선택한 회사명과 상황별 답변이 바로 보입니다. 담당자 이메일도 연락처와 함께 저장할 수 있습니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'전화 돌리기에서 완료 후 다음 회사를 누르면 전화 완료로 저장됩니다. 기록 없이 이동할 때는 건너뛰기를 누르세요.'
