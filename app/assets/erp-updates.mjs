@@ -4,6 +4,11 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
   'department_lead','field_lead','logistics_lead','worker_support_lead','promotion_staff']);
 export const erpUpdates = Object.freeze([
   {
+    key:'20261231-parent-call-flow', date:'2026-12-31', title:'통화 중 답변 읽기와 다음 회사 이동', roles:['operations_manager'],
+    summary:'스크립트에 선택한 회사명과 상황별 답변이 바로 보입니다. 담당자 이메일도 연락처와 함께 저장할 수 있습니다.',
+    menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'전화 돌리기에서 완료 후 다음 회사를 누르면 전화 완료로 저장됩니다. 기록 없이 이동할 때는 건너뛰기를 누르세요.'
+  },
+  {
     key:'20261230-correction-shifts', date:'2026-12-30', title:'근태 보정에서 근무반별 직원 찾기', roles:['operations_manager','promotion_lead','super_admin'],
     summary:'직원 관리와 같은 직책 순으로 표시하고 오전반과 오후반을 나눴습니다. 업무반장은 각 반의 맨 위에 표시합니다.',
     menu:'attendance.correct', menuLabel:'근태 기록 보정', action:'날짜를 선택하고 근무반을 확인하세요. 이름이나 사번으로 검색하면 해당 직원이 있는 그룹만 표시됩니다.'

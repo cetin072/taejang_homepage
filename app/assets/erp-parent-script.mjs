@@ -1,7 +1,7 @@
 // 전화하면서 보는 통화 스크립트 창. 회사 화면의 메모·결과 버튼을 함께 쓸 수 있게 화면을 막지 않는다.
 // 권한과 게시 판 관리는 erp_sales_parent_script·erp_sales_parent_publish_script RPC가 최종 책임진다.
-const HELP = '# 는 위쪽 탭, ## 는 소제목입니다. 따옴표로 시작하는 줄은 그대로 읽을 말로 크게 보이고, ‘- 상대 말: "우리 답"’은 상대 말별 답으로 보입니다. 나머지 줄은 참고 설명입니다.';
-const FOLD = 5;
+const HELP = '# 는 위쪽 탭, ## 는 소제목입니다. 따옴표로 시작하는 줄은 그대로 읽을 말로 크게 보이고, ‘- 상대 말: "우리 답"’은 상대 말별 답으로 보입니다. 대사의 [회사명]은 선택 회사 이름으로 보입니다.';
+
 
 // 본문을 탭(#)과 항목(##)으로 나눈다. from·to는 항목이 차지하는 줄이며 그 항목만 고칠 때 쓴다.
 export function parseScript(body) {
@@ -50,7 +50,7 @@ export function readLine(line) {
 
 const when = value => new Date(value).toLocaleString('ko-KR', { timeZone:'Asia/Seoul', month:'numeric', day:'numeric', hourCycle:'h23', hour:'2-digit', minute:'2-digit' });
 
-export function openScript(host, { el, button, rpc, errorText, place, onclose }) {
+export function openScript(host, { el, button, rpc, errorText, place, company = () => null, onclose }) {
   const title = el('h3', { tabindex:'-1', text:'통화 스크립트' });
   const stamp = el('small', { class:'psc-stamp' });
   const tools = el('div', { class:'psc-tools' });
@@ -114,7 +114,15 @@ export function openScript(host, { el, button, rpc, errorText, place, onclose })
     return true;
   }
   // 창을 띄운 채 통화를 이어가도 새 판을 읽게 한다. 고치는 중이거나 지난 판을 보는 중이면 바꾸지 않는다.
+  let selected = company()?.id;
   async function refresh() {
+    const id = company()?.id;
+    if (id !== selected) {
+      selected = id;
+      tabTitle = null;
+      tabAt = 0;
+      if (live && !busy) show();
+    }
     if (!node.isConnected || !live || busy) return;
     const { version } = state;
     if (!await latest() || state.version === version) return;
@@ -130,16 +138,13 @@ export function openScript(host, { el, button, rpc, errorText, place, onclose })
     refocus();
   }
 
-  // 상대 말 하나와 우리 답. 많으면 접어서 상대 말만 한눈에 보이게 한다.
+  // 편집 원문은 유지하고, 읽는 대사에만 회사명을 텍스트로 넣는다.
   const spoken = text => text.split(/("[^"]*"|“[^”]*”)/).filter(piece => piece.trim())
-    .map(piece => el('span', { class:/^["“]/.test(piece) ? 'psc-quote' : 'psc-cue', text:piece.trim() }));
+    .map(piece => el('span', { class:/^["“]/.test(piece) ? 'psc-quote' : 'psc-cue', text:piece.trim().replaceAll('[회사명]', () => company()?.name || '[회사명]') }));
   function content(lines) {
     const rows = lines.filter(line => line.trim()).map(readLine);
-    const fold = rows.filter(row => row.kind === 'reply').length >= FOLD;
     return rows.map(row => {
-      if (row.kind === 'reply') return fold
-        ? el('details', { class:'psc-reply' }, el('summary', { text:row.label }), el('p', {}, ...spoken(row.text)))
-        : el('div', { class:'psc-reply is-open' }, el('strong', { text:row.label }), el('p', {}, ...spoken(row.text)));
+      if (row.kind === 'reply') return el('div', { class:'psc-reply is-open' }, el('strong', { text:row.label }), el('p', {}, ...spoken(row.text)));
       return el('p', { class:'psc-' + row.kind }, ...(row.kind === 'say' ? spoken(row.text) : [row.text]));
     });
   }
@@ -178,7 +183,7 @@ export function openScript(host, { el, button, rpc, errorText, place, onclose })
   function card(part, editable) {
     const box = el('article', { class:'psc-part' });
     box.replaceChildren(
-      el('div', { class:'psc-part-head' }, el('h4', { text:part.title }),
+      el('div', { class:'psc-part-head' }, el('h4', { text:part.title.replace(/^상대방의? 말을 누르세요$/, '상황별 답변') }),
         editable && button('고치기', () => {
           if (!leave()) return;
           dirty = false;

@@ -222,9 +222,10 @@ export function recordBox(item, draft, { cold, saved, next, memoOnly, review }, 
     el('summary', { text:cold ? '실제 통화 결과 기록' : '실제 연락 내용 기록' })) : box;
   box.append(editor);
   if (review) box.append(records);
-  const submit = (values, from) => void run(() => {
+  const submit = (values, from, advance = false) => void run(() => {
+    if (cold && !validContact()) return;
     const data = { ...values, note:memo.value.trim(), ...(cold && { counterpart:draft.counterpart.trim() }) };
-    return ui.save(item, requestId('request', data), data);
+    return ui.save(item, requestId('request', data), data, advance);
   }, from);
   if (!cold) {
     const methods = el('div', { class:'ppl-now-methods', role:'group', 'aria-label':'방법' });
@@ -243,18 +244,33 @@ export function recordBox(item, draft, { cold, saved, next, memoOnly, review }, 
     return box;
   }
 
-  const contact = el('input', { name:'quick-contact', maxlength:300, autocomplete:'off', placeholder:'담당자 이름 · 직통번호 (알게 되면)', 'aria-label':'담당자 이름과 직통번호' });
-  contact.value = draft.counterpart;
-  const contactSave = button('담당자 저장', () => void run(() => ui.saveContact(contact.value.trim()), contactSave, false), { class:'ppl-log' });
+  const contact = el('input', { name:'quick-contact', maxlength:300, autocomplete:'off', placeholder:'이름 · 직통번호', 'aria-label':'담당자 이름과 직통번호' });
+  const email = el('input', { type:'email', name:'quick-email', maxlength:254, autocomplete:'off', placeholder:'업무 이메일', 'aria-label':'담당자 이메일' });
+  // 기존 담당자 문자열의 끝에 우리가 붙인 이메일만 분리한다. 자유 형식의 이전 기록은 유지한다.
+  function restore(value = '') {
+    const match = (value || '').match(/(?:^| · )이메일: ([^\s@]+@[^\s@]+)$/u);
+    contact.value = match ? value.slice(0,match.index) : value || '';
+    email.value = match?.[1] || '';
+  }
+  restore(draft.counterpart);
+  const contactSave = button('담당자 저장', () => {
+    if (validContact()) void run(() => ui.saveContact(draft.counterpart.trim()), contactSave, false);
+  }, { class:'ppl-log' });
   const contactActions = el('div', { class:'ppl-actions', hidden:!draft.edited }, contactSave,
-    button('수정 취소', () => { contact.value = item.counterpart || ''; editContact(); contact.focus(); }, { class:'ppl-log' }));
+    button('수정 취소', () => { restore(item.counterpart); editContact(); contact.focus(); }, { class:'ppl-log' }));
   function editContact() {
     if (!draft.edited) draft.contactBase = item.counterpart || '';
-    draft.counterpart = contact.value;
-    draft.edited = contact.value !== (item.counterpart || '');
+    draft.counterpart = [contact.value, email.value && '이메일: ' + email.value].filter(Boolean).join(' · ');
+    draft.edited = draft.counterpart !== (item.counterpart || '');
     contactActions.hidden = !draft.edited;
+    email.setCustomValidity('');
+  }
+  function validContact() {
+    email.setCustomValidity(draft.edited && draft.counterpart.length > 300 ? '담당자 정보와 이메일을 합쳐 300자 이내로 줄여 주세요.' : '');
+    return email.reportValidity();
   }
   contact.addEventListener('input', editContact);
+  email.addEventListener('input', editContact);
   const on = el('input', { type:'date', name:'quick-on', min:ui.today, 'aria-label':'다시 전화할 날짜' });
   const later = (value, from) => submit({ result:'callback', next_action_on:value }, from);
   const pick = button('이 날', () => { if (on.value && on.reportValidity()) later(on.value, pick); else on.focus(); }, { class:'ppl-log' });
@@ -263,8 +279,10 @@ export function recordBox(item, draft, { cold, saved, next, memoOnly, review }, 
     ...[['내일',1],['3일 뒤',3],['다음 주',7]].map(([label, days]) =>
       button(label, event => later(ui.shiftDate(ui.today, days), event.currentTarget), { class:'ppl-log' })), on, pick);
   const { talked, ...others } = CALLS;
-  records.append(contact, contactActions,
-    button(talked, event => submit({ result:'talked' }, event.currentTarget), { kind:'button', class:'ppl-main', 'data-result':'talked' }),
+  const complete = button(talked, event => submit({ result:'talked' }, event.currentTarget), { kind:'button', class:'ppl-main', 'data-result':'talked' });
+  records.append(el('div', { class:'ppl-call-contact' }, contact, email), contactActions,
+    ui.forward ? el('div', { class:'ppl-call-nav' }, complete,
+      button('완료 후 다음 회사', event => submit({ result:'talked' }, event.currentTarget, true), { class:'ppl-log', title:'전화 완료로 저장하고 다음 회사로 이동' })) : complete,
     el('div', { class:'ppl-now-results', role:'group', 'aria-label':'다른 결과' }, ...Object.entries(others).map(([key, label]) =>
       button(label, event => {
         if (key !== 'callback') return submit({ result:key }, event.currentTarget);
