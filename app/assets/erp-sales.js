@@ -430,8 +430,9 @@
      if(link){link.value=company.id;link.dispatchEvent(new Event('input',{bubbles:true}));}
     }));
    }
-   bar.append(btn('거래처 등록',()=>masterEditor('party',{name:company.name,document_company_id:company.id}),true));
-   body.append(el('p','사업자등록번호와 거래처를 확인한 뒤 저장하세요. 이름만으로 매출을 연결하지 않습니다.','help'));
+   body.append(el('p',options.length
+    ?'기존 거래처를 선택하고 연결 검토에서 사업자등록번호와 고객 역할을 확인한 뒤 저장하세요. 이름만으로 연결하지 않습니다.'
+    :'연결 가능한 기존 법인이 없습니다. 거래처·영업자 메뉴에서 기존 법인의 활성 상태와 월간 용역 서류 연결을 확인하세요. 회사별 현황에서 확인 기록을 먼저 남길 수 있습니다.','help'));
   }else{
    bar.append(btn('연결 거래처 확인',()=>masterEditor('party',party)));
    if(!state.items.some(i=>i.active&&i.kind==='service'))bar.append(btn('용역 품목 등록',()=>masterEditor('item',{kind:'service',unit:'월'}),true));

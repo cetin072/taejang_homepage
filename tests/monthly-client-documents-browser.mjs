@@ -747,6 +747,14 @@ try {
    TaejangApp.getConfig=()=>({url:location.origin,publishableKey:'fixture'});
    TaejangApp.getSession=()=>({access_token:'fixture'});
    TaejangApp.rpc=async(name,args)=>{
+     if(name==='monthly_settlement_checks')return window.checks||{};
+     if(name==='monthly_settlement_save'){
+       window.settlement=args;
+       if(!args.p_sale_id)(window.checks??={})[args.p_company+':'+args.p_step]={date:args.p_date,amount:args.p_amount,version:1};
+       else if(args.p_step===5)window.paidMatching=true;
+       else window.invoiceDate=args.p_date;
+       return null;
+     }
      if(name==='monthly_document_sales_status'){
        window.statusArgs=args;
        if(window.stale==='sales')throw Error('REVISION_CONFLICT');
@@ -759,7 +767,7 @@ try {
      if(name==='erp_sales_tracking'){
        window.lastTracked=args.p_ids;
        if(window.failTracking)throw Error('fixture tracking unavailable');
-       return {sale:{invoice_on:'2026-10-15'}};
+       return {sale:{invoice_on:window.invoiceDate||'2026-10-15'}};
      }
      if(name==='erp_sales_invoice_deadline'){
        window.deadlineCalls.push(args);
@@ -777,7 +785,7 @@ try {
        return september;
      }
      if(name==='monthly_dispatch_status' && window.stale==='dispatch')return null;
-     if(name==='monthly_dispatch_status')return {receipts,parts,sent_basis:{
+     if(name==='monthly_dispatch_status')return {receipts:window.orderFixture||receipts,parts,sent_basis:{
        beomhan:window.paidMatching?{revision:3,sent:'2026-10-04T02:00:00Z',appliedHeadcount:5,unitPrice:906500,supplyAmount:4532500}
          :{revision:3,sent:'2026-10-04T02:00:00Z',appliedHeadcount:7,unitPrice:900000,supplyAmount:6300000},
        samhyeon:{revision:2,sent:'2026-10-03T02:00:00Z'}
@@ -852,7 +860,46 @@ try {
    assert.deepEqual(await cells(tables.nth(0)),[['인원','7명','5명'],['단가','900,000원','906,500원'],['공급가액','6,300,000원','4,532,500원']]);
    assert.deepEqual(await cells(tables.nth(1)),[['공급가액','22,727원','4,532,500원'],['부가세','2,273원','453,250원'],['합계','25,000원','4,985,750원']]);
    assert.match(await review('samhyeon').textContent(),/수치 확인 불가/);
-   assert.match(await review('samhyeon').textContent(),/거래처를 연결/);
+   assert.match(await review('samhyeon').textContent(),/기존 거래처 연결 전/);
+   await page.evaluate(async()=>{
+     window.orderFixture=ids.flatMap(company=>[1,2].map(step=>({company,step,sent:'2026-10-10'})));
+     await MonthlyClientDocuments.open({month:'2026-10'});
+   });
+   await openStages();
+   const popup=page.locator('dialog[open]');
+   for(const id of ['beomhan','samhyeon','cheongwoo-bj','hyundai-bng-steel']){
+     const action=page.locator('[data-billing="'+id+'-4"]');
+     assert.ok(await action.isEnabled());
+     assert.ok(await page.locator('[data-dispatch="'+id+'-3"]').isEnabled());
+     if(!await action.isVisible())await action.locator('..').locator('.mcd-toggle').click();
+     await action.click();
+     assert.match(await popup.innerText(),new RegExp(id+' · 2026-10 · 4차'));
+     assert.match(await popup.innerText(),/3차 발송과 순서가 자유/);
+     assert.doesNotMatch(await popup.innerText(),/거래처 등록/);
+     await popup.getByRole('button',{name:'닫기'}).click();
+   }
+   for(const step of [4,5]){
+     const action=page.locator('[data-billing="samhyeon-'+step+'"]');
+     await action.click();
+     await popup.locator('input[type=date]').fill('2026-10-16');
+     if(step===5)await popup.locator('input[type=number]').fill('23000');
+     await popup.getByText('확인 기록 저장').click();
+     await action.getByText(/장부 미반영/).waitFor();
+     assert.ok(!await action.evaluate(e=>e.classList.contains('is-sent')));
+     assert.equal(await page.evaluate(()=>settlement.p_sale_id),null);
+   }
+   await page.evaluate(async()=>{
+     window.orderFixture.push(...ids.map(company=>({company,step:3,sent:'2026-10-16'})));
+     await MonthlyClientDocuments.open({month:'2026-10'});
+   });
+   await openStages();
+   assert.equal(await page.locator('[data-dispatch$="-3"].is-sent').count(),4);
+   assert.equal(await page.locator('[data-billing$="-4"]:enabled').count(),4);
+   await page.evaluate(async()=>{
+     window.orderFixture=null;
+     await MonthlyClientDocuments.open({month:'2026-10'});
+   });
+   await openStages();
    assert.doesNotMatch(await review('samhyeon').textContent(),/미수|원 →/);
    if(width===390){
      assert.ok(await details.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
@@ -949,7 +996,7 @@ try {
    assert.match(preview,/합성 동부 법인 \(1234567890\) · 합성 동부 용역 계약 · 합계 33,000원 \(공급가액 30,000원, 부가세 3,000원\)/);
    assert.match(preview,/합성 서부 법인 · 합성 서부 용역 계약 · 합계 27,500원/);
    assert.match(preview,/2곳 합계 60,500원\(부가세 포함\)/);
-   assert.match(preview,/이번 등록 제외\nsamhyeon 22,000원 · 해당 회사 4차에서 거래처 등록·연결/);
+   assert.match(preview,/이번 등록 제외\nsamhyeon 22,000원 · 기존 거래처 연결 확인/);
    assert.deepEqual(await page.evaluate(()=>billCalls.map(args=>args.p_preview)),[true,true]);
    await page.evaluate(()=>window.rejectBillApply=true);
    await confirmBilling(true);
@@ -969,8 +1016,21 @@ try {
    if(width===390)assert.equal(await disclosure.getAttribute('aria-expanded'),'true');
    for(const step of [4,5]){
      await bill(step).click();
+     await popup.getByText('매출 상세 확인').click();
      assert.deepEqual(await page.evaluate(()=>window.billingSelection),{companyId:'beomhan',month:'2026-10',step});
    }
+   await bill(4).click();
+   await popup.locator('input[type=date]').fill('2026-10-17');
+   await popup.getByText('발급일 저장').click();
+   await bill(4).getByText('2026.10.17').waitFor();
+   await bill(5).click();
+   await popup.locator('input[type=date]').fill('2026-10-18');
+   await popup.locator('input[type=number]').fill('20000');
+   page.once('dialog',d=>d.accept());
+   await popup.getByText('입금 기록 저장').click();
+   await bill(5).getByText(/입금 완료/).waitFor();
+   assert.equal(await page.evaluate(()=>settlement.p_sale_id),'sale');
+   await page.evaluate(()=>window.paidMatching=false);
  }else {
    assert.equal(await page.locator('[data-billing]').count(),0);
    assert.equal(await page.locator('.mcd-reconciliation').count(),0);

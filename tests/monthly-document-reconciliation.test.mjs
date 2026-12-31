@@ -26,7 +26,8 @@ test('first dispatch basis survives reconfirmation, sales stay separately author
     create function public.private_actor_can(text) returns boolean language sql as $$
       select $1='monthly_client_documents.manage' and current_setting('test.docs')='yes'$$;
     create function private.erp_sales_guard(text) returns void language plpgsql as $$
-      begin if $1<>'read' or current_setting('test.sales')<>'yes' then raise exception 'ERP_FORBIDDEN'; end if; end$$;
+      begin if ($1<>'read' and current_setting('test.write',true) is distinct from 'yes')
+        or current_setting('test.sales')<>'yes' then raise exception 'ERP_FORBIDDEN'; end if; end$$;
     create table storage.objects(bucket_id text,name text,metadata jsonb);
     create table monthly_client_document_sets(id uuid primary key default gen_random_uuid(),year int,month int,
       revision int,status text,payload jsonb,calculation_snapshot jsonb);
@@ -53,6 +54,15 @@ test('first dispatch basis survives reconfirmation, sales stay separately author
   `);
   await complete(1);
   await db.exec(migration('20261226030000_monthly_document_reconciliation'));
+  await db.exec(`
+    alter table erp_sales_receipts add column created_by uuid;
+    create table erp_sales_history(id bigserial,entity_kind text,entity_id uuid,after_data jsonb,organization_key text default 'taejang');
+    create function private.erp_sales_history(text,uuid,text,jsonb,jsonb) returns void language sql as $$
+      insert into public.erp_sales_history(entity_kind,entity_id,after_data) values($1,$2,$5)$$;
+    ${fn('create or replace function public.erp_sales_record_receipt(')}
+    ${migration('20261218060000_erp_sale_tracking')}
+    ${migration('20261231041124_monthly_settlement_checks')}
+  `);
   await db.exec('set role authenticated');
   const legacy = await status(1);
   assert.deepEqual(legacy.sent_basis.alpha,{revision:1,sent:legacy.receipts[0].sent});
@@ -106,6 +116,21 @@ test('first dispatch basis survives reconfirmation, sales stay separately author
   `);
   await assert.rejects(value('monthly_document_sales_status(2026,12,3)'),/REVISION_CONFLICT/);
   assert.deepEqual(await match(),{alpha:confirmed,beta:{status:'no_contract'}});
+  const checks=()=>value('monthly_settlement_checks(2026,12,4)');
+  const save=(company,state,id,amount=null,version='0',balance=190)=>value(
+    `monthly_settlement_save(2026,12,4,'${company}',${amount===null?4:5},'${state}',${id?"'"+id+"'":'null'},
+       '2025-12-10',${amount},'${version}',${balance},gen_random_uuid())`);
+  await assert.rejects(save('alpha','confirmed',confirmed.id),/ERP_FORBIDDEN/);
+  await db.exec("set test.write='yes'");
+  await assert.rejects(save('hidden','no_party',null),/REVISION_CONFLICT/);
+  await assert.rejects(save('beta','confirmed',confirmed.id),/REVISION_CONFLICT/);
+  await save('alpha','confirmed',confirmed.id);
+  await assert.rejects(save('alpha','confirmed',confirmed.id),/ERP_REVISION_CONFLICT/);
+  await assert.rejects(save('alpha','confirmed',confirmed.id,191),/REVISION_CONFLICT/);
+  await save('alpha','confirmed',confirmed.id,90);
+  await assert.rejects(save('alpha','confirmed',confirmed.id,90),/REVISION_CONFLICT/);
+  assert.equal((await sale()).balance,100);
+  assert.deepEqual(await checks(),{});
   await db.exec(`reset role; update erp_sales_contracts set party_id='${b}'`);
   assert.deepEqual(await match(),{alpha:confirmed,beta:{status:'no_sale'}});
   await db.exec(`update erp_sales_parties set document_company_id=null where id='${b}';
@@ -120,6 +145,13 @@ test('first dispatch basis survives reconfirmation, sales stay separately author
     insert into erp_sales_transactions(id,organization_key,party_id,kind,status,sales_month)
       values (gen_random_uuid(),'taejang','${a}','service','draft','2026-12-01')`);
   assert.deepEqual(await match(),{alpha:{status:'ambiguous_sale'},beta:{status:'no_party'}});
+  await assert.rejects(save('alpha','ambiguous_sale',null),/INVALID_SETTLEMENT/);
+  await save('beta','no_party',null);
+  await save('beta','no_party',null,120);
+  await assert.rejects(save('beta','no_party',null,120),/REVISION_CONFLICT/);
+  assert.equal((await checks())['beta:5'].amount,120);
+  assert.equal((await checks())['beta:4'].date,'2025-12-10');
+  assert.equal((await sale()).balance,100);
   await db.exec("delete from erp_sales_transactions where status='draft'; update erp_sales_transactions set status='draft'");
   assert.deepEqual((await match()).alpha,{status:'draft'});
   await assert.rejects(sale(),/ERP_RECEIPT_CONFIRMED_REQUIRED/);
@@ -127,6 +159,8 @@ test('first dispatch basis survives reconfirmation, sales stay separately author
   await assert.rejects(sale(),{code:'42501'});
   await assert.rejects(status(4),{code:'42501'});
   await assert.rejects(match(),{code:'42501'});
+  await assert.rejects(checks(),{code:'42501'});
+  await assert.rejects(save('beta','no_party',null),{code:'42501'});
 });
 
 test('심사 표식은 산정과 미확인에서 모두 제외하고 일반 직원은 유지한다', async t => {
