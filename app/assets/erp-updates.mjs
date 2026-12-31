@@ -5,7 +5,7 @@ export const updateRoles = Object.freeze(['operations_manager','ceo','super_admi
 export const erpUpdates = Object.freeze([
   {
     key:'20261231-parent-call-flow', date:'2026-12-31', title:'통화 중 답변 읽기와 다음 회사 이동', roles:['operations_manager'],
-    summary:'스크립트에 선택한 회사명과 상황별 답변이 바로 보입니다. 담당자 이메일도 연락처와 함께 저장할 수 있습니다.',
+    summary:'통화 스크립트에 선택한 회사명이 표시됩니다. 상대가 한 말 옆에 바로 읽을 답변이 보이고, 좁은 화면에서는 말 아래에 답변이 보입니다. 긴 대본은 스크립트 창에서 Page Down과 Page Up으로 넘길 수 있습니다. 담당자 이메일도 연락처와 함께 저장할 수 있습니다.',
     menu:'crm.parent_pipeline', menuLabel:'모회사 유치 현황', action:'전화 돌리기에서 완료 후 다음 회사를 누르면 전화 완료로 저장됩니다. 기록 없이 이동할 때는 건너뛰기를 누르세요.'
   },
   {
