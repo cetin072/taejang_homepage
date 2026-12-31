@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
 import path from 'node:path';
-const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'});
-try {
+
+export async function checkEmployeeLinks(browser) {
   for(const width of [1440,390,320,768]){
     const page=await browser.newPage({viewport:{width,height:940}});
     const errors=[];
@@ -38,13 +36,16 @@ try {
           case 'create_employee_at_worksite':
             window.creations++;
             people.push({id:'new-uuid',employee_id:'QA-775',full_name:args.p_full_name,hired_on:args.p_hired_on,
-              employment_status:'active',position_id:args.p_position_id,position_name:'일반 근로자',attendance_required:args.p_attendance_required,work_shift:'오후반'});
+              employment_status:'active',position_id:args.p_position_id,position_name:'일반 근로자',attendance_required:args.p_attendance_required,work_shift:'근무반 미지정'});
             return {ok:true,employee_uuid:'new-uuid'};
           case 'approve_existing_employee_signup_request':
             if(args.p_employee_uuid!==person.id||args.p_confirm_employee_id!==person.employee_id||!args.p_identity_mismatch_confirmed)throw Error('identity');
             person.linked_profile={account_status:'active',id:'pending'};window.pending=false;return {ok:true};
-          case 'get_employee_leave_admin_context':return {roster_version:1,server_today:'2026-12-02',positions:fixtureContext.positions,
-            employees:people.map(e=>({...e,name:e.full_name,terms:[]})),days_off:[],ledger:[],requests:[],change_requests:[]};
+          case 'save_employee_work_terms':
+            if(args.p_employee_uuid!=='new-uuid'||args.p_values.effective_from!=='2026-12-02')throw Error('bad date');
+            person.work_shift='오후반';person.terms=[args.p_values];return {ok:true};
+          case 'get_employee_leave_admin_context':return {can_manage_work_terms:true,locations:[{id:'work',name:'가상 근무지'}],roster_version:1,server_today:'2026-12-02',positions:fixtureContext.positions,
+            employees:people.map(e=>({...e,name:e.full_name,terms:e.terms||[]})),days_off:[],ledger:[],requests:[],change_requests:[]};
           case 'get_attendance_admin_today':return {rows:people.map(e=>({employee_uuid:e.id,employee_id:e.employee_id,display_name:e.full_name,roster_group:'morning'}))};
           case 'get_attendance_correction_history':return [];
           default:return rpc(name,args);
@@ -81,11 +82,23 @@ try {
     await click('직원 등록');
     await page.getByText('가상신입 · QA-775 등록 완료').waitFor();
     await fits();
-    await click('근무시간 확인');
-    await page.locator('dialog .employee-section-work[open]').getByText('등록된 근무시간이 없습니다.').waitFor();
-    await page.keyboard.press('Escape');
-    await page.evaluate(()=>{window.pending=true;});
-    await click('가입 신청 확인');
+    if (appFirst) {
+      await click('근무시간 확인');
+      await page.locator('dialog .employee-section-work[open]').getByText('등록된 근무시간이 없습니다.').waitFor();
+      await click('적용 시작일');
+      await click('2026-12-02 선택');
+      for(const [name,value] of [['출근 시각 시','13'],['출근 시각 분','00'],['퇴근 시각 시','16'],['퇴근 시각 분','00'],['근무장소','work']])await page.getByLabel(name,{exact:true}).selectOption(value);
+      await page.locator('.leave-weekdays input').first().check();
+      await click('근무시간 저장');
+      await page.locator('.employee-work-summary').getByText(/13:00 ~ 16:00/).waitFor();
+      await page.keyboard.press('Escape');
+      await page.locator('.employee-list-group-title').filter({hasText:'오후반'}).waitFor();
+      await page.evaluate(()=>{window.pending=true;});
+      await click('직원앱 가입 승인');
+    } else {
+      await page.evaluate(()=>{window.pending=true;});
+      await click('가입 신청 확인');
+    }
     const picker=page.getByLabel('기존 직원 선택',{exact:true});
     assert.equal(await picker.inputValue(),'');
     await picker.selectOption('new-uuid');
@@ -126,4 +139,4 @@ try {
     console.log('EMPLOYEE_LINKS_PASS',width,appFirst?'app-first':'ERP-first');
     await page.close();
   }
-} finally {await browser.close();}
+}
