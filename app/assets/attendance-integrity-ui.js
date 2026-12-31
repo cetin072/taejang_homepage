@@ -328,7 +328,7 @@
       const shift = { morning: '오전반', afternoon: '오후반' }[row.roster_group]
         || ['오전반', '오후반'].find(label => row.groups?.includes(label));
       return { ...employee, row, id: row.employee_uuid, employee_id: employee?.employee_id || row.employee_id,
-        work_shift: employee?.work_shift || shift };
+        work_shift: shift || (row.roster_group === 'unassigned' ? '근무반 미지정' : employee?.work_shift) };
     });
     return views.sortEmployees(items, context.positions).map(employee => {
       const position = ranks.get(employee.position_id);
@@ -339,7 +339,7 @@
     });
   }
 
-  async function openCorrectionScreen() {
+  async function openCorrectionScreen(employeeNumber) {
     if (!canCorrect()) return;
     const main = document.getElementById('dashboard-main');
     if (!main) return;
@@ -362,6 +362,7 @@
     const search = document.createElement('input');
     search.type = 'search';
     search.placeholder = '이름 또는 사번';
+    if (typeof employeeNumber === 'string') search.value = employeeNumber;
     searchLabel.append(search);
     toolbar.append(label, loadButton, searchLabel);
 
@@ -397,7 +398,12 @@
         section.hidden = !count;
         section.querySelector('h3').textContent = section.dataset.title + ' · ' + count + '명';
       }
-      if (cards.length && !visible) list.append(noMatch);
+      if (cards.length && !visible) {
+        noMatch.textContent = employeeNumber && search.value === employeeNumber
+          ? '선택한 날짜의 명단에 없습니다. 입사일과 근태 대상 여부를 확인하세요. 이미 확정한 날은 재개방이 필요할 수 있습니다.'
+          : '해당 이름이나 사번이 없습니다.';
+        list.append(noMatch);
+      }
       else noMatch.remove();
     }
     search.addEventListener('input', filterRows);

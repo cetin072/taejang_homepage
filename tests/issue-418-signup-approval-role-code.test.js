@@ -34,6 +34,7 @@ function fixture({
 
   function createElement(tag) {
     const node = {
+      get isConnected() { return descendants(dashboard).includes(this); },
       tagName: tag.toUpperCase(),
       children: [],
       dataset: {},
@@ -132,7 +133,7 @@ function fixture({
       checkboxes[0].checked = true;
       return { mode, employee, department, position, businessRole, checkboxes, approveButton };
     },
-    calls, alerts, confirms, departmentId, positionId, employeeUuid, roleId, profileId
+    app, window, dashboard, calls, alerts, confirms, departmentId, positionId, employeeUuid, roleId, profileId
   };
 }
 
@@ -253,4 +254,32 @@ test('approval UI does not grant role capabilities and uses separate existing/ne
   assert.match(source, /approve_employee_signup_request/);
   assert.match(source, /list_existing_employee_signup_candidates/);
   assert.doesNotMatch(source, /create_role|grant_capability|create_employee_role/);
+});
+
+for (const action of ['list_employee_signup_requests', 'approve_existing_employee_signup_request']) {
+  test('navigation while waiting for '+action, async () => {
+    const ui = fixture();
+    const source = ui.app.rpc;
+    let resume;
+    ui.app.rpc=async (name,args) => {
+      if (name === action) await new Promise(resolve=>{resume=resolve;});
+      return source(name,args);
+    };
+    const pending=action.startsWith('list')?ui.window.TaejangAccountApproval.openAccountApproval():(await ui.selectExisting()).approveButton.listeners.click();
+    const elsewhere={children:[], textContent:'직원 등록 중'};
+    ui.dashboard.replaceChildren(elsewhere);
+    resume();
+    await pending;
+    assert.equal(ui.dashboard.children[0].textContent,elsewhere.textContent);
+  });
+}
+
+test('same-name candidates rank by date without preselecting any identity', async () => {
+  const ui=fixture({existingCandidates:['다른 직원','기존 직원','기존 직원'].map((full_name,i)=>({
+    employee_uuid:String(i),employee_id:'QA'+i,full_name,hired_on:i===1?'2026-10-09':'2026-10-08'
+  }))});
+  const {selects,inputs}=await ui.open();
+  assert.deepEqual(selects[1].children.map(o=>o.value),['','2','1','0']);
+  assert.equal(selects[1].value,'');
+  assert.equal(inputs.find(i=>i.type==='checkbox').checked,false);
 });

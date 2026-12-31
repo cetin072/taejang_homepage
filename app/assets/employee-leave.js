@@ -66,7 +66,7 @@
       const weekdays=el('fieldset',null,'leave-weekdays');weekdays.append(el('legend','근무요일'));const checks=[];
       ['월','화','수','목','금','토','일'].forEach((name,i)=>{const l=el('label'),c=el('input');c.type='checkbox';c.value=String(i+1);c.checked=Boolean(latest?.weekdays.includes(i+1));l.append(c,el('span',name));weekdays.append(l);checks.push(c);});f.append(weekdays);
       const reason=field(f,latest?'변경 사유':'등록 사유','text',latest?'':'최초 등록');reason.minLength=2;
-      const effectiveNote=el('p','기존 출근 기록은 유지하고 선택한 적용일부터 사용합니다.');f.append(effectiveNote);
+      const effectiveNote=el('p',latest?'기존 출근 기록은 유지하고 선택한 적용일부터 사용합니다.':'적용 시작일을 확인하세요. 오늘 입사자는 출근 기록이 생기기 전에 오늘을 선택할 수 있습니다.');f.append(effectiveNote);
       scope.addEventListener('change',()=>{date.min=scope.value==='date'?ctx.server_today:minimum;date.value=scope.value==='date'?ctx.server_today:next;weekdays.hidden=scope.value==='date';});
       formAction(f,'근무시간 저장',async()=>{
         if(!start.value||!end.value)throw Error('TIME_REQUIRED');
@@ -222,12 +222,12 @@
     formAction(f,'예외 휴무 저장',()=>rpc('save_employee_day_off',{p_employee_uuid:person.value||null,p_work_date:date.value,p_reason:reason.value}),reload);details.append(f);
     ctx.days_off.forEach(o=>{const row=el('section');row.append(el('p',`${o.work_date} · ${ctx.employees.find(e=>e.id===o.employee_uuid)?.name||'회사 전체'} · ${o.reason}`));const f=el('form',null,'employee-form app-authoring');const why=field(f,'휴무 철회 사유','text');why.minLength=2;formAction(f,'휴무 철회',()=>rpc('revoke_employee_day_off',{p_id:o.id,p_reason:why.value}),reload);row.append(f);details.append(row);});host.append(details);
   }
-  async function open(){
+  async function open(initialEmployeeId){
     const legacyAllowed=window.TaejangApp?.can?.('leave.manage')===true;
     if((window.TaejangMenuAuthority?.allowed('leave.manage',legacyAllowed)??legacyAllowed)===false)return;
     const target=document.getElementById('dashboard-main');if(!target)return;
     const host=el('section',null,'employee-management leave-management');target.replaceChildren(host);
-    let view='requests',employeeId='',generation=0;const state={status:'pending',history:false,registered:false};
+    let view=initialEmployeeId?'balances':'requests',employeeId=initialEmployeeId||'',generation=0;const state={status:'pending',history:false,registered:false};
     const load=async()=>{const version=++generation;host.replaceChildren(el('p','연차를 확인하고 있습니다.'));
       try{
         const ctx=await rpc('get_employee_leave_admin_context');if(!host.isConnected||version!==generation)return;
@@ -267,6 +267,10 @@
           });
         }else if(view==='balances'){
           content.append(el('h3','직원별 연차 등록·현황'),el('p',ctx.can_initialize?'직원을 선택해 지금까지 발생한 연차와 현재 남은 연차를 최초 등록합니다.':'직원을 선택해 연차 현황을 확인합니다. 현재 권한으로 연차 개수를 입력할 수 없습니다.'));
+          if(employeeId && !currentIds.has(employeeId)){
+            employeeId='';
+            content.append(el('p','현재 연차 명단에서 해당 직원을 찾을 수 없습니다. 입사일과 재직 상태를 확인하세요.','message'));
+          }
           const s=rosterSelect(content,'직원 선택',current,ctx.positions,'재직 직원을 선택해주세요',employeeId);
           const box=el('section',null,'employee-profile-section');content.append(box);
           const show=()=>{employeeId=s.value;box.replaceChildren();if(employeeId){const panel=el('div');box.append(panel);populate(panel,employeeId,true);}else box.append(el('p','직원을 선택하면 연차 등록·현황을 확인할 수 있습니다.'));};s.addEventListener('change',show);show();

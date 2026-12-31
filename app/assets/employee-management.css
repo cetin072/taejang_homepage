@@ -325,3 +325,10 @@
 .employee-pay-account .quick-links { flex-wrap:wrap; }
 .employee-pay-account strong { overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
 .employee-pay-account .help:empty { display:none; }
+
+.employee-management .employee-created,
+.employee-management .employee-linked-actions { min-width:0; overflow-wrap:anywhere; }
+.employee-management .employee-created .quick-links,
+.employee-management .employee-linked-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.employee-management .employee-created .button,
+.employee-management .employee-linked-actions .button { min-height:44px; white-space:normal; }

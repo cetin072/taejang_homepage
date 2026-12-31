@@ -94,10 +94,10 @@
     if (typeof api === 'function') return api();
     window.TaejangFeatureHealth?.showFailure?.('출근부 기능');
   }
-  function openAttendanceCorrection() {
+  function openAttendanceCorrection(_address, employee) {
     closeSidebar();
     const api = window.TaejangAttendanceIntegrity?.openCorrectionScreen;
-    if (typeof api === 'function') return api();
+    if (typeof api === 'function') return api(employee?.number);
     window.TaejangFeatureHealth?.showFailure?.('근태 보정 기능');
   }
   function button(label, action) { const node = text('button', label, 'button button-quiet'); node.type = 'button'; node.addEventListener('click', action); return node; }
@@ -247,7 +247,7 @@
       },
       {
         key: 'leave.manage', label: '연차 관리',
-        run: () => { if (!featureUnavailable('employee-leave', '연차 관리 기능')) window.TaejangEmployeeLeave?.open(); }
+        run: (_address, employee) => { if (!featureUnavailable('employee-leave', '연차 관리 기능')) window.TaejangEmployeeLeave?.open(employee?.id); }
       },
       {
         key: 'employee.new', label: '신규 직원 등록',
@@ -517,17 +517,17 @@
     if (!title || document.activeElement !== title) el('dashboard-main')?.focus?.();
   }
   function currentAddress() { return location.pathname + location.search + location.hash; }
-  async function openView(key, historyMode = 'none', serviceDocument) {
+  async function openView(key, historyMode = 'none', serviceDocument, employee) {
     closeManual();
     if (!window.TaejangApp?.getRoute?.()) return;
     const address = historyMode === 'push' ? viewUrl(key, serviceDocument) : currentAddress();
     if (openingView) {
       // The most recent click or history move wins. Do not start overlapping
       // feature renders, since they share the same workspace surface.
-      pendingView = { key, historyMode, serviceDocument, address };
+      pendingView = { key, historyMode, serviceDocument, address, employee };
       return;
     }
-    await navigateView({ key, historyMode, serviceDocument, address });
+    await navigateView({ key, historyMode, serviceDocument, address, employee });
   }
   function roleAllows(item, role) {
     const registry = window.TaejangPlatformNavigationRegistry;
@@ -568,7 +568,7 @@
       showAccessNotice('이 메뉴의 접근 권한이 변경되었습니다.');
     }
   }
-  async function navigateView({ key, historyMode, serviceDocument, address }) {
+  async function navigateView({ key, historyMode, serviceDocument, address, employee }) {
     const leaveBilling = key==='erp_sales.contracts' && !serviceDocument && historyMode==='push'
       && new URL(activeViewAddress||location.href,location.origin).searchParams.has('billingStep');
     const leaveCompensation = historyMode === 'push' && key === activeView
@@ -622,7 +622,7 @@
       if (!allowed) {
         showAccessNotice(item ? '이 화면에 접근할 권한이 없습니다.' : '찾을 수 없는 업무 주소입니다.');
       } else {
-        await item.run(address);
+        await item.run(address, employee);
         if (app !== window.TaejangApp) return;
         if (activeView === key) selectView(key, title);
         else if (!activeView) showRevokedView(key);
@@ -1087,5 +1087,7 @@
     if (activeView === 'dashboard' && !openingView) return goDashboard();
     return openView('dashboard', 'push');
   }
-  window.TaejangDashboard = { hasFieldChanges, render, dashboardData, classifyFailure, returnToDashboard, canOpenEmployeeAction, openMenu: key => openView(key, 'push') };
+  window.TaejangDashboard = { hasFieldChanges, render, dashboardData, classifyFailure, returnToDashboard, canOpenEmployeeAction, openMenu: key => openView(key, 'push'),
+    // Only pass identifiers in memory. The destination applies its own roster permissions.
+    openForEmployee: (key, id, number) => openView(key, 'push', undefined, { id, number }) };
 })();
