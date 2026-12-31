@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
-const browser = await chromium.launch({ executablePath:process.env.CHROMIUM_PATH || undefined });
+const browser = await chromium.launch({ executablePath:process.env.CHROME_PATH || undefined });
 try {
   for (const width of [1440, 1024, 820, 390, 320]) {
     const page = await browser.newPage({ viewport:{ width, height:844 } });
